@@ -1,0 +1,7 @@
+C:\Users\Evan\Desktop\Patrick-Publish\Patrick.pdb
+C:\Users\Evan\Desktop\Patrick-Publish\D3DCompiler_47_cor3.dll
+C:\Users\Evan\Desktop\Patrick-Publish\PenImc_cor3.dll
+C:\Users\Evan\Desktop\Patrick-Publish\PresentationNative_cor3.dll
+C:\Users\Evan\Desktop\Patrick-Publish\vcruntime140_cor3.dll
+C:\Users\Evan\Desktop\Patrick-Publish\wpfgfx_cor3.dll
+C:\Users\Evan\Desktop\Patrick-Publish\Patrick.exe

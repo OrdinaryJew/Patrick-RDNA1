@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Patrick</AssemblyName>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <!-- Victory is a REQUIRED embedded resource. The build intentionally fails
+       with a clear message if Resources\\victory.exe has not been supplied. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\\victory.exe"
+                      LogicalName="PatrickLauncher.Resources.victory.exe" />
+  </ItemGroup>
+
+  <Target Name="RequireEmbeddedVictory" BeforeTargets="PrepareResources">
+    <Error Condition="!Exists('Resources\\victory.exe')"
+           Text="Missing Resources\\victory.exe. Place your compiled Victory executable there before building Patrick." />
+  </Target>
+</Project>
