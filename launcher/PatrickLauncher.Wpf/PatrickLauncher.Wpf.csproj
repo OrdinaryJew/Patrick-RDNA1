@@ -22,6 +22,6 @@
 
   <Target Name="RequireEmbeddedVictory" BeforeTargets="PrepareResources">
     <Error Condition="!Exists('Resources\\victory.exe')"
-           Text="Missing Resources\\victory.exe. Place your compiled Victory executable there before building Patrick." />
+           Text="Missing Resources\\victory.exe. Place your compiled Victory executable inside the folder before building Patrick." />
   </Target>
 </Project>

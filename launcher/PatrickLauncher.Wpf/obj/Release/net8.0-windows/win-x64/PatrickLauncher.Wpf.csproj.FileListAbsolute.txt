@@ -457,8 +457,6 @@ C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\launcher\PatrickLauncher.Wpf\bin\Re
 C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\launcher\PatrickLauncher.Wpf\bin\Release\net8.0-windows\win-x64\zh-Hant\UIAutomationTypes.resources.dll
 C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\launcher\PatrickLauncher.Wpf\bin\Release\net8.0-windows\win-x64\zh-Hant\WindowsBase.resources.dll
 C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\launcher\PatrickLauncher.Wpf\bin\Release\net8.0-windows\win-x64\zh-Hant\WindowsFormsIntegration.resources.dll
-C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\launcher\PatrickLauncher.Wpf\obj\Release\net8.0-windows\win-x64\MainWindow.baml
-C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\launcher\PatrickLauncher.Wpf\obj\Release\net8.0-windows\win-x64\MainWindow.g.cs
 C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\launcher\PatrickLauncher.Wpf\obj\Release\net8.0-windows\win-x64\App.g.cs
 C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\launcher\PatrickLauncher.Wpf\obj\Release\net8.0-windows\win-x64\PatrickLauncher.Wpf.GeneratedMSBuildEditorConfig.editorconfig
 C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\launcher\PatrickLauncher.Wpf\obj\Release\net8.0-windows\win-x64\PatrickLauncher.Wpf.AssemblyInfoInputs.cache
@@ -478,3 +476,5 @@ C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\launcher\PatrickLauncher.Wpf\obj\Re
 C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\launcher\PatrickLauncher.Wpf\obj\Release\net8.0-windows\win-x64\refint\Patrick.dll
 C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\launcher\PatrickLauncher.Wpf\obj\Release\net8.0-windows\win-x64\Patrick.pdb
 C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\launcher\PatrickLauncher.Wpf\obj\Release\net8.0-windows\win-x64\ref\Patrick.dll
+C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\launcher\PatrickLauncher.Wpf\obj\Release\net8.0-windows\win-x64\LauncherWindow.baml
+C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\launcher\PatrickLauncher.Wpf\obj\Release\net8.0-windows\win-x64\LauncherWindow.g.cs

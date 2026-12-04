@@ -1,0 +1,656 @@
+<Window x:Class="PatrickLauncher.Wpf.LauncherWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Patrick Launcher"
+        Width="1100"
+        Height="740"
+        MinWidth="850"
+        MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        Background="#10091C">
+
+    <Window.Resources>
+
+        <LinearGradientBrush x:Key="NeonGradient"
+                             StartPoint="0,0"
+                             EndPoint="1,1">
+            <GradientStop Color="#9638ED" Offset="0"/>
+            <GradientStop Color="#F13B9F" Offset="1"/>
+        </LinearGradientBrush>
+
+        <SolidColorBrush x:Key="PinkColor" Color="#FF4FA9"/>
+        <SolidColorBrush x:Key="MutedColor" Color="#BBA9CB"/>
+
+        <!-- Dark, high-contrast input controls -->
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#10091C"/>
+            <Setter Property="Foreground" Value="#F7EEFF"/>
+            <Setter Property="CaretBrush" Value="#FF4FA9"/>
+            <Setter Property="BorderBrush" Value="#76518F"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="9,5"/>
+            <Setter Property="SelectionBrush" Value="#9346B8"/>
+        </Style>
+        <!-- Uniform dark ComboBox template: avoids the white native popup and keeps
+             the selected value and dropdown rows readable on the launcher theme. -->
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="#10091C"/>
+            <Setter Property="Foreground" Value="#F7EEFF"/>
+            <Setter Property="BorderBrush" Value="#76518F"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="9,5"/>
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="DropDownToggle"
+                                          Background="#10091C" BorderBrush="#76518F"
+                                          BorderThickness="1" Focusable="False"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}">
+                                            <ContentPresenter/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="30"/></Grid.ColumnDefinitions>
+                                    <ContentPresenter Grid.Column="0" Margin="9,0,4,0"
+                                                      VerticalAlignment="Center"
+                                                      Content="{TemplateBinding SelectionBoxItem}"
+                                                      ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                      TextElement.Foreground="#F7EEFF"/>
+                                    <Path Grid.Column="1" Data="M 0 0 L 5 5 L 10 0"
+                                          Stroke="#EADDF5" StrokeThickness="1.6"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Grid>
+                            </ToggleButton>
+                            <Popup x:Name="Popup" Placement="Bottom" AllowsTransparency="True"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}" Focusable="False"
+                                   PopupAnimation="Fade">
+                                <Border Background="#10091C" BorderBrush="#9866B5"
+                                        BorderThickness="1" MinWidth="{TemplateBinding ActualWidth}"
+                                        MaxHeight="260">
+                                    <ScrollViewer CanContentScroll="True">
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="DropDownToggle" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Background" Value="#10091C"/>
+            <Setter Property="Foreground" Value="#F7EEFF"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="ItemBorder" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="#59316F"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="#713B8D"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="NeonButton" TargetType="Button">
+            <Setter Property="Background" Value="#8736B8"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Padding" Value="20,12"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"/>
+                        </Border>
+
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonBorder"
+                                        Property="Opacity"
+                                        Value="0.82"/>
+                            </Trigger>
+
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonBorder"
+                                        Property="Opacity"
+                                        Value="0.35"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="NavButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#EADDF5"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Padding" Value="24,17"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="NavBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="NavBorder"
+                                        Property="Background"
+                                        Value="#462354"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+    </Window.Resources>
+
+    <Grid>
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="68"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- TOP HEADER -->
+
+        <Border Grid.Row="0"
+                Background="#1A1027"
+                BorderBrush="#70358F"
+                BorderThickness="0,0,0,1">
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="75"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="75"/>
+                </Grid.ColumnDefinitions>
+
+                <Button Grid.Column="0"
+                        Content="☰"
+                        FontSize="25"
+                        Foreground="White"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Cursor="Hand"
+                        Click="MenuButton_Click"/>
+
+                <TextBlock Grid.Column="1"
+                           Text="P A T R I C K"
+                           FontSize="21"
+                           FontWeight="Bold"
+                           Foreground="#F6DFFF"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"/>
+
+            </Grid>
+        </Border>
+
+        <!-- MAIN CONTENT -->
+
+        <Grid Grid.Row="1" ClipToBounds="True">
+
+            <Grid.Background>
+                <RadialGradientBrush Center="0.5,0.15"
+                                     GradientOrigin="0.5,0.15"
+                                     RadiusX="0.9"
+                                     RadiusY="0.9">
+                    <GradientStop Color="#321440" Offset="0"/>
+                    <GradientStop Color="#190E28" Offset="0.55"/>
+                    <GradientStop Color="#10091C" Offset="1"/>
+                </RadialGradientBrush>
+            </Grid.Background>
+
+            <!-- HOME PAGE -->
+
+            <ScrollViewer x:Name="HomePage"
+                          VerticalScrollBarVisibility="Auto">
+
+                <Grid Margin="45,15,45,30">
+
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- LARGE CENTERED TITLE -->
+
+                    <TextBlock Grid.Row="0"
+                               Text="PATRICK"
+                               FontSize="68"
+                               FontWeight="ExtraBold"
+                               Foreground="#FF4FA9"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center"
+                               TextWrapping="NoWrap"
+                               Margin="0,35,0,0">
+
+                        <TextBlock.Effect>
+                            <DropShadowEffect Color="#FF36B5"
+                                              BlurRadius="30"
+                                              ShadowDepth="0"
+                                              Opacity="0.6"/>
+                        </TextBlock.Effect>
+
+                    </TextBlock>
+
+                    <!-- ENGINE SUBTITLE -->
+
+                    <TextBlock Grid.Row="1"
+                               Text="RDNA1 Support Engine"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Foreground="#C58BEF"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center"
+                               Margin="0,8,0,30"/>
+
+                    <!-- DECORATIVE LINE -->
+
+                    <Border Grid.Row="2"
+                            Height="2"
+                            Width="230"
+                            HorizontalAlignment="Center"
+                            Background="{StaticResource NeonGradient}"
+                            Margin="0,0,0,35"/>
+
+                    <!-- GAME FILES CARD -->
+
+                    <Border Grid.Row="3"
+                            MaxWidth="760"
+                            HorizontalAlignment="Stretch"
+                            Background="#241632"
+                            BorderBrush="#63367D"
+                            BorderThickness="1"
+                            CornerRadius="13"
+                            Padding="28">
+
+                        <Border.Effect>
+                            <DropShadowEffect Color="#B13CDB"
+                                              BlurRadius="25"
+                                              ShadowDepth="0"
+                                              Opacity="0.2"/>
+                        </Border.Effect>
+
+                        <StackPanel>
+
+                            <TextBlock Text="GAME FILES"
+                                       FontSize="18"
+                                       FontWeight="Bold"
+                                       Foreground="White"
+                                       Margin="0,0,0,9"/>
+
+                            <TextBlock
+                                Text="Choose the folder containing your game files."
+                                FontSize="12"
+                                Foreground="{StaticResource MutedColor}"
+                                Margin="0,0,0,22"/>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0"
+                                        Background="#140C20"
+                                        BorderBrush="#513365"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="13"
+                                        Margin="0,0,12,0">
+
+                                    <TextBlock x:Name="GameFolderText"
+                                               Text="No game folder selected"
+                                               Foreground="#D2C2DF"
+                                               FontSize="12"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"/>
+
+                                </Border>
+
+                                <Button Grid.Column="1"
+                                        Content="BROWSE FOLDER"
+                                        Style="{StaticResource NeonButton}"
+                                        Click="BrowseFolder_Click"/>
+
+                            </Grid>
+
+                            <TextBlock x:Name="GameStatus"
+                                       Text="SELECT YOUR GAME FOLDER"
+                                       Foreground="#BBA9CB"
+                                       FontSize="11"
+                                       Margin="0,18,0,0"/>
+
+                        </StackPanel>
+                    </Border>
+
+                    <!-- LAUNCH BUTTON -->
+
+                    <StackPanel Grid.Row="4" HorizontalAlignment="Center" Margin="0,28,0,0">
+                        <WrapPanel HorizontalAlignment="Center">
+                            <Button x:Name="LaunchButton"
+                                    Content="▶    LAUNCH GAME"
+                                    Style="{StaticResource NeonButton}"
+                                    Width="245" Height="58" FontSize="15"
+                                    Margin="0,0,10,0" IsEnabled="False"
+                                    Click="LaunchButton_Click"/>
+                            <Button x:Name="PreloadButton"
+                                    Content="⚡  PRELOAD SHADERS"
+                                    Style="{StaticResource NeonButton}"
+                                    Width="245" Height="58" FontSize="13"
+                                    Background="#59316F" IsEnabled="False"
+                                    Click="PreloadButton_Click"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="PreloadStatusText" Text="" Foreground="#D8B9EA"
+                                   FontSize="11" TextAlignment="Center" Margin="0,12,0,0"
+                                   TextWrapping="Wrap" MaxWidth="540"/>
+                        <ProgressBar x:Name="PreloadProgressBar" Height="8" Width="500"
+                                     Margin="0,9,0,0" Minimum="0" Maximum="100"
+                                     IsIndeterminate="False" Visibility="Collapsed"
+                                     Background="#21142F" Foreground="#B43BE0" BorderThickness="0"/>
+                        <TextBlock x:Name="PreloadProgressDetailsText" Text="" Foreground="#EADDF5"
+                                   FontSize="11" TextAlignment="Center" Margin="0,6,0,0"
+                                   TextWrapping="Wrap" MaxWidth="600"/>
+                        <WrapPanel x:Name="PreloadActionPanel" HorizontalAlignment="Center"
+                                   Visibility="Collapsed" Margin="0,10,0,0">
+                            <Button Content="CANCEL PRELOAD" Style="{StaticResource NeonButton}"
+                                    Background="#59316F" Padding="14,8" Margin="0,0,8,0"
+                                    Click="CancelPreload_Click"/>
+                            <Button Content="LAUNCH NOW" Style="{StaticResource NeonButton}"
+                                    Padding="14,8" Click="LaunchDuringPreload_Click"/>
+                        </WrapPanel>
+                    </StackPanel>
+
+                </Grid>
+            </ScrollViewer>
+
+            <!-- SETTINGS PAGE -->
+            <ScrollViewer x:Name="SettingsPage"
+                          Visibility="Collapsed"
+                          VerticalScrollBarVisibility="Auto"
+                          Margin="42,18,42,28">
+                <StackPanel MaxWidth="900" HorizontalAlignment="Stretch">
+                    <TextBlock Text="SETTINGS" FontSize="38" FontWeight="Bold"
+                               Foreground="#FF4FA9" HorizontalAlignment="Center" Margin="0,12,0,5"/>
+                    <TextBlock Text="Configure Victory, manage memory profiles, and inspect your system."
+                               Foreground="#BBA9CB" HorizontalAlignment="Center" Margin="0,0,0,24"/>
+
+                    <Border Background="#241632" BorderBrush="#63367D" BorderThickness="1"
+                            CornerRadius="12" Padding="22" Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="GENERAL" FontSize="17" FontWeight="Bold" Foreground="White" Margin="0,0,0,12"/>
+                            <CheckBox x:Name="AutoDetectCheckBox" Content="Automatically detect the game folder on startup"
+                                      Foreground="#EADDF5" Margin="0,5" Checked="SettingsCheckBox_Changed" Unchecked="SettingsCheckBox_Changed"/>
+                            <CheckBox x:Name="MinimizeOnLaunchCheckBox" Content="Minimize Patrick when launching Victory"
+                                      Foreground="#EADDF5" Margin="0,5" Checked="SettingsCheckBox_Changed" Unchecked="SettingsCheckBox_Changed"/>
+                            <CheckBox x:Name="PerformanceOverlayCheckBox" Content="Show live benchmarking panel (CPU, RAM, process memory, VRAM)"
+                                      Foreground="#EADDF5" Margin="0,5" Checked="SettingsCheckBox_Changed" Unchecked="SettingsCheckBox_Changed"/>
+                            <TextBlock Text="GAME DISPLAY" FontSize="13" FontWeight="Bold" Foreground="White" Margin="0,14,0,8"/>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Resolution" Foreground="#EADDF5" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="ResolutionComboBox" Grid.Column="1" Height="34" SelectedIndex="0"
+                                          Background="#08060D" Foreground="White"
+                                          SelectionChanged="DisplaySettings_Changed">
+                                    <ComboBoxItem Content="1920 × 1080" Tag="1920x1080"/>
+                                    <ComboBoxItem Content="1600 × 900" Tag="1600x900"/>
+                                    <ComboBoxItem Content="1366 × 768" Tag="1366x768"/>
+                                    <ComboBoxItem Content="1280 × 720" Tag="1280x720"/>
+                                    <ComboBoxItem Content="1024 × 768" Tag="1024x768"/>
+                                </ComboBox>
+                            </Grid>
+                            <CheckBox x:Name="StartFullscreenCheckBox" Content="Start the game in fullscreen (F11 toggles fullscreen at any time)"
+                                      Foreground="#EADDF5" Margin="0,5" Checked="DisplaySettings_Changed" Unchecked="DisplaySettings_Changed"/>
+                            <TextBlock Text="Resolution changes apply on the next launch. Press F11 while the game is focused to switch between a normal window and fullscreen."
+                                       Foreground="#BBA9CB" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="#241632" BorderBrush="#63367D" BorderThickness="1"
+                            CornerRadius="12" Padding="22" Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="PERFORMANCE PROFILE" FontSize="17" FontWeight="Bold" Foreground="White" Margin="0,0,0,5"/>
+                            <TextBlock Text="Profiles only change documented Victory environment variables. Experimental profiles are not guaranteed to improve performance."
+                                       Foreground="#BBA9CB" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                            <ComboBox x:Name="ProfileComboBox" Height="34" SelectedIndex="0"
+                                      SelectionChanged="ProfileComboBox_SelectionChanged"
+                                      Background="#140C20" Foreground="White">
+                                <ComboBoxItem Content="Baseline — documented run settings" Tag="Baseline"/>
+                                <ComboBoxItem Content="Low VRAM — experimental" Tag="LowVram"/>
+                                <ComboBoxItem Content="16 GB RAM — VRAM-first experiment" Tag="SixteenGbRam"/>
+                                <ComboBoxItem Content="Custom — edit individual values" Tag="Custom"/>
+                            </ComboBox>
+                            <TextBlock x:Name="ProfileDescriptionText" Foreground="#C58BEF" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="#241632" BorderBrush="#63367D" BorderThickness="1"
+                            CornerRadius="12" Padding="22" Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="MEMORY CONFIGURATION" FontSize="17" FontWeight="Bold" Foreground="White" Margin="0,0,0,5"/>
+                            <TextBlock Text="These values map to Victory controls found in the bundled source. They take effect on the next launch."
+                                       Foreground="#BBA9CB" TextWrapping="Wrap" Margin="0,0,0,16"/>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="180"/></Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0"><TextBlock Text="GPU title-buffer copy budget (MB)" Foreground="White" FontWeight="SemiBold"/><TextBlock Text="VICTORY_CARD_BUFFERS_MB" Foreground="#BBA9CB" FontSize="11"/></StackPanel>
+                                <TextBox x:Name="CardBuffersMbTextBox" Grid.Column="1" Height="30" VerticalContentAlignment="Center" Text="1280" LostFocus="SettingsInput_LostFocus"/>
+                            </Grid>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="180"/></Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0"><TextBlock Text="Minimum card-buffer size (KB)" Foreground="White" FontWeight="SemiBold"/><TextBlock Text="VICTORY_CARD_BUFFERS_MIN_KB — blank uses MB/default" Foreground="#BBA9CB" FontSize="11"/></StackPanel>
+                                <TextBox x:Name="CardBuffersMinKbTextBox" Grid.Column="1" Height="30" VerticalContentAlignment="Center" Text="64" LostFocus="SettingsInput_LostFocus"/>
+                            </Grid>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="180"/></Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0"><TextBlock Text="Minimum card-buffer size (MB)" Foreground="White" FontWeight="SemiBold"/><TextBlock Text="VICTORY_CARD_BUFFERS_MIN_MB — use KB or MB, not both" Foreground="#BBA9CB" FontSize="11"/></StackPanel>
+                                <TextBox x:Name="CardBuffersMinMbTextBox" Grid.Column="1" Height="30" VerticalContentAlignment="Center" LostFocus="SettingsInput_LostFocus"/>
+                            </Grid>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="180"/></Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0"><TextBlock Text="Idle command lists" Foreground="White" FontWeight="SemiBold"/><TextBlock Text="VICTORY_IDLE_LISTS (32 is used by the project README)" Foreground="#BBA9CB" FontSize="11"/></StackPanel>
+                                <TextBox x:Name="IdleListsTextBox" Grid.Column="1" Height="30" VerticalContentAlignment="Center" Text="32" LostFocus="SettingsInput_LostFocus"/>
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="180"/></Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0"><TextBlock Text="Texture staging pool" Foreground="White" FontWeight="SemiBold"/><TextBlock Text="VICTORY_STAGING_POOL: 0, 1, or alt" Foreground="#BBA9CB" FontSize="11"/></StackPanel>
+                                <ComboBox x:Name="StagingPoolComboBox" Grid.Column="1" Height="30" SelectedIndex="0"
+                                          SelectionChanged="StagingPoolComboBox_SelectionChanged">
+                                    <ComboBoxItem Content="0 — disabled" Tag="0"/><ComboBoxItem Content="1 — enabled" Tag="1"/><ComboBoxItem Content="alt — alternate" Tag="alt"/>
+                                </ComboBox>
+                            </Grid>
+                            <TextBlock Text="Memory tradeoff: lowering the card-buffer budget can reduce dedicated VRAM use but move more shader-visible copies into system memory and across PCIe. Higher values may do the opposite. Benchmark both." Foreground="#E6C5F3" TextWrapping="Wrap" Margin="0,16,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="#241632" BorderBrush="#63367D" BorderThickness="1"
+                            CornerRadius="12" Padding="22" Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="SYSTEM DIAGNOSTICS" FontSize="17" FontWeight="Bold" Foreground="White" Margin="0,0,0,5"/>
+                            <TextBlock Text="Physical RAM and live dedicated GPU memory usage, reported as used VRAM / total dedicated VRAM."
+                                       Foreground="#BBA9CB" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                            <TextBlock x:Name="RamDiagnosticsText" Text="System memory: not yet measured" Foreground="White" TextWrapping="Wrap" Margin="0,3"/>
+                            <TextBlock x:Name="GpuDiagnosticsText" Text="GPU adapters: not yet measured" Foreground="White" TextWrapping="Wrap" Margin="0,3,0,12"/>
+                            <Button Content="REFRESH DIAGNOSTICS" Style="{StaticResource NeonButton}"
+                                    HorizontalAlignment="Left" Click="RefreshDiagnostics_Click"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="#241632" BorderBrush="#63367D" BorderThickness="1"
+                            CornerRadius="12" Padding="22" Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="ADVANCED ENVIRONMENT OVERRIDES" FontSize="17" FontWeight="Bold" Foreground="White" Margin="0,0,0,5"/>
+                            <TextBlock Text="One KEY=VALUE pair per line. Only VICTORY_* variable names are accepted. Use this only for settings you have verified in your Victory build."
+                                       Foreground="#BBA9CB" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                            <TextBox x:Name="AdvancedEnvironmentTextBox" MinHeight="100" AcceptsReturn="True"
+                                     TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12"
+                                     Background="#140C20" Foreground="#EADDF5" LostFocus="SettingsInput_LostFocus"/>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,8">
+                        <Button Content="APPLY &amp; SAVE" Style="{StaticResource NeonButton}" Click="ApplySettings_Click" Margin="0,0,10,0"/>
+                        <Button Content="RESTORE BASELINE" Style="{StaticResource NeonButton}" Click="ResetSettings_Click"/>
+                    </StackPanel>
+                    <TextBlock x:Name="SettingsStatusText" Foreground="#C58BEF" TextAlignment="Center"
+                               TextWrapping="Wrap" Margin="0,0,0,18"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ABOUT PAGE -->
+
+            <Grid x:Name="AboutPage"
+                  Visibility="Collapsed"
+                  Margin="50">
+
+                <StackPanel>
+
+                    <TextBlock Text="ABOUT PATRICK"
+                               FontSize="40"
+                               FontWeight="Bold"
+                               Foreground="#FF4FA9"
+                               HorizontalAlignment="Center"
+                               Margin="0,30,0,10"/>
+
+                    <TextBlock
+                        Text="RDNA1 Support Engine"
+                        FontSize="15"
+                        Foreground="#C58BEF"
+                        HorizontalAlignment="Center"
+                        Margin="0,0,0,35"/>
+
+                    <Border Background="#241632"
+                            BorderBrush="#63367D"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Padding="28">
+
+                        <StackPanel>
+
+                            <TextBlock Text="PATRICK LAUNCHER"
+                                       FontSize="18"
+                                       FontWeight="Bold"
+                                       Foreground="White"
+                                       Margin="0,0,0,15"/>
+
+                            <TextBlock
+                                Text="Patrick is a custom launcher built around the Victory RDNA1 support project."
+                                FontSize="13"
+                                Foreground="#BBA9CB"
+                                TextWrapping="Wrap"
+                                Margin="0,0,0,20"/>
+
+                            <TextBlock Text="PROJECT"
+                                       FontSize="12"
+                                       FontWeight="Bold"
+                                       Foreground="#FF4FA9"
+                                       Margin="0,0,0,6"/>
+
+                            <TextBlock
+                                Text="Patrick RDNA1"
+                                FontSize="13"
+                                Foreground="White"
+                                Margin="0,0,0,20"/>
+
+                            <TextBlock Text="ENGINE"
+                                       FontSize="12"
+                                       FontWeight="Bold"
+                                       Foreground="#FF4FA9"
+                                       Margin="0,0,0,6"/>
+
+                            <TextBlock
+                                Text="Victory"
+                                FontSize="13"
+                                Foreground="White"/>
+
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+            </Grid>
+
+            <!-- Click outside the compact sidebar to dismiss it -->
+            <Border x:Name="MenuDismissOverlay" Background="#01000000"
+                    Visibility="Collapsed" Panel.ZIndex="4"
+                    MouseDown="MenuDismissOverlay_MouseDown"/>
+
+            <!-- SLIDE-OUT MENU -->
+
+            <Border x:Name="Sidebar"
+                    Width="0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Stretch"
+                    Background="#1B1029"
+                    BorderBrush="#71379B"
+                    BorderThickness="0,0,1,0"
+                    Panel.ZIndex="5"
+                    ClipToBounds="True">
+
+                <StackPanel Width="218">
+
+                    <Button Content="HOME"
+                            Style="{StaticResource NavButton}"
+                            Click="HomeButton_Click"/>
+
+                    <Button Content="SETTINGS"
+                            Style="{StaticResource NavButton}"
+                            Click="SettingsButton_Click"/>
+
+                    <Button Content="ABOUT"
+                            Style="{StaticResource NavButton}"
+                            Click="AboutButton_Click"/>
+
+                </StackPanel>
+            </Border>
+
+        </Grid>
+    </Grid>
+</Window>
