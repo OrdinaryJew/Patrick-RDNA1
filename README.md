@@ -1,10 +1,27 @@
 # Patrick-RDNA1
 
-Patrick-RDNA1 is a work-in-progress fork of [VIctory](https://github.com/Marvisak/VIctory), a Windows compatibility layer for running Xbox Series titles from files supplied by the user.
+Patrick-RDNA1 is an experimental RDNA1-focused build assembled from existing community work, primarily **LARP** and **VODKA**, with legacy-GPU mesh compatibility work from **Vodka Legacy**. It is not a from-scratch implementation of an Xbox Series compatibility layer. Most of the underlying runtime, graphics, shader-translation, and compatibility work was created by the upstream developers and contributors credited below.
+
+The project builds on that foundation with the goal of improving compatibility and rendering correctness on AMD RDNA1 hardware. Our aim is to understand, preserve, test, and improve what these developers have already made—not to claim their work as our own. Where code or techniques have been adapted through an intermediate fork, that lineage is identified in the credits.
+
+This project sits in a lineage that includes [VIctory](https://github.com/Marvisak/VIctory), the original Xbox Series compatibility layer; [LARP](https://github.com/larpcity/larp), a community continuation of that work; and [VODKA](https://github.com/skuza-oss/vodka), a performance-focused LARP fork.
 
 This fork investigates compatibility and rendering correctness on AMD RDNA1 hardware. Its shader work includes translating supported console shader workloads into host-compatible DXIL and investigating mesh-shader execution paths.
 
 The project is experimental. Hardware, driver, runtime, and workload support varies, and successful shader translation does not by itself establish visual correctness.
+
+## Credits and upstream contributions
+
+This project would not exist without the work of the developers and contributors behind these projects. The descriptions below distinguish the original foundations from later adaptations; they are not claims that every upstream feature is present or enabled in every Patrick-RDNA1 build.
+
+- **[VIctory](https://github.com/Marvisak/VIctory) — Marvisak and contributors.** VIctory established the original Xbox Series compatibility layer and the core architecture on which the later projects build, including the loader, runtime services, Direct3D 12 backend, and shader-recompiler foundation.
+- **[LARP](https://github.com/larpcity/larp) — LarpCity and its contributors.** LARP continued the VIctory-based compatibility layer. Its work provides a major part of the runtime and graphics foundation inherited by later forks. LARP and its contributors also developed and integrated compatibility, rendering, shader, resource-management, and performance improvements that this project builds upon.
+- **[VODKA](https://github.com/skuza-oss/vodka) — skuza and contributors.** VODKA is a performance-focused fork of LARP. Its upstream work includes improvements to the Windows D3D12 compatibility layer, runtime performance, VRAM behavior, resource handling, shader translation, and launcher/build infrastructure. Selected VODKA-derived techniques carried through the legacy compatibility work include the BCPack AVX2 decoder and differential-test ideas, descriptor-range filtering, resource publication, upload planning, and related optimizer techniques.
+- **[Vodka Legacy](https://github.com/cgz12345/vodka-legacy) — cgz12345 and contributors.** Vodka Legacy is the direct legacy-GPU compatibility effort relevant to this project. Its central contribution is translating mesh-shader work into compute and raster passes for Direct3D 12 GPUs without native mesh-shader support. It also develops compatibility paths for missing barycentrics and non-ray-tracing hardware. This work is a key reference and source for the RDNA1 mesh-compatibility direction pursued here.
+
+The project names above link to their respective repositories. Please visit those repositories to see their full contributor histories, releases, issue discussions, licenses, and original work. Credit is due to the upstream maintainers and to the many individual contributors whose code, testing, debugging, and documentation made these projects possible.
+
+Patrick-RDNA1's own work is the ongoing investigation and changes made specifically to improve and validate this inherited foundation for RDNA1. We will continue to distinguish original upstream work from our own modifications as the project develops.
 
 ## Project focus
 
