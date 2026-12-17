@@ -1,32 +1,18 @@
-# VIctory fork (work in progress)
+# Patrick-RDNA1 — upstream and fork background
 
-A work-in-progress fork of [VIctory](https://github.com/Marvisak/VIctory), a
-compatibility layer that runs an Xbox Series title natively on Windows from
-files the user supplies. This fork follows upstream
-`main` and adds fixes aimed at one goal: getting the game's world to render
-correctly and playably on one particular PC.
+Patrick-RDNA1 is an experimental RDNA1-focused build assembled from existing community projects. Most of the compatibility-layer foundation and much of the rendering, runtime, and shader work originated in upstream projects; this repository's purpose is to preserve that work and improve what is needed for RDNA1 compatibility. It is not a from-scratch implementation, and upstream contributions must not be presented as original Patrick-RDNA1 work.
 
-**This repository contains no game files, code or assets.** You need your own
-copy of the game. It is not affiliated with or endorsed by the game's
-developer or publisher.
+## Project lineage and credits
 
-## Credits
+- **[VIctory](https://github.com/Marvisak/VIctory)** by Marvisak and contributors is the original Xbox Series compatibility-layer foundation, including the loader, runtime services, Direct3D 12 backend, and shader-recompiler architecture.
+- **[LARP](https://github.com/larpcity/larp)** by LarpCity and contributors continued the VIctory-based compatibility layer. Its runtime, graphics, shader, resource-management, and compatibility improvements form a major part of the foundation inherited by later forks.
+- **[VODKA](https://github.com/skuza-oss/vodka)** by skuza and contributors is a performance-focused LARP fork. Its work includes improvements to the Windows D3D12 layer, runtime performance, VRAM and resource handling, shader translation, and launcher/build infrastructure. Selected VODKA-derived techniques carried through the legacy compatibility work include the BCPack AVX2 decoder and differential-test ideas, descriptor-range filtering, resource publication, upload planning, and related optimizer techniques.
+- **[Vodka Legacy](https://github.com/cgz12345/vodka-legacy)** by cgz12345 and contributors develops legacy-GPU compatibility on top of VODKA/LARP. Its compute-and-raster mesh-shader emulation, plus compatibility paths for missing barycentrics and non-ray-tracing hardware, are directly relevant to the RDNA1 work in this repository.
+- **[XCL](https://github.com/ivall/xcl)** by ivall and contributors (GPL-2.0-only) has also served as a behavioral reference for how the same title behaves under another compatibility layer.
 
-- **[VIctory](https://github.com/Marvisak/VIctory)** by Marvisak and its
-  contributors is the base of everything here: the loader, the runtime
-  services, the Direct3D 12 back end and the shader recompiler. Licensed
-  GPL-3.0-or-later; so is this fork. Upstream's history is kept intact below
-  the single commit that carries this fork's changes.
-- **[XCL](https://github.com/ivall/xcl)** by ivall and its contributors
-  (GPL-2.0-only) was used as a reference for how the same title behaves under
-  another layer. Fixes inspired by it were written anew in VIctory's code.
-- The guard over every view of a memory page is code by **myokex**
-  ([victory-amd](https://github.com/myokex/victory-amd), commit `c6dc4d8`), which
-  adapts pull request #115 here by Spexivus, its correction by joroyt and a part of
-  VIctory #1122 by tightfall. The read-beside fix for kernel reads into title
-  memory is by **Joshua Odom** (commit `10ea38e` of the same fork family). Both
-  are carried here unchanged apart from one merge conflict.
-- This fork's changes were developed with [Claude Code](https://claude.com/claude-code).
+The links above point to the upstream projects and their contributor histories. They are included to make the source lineage clear and to recognize the maintainers and contributors whose code, research, testing, debugging, and documentation made this work possible. This repository's own contribution is the ongoing investigation, integration, validation, and RDNA1-specific improvements made on top of that foundation.
+
+**This repository contains no game files, code or assets.** You need your own copy of the game. It is not affiliated with or endorsed by the game's developer or publisher.
 
 ## Status of this fork (2026-11-26, 02:15 UTC)
 
