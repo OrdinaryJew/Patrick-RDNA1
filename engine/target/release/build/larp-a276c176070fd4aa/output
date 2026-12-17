@@ -1,0 +1,9 @@
+cargo:rerun-if-changed=build.rs
+cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKVersion,DATA
+cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKPath,DATA
+cargo:rustc-link-arg-bins=/DELAYLOAD:winmm.dll
+cargo:rustc-link-arg-bins=/DELAYLOAD:d3d12.dll
+cargo:rustc-link-arg-bins=delayimp.lib
+cargo:rerun-if-changed=C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\Engine\apps\larp\..\..\shaders
+cargo:rerun-if-changed=C:\Users\Evan\Documents\GitHub\Patrick-RDNA1\Engine\apps\larp\..\..\target\shader-replace
+cargo:rerun-if-env-changed=DXC

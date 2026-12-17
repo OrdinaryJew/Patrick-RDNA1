@@ -283,7 +283,7 @@ namespace PatrickLauncher.Wpf {
                 return;
             }
             _contentLoaded = true;
-            System.Uri resourceLocater = new System.Uri("/Patrick;component/launcherwindow.xaml", System.UriKind.Relative);
+            System.Uri resourceLocater = new System.Uri("/Patrick;V1.0.0.0;component/launcherwindow.xaml", System.UriKind.Relative);
             
             #line 1 "..\..\..\..\LauncherWindow.xaml"
             System.Windows.Application.LoadComponent(this, resourceLocater);
