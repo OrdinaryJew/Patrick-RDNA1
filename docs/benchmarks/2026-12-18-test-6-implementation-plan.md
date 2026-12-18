@@ -73,6 +73,9 @@ From a fresh PowerShell window, first update the local checkout, then run the bu
 
 ```powershell
 cd "$env:USERPROFILE\Documents\GitHub\Patrick-RDNA1"
+git pull origin patrick-lighting-vram-optimization
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Build-Patrick-Test6Runtime.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Prepare-Patrick-Test6Settings.ps1"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Run-Patrick-RDNA1-Experimental.ps1" -Console series-s -StreamBudget 0 -CardBudget 0 -StreamPressureMarginPct 5
 ```
 
