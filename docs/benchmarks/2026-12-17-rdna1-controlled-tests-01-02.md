@@ -55,30 +55,66 @@ Intended launch command:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Run-Patrick-RDNA1-Experimental.ps1" -Console series-s -StreamBudget 2200
 ```
 
-Evidence received:
+Evidence received and recovered:
 - Video: `2026-12-17 23-38-50.mp4` (7:16.8 capture).
-- Uploaded archive: `Patrick-Test-2-Logs.zip`.
+- Archive: `Patrick-Test-2-Logs.zip`.
+- Runtime log: `larp-20261217-233714.log`.
+- Manifest: `patrick-rdna1-profile-20261217-233712.txt`.
 
-The uploaded Test 02 archive contains only an empty directory entry; it contains no runtime log or profile manifest. Therefore the 2,200 MiB setting, runtime identity, session-watch measurements, and exit status cannot be independently confirmed from the archive. The launch command requested 2,200 MiB, but the run's actual applied configuration must remain **unverified** until its manifest/log are recovered. Do not compare Test 02 FPS or VRAM numerically yet.
+The manifest confirms this was a valid Test 02 run:
+- `StartedLocal=2026-12-17T23:37:12.8715538-05:00`; finished 23:46:16 local; exit code 0.
+- `StreamBudgetMiB=2200`; `CardBudgetMiB=automatic`.
+- `ShadowMode=0`; `UncappedViewsDiagnostic=False`.
+- Runtime marker `vodka-legacy-v0.8.8`; executable SHA-256 and size match Test 01.
+- GPU/driver match Test 01: RX 5500 XT, driver `32.0.21045.35002`.
+- Runtime log independently reports `console Xbox Series S`. The separate `Series X 1.0.2.1` text is the game build label, not the selected emulation target.
 
-### Why the log collection command failed
+The log confirms the 2,200 MiB category target was applied (`3977 MB; category target 2200 MB (--stream-budget)`).
 
-The experimental launcher writes profile manifests under:
+### Test 02 session-watch results
 
-```text
-%LOCALAPPDATA%\Patrick\Runtimes\VodkaNoMesh\logs
-```
+| World minute | FPS | GPU wait (ms/frame) | Dedicated VRAM (MiB) | DXGI budget (MiB) |
+|---:|---:|---:|---:|---:|
+| 1 | not yet in world | — | 4,224 | 7,383 |
+| 2 | 14.4 | 1.0 | 6,512 | 6,626 |
+| 3 | 14.4 | 0.1 | 6,383 | 6,546 |
+| 4 | 17.3 | 0.0 | 6,477 | 6,626 |
+| 5 | 14.7 | 0.3 | 6,869 | 6,626 |
+| 6 | 10.0 | 1.5 | 7,189 | 6,623 |
+| 7 | 8.7 | 1.0 | 7,347 | 6,672 |
+| 8 | 7.2 | 3.1 | 7,420 | 6,622 |
 
-The earlier collector searched the runtime root without `-Recurse`, so it could not find the manifest. The archive was consequently created empty. The runtime logs may still be present in the `logs` subfolder.
+The best world-minute average was 17.3 FPS; minutes 6–8 averaged about 8.6 FPS. Final card-memory summary: 7,351 MiB against a 6,626 MiB budget, approximately 725 MiB over budget. Shared GPU memory rose to about 1,912 MiB.
+
+At minute 8, layer pools reached 6,086 MiB; geometry pieces were about 1,336 MiB; streamed textures about 1,214 MiB; texture objects about 1,029 MiB; title memory copies about 728 MiB. The 2,200 MiB streaming category target did not cap total VRAM, and streamed textures themselves remained around 1.2 GiB.
+
+Two scene-break samples show similar behavior:
+- First: 17.7 FPS before to 13.1 FPS after; retirement queue fell by 3,334 objects, dedicated use fell by 526 MiB, and streamed textures fell by 708 MiB.
+- Second: 18.0 FPS before to 10.8 FPS after; retirement queue fell by 1,302 objects, while dedicated use rose by 507 MiB, geometry by 264 MiB, and streamed textures by 405 MiB.
+
+These samples suggest scene transitions and resource-pool growth correlate with the performance drop, but do not prove a leak. GPU wait remains relatively low in several slow periods, so VRAM pressure is not established as the sole bottleneck.
+
+### Test 01 vs Test 02
+
+Both tests used Series S, full shadows, the same runtime binary hash, and the same RX 5500 XT driver. Test 02's explicit 2,200 MiB stream target was confirmed active.
+
+| Metric | Test 01 automatic | Test 02 2,200 MiB |
+|---|---:|---:|
+| Best world-minute FPS | 18.8 | 17.3 |
+| Final measured minute FPS | 8.4 | 7.2 |
+| Final dedicated VRAM | 7,297 MiB | 7,420 MiB |
+| Final DXGI budget | 6,669 MiB | 6,622 MiB |
+| Final over-budget amount | about 628 MiB | about 725 MiB |
+
+The measured results do not show an improvement from lowering the stream target to 2,200 MiB. Test durations and sampled scene states are not perfectly identical, so this is not a controlled proof of regression; however, there is no evidence to justify lowering the stream budget further. Return to automatic streaming for the next experiment.
 
 ## Next steps
 
-1. Recover Test 02's files from the runtime `logs` directory. Do not rerun the game yet; first check whether the completed run's manifest and log still exist.
-2. Validate that the recovered manifest says `StreamBudgetMiB=2200`, `Console=series-s` (if recorded by the updated profile), `ShadowMode=0`, and `UncappedViewsDiagnostic=False`. The current script version may not yet record the console value; if absent, treat Series S as confirmed by the launch command, not by the manifest.
-3. Parse the matching runtime log for session-watch FPS, dedicated memory, DXGI budget, shared GPU memory, geometry, streamed textures, title copies, retirement queue, descriptor warnings, and the scene-break sample.
-4. Compare Test 02 against Test 01 only after matching log and manifest are recovered. Keep the video observations separate from instrumented measurements.
-5. If Test 02 confirms the 2,200 MiB budget but shows similar VRAM/FPS behavior, restore automatic streaming and proceed to a separate descriptor-capacity diagnostic with `-UncappedViews` as the only changed variable. That probe is experimental and must remain opt-in; do not combine it with another budget change.
-6. Do not claim an allocator fix. Patrick currently packages a precompiled upstream runtime; profile changes and diagnostic runs do not modify its allocator implementation.
+1. Restore the automatic stream budget (`-StreamBudget 0`, or omit the parameter). Do not lower it further; Test 02 did not improve the measured FPS/VRAM trend.
+2. Keep Series S, full shadows, and all other settings fixed.
+3. Run one separate descriptor-capacity diagnostic with `-UncappedViews` as the only changed variable. This is opt-in and may destabilize some drivers; stop and revert if it crashes or causes visual corruption.
+4. Compare the descriptor startup warning, missing texture/UI views, FPS around the outdoor transition, VRAM and shared-memory trends, and stability. A warning disappearing alone is not proof of a performance fix.
+5. Continue investigating geometry/layer-pool growth and resource retirement at source level. Patrick currently embeds a precompiled upstream runtime; PowerShell profile changes do not modify allocator algorithms.
 
 ## Correct Test 02 recovery command
 
