@@ -37,6 +37,7 @@ Capture the on-screen overlay and retain the complete LARP log. For each run, re
 - Patrick/LARP memory categories: streamed textures, texture objects, geometry pieces, title memory copies, alias pool, and free heap headroom.
 - Stutter, texture pop-in, flicker, missing shadows, lighting/reflection errors, and visible quality loss.
 - Pipeline compilation activity and any warnings/errors.
+- Large host buffer/texture allocation records and copy-queue transfer timing when the experimental memory profile is used.
 
 ## Pass criteria
 
@@ -47,6 +48,14 @@ Visual quality is evaluated separately. Prefer the configuration with the best l
 ## Current baseline from the December 17/18 test log
 
 The supplied session-watch log reported a best minute of 20.2 FPS, followed by later minutes around 9–10 FPS. Dedicated memory rose to approximately 7.3 GB while the reported budget was approximately 6.7 GB. This indicates the current test did not meet the sustained 20 FPS target and that memory pressure remains a key investigation area. GPU-wait values were low in several slow minutes, so the data does not establish that VRAM pressure alone caused the FPS decline.
+
+## Experiment 02: lower streaming budget and expose large allocations
+
+The next test profile defaults to a 2,200 MiB stream budget, with the card budget left automatic. This is below the pinned Vodka Legacy v0.8.8 automatic 2,400 MiB minimum used on 6–8 GiB adapters with sufficient process budget. The experiment is intended to lower title streaming pressure and expose whether large host allocations or copy-queue traffic correlate with later frame-time degradation.
+
+The profile explicitly enables alias-pool sharing, packed small copies, and adaptive streaming pressure. Upstream already selects these automatically for supported small AMD cards; the explicit settings make the run reproducible. It also enables large-buffer/texture notes, copy-queue timing, and session watch. The 2,200 MiB setting may reduce texture detail or increase pop-in, so compare visual quality separately from performance.
+
+Run the same opening route at the same settings twice after shader warm-up. Then run \`-StreamBudget 0\` as the automatic-budget control. Do not change multiple variables between those runs. The profile writes a local manifest in the runtime logs folder; preserve it with the complete runtime logs.
 
 ## Comparing builds
 
