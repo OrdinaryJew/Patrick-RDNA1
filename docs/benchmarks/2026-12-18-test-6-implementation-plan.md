@@ -65,11 +65,11 @@ The new files are:
 - `Restore-Patrick-Test6Settings.ps1` — restores a selected settings backup.
 - `Run-Patrick-RDNA1-Experimental.ps1` — now accepts `-StreamPressureMarginPct`, records it in the profile, and refuses a nonzero margin unless the patched runtime marker is installed.
 
-The source patcher has not yet been executed against the locally reconstructed candidate. If its exact-source guards fail, stop; do not bypass them or manually force the patch. The runtime build is not claimed successful until the script completes and the new executable hash is recorded.
+The source patcher has not yet been executed against the locally reconstructed candidate. If its exact-source guards fail, stop; do not bypass them or manually force the patch. The runtime build is not claimed successful until the script completes and the new executable hash is recorded. The build script uses the Windows Python launcher (`py -3`) when available, falls back to `python`, archives any stale Test 6 candidate instead of stopping on it, and installs only after the source checks, unit tests, release build, and shader-deployment verification all succeed.
 
 ## Test 6 run
 
-After the runtime build and settings preparation succeed:
+From a fresh PowerShell window, first update the local checkout, then run the build/install script. It automatically prefers `py -3`, so the Windows Store `python.exe` alias is not required. Do not add a `-BuildOnly` argument:
 
 ```powershell
 cd "$env:USERPROFILE\Documents\GitHub\Patrick-RDNA1"
