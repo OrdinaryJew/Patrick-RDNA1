@@ -10,7 +10,7 @@ namespace PatrickLauncher.Wpf;
 internal static class RuntimeInstaller
 {
     private const string ResourceName = "PatrickLauncher.Wpf.RuntimeBundle.zip";
-    private const string RuntimeVersion = "vodka-nomesh-0.8.5-patrick-bundle-1";
+    private const string RuntimeVersion = "vodka-legacy-0.8.8-patrick-test-bundle-1";
     private static readonly string InstallRoot = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Patrick");
     internal static readonly string RuntimeRoot = Path.Combine(InstallRoot, "Runtimes", "VodkaNoMesh");
