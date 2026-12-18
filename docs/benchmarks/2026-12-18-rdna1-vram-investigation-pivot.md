@@ -132,3 +132,14 @@ At scene break 2, runtime FPS changed from 20.0 to 14.4; card use rose by 747 Mi
 Important caveat: the runtime automatically selected FSR and texture detail two levels below the title's choice. Full shadows were enabled, but this was not a native-upscaling/full-texture-detail quality baseline. Test 5's aggregate FPS is higher than Test 4's, but the runs are not controlled A/B comparisons and no code change explains the difference.
 
 **Next direction:** do not lower budgets further. Run a repeatable gameplay segment with fixed route and explicitly recorded quality settings, capturing PresentMon and runtime telemetry concurrently. If GPU execution remains dominant at comparable quality, profile expensive rendering passes and RDNA1 shader workload before modifying swapchain or allocator policy. If memory pressure tracks the slowdowns, isolate streaming/allocation behavior in a separate targeted experiment. Preserve full shadows and do not trade away visual quality for an FPS-only result. No renderer, allocator, or swapchain fix is claimed.
+
+
+## Test 6 implementation pivot — adaptive texture pressure was saturated
+
+The Test 1, 2, 3 and 5 runtime logs all report `card memory: streamed textures 2`. The pinned adaptive policy's maximum mip drop is also two levels. Because the title's requested drop and the adaptive drop are combined with `max`, the adaptive pressure levels could not request any coarser streamed mip than the player request in these runs. This explains why the pressure level could rise to 4 while card use still exceeded budget.
+
+Test 5 additionally reports zero kept mip textures and `slab_live_mb=0`; lowering the kept-mip cache or changing slab policy is therefore not the strongest next experiment. The major growing pools in the late samples were Geometry, Streamed and Copies, while AliasPool stayed near 1,397 MiB.
+
+The new Test 6 implementation uses a better base detail (`texture_detail=1`, one level down instead of two) and an opt-in 5% early pressure margin. At level 3, it drops the middle band one additional mip while keeping the nearest band at the selected one-level-down detail; level 4 remains the emergency all-band drop. Stream and card budgets remain automatic, and full shadows remain enabled.
+
+Implementation, source patch, build, settings preparation and rollback scripts are documented in [Test 6 — implementation plan](2026-12-18-test-6-implementation-plan.md). The runtime source patch is guarded and the build is not claimed complete until it passes the source checks, cardmem unit tests, release build and deployment verification.
