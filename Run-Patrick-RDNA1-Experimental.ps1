@@ -4,7 +4,7 @@ param(
     [string]$GameExe = '',
     [ValidateSet('series-s', 'series-x')]
     [string]$Console = 'series-s',
-    # Experimental: below the v0.8.8 automatic 2,400 MiB floor for 6-8 GiB cards.
+    # Default to the upstream automatic stream budget; pass a positive value only for controlled tests.
     [ValidateRange(0, 1048576)]
     [int]$StreamBudget = 0,
     [ValidateRange(0, 1048576)]
