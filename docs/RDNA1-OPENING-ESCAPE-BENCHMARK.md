@@ -55,7 +55,7 @@ The next test profile defaults to a 2,200 MiB stream budget, with the card budge
 
 The profile explicitly enables alias-pool sharing, packed small copies, and adaptive streaming pressure. Upstream already selects these automatically for supported small AMD cards; the explicit settings make the run reproducible. It also enables large-buffer/texture notes, copy-queue timing, and session watch. The 2,200 MiB setting may reduce texture detail or increase pop-in, so compare visual quality separately from performance.
 
-Run the same opening route at the same settings twice after shader warm-up. Then run \`-StreamBudget 0\` as the automatic-budget control. Do not change multiple variables between those runs. The profile writes a local manifest in the runtime logs folder; preserve it with the complete runtime logs.
+Run the same opening route at the same settings twice after shader warm-up. Then run `-StreamBudget 0` as the automatic-budget control. Do not change multiple variables between those runs. The profile writes a local manifest in the runtime logs folder; preserve it with the complete runtime logs.
 
 ## Comparing builds
 
