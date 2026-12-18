@@ -7,13 +7,17 @@ floor in pressure_tick, so a zero margin preserves upstream behavior exactly.
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path
 
-OLD_PRESSURE_SAMPLE = """    let card_floor = card.as_ref().map_or(0, Figures::pressure_floor);"""
-NEW_PRESSURE_SAMPLE = """    let card_floor = card
-        .as_ref()
-        .map_or(0, Figures::pressure_floor)
-        .max(card_pressure_limit(card, stream_margin_pct()));"""
+PRESSURE_SAMPLE_PATTERN = re.compile(
+    r"^(?P<indent>[ \\t]*)let card_floor = card\\.as_ref\\(\\)\\.map_or\\(0, Figures::pressure_floor\\);[ \\t]*$",
+    re.MULTILINE,
+)
+NEW_PRESSURE_SAMPLE = """{indent}let card_floor = card
+{indent}    .as_ref()
+{indent}    .map_or(0, Figures::pressure_floor)
+{indent}    .max(card_pressure_limit(card, stream_margin_pct()));"""
 
 OLD_BAND_DROP = """pub fn band_drop(band: u32) -> u32 {
     BAND_CALLS.fetch_add(1, Relaxed);
@@ -116,12 +120,15 @@ def apply(source: Path) -> None:
 
     if "fn streamed_drop(" in text or "fn test6_early_pressure_is_additive" in text:
         raise SystemExit("Test 6 patch is already present; refusing to apply it twice")
-    if text.count(OLD_PRESSURE_SAMPLE) != 1:
-        raise SystemExit("Expected exactly one pinned pressure_tick card-floor sample; source differs, no files changed")
+    pressure_matches = list(PRESSURE_SAMPLE_PATTERN.finditer(text))
+    if len(pressure_matches) != 1:
+        raise SystemExit(f"Expected exactly one pinned pressure_tick card-floor sample; found {len(pressure_matches)}, no files changed")
     if text.count(OLD_BAND_DROP) != 1:
         raise SystemExit("Expected exactly one pinned band_drop body; source differs, no files changed")
 
-    text = text.replace(OLD_PRESSURE_SAMPLE, NEW_PRESSURE_SAMPLE, 1)
+    text = PRESSURE_SAMPLE_PATTERN.sub(
+        lambda match: NEW_PRESSURE_SAMPLE.format(indent=match.group("indent")), text, count=1
+    )
     text = text.replace(OLD_BAND_DROP, NEW_BAND_DROP, 1)
 
     helper_anchor = "impl Default for Pressure {"
