@@ -6,10 +6,12 @@ param(
     [string]$Console = 'series-s',
     # Experimental: below the v0.8.8 automatic 2,400 MiB floor for 6-8 GiB cards.
     [ValidateRange(0, 1048576)]
-    [int]$StreamBudget = 2200,
+    [int]$StreamBudget = 0,
     [ValidateRange(0, 1048576)]
     [int]$CardBudget = 0,
-    [switch]$DebugDred
+    [switch]$DebugDred,
+    # Optional descriptor-capacity diagnostic; not enabled for normal runs.
+    [switch]$UncappedViews
 )
 $ErrorActionPreference = 'Stop'
 $launcher = Join-Path $RuntimeRoot 'Launch-LARP-NoMesh.ps1'
@@ -37,6 +39,7 @@ if ($GameExe) { $launchArgs.GameExe = $GameExe }
 if ($StreamBudget -gt 0) { $launchArgs.StreamBudget = $StreamBudget }
 if ($CardBudget -gt 0) { $launchArgs.CardBudget = $CardBudget }
 if ($DebugDred) { $launchArgs.DebugDred = $true }
+if ($UncappedViews) { $profileEnv['LARP_UNCAPPED_VIEWS'] = '1' }
 
 $logDir = Join-Path $RuntimeRoot 'logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
@@ -50,6 +53,9 @@ $runtimeMarker = (Get-Content (Join-Path $RuntimeRoot '.patrick-upstream-version
     "StartedLocal=$((Get-Date).ToString('o'))"
     "RuntimeMarker=$($runtimeMarker.Trim())"
     "VodkaExeVersion=$((Get-Item $vodkaExe).VersionInfo.FileVersion)"
+    "VodkaExeSHA256=$((Get-FileHash -LiteralPath $vodkaExe -Algorithm SHA256).Hash)"
+    "VodkaExeBytes=$((Get-Item $vodkaExe).Length)"
+    "UncappedViewsDiagnostic=$([bool]$UncappedViews)"
     "GPU=$($gpu.Name)"
     "DriverVersion=$($gpu.DriverVersion)"
     "OS=$([Environment]::OSVersion.VersionString)"
@@ -61,7 +67,7 @@ $runtimeMarker = (Get-Content (Join-Path $RuntimeRoot '.patrick-upstream-version
 ) + @($profileEnv.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) | Set-Content -LiteralPath $profileLog -Encoding UTF8
 
 Write-Host 'Patrick RDNA1 experimental memory profile' -ForegroundColor Cyan
-Write-Host "Stream budget: $(if ($StreamBudget) { "$StreamBudget MiB (aggressive test)" } else { 'upstream automatic' })"
+Write-Host "Stream budget: $(if ($StreamBudget) { "$StreamBudget MiB (explicit test)" } else { 'upstream automatic (recommended baseline)' })"
 Write-Host 'Alias pool sharing: forced on'
 Write-Host 'Packed small copies: forced on'
 Write-Host 'Adaptive streaming pressure: forced on'
@@ -69,7 +75,8 @@ Write-Host 'Host RAM floor: 768 MiB'
 Write-Host 'Large allocation and copy-queue diagnostics: enabled'
 Write-Host "Profile manifest: $profileLog" -ForegroundColor Yellow
 Write-Host 'Shadows: full (ShadowMode=0); card budget remains automatic.'
-Write-Host 'Texture detail may step down under pressure; this is a reversible experiment.'
+Write-Host 'Texture detail follows upstream adaptive pressure; this profile no longer forces an extra-low stream target.'
+if ($UncappedViews) { Write-Host 'WARNING: uncapped descriptor heap probe enabled; diagnostic only, may fail or destabilize some drivers.' -ForegroundColor Yellow }
 
 $exitCode = 0
 try {
