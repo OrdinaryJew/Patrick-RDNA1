@@ -1,0 +1,52 @@
+name: Patrick Bootstrapper Build
+
+on:
+  push:
+    branches: [main, feature/single-exe-bootstrapper]
+    paths:
+      - 'bootstrapper/**'
+      - 'Build-Bootstrapper.ps1'
+      - '.github/workflows/bootstrapper-build.yml'
+  pull_request:
+    paths:
+      - 'bootstrapper/**'
+      - 'Build-Bootstrapper.ps1'
+      - '.github/workflows/bootstrapper-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  build-bootstrapper:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish single-file Patrick.exe
+        run: |
+          dotnet publish bootstrapper/PatrickBootstrapper.csproj `
+            -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -o dist/bootstrapper
+          if (!(Test-Path 'dist/bootstrapper/Patrick.exe')) { throw 'Patrick.exe was not produced.' }
+
+      - name: Upload Patrick.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: Patrick-Bootstrapper-Windows-x64
+          path: dist/bootstrapper/Patrick.exe
+          if-no-files-found: error
+          retention-days: 30

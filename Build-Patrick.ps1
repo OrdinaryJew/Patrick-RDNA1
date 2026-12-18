@@ -1,0 +1,41 @@
+[CmdletBinding()]
+param()
+$ErrorActionPreference = "Stop"
+$Root = $PSScriptRoot
+$LauncherProject = Join-Path $Root "launcher\PatrickLauncher.Wpf.csproj"
+$RuntimeSource = Join-Path $Root "dist\Runtimes\VodkaNoMesh"
+$Work = Join-Path $Root "obj\patrick-bundle"
+$BundleRoot = Join-Path $Work "VodkaNoMesh"
+$RuntimeZip = Join-Path $Work "VodkaNoMesh-runtime.zip"
+$PublishDirectory = Join-Path ([Environment]::GetFolderPath("Desktop")) "Patrick-RDNA1"
+$PatrickExe = Join-Path $PublishDirectory "Patrick.exe"
+function Invoke-Native { param([string]$Command,[string[]]$Arguments) & $Command @Arguments; if ($LASTEXITCODE -ne 0) { throw "$Command failed with exit code $LASTEXITCODE." } }
+if (!(Test-Path $LauncherProject)) { throw "Existing WPF launcher project not found: $LauncherProject" }
+if (!(Test-Path (Join-Path $RuntimeSource "vodka.exe"))) { throw "Vodka NoMesh runtime not found: $RuntimeSource" }
+if (!(Test-Path (Join-Path $RuntimeSource "Launch-LARP-NoMesh.ps1"))) { throw "Launch-LARP-NoMesh.ps1 is missing from the runtime." }
+Write-Host "[1/3] Preparing embedded runtime bundle..." -ForegroundColor Yellow
+if (Test-Path $Work) { Remove-Item $Work -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $BundleRoot | Out-Null
+# Exclude generated caches/logs/data: they are recreated by the runtime and should remain user-local.
+$Excluded = @("cache", "data", "logs")
+Get-ChildItem -LiteralPath $RuntimeSource -Recurse -File | ForEach-Object {
+    $relative = $_.FullName.Substring($RuntimeSource.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar).Length).TrimStart([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+    $parts = $relative -split '[\\/]'
+    if (($parts | Where-Object { $Excluded -contains $_ }).Count -eq 0) {
+        $target = Join-Path $BundleRoot $relative
+        New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
+        Copy-Item -LiteralPath $_.FullName -Destination $target -Force
+    }
+}
+Compress-Archive -Path (Join-Path $BundleRoot '*') -DestinationPath $RuntimeZip -CompressionLevel Optimal
+$bundleMB = (Get-Item $RuntimeZip).Length / 1MB
+Write-Host ("Runtime bundle: {0:N1} MB" -f $bundleMB) -ForegroundColor Green
+Write-Host "[2/3] Publishing the original WPF Patrick launcher as one self-contained EXE..." -ForegroundColor Yellow
+New-Item -ItemType Directory -Force -Path $PublishDirectory | Out-Null
+Invoke-Native "dotnet" @("publish", $LauncherProject, "-c", "Release", "-r", "win-x64", "--self-contained", "true", "-p:PublishSingleFile=true", "-p:IncludeNativeLibrariesForSelfExtract=true", "-p:EnableCompressionInSingleFile=true", "-p:RuntimeBundlePath=$RuntimeZip", "-o", $PublishDirectory)
+Write-Host "[3/3] Verifying output..." -ForegroundColor Yellow
+if (!(Test-Path $PatrickExe)) { throw "Publish completed but Patrick.exe was not found: $PatrickExe" }
+$info = Get-Item $PatrickExe
+Write-Host "BUILD SUCCESSFUL" -ForegroundColor Green
+Write-Host "Executable: $PatrickExe" -ForegroundColor Cyan
+Write-Host ("Size: {0:N1} MB" -f ($info.Length / 1MB)) -ForegroundColor Cyan
