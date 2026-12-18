@@ -133,9 +133,9 @@ def apply(source: Path) -> None:
     text = text.replace(OLD_PRESSURE_FLOOR, NEW_PRESSURE_FLOOR, 1)
     text = text.replace(OLD_BAND_DROP, NEW_BAND_DROP, 1)
 
-    anchor = "/// The free space the streamed textures' heaps are held at while the"
+    anchor = "/// The least margin between the budget and the target."
     if text.count(anchor) != 1:
-        raise SystemExit("Could not locate the Figures helper insertion point; no files changed")
+        raise SystemExit("Could not locate the module-level helper insertion point; no files changed")
     text = text.replace(anchor, HELPERS + "\n" + anchor, 1)
 
     test_anchor = "    #[test]\n    fn zero_budget_skips_pressure_sampling_but_keeps_refusals()"
