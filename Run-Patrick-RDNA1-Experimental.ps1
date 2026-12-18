@@ -56,6 +56,7 @@ $runtimeMarker = (Get-Content (Join-Path $RuntimeRoot '.patrick-upstream-version
     "VodkaExeSHA256=$((Get-FileHash -LiteralPath $vodkaExe -Algorithm SHA256).Hash)"
     "VodkaExeBytes=$((Get-Item $vodkaExe).Length)"
     "UncappedViewsDiagnostic=$([bool]$UncappedViews)"
+    "Console=$Console"
     "GPU=$($gpu.Name)"
     "DriverVersion=$($gpu.DriverVersion)"
     "OS=$([Environment]::OSVersion.VersionString)"
@@ -74,7 +75,9 @@ Write-Host 'Adaptive streaming pressure: forced on'
 Write-Host 'Host RAM floor: 768 MiB'
 Write-Host 'Large allocation and copy-queue diagnostics: enabled'
 Write-Host "Profile manifest: $profileLog" -ForegroundColor Yellow
-Write-Host 'Shadows: full (ShadowMode=0); card budget remains automatic.'
+Write-Host "Console target: $Console"
+Write-Host "Card budget: $(if ($CardBudget -gt 0) { "$CardBudget MiB (explicit pressure test)" } else { 'automatic' })"
+Write-Host 'Shadows: full (ShadowMode=0)'
 Write-Host 'Texture detail follows upstream adaptive pressure; this profile no longer forces an extra-low stream target.'
 if ($UncappedViews) { Write-Host 'WARNING: uncapped descriptor heap probe enabled; diagnostic only, may fail or destabilize some drivers.' -ForegroundColor Yellow }
 
