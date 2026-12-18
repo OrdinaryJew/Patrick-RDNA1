@@ -109,6 +109,16 @@ catch {
         if (Test-Path (Join-Path $RuntimeRoot 'shader-replace')) { Remove-Item (Join-Path $RuntimeRoot 'shader-replace') -Recurse -Force }
         Copy-Item (Join-Path $Backup 'shader-replace') (Join-Path $RuntimeRoot 'shader-replace') -Recurse -Force
     }
+    foreach ($name in @('.patrick-upstream-version', 'BUILD-ID.txt', 'VERSION.txt', 'SOURCE-LEDGER.json')) {
+        $saved = Join-Path $Backup $name
+        $live = Join-Path $RuntimeRoot $name
+        if (Test-Path $saved) { Copy-Item $saved $live -Force }
+        elseif (Test-Path $live) { Remove-Item $live -Force }
+    }
+    foreach ($name in @('.patrick-test6-stream-pressure-margin', 'test6-runtime-build.txt')) {
+        $live = Join-Path $RuntimeRoot $name
+        if (Test-Path $live) { Remove-Item $live -Force }
+    }
     throw
 }
 
