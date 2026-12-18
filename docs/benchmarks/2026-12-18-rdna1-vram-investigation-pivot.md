@@ -105,3 +105,12 @@ The title requests more descriptor view slots than the portable host range. This
 - `Run-Patrick-RDNA1-Experimental.ps1`: profile manifest now records `Console`; console target and explicit/automatic card budget are printed accurately.
 - This document: updated diagnosis and Test 3 protocol.
 
+
+
+## Test 3 outcome — 5,600 MiB card-budget policy
+
+Test 3 was completed on the RX 5500 XT with automatic stream budget, `CardBudgetMiB=5600`, `ShadowMode=0`, and the runtime-reported Xbox Series S title profile. The full analysis is in [Test 3 — card-budget pressure and frame-pacing pivot](2026-12-18-test-3-present-pacing-pivot.md).
+
+The policy actively moved/reclaimed copies (final summary: 14,531 moved copies / 1,899 MiB) but did not hold card use to its 5,600 MiB policy value: the final summary reported 7,376 MiB card use and 1,776 MiB over budget. FPS fell to 7.4 at minute 8. Hitch records repeatedly showed 48.8–80.8 ms in `present_ms` with 0.0 ms `gpu_wait_ms` in representative samples. Therefore, do not continue lowering card budget as the next experiment. Restore automatic card budget and isolate Windows presentation/frame pacing with an OS-level PresentMon trace before changing swapchain or allocator behavior.
+
+This does not prove Present is the root cause. It is the strongest new measurement lead and needs independent OS-level correlation. No runtime binary or renderer algorithm was changed.
