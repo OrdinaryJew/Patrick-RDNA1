@@ -29,18 +29,18 @@ if ($hits.Count -ne 1) { throw "Expected exactly one texture_detail setting in $
 
 $index = $hits[0]
 $current = $lines[$index]
-if ($current -match '^\s*texture_detail\s*=\s*1 level down(?:\s*(?:#.*)?)
+if ($current -match '^\s*texture_detail\s*=\s*1 level down(?:\s*(?:#.*)?)$') {
     Write-Host 'Texture detail is already set to one level down. No change made.' -ForegroundColor Green
     Write-Host $current
     exit 0
 }
-if ($current -notmatch '^(\s*texture_detail\s*=\s*)2 levels down(\s*(?:#.*)?)
+if ($current -notmatch '^(\s*texture_detail\s*=\s*)2 levels down(\s*(?:#.*)?)$') {
     throw "Unexpected texture_detail syntax/value; no change made. Current line: $current"
 }
 
 $backup = "$SettingsPath.pre-test6-$(Get-Date -Format 'yyyyMMdd-HHmmss').bak"
 Copy-Item -LiteralPath $SettingsPath -Destination $backup -Force
-$lines[$index] = [regex]::Replace($current, '^(\s*texture_detail\s*=\s*)2 levels down(\s*(?:#.*)?)
+$lines[$index] = [regex]::Replace($current, '^(\s*texture_detail\s*=\s*)2 levels down(\s*(?:#.*)?)$', '${1}1 level down${2}')
 $updated = [string]::Join([Environment]::NewLine, $lines)
 [IO.File]::WriteAllText($SettingsPath, $updated, [System.Text.UTF8Encoding]::new($false))
 
@@ -55,13 +55,13 @@ Write-Host 'This changes the base streamed-texture drop from two levels to one. 
     Write-Host $current
     exit 0
 }
-if ($current -notmatch '^(\s*texture_detail\s*=\s*)2(\s*(?:#.*)?)$') {
+if ($current -notmatch '^(\s*texture_detail\s*=\s*)2 levels down(\s*(?:#.*)?)$') {
     throw "Unexpected texture_detail syntax/value; no change made. Current line: $current"
 }
 
 $backup = "$SettingsPath.pre-test6-$(Get-Date -Format 'yyyyMMdd-HHmmss').bak"
 Copy-Item -LiteralPath $SettingsPath -Destination $backup -Force
-$lines[$index] = [regex]::Replace($current, '^(\s*texture_detail\s*=\s*)2(\s*(?:#.*)?)$', '112')
+$lines[$index] = [regex]::Replace($current, '^(\s*texture_detail\s*=\s*)2 levels down(\s*(?:#.*)?)$', '${1}1 level down${2}')
 $updated = [string]::Join([Environment]::NewLine, $lines)
 [IO.File]::WriteAllText($SettingsPath, $updated, [System.Text.UTF8Encoding]::new($false))
 
@@ -77,7 +77,7 @@ Write-Host 'This changes the base streamed-texture drop from two levels to one. 
 
 $backup = "$SettingsPath.pre-test6-$(Get-Date -Format 'yyyyMMdd-HHmmss').bak"
 Copy-Item -LiteralPath $SettingsPath -Destination $backup -Force
-$lines[$index] = [regex]::Replace($current, '^(\s*texture_detail\s*=\s*)2(\s*(?:#.*)?)$', '112')
+$lines[$index] = [regex]::Replace($current, '^(\s*texture_detail\s*=\s*)2 levels down(\s*(?:#.*)?)$', '${1}1 level down${2}')
 $updated = [string]::Join([Environment]::NewLine, $lines)
 [IO.File]::WriteAllText($SettingsPath, $updated, [System.Text.UTF8Encoding]::new($false))
 
@@ -92,13 +92,13 @@ Write-Host 'This changes the base streamed-texture drop from two levels to one. 
     Write-Host $current
     exit 0
 }
-if ($current -notmatch '^(\s*texture_detail\s*=\s*)2(\s*(?:#.*)?)$') {
+if ($current -notmatch '^(\s*texture_detail\s*=\s*)2 levels down(\s*(?:#.*)?)$') {
     throw "Unexpected texture_detail syntax/value; no change made. Current line: $current"
 }
 
 $backup = "$SettingsPath.pre-test6-$(Get-Date -Format 'yyyyMMdd-HHmmss').bak"
 Copy-Item -LiteralPath $SettingsPath -Destination $backup -Force
-$lines[$index] = [regex]::Replace($current, '^(\s*texture_detail\s*=\s*)2(\s*(?:#.*)?)$', '112')
+$lines[$index] = [regex]::Replace($current, '^(\s*texture_detail\s*=\s*)2 levels down(\s*(?:#.*)?)$', '${1}1 level down${2}')
 $updated = [string]::Join([Environment]::NewLine, $lines)
 [IO.File]::WriteAllText($SettingsPath, $updated, [System.Text.UTF8Encoding]::new($false))
 
@@ -123,13 +123,13 @@ Write-Host 'This changes the base streamed-texture drop from two levels to one. 
     Write-Host $current
     exit 0
 }
-if ($current -notmatch '^(\s*texture_detail\s*=\s*)2(\s*(?:#.*)?)$') {
+if ($current -notmatch '^(\s*texture_detail\s*=\s*)2 levels down(\s*(?:#.*)?)$') {
     throw "Unexpected texture_detail syntax/value; no change made. Current line: $current"
 }
 
 $backup = "$SettingsPath.pre-test6-$(Get-Date -Format 'yyyyMMdd-HHmmss').bak"
 Copy-Item -LiteralPath $SettingsPath -Destination $backup -Force
-$lines[$index] = [regex]::Replace($current, '^(\s*texture_detail\s*=\s*)2(\s*(?:#.*)?)$', '112')
+$lines[$index] = [regex]::Replace($current, '^(\s*texture_detail\s*=\s*)2 levels down(\s*(?:#.*)?)$', '${1}1 level down${2}')
 $updated = [string]::Join([Environment]::NewLine, $lines)
 [IO.File]::WriteAllText($SettingsPath, $updated, [System.Text.UTF8Encoding]::new($false))
 
@@ -145,7 +145,7 @@ Write-Host 'This changes the base streamed-texture drop from two levels to one. 
 
 $backup = "$SettingsPath.pre-test6-$(Get-Date -Format 'yyyyMMdd-HHmmss').bak"
 Copy-Item -LiteralPath $SettingsPath -Destination $backup -Force
-$lines[$index] = [regex]::Replace($current, '^(\s*texture_detail\s*=\s*)2(\s*(?:#.*)?)$', '112')
+$lines[$index] = [regex]::Replace($current, '^(\s*texture_detail\s*=\s*)2 levels down(\s*(?:#.*)?)$', '${1}1 level down${2}')
 $updated = [string]::Join([Environment]::NewLine, $lines)
 [IO.File]::WriteAllText($SettingsPath, $updated, [System.Text.UTF8Encoding]::new($false))
 
@@ -160,13 +160,13 @@ Write-Host 'This changes the base streamed-texture drop from two levels to one. 
     Write-Host $current
     exit 0
 }
-if ($current -notmatch '^(\s*texture_detail\s*=\s*)2(\s*(?:#.*)?)$') {
+if ($current -notmatch '^(\s*texture_detail\s*=\s*)2 levels down(\s*(?:#.*)?)$') {
     throw "Unexpected texture_detail syntax/value; no change made. Current line: $current"
 }
 
 $backup = "$SettingsPath.pre-test6-$(Get-Date -Format 'yyyyMMdd-HHmmss').bak"
 Copy-Item -LiteralPath $SettingsPath -Destination $backup -Force
-$lines[$index] = [regex]::Replace($current, '^(\s*texture_detail\s*=\s*)2(\s*(?:#.*)?)$', '112')
+$lines[$index] = [regex]::Replace($current, '^(\s*texture_detail\s*=\s*)2 levels down(\s*(?:#.*)?)$', '${1}1 level down${2}')
 $updated = [string]::Join([Environment]::NewLine, $lines)
 [IO.File]::WriteAllText($SettingsPath, $updated, [System.Text.UTF8Encoding]::new($false))
 
