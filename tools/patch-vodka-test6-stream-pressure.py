@@ -134,9 +134,9 @@ def apply(source: Path) -> None:
         raise SystemExit("Could not locate the band helper insertion point; no files changed")
     text = text.replace(streamed_anchor, STREAMED_DROP + "\n" + streamed_anchor, 1)
 
-    test_anchor = "    #[test]\n    fn zero_budget_skips_pressure_sampling_but_keeps_refusals()"
+    test_anchor = "    #[test]\n    fn far_bands_are_thinned_first_and_the_nearest_last()"
     if text.count(test_anchor) != 1:
-        raise SystemExit("Could not locate the cardmem unit-test insertion point; no files changed")
+        raise SystemExit("Could not locate the first cardmem streaming-pressure test; no files changed")
     text = text.replace(test_anchor, TESTS + "\n" + test_anchor, 1)
 
     path.write_text(text, encoding="utf-8", newline="\n")
