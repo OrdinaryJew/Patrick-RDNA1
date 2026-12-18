@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Patrick</AssemblyName>
+    <ApplicationIcon>Patrick-Logo.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <InformationalVersion>0.1.0</InformationalVersion>
+    <RootNamespace>PatrickLauncher.Wpf</RootNamespace>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <!-- The nested PatrickLauncher.Wpf project is the retired Victory launcher. Keep its files
+       in the repository, but exclude them from this existing Vodka WPF application's build. -->
+  <ItemGroup>
+    <Resource Include="Patrick-Logo.ico" />
+    <Resource Include="Patrick-Logo.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="PatrickLauncher.Wpf/**/*.cs" />
+    <Page Remove="PatrickLauncher.Wpf/**/*.xaml" />
+    <ApplicationDefinition Remove="PatrickLauncher.Wpf/**/*.xaml" />
+    <EmbeddedResource Remove="PatrickLauncher.Wpf/**/*" />
+    <None Remove="PatrickLauncher.Wpf/**/*" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeBundlePath)' != '' and Exists('$(RuntimeBundlePath)')">
+    <EmbeddedResource Include="$(RuntimeBundlePath)" LogicalName="PatrickLauncher.Wpf.RuntimeBundle.zip" />
+  </ItemGroup>
+  <Target Name="RequireRuntimeBundleForPublish" BeforeTargets="PrepareForPublish">
+    <Error Condition="'$(RuntimeBundlePath)' == '' or !Exists('$(RuntimeBundlePath)')"
+           Text="RuntimeBundlePath is missing. Run Build-Patrick.ps1 so the Vodka NoMesh runtime is embedded." />
+  </Target>
+</Project>
