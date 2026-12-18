@@ -9,6 +9,9 @@ param(
     [int]$StreamBudget = 0,
     [ValidateRange(0, 1048576)]
     [int]$CardBudget = 0,
+    # Requires the Patrick Test 6 runtime build; 0 preserves the pinned v0.8.8 policy.
+    [ValidateRange(0, 25)]
+    [int]$StreamPressureMarginPct = 0,
     [switch]$DebugDred,
     # Optional descriptor-capacity diagnostic; not enabled for normal runs.
     [switch]$UncappedViews
@@ -18,12 +21,19 @@ $launcher = Join-Path $RuntimeRoot 'Launch-LARP-NoMesh.ps1'
 $vodkaExe = Join-Path $RuntimeRoot 'vodka.exe'
 if (-not (Test-Path -LiteralPath $launcher)) { throw "Vodka Legacy launcher not found: $launcher. Build and run Patrick once first." }
 if (-not (Test-Path -LiteralPath $vodkaExe)) { throw "Vodka runtime executable not found: $vodkaExe. Rebuild Patrick with the pinned runtime." }
+if ($StreamPressureMarginPct -gt 0) {
+    $test6Marker = Join-Path $RuntimeRoot '.patrick-test6-stream-pressure-margin'
+    if (-not (Test-Path -LiteralPath $test6Marker) -or (Get-Content -LiteralPath $test6Marker -Raw).Trim() -ne 'supported') {
+        throw "A nonzero stream-pressure margin requires the separately built Test 6 runtime. Build it with Build-Patrick-Test6Runtime.ps1 first."
+    }
+}
 
 # Supported by the pinned Vodka Legacy v0.8.8 source. These are session-scoped.
 $profileEnv = [ordered]@{
     LARP_ALIAS_SHARE = '1'
     LARP_PACK_COPIES = '1'
     LARP_STREAM_PRESSURE = '1'
+    LARP_STREAM_PRESSURE_MARGIN_PCT = [string]$StreamPressureMarginPct
     LARP_HOST_RAM_FLOOR_MB = '768'
     LARP_NOTE_BUFFERS = '1'
     LARP_CARD_TIMES = '1'
@@ -64,6 +74,7 @@ $runtimeMarker = (Get-Content (Join-Path $RuntimeRoot '.patrick-upstream-version
     "StreamBudgetMiB=$(if ($StreamBudget -gt 0) { $StreamBudget } else { 'automatic' })"
     "CardBudgetMiB=$(if ($CardBudget -gt 0) { $CardBudget } else { 'automatic' })"
     'ShadowMode=0'
+    "StreamPressureMarginPct=$StreamPressureMarginPct"
     'Environment:'
 ) + @($profileEnv.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) | Set-Content -LiteralPath $profileLog -Encoding UTF8
 
@@ -71,7 +82,8 @@ Write-Host 'Patrick RDNA1 experimental memory profile' -ForegroundColor Cyan
 Write-Host "Stream budget: $(if ($StreamBudget) { "$StreamBudget MiB (explicit test)" } else { 'upstream automatic (recommended baseline)' })"
 Write-Host 'Alias pool sharing: forced on'
 Write-Host 'Packed small copies: forced on'
-Write-Host 'Adaptive streaming pressure: forced on'
+Write-Host 'Adaptive streaming pressure: enabled for the RX 5500 XT'
+Write-Host "Early streaming-pressure margin: $StreamPressureMarginPct%"
 Write-Host 'Host RAM floor: 768 MiB'
 Write-Host 'Large allocation and copy-queue diagnostics: enabled'
 Write-Host "Profile manifest: $profileLog" -ForegroundColor Yellow
