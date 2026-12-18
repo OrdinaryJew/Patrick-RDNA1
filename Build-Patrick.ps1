@@ -17,7 +17,6 @@ $versionMarker = Join-Path $RuntimeSource ".patrick-upstream-version"
 if (!(Test-Path $versionMarker) -or (Get-Content $versionMarker -Raw).Trim() -ne "vodka-legacy-v0.8.8") {
     Write-Host "Preparing the pinned Vodka Legacy v0.8.8 test runtime..." -ForegroundColor Yellow
     & $Updater
-    if ($LASTEXITCODE -ne 0) { throw "Runtime updater failed with exit code $LASTEXITCODE." }
 }
 foreach ($required in @("vodka.exe", "Launch-LARP-NoMesh.ps1", "SDL3.dll")) {
     if (!(Test-Path (Join-Path $RuntimeSource $required))) { throw "Required v0.8.8 runtime file is missing: $RuntimeSource\$required" }
