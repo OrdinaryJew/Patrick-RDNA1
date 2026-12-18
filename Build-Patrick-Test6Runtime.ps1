@@ -1,11 +1,16 @@
 [CmdletBinding()]
 param(
-    [string]$PatrickRepo = $PSScriptRoot,
+    [string]$PatrickRepo = '',
     [string]$SourceRoot = (Join-Path $env:USERPROFILE 'Documents\GitHub\Patrick-Vodka-Test6'),
     [string]$RuntimeRoot = (Join-Path $env:LOCALAPPDATA 'Patrick\Runtimes\VodkaNoMesh')
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+# PSScriptRoot can be empty when evaluated in a parameter default on Windows PowerShell 5.1.
+if ([string]::IsNullOrWhiteSpace($PatrickRepo)) { $PatrickRepo = $PSScriptRoot }
+if ([string]::IsNullOrWhiteSpace($PatrickRepo)) { $PatrickRepo = (Get-Location).Path }
+$PatrickRepo = (Resolve-Path -LiteralPath $PatrickRepo).Path
 
 function Invoke-Checked {
     param([string]$Program, [string[]]$Arguments)
