@@ -3,7 +3,7 @@
 **Branch:** `patrick-lighting-vram-optimization`  
 **Target hardware:** Radeon RX 5500 XT 8 GB / Ryzen 5 3600 / 32 GB RAM  
 **Pinned baseline:** Patrick's Vodka Legacy v0.8.8 runtime, upstream Vodka commit `0f331e0875b1fec4acfb663a098a4d4bd7bc0fdc`  
-**Status:** source patch and build/deployment scripts committed; not yet built or validated on the user's PC.
+**Status:** revised additive source patch and build/deployment scripts committed; the prior patch failed two existing unit tests. The regression was corrected, but the revised patch has not yet been built or validated on the user's PC.
 
 ## The key discovery from Tests 1–5
 
@@ -53,7 +53,7 @@ References:
 - [Vodka issue #1236 — early streaming pressure near VRAM budget](https://github.com/skuza-oss/vodka/issues/1236)
 - [Original implementation commit 210198e](https://github.com/hodenbaer/vodka/commit/210198e26103994b05b4f9b96ccccbd283842b1e)
 
-The exact upstream commit is not blindly cherry-picked because Patrick's pinned v0.8.8 source has a different pressure implementation. The Patrick patch ports the policy to the pinned source's `Figures::pressure_floor` / `band_drop` path and adds unit tests.
+The exact upstream commit is not blindly cherry-picked because Patrick's pinned v0.8.8 source has a different pressure-sampling path. The Patrick patch now preserves the pinned `Figures::pressure_floor` unchanged and adds the optional margin as an additive floor in `pressure_tick`; the middle-band behavior is applied in `band_drop`. Unit tests cover both the unchanged legacy floor and the opt-in policy. The first patch incorrectly replaced the legacy floor, causing two existing card-memory tests to fail; that regression has been corrected in the patcher, but the revised patch still requires a fresh local build/test run.
 
 ## Build and install
 
