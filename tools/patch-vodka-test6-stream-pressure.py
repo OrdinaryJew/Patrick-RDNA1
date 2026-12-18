@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 PRESSURE_SAMPLE_PATTERN = re.compile(
-    r"^(?P<indent>[ \\t]*)let card_floor = card\\.as_ref\\(\\)\\.map_or\\(0, Figures::pressure_floor\\);[ \\t]*$",
+    r"^(?P<indent>[ \t]*)let card_floor = card\.as_ref\(\)\.map_or\(0, Figures::pressure_floor\);[ \t]*$",
     re.MULTILINE,
 )
 NEW_PRESSURE_SAMPLE = """{indent}let card_floor = card
