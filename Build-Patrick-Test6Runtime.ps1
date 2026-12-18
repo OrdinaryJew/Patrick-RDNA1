@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$PatrickRepo = (Split-Path -Parent $PSScriptRoot),
+    [string]$PatrickRepo = $PSScriptRoot,
     [string]$SourceRoot = (Join-Path $env:USERPROFILE 'Documents\GitHub\Patrick-Vodka-Test6'),
     [string]$RuntimeRoot = (Join-Path $env:LOCALAPPDATA 'Patrick\Runtimes\VodkaNoMesh')
 )
