@@ -114,3 +114,21 @@ Test 3 was completed on the RX 5500 XT with automatic stream budget, `CardBudget
 The policy actively moved/reclaimed copies (final summary: 14,531 moved copies / 1,899 MiB) but did not hold card use to its 5,600 MiB policy value: the final summary reported 7,376 MiB card use and 1,776 MiB over budget. FPS fell to 7.4 at minute 8. Hitch records repeatedly showed 48.8–80.8 ms in `present_ms` with 0.0 ms `gpu_wait_ms` in representative samples. Therefore, do not continue lowering card budget as the next experiment. Restore automatic card budget and isolate Windows presentation/frame pacing with an OS-level PresentMon trace before changing swapchain or allocator behavior.
 
 This does not prove Present is the root cause. It is the strongest new measurement lead and needs independent OS-level correlation. No runtime binary or renderer algorithm was changed.
+
+
+## Test 5 outcome — automatic budgets with PresentMon and runtime telemetry
+
+Test 5 was completed on the RX 5500 XT with automatic stream/card budgets, Xbox Series S profile, full shadows, and the same Vodka Legacy v0.8.8 executable hash. The profile exited with code 0. The full analysis is in [Test 5 — PresentMon and runtime telemetry analysis](2026-12-18-test-5-presentmon-analysis.md).
+
+PresentMon captured 8,299 game frames over approximately 7m32s:
+- Mean frame time 54.47 ms (18.36 FPS); median 52.49 ms; P95 85.38 ms.
+- Median GPU busy 52.44 ms and median GPU time 52.63 ms, versus median GPU wait 0.12 ms.
+- Per-minute average FPS declined from 29.2 in the first capture minute to 14.0 in minute 5 and 11.9 in minute 6, with partial recovery to 15.2 in minute 7.
+
+The runtime telemetry independently shows card use rising above the 6,630 MiB reported budget: 7,065 MiB at the minute-5 sample, 7,161 MiB at minute 6, and 7,148 MiB at minute 7. Shared GPU memory reached 2,056 MiB. At a later card-memory summary, use was 7,175 MiB against 6,630 MiB; 11,265 copies / 1,518 MiB had been moved, 66 dropped, and 369 had no room. This policy is active but is not a hard cap.
+
+At scene break 2, runtime FPS changed from 20.0 to 14.4; card use rose by 747 MiB, streamed textures by 494 MiB, geometry by 344 MiB, and retirement-queue objects by 299. The later frame-time decline and high GPU busy suggest substantial GPU execution workload, while memory pressure may compound it. Neither telemetry stream proves a single root cause or a permanent leak.
+
+Important caveat: the runtime automatically selected FSR and texture detail two levels below the title's choice. Full shadows were enabled, but this was not a native-upscaling/full-texture-detail quality baseline. Test 5's aggregate FPS is higher than Test 4's, but the runs are not controlled A/B comparisons and no code change explains the difference.
+
+**Next direction:** do not lower budgets further. Run a repeatable gameplay segment with fixed route and explicitly recorded quality settings, capturing PresentMon and runtime telemetry concurrently. If GPU execution remains dominant at comparable quality, profile expensive rendering passes and RDNA1 shader workload before modifying swapchain or allocator policy. If memory pressure tracks the slowdowns, isolate streaming/allocation behavior in a separate targeted experiment. Preserve full shadows and do not trade away visual quality for an FPS-only result. No renderer, allocator, or swapchain fix is claimed.
