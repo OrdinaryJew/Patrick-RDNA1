@@ -88,6 +88,8 @@ try {
     if (Test-Path $LiveShaders) { Remove-Item $LiveShaders -Recurse -Force }
     Copy-Item $BuiltShaders $LiveShaders -Recurse -Force
     Copy-Item (Join-Path $SourceRoot 'candidate-test6.json') (Join-Path $RuntimeRoot 'SOURCE-LEDGER.json') -Force
+    Set-Content -LiteralPath (Join-Path $RuntimeRoot 'BUILD-ID.txt') -Value $env:VODKA_BUILD_ID -Encoding ASCII
+    Set-Content -LiteralPath (Join-Path $RuntimeRoot 'VERSION.txt') -Value 'patrick-test6-stream-pressure-margin' -Encoding ASCII
     Set-Content -LiteralPath (Join-Path $RuntimeRoot '.patrick-upstream-version') -Value 'patrick-test6-stream-pressure-margin' -Encoding ASCII
     Set-Content -LiteralPath (Join-Path $RuntimeRoot '.patrick-test6-stream-pressure-margin') -Value 'supported' -Encoding ASCII
     $manifest = @(
@@ -99,6 +101,8 @@ try {
         "BuildId=$env:VODKA_BUILD_ID"
         "VodkaExeSHA256=$((Get-FileHash $BuiltExe -Algorithm SHA256).Hash)"
         "VodkaExeBytes=$((Get-Item $BuiltExe).Length)"
+        "BaseSourceTree=afb2758358de1e55bb12284484bfd3d0a811c8c9"
+        "PatchedCardmemSHA256=$((Get-FileHash (Join-Path $Candidate 'crates\larp-gpu\src\cardmem.rs') -Algorithm SHA256).Hash)"
         "BaselineBackup=$Backup"
     )
     $manifest | Set-Content -LiteralPath (Join-Path $RuntimeRoot 'test6-runtime-build.txt') -Encoding UTF8
