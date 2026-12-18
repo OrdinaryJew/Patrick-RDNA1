@@ -29,6 +29,7 @@ $profileEnv = [ordered]@{
     LARP_CARD_TIMES = '1'
     LARP_SESSION_WATCH = '1'
 }
+if ($UncappedViews) { $profileEnv['LARP_UNCAPPED_VIEWS'] = '1' }
 $oldEnv = @{}
 foreach ($name in $profileEnv.Keys) {
     $oldEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
@@ -39,7 +40,6 @@ if ($GameExe) { $launchArgs.GameExe = $GameExe }
 if ($StreamBudget -gt 0) { $launchArgs.StreamBudget = $StreamBudget }
 if ($CardBudget -gt 0) { $launchArgs.CardBudget = $CardBudget }
 if ($DebugDred) { $launchArgs.DebugDred = $true }
-if ($UncappedViews) { $profileEnv['LARP_UNCAPPED_VIEWS'] = '1' }
 
 $logDir = Join-Path $RuntimeRoot 'logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
