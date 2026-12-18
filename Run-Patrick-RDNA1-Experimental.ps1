@@ -4,40 +4,85 @@ param(
     [string]$GameExe = '',
     [ValidateSet('series-s', 'series-x')]
     [string]$Console = 'series-s',
+    # Experimental: below the v0.8.8 automatic 2,400 MiB floor for 6-8 GiB cards.
     [ValidateRange(0, 1048576)]
-    [int]$StreamBudget = 0,
+    [int]$StreamBudget = 2200,
     [ValidateRange(0, 1048576)]
     [int]$CardBudget = 0,
     [switch]$DebugDred
 )
-
 $ErrorActionPreference = 'Stop'
 $launcher = Join-Path $RuntimeRoot 'Launch-LARP-NoMesh.ps1'
-if (-not (Test-Path -LiteralPath $launcher)) {
-    throw "Vodka Legacy launcher not found: $launcher. Build and run Patrick once first."
-}
+$vodkaExe = Join-Path $RuntimeRoot 'vodka.exe'
+if (-not (Test-Path -LiteralPath $launcher)) { throw "Vodka Legacy launcher not found: $launcher. Build and run Patrick once first." }
+if (-not (Test-Path -LiteralPath $vodkaExe)) { throw "Vodka runtime executable not found: $vodkaExe. Rebuild Patrick with the pinned runtime." }
 
-# Keep the upstream-recommended WDDM residency policy explicit and reproducible.
-$env:LARP_RESIDENCY_PRIORITY = '1'
-$env:LARP_RESIDENCY_ALIAS_POOL = '1'
-$env:LARP_SESSION_WATCH = '1'
-
-$launchArgs = @{
-    Console = $Console
-    ShadowMode = '0' # Full shadow meshes; avoid modes that omit shadow geometry.
+# Supported by the pinned Vodka Legacy v0.8.8 source. These are session-scoped.
+$profileEnv = [ordered]@{
+    LARP_ALIAS_SHARE = '1'
+    LARP_PACK_COPIES = '1'
+    LARP_STREAM_PRESSURE = '1'
+    LARP_HOST_RAM_FLOOR_MB = '768'
+    LARP_NOTE_BUFFERS = '1'
+    LARP_CARD_TIMES = '1'
+    LARP_SESSION_WATCH = '1'
 }
+$oldEnv = @{}
+foreach ($name in $profileEnv.Keys) {
+    $oldEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+    [Environment]::SetEnvironmentVariable($name, $profileEnv[$name], 'Process')
+}
+$launchArgs = @{ Console = $Console; ShadowMode = '0' }
 if ($GameExe) { $launchArgs.GameExe = $GameExe }
 if ($StreamBudget -gt 0) { $launchArgs.StreamBudget = $StreamBudget }
 if ($CardBudget -gt 0) { $launchArgs.CardBudget = $CardBudget }
 if ($DebugDred) { $launchArgs.DebugDred = $true }
 
-Write-Host 'Patrick RDNA1 controlled test profile' -ForegroundColor Cyan
-Write-Host 'Shadows: full (ShadowMode=0)'
-Write-Host 'WDDM residency priority: enabled'
-Write-Host 'Shared alias-pool priority: enabled'
-Write-Host 'Session watch: enabled'
-Write-Host ("Stream budget: {0}" -f $(if ($StreamBudget) { "$StreamBudget MB" } else { 'upstream automatic' }))
-Write-Host ("Card budget: {0}" -f $(if ($CardBudget) { "$CardBudget MB" } else { 'upstream automatic' }))
-Write-Host 'No forced system-memory allocation or unverified AMD shader override is applied.'
-& $launcher @launchArgs
-exit $LASTEXITCODE
+$logDir = Join-Path $RuntimeRoot 'logs'
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$profileLog = Join-Path $logDir "patrick-rdna1-profile-$stamp.txt"
+$gpu = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -notmatch 'Basic Display|Microsoft' } | Select-Object -First 1
+$runtimeMarker = (Get-Content (Join-Path $RuntimeRoot '.patrick-upstream-version') -Raw -ErrorAction SilentlyContinue)
+@(
+    'Patrick RDNA1 experimental memory profile'
+    "StartedLocal=$((Get-Date).ToString('o'))"
+    "RuntimeMarker=$($runtimeMarker.Trim())"
+    "VodkaExeVersion=$((Get-Item $vodkaExe).VersionInfo.FileVersion)"
+    "GPU=$($gpu.Name)"
+    "DriverVersion=$($gpu.DriverVersion)"
+    "OS=$([Environment]::OSVersion.VersionString)"
+    "Processor=$((Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Name))"
+    "StreamBudgetMiB=$(if ($StreamBudget -gt 0) { $StreamBudget } else { 'automatic' })"
+    "CardBudgetMiB=$(if ($CardBudget -gt 0) { $CardBudget } else { 'automatic' })"
+    'ShadowMode=0'
+    'Environment:'
+) + @($profileEnv.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) | Set-Content -LiteralPath $profileLog -Encoding UTF8
+
+Write-Host 'Patrick RDNA1 experimental memory profile' -ForegroundColor Cyan
+Write-Host "Stream budget: $(if ($StreamBudget) { "$StreamBudget MiB (aggressive test)" } else { 'upstream automatic' })"
+Write-Host 'Alias pool sharing: forced on'
+Write-Host 'Packed small copies: forced on'
+Write-Host 'Adaptive streaming pressure: forced on'
+Write-Host 'Host RAM floor: 768 MiB'
+Write-Host 'Large allocation and copy-queue diagnostics: enabled'
+Write-Host "Profile manifest: $profileLog" -ForegroundColor Yellow
+Write-Host 'Shadows: full (ShadowMode=0); card budget remains automatic.'
+Write-Host 'Texture detail may step down under pressure; this is a reversible experiment.'
+
+$exitCode = 0
+try {
+    & $launcher @launchArgs
+    if ($null -ne $LASTEXITCODE) { $exitCode = $LASTEXITCODE }
+}
+finally {
+    foreach ($name in $profileEnv.Keys) {
+        [Environment]::SetEnvironmentVariable($name, $oldEnv[$name], 'Process')
+    }
+    Add-Content -LiteralPath $profileLog -Value @(
+        "FinishedLocal=$((Get-Date).ToString('o'))"
+        "ExitCode=$exitCode"
+    ) -Encoding UTF8
+}
+exit $exitCode
