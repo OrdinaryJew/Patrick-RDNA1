@@ -55,7 +55,7 @@ For the 600-second capture:
 - Do not change settings or open the F10 menu during capture.
 - Record a video at the same scene/camera/lighting as Test 6 where possible. Include a beach/terrain pass, an indoor bright-window scene, water/reflections, night lighting and close texture detail if practical.
 
-The runner records `LARP_TEXTURE_BIAS=auto` and `LARP_HAIR_TILE_SHADOWS=on` for the selected visual fixes. The primary run deliberately leaves `LARP_GPU_TIMING` unset: GPU timestamp collection can add synchronization overhead and contaminate the performance comparison. The default runner enables supported low-overhead host, card-memory and hitch diagnostics. A separate optional diagnostic pass can use `-GpuTiming` after the primary benchmark if deeper GPU phase timings are needed; do not compare its FPS directly with the primary run.
+The runner records `LARP_HAIR_TILE_SHADOWS=on` for the selected visual fix; texture mip bias is left unchanged from Test 6. The primary run deliberately leaves `LARP_GPU_TIMING` unset: GPU timestamp collection can add synchronization overhead and contaminate the performance comparison. The default runner enables supported low-overhead host, card-memory and hitch diagnostics. A separate optional diagnostic pass can use `-GpuTiming` after the primary benchmark if deeper GPU phase timings are needed; do not compare its FPS directly with the primary run.
 
 ## 5. Collect results
 
