@@ -218,6 +218,7 @@ $requiredVendorExceptions = @(
     '("ffx.rs", "Library::Amd => {")',
     '("fsr.rs", "pub fn prepare() -> Result<String, String> { prepare_for(ffx::Library::Amd) }")',
     '("fsr.rs", "pub fn ready() -> bool { ready_for(ffx::Library::Amd) }")',
+    '("fsr.rs", "pub fn version() -> Option<String> { version_for(ffx::Library::Amd) }")',
     '("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };")',
     '("dlssfg.rs", "_ => crate::ffx::Library::Amd,")',
     '("dlssfg.rs", "let amd = crate::ffx::Library::Amd;")',
@@ -257,6 +258,10 @@ try {
         if (-not (Test-Path (Join-Path $Candidate 'target\ffx-fg-v2.4.0\stock') -PathType Container)) {
             throw 'The verified FidelityFX SDK cache was not created.'
         }
+
+        Write-Host "[6a] Running the focused vendor-policy preflight before the full test suite..." -ForegroundColor Cyan
+        Invoke-Checked cargo @('test','--locked','-p','larp-gpu','vendor::tests::only_vendor_module_selects_host_policy','--','--exact','--test-threads=1')
+        Write-Host 'Vendor-policy preflight passed; proceeding to the complete selected Rust test suites.' -ForegroundColor Green
 
         Write-Host "[6/7] Running the complete selected Rust test suites..." -ForegroundColor Cyan
         $env:PYTHON = $PythonExecutable
