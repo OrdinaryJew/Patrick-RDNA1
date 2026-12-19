@@ -214,16 +214,16 @@ Write-Host 'Applied Python interpreter handoff to prepared evidence.rs.' -Foregr
 $vendorSource = Get-Content -LiteralPath (Join-Path $Candidate 'crates\larp-gpu\src\vendor.rs') -Raw
 $requiredVendorExceptions = @(
     '("ffx.rs", "Amd,")',
-    '("ffx.rs", "Library::Amd => ""FSR"",")',
+    '("ffx.rs", "Library::Amd => "FSR",")',
     '("ffx.rs", "Library::Amd => {")',
     '("fsr.rs", "pub fn prepare() -> Result<String, String> { prepare_for(ffx::Library::Amd) }")',
     '("fsr.rs", "pub fn ready() -> bool { ready_for(ffx::Library::Amd) }")',
     '("fsr.rs", "pub fn version() -> Option<String> { version_for(ffx::Library::Amd) }")',
-    '("fsrfg.rs", "let host = crate::host::host().filter(|_| library == ffx::Library::Amd && wanted.any());"),
+    '("fsrfg.rs", "let host = crate::host::host().filter(|_| library == ffx::Library::Amd && wanted.any());")',
     '("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };")',
     '("dlssfg.rs", "_ => crate::ffx::Library::Amd,")',
     '("dlssfg.rs", "let amd = crate::ffx::Library::Amd;")',
-    '("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },"),
+    '("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },")'
 )
 foreach ($requiredException in $requiredVendorExceptions) {
     if (-not $vendorSource.Contains($requiredException)) {
