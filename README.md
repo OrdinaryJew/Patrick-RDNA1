@@ -70,7 +70,14 @@ The implementation has distinct host mesh-shader and compute-based translation p
 
 ## Development
 
-Experimental work belongs on descriptive feature branches, not directly on `main`. See [Development Workflow](docs/development-workflow.md) for the review and testing process, [Development Log](docs/development-log.md) for the development history, and the [Benchmark Index](docs/benchmarks/README.md) for one report per numbered hardware test.
+Experimental work belongs on descriptive feature branches, not directly on `main`.
+
+**Development and testing dashboard:** [Development](docs/development.md) — a consolidated Test 1–8 history, benchmark/FPS summary, current Test 8 status, and links to the detailed reports.
+
+- [Benchmark Index](docs/benchmarks/README.md) — authoritative numbered hardware-test index.
+- [Development Workflow](docs/development-workflow.md) — branch, review and testing process.
+- [Development Log](docs/development-log.md) — chronological development history.
+- [Test 8 plan](docs/TEST-8-RENDER-MEMORY-PLAN.md) — source pins, selected patches, exclusions and validation protocol.
 
 ## Asset and data policy
 
