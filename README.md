@@ -87,3 +87,18 @@ The pre-commit hook also runs the policy check when installed. The asset policy 
 ## Current status and limitations
 
 This is an active research fork, not a claim of complete RDNA1 or mesh-shader support. The supported instruction set and runtime behavior must be verified against the current source, tests, and real hardware. Rendering changes should include a reproducible test description and measured results where possible.
+
+
+## Test 8 — canonical candidate
+
+The single active Test 8 candidate is the pinned Vodka Legacy 0.8.0 development integration on [`patrick-test8`](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/patrick-test8). It is based on the Test 6 baseline branch, not the failed Test 7 allocator experiment.
+
+- Build: [`Build-Patrick-Test8Runtime.ps1`](Build-Patrick-Test8Runtime.ps1)
+- Run: [`Run-Patrick-Test8.ps1`](Run-Patrick-Test8.ps1)
+- Collect: [`Collect-Patrick-Test8Results.ps1`](Collect-Patrick-Test8Results.ps1)
+- Technical plan and patch selection: [`docs/TEST-8-RENDER-MEMORY-PLAN.md`](docs/TEST-8-RENDER-MEMORY-PLAN.md)
+- Test 6 comparison baseline: [`docs/benchmarks/2026-12-19-test-6-baseline-for-test-8.md`](docs/benchmarks/2026-12-19-test-6-baseline-for-test-8.md)
+
+The separate LumeGX-RDNA1 1.0.8 branch was reviewed as an alternative reference runtime. It is not merged into this candidate: it has a different runtime lineage, launch/build assumptions, memory policy and cache behavior. Its findings are documented in the Test 8 plan, but combining its implementation with Vodka Legacy would not be a safe or interpretable test.
+
+Test 8 is still an unvalidated development candidate. Passing source tests and building the executable do not establish RX 5500 XT gameplay, visual correctness, VRAM improvement, or higher FPS.
