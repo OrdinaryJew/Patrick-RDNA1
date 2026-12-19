@@ -75,6 +75,15 @@ function Invoke-PythonChecked {
     Invoke-Checked $PythonCommand ($PythonPrefix + $Arguments) -Capture:$Capture
 }
 
+# Resolve the actual interpreter executable once. Rust's integration tests spawn
+# Python directly, so the launcher alias ("py") alone is not sufficient.
+$PythonExecutableLines = Invoke-PythonChecked @('-c','import sys; print(sys.executable)') -Capture
+$PythonExecutable = $PythonExecutableLines[-1].Trim()
+if (-not (Test-Path -LiteralPath $PythonExecutable -PathType Leaf)) {
+    throw "Python reported a missing executable path: $PythonExecutable"
+}
+Write-Host "Python executable: $PythonExecutable" -ForegroundColor DarkGray
+
 foreach ($tool in @('git','cargo')) {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
         throw "Required tool not found: $tool"
@@ -204,6 +213,7 @@ if (-not (Test-Path $VerifyScript -PathType Leaf)) {
 Write-Host "[5/7] Fetching and hash-verifying the pinned FidelityFX SDK..." -ForegroundColor Cyan
 $previousFfxDir = $env:LARP_FFX_DIR
 $previousBuildId = $env:VODKA_BUILD_ID
+$previousPython = $env:PYTHON
 try {
     # The SDK fetcher writes to target\ffx-fg-v2.4.0\stock. Remove any inherited
     # override so Cargo cannot silently consume a stale SDK directory elsewhere.
@@ -216,6 +226,7 @@ try {
         }
 
         Write-Host "[6/7] Running the complete selected Rust test suites..." -ForegroundColor Cyan
+        $env:PYTHON = $PythonExecutable
         Invoke-Checked cargo @('test','--locked','-p','larp','-p','larp-game','-p','larp-gpu','-p','larp-shader','-p','larp-hle')
 
         $buildDate = (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss')
@@ -286,5 +297,10 @@ finally {
         Remove-Item Env:VODKA_BUILD_ID -ErrorAction SilentlyContinue
     } else {
         $env:VODKA_BUILD_ID = $previousBuildId
+    }
+    if ($null -eq $previousPython) {
+        Remove-Item Env:PYTHON -ErrorAction SilentlyContinue
+    } else {
+        $env:PYTHON = $previousPython
     }
 }
