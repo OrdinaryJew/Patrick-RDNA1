@@ -114,7 +114,7 @@
          // Never let reserve threads raise the retirement threshold.
          steady: in_world.map_or(steady, |n| n.clamp(1, initial.max(1))),
          initial,
--        spawn: if recover && asked.is_none() { limits.1.min(8) } else { steady },
+-        spawn: if recover && asked.is_none() { limits.1 } else { initial },
 +        spawn: if recover && asked.is_none() {
 +            limits.1.min(8)
 +        } else if asked.is_some() {
@@ -183,10 +183,7 @@
 +    let selected = policy();
 +    pack_copies_for(selected.vendor == Vendor::Amd, selected.translator.wine, budget, share_under)
 +}
-@@ -614,6 +614,19 @@
- mod tests {
-     use super::*;
- 
+@@ -617,3 +617,16 @@
 +    #[test]
 +    fn card_copy_packing_is_native_amd_only_and_budget_gated() {
 +        for (amd, wine, budget, expected) in [
@@ -201,8 +198,8 @@
 +    }
 +
      #[test]
-     fn new_mappings_default_to_copy_ordering_only_on_amd() {
- 
+     fn portable_layout_on_wine_and_radeon() {
+     {
 --- a/crates/larp-gpu/src/cardmem.rs
 +++ b/crates/larp-gpu/src/cardmem.rs
 @@ -1674,14 +1674,10 @@
