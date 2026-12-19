@@ -99,7 +99,7 @@ The single active Test 8 candidate is the pinned Vodka Legacy 0.8.0 development 
 - Technical plan and patch selection: [`docs/TEST-8-RENDER-MEMORY-PLAN.md`](docs/TEST-8-RENDER-MEMORY-PLAN.md)
 - Test 6 comparison baseline: [`docs/benchmarks/2026-12-19-test-6-baseline-for-test-8.md`](docs/benchmarks/2026-12-19-test-6-baseline-for-test-8.md)
 
-The separate LumeGX-RDNA1 1.0.8 branch was reviewed as an alternative reference runtime. It is not merged into this candidate: it has a different runtime lineage, launch/build assumptions, memory policy and cache behavior. Its findings are documented in the Test 8 plan, but combining its implementation with Vodka Legacy would not be a safe or interpretable test.
+The separate LumeGX-RDNA1 1.0.8 project was reviewed as an alternative reference runtime. It is not merged into this candidate: it has a different runtime lineage, launch/build assumptions, memory policy and cache behavior. Its findings are documented in the Test 8 plan, but combining its implementation with Vodka Legacy would not be a safe or interpretable test.
 
 Test 8 is still an unvalidated development candidate. Passing source tests and building the executable do not establish RX 5500 XT gameplay, visual correctness, VRAM improvement, or higher FPS. The run profile enables the RDNA1 pixel-shader waterfall-preservation switch; see [Test 8 instructions](README-TEST8.md).
 
