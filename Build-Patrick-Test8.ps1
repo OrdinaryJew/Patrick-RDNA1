@@ -259,6 +259,11 @@ if ([regex]::Matches($hostSource, [regex]::Escape($oldHostCheck)).Count -ne 1) {
     throw 'Could not uniquely locate the direct AMD vendor-ID check in host.rs.'
 }
 $hostSource = $hostSource.Replace($oldHostCheck, 'let is_amd = crate::vendor::is_amd_id(desc.VendorId);')
+$oldVendorCheck = 'self.vendor_id == Some(0x1002)'
+if ([regex]::Matches($hostSource, [regex]::Escape($oldVendorCheck)).Count -ne 1) {
+    throw 'Could not uniquely locate the remaining direct AMD vendor-ID comparison in host.rs.'
+}
+$hostSource = $hostSource.Replace($oldVendorCheck, 'self.vendor_id.is_some_and(crate::vendor::is_amd_id)')
 Set-Content -LiteralPath $hostPath -Value $hostSource -Encoding UTF8 -NoNewline
 $vendorSource = Get-Content -LiteralPath $vendorPath -Raw
 
