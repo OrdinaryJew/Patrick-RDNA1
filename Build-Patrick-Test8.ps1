@@ -382,7 +382,9 @@ $scannerConstants = [regex]::Matches($vendorSource, '(?m)^(?:pub\(crate\) )?cons
 if ($scannerConstants.Count -ne 3) {
     throw 'Could not extract all three vendor constants.'
 }
-$scannerSource = (($scannerConstants | ForEach-Object { $_.Value }) -join "`n") + "`n#[cfg(test)] mod tests { use super::*;`n" + $vendorSource.Substring($scannerIndex)
+$scannerEnd = $vendorSource.IndexOf("`n}", $scannerIndex)
+if ($scannerEnd -lt 0) { throw "Could not locate the scanner test module closing brace." }
+$scannerSource = (($scannerConstants | ForEach-Object { $_.Value }) -join "`n") + "`n#[cfg(test)] mod tests { use super::*;`n" + $vendorSource.Substring($scannerIndex, $scannerEnd + 2 - $scannerIndex)
 $scannerDir = Join-Path ([IO.Path]::GetTempPath()) ("patrick-vendor-lint-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $scannerDir | Out-Null
 $oldManifestDir = $env:CARGO_MANIFEST_DIR
