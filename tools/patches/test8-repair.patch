@@ -72,7 +72,7 @@
 +
      #[test]
      fn portable_layout_on_wine_and_radeon() {
-@@ -1250,6 +1306,12 @@
+@@ -1250,6 +1306,13 @@
      fn only_vendor_module_selects_host_policy() {
          use std::{fs, path::Path};
          // Each exact exception can occur only once.
@@ -80,6 +80,7 @@
              // Exact existing selector reads and publication sites.
 +            // FidelityFX library enum, not a host-vendor policy selector.
 +            ("ffx.rs", "Amd,"),
+            ("ffx.rs", "Library::Amd => \"FSR\","),
 +            ("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),
 +            ("dlssfg.rs", "_ => crate::ffx::Library::Amd,"),
 +            ("dlssfg.rs", "let amd = crate::ffx::Library::Amd;"),
