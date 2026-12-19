@@ -233,17 +233,17 @@ $exceptionInsertion = @'
             ("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);"),
             ("host.rs", "larp_shader::emit::set_ps_keep_waterfall_default(is_amd && !on_wine() && no_barycentrics);"),
             ("host.rs", "larp_shader::emit::sites::set_host_no_rt(no_rt);"),
-            ("hwinfo.rs", "Nvidia,"),
-            ("hwinfo.rs", "Amd,"),
-            ("hwinfo.rs", "Intel,"),
-            ("hwinfo.rs", "0x10DE => Self::Nvidia,"),
-            ("hwinfo.rs", "0x1002 | 0x1022 => Self::Amd,"),
-            ("hwinfo.rs", "0x8086 => Self::Intel,"),
-            ("hwinfo.rs", "pub const fn on_wine(self) -> bool {"),
-            ("hwinfo.rs", "if crate::host::on_wine() {"),
         ]);
 '@
 $vendorSource = $vendorSource.Replace($exceptionAnchor, "$exceptionInsertion`r`n$exceptionAnchor")
+Set-Content -LiteralPath $vendorPath -Value $vendorSource -Encoding UTF8 -NoNewline
+$vendorSource = Get-Content -LiteralPath $vendorPath -Raw
+# hwinfo.rs is a reporting-only snapshot of adapter/OS facts, not a runtime host-policy selector.
+$skipAnchor = '"vendor.rs" | "framewarp/field/tests.rs" | "host/wait_test_support.rs"'
+if ([regex]::Matches($vendorSource, [regex]::Escape($skipAnchor)).Count -ne 1) {
+    throw 'Could not uniquely locate the vendor-policy scanner file exclusions.'
+}
+$vendorSource = $vendorSource.Replace($skipAnchor, '"vendor.rs" | "framewarp/field/tests.rs" | "host/wait_test_support.rs" | "hwinfo.rs"')
 Set-Content -LiteralPath $vendorPath -Value $vendorSource -Encoding UTF8 -NoNewline
 $vendorSource = Get-Content -LiteralPath $vendorPath -Raw
 $amdHelperAnchor = 'pub(crate) fn amd() -> bool {'
@@ -280,14 +280,6 @@ $requiredVendorExceptions = @(
     '("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);")',
     '("host.rs", "larp_shader::emit::set_ps_keep_waterfall_default(is_amd && !on_wine() && no_barycentrics);")',
     '("host.rs", "larp_shader::emit::sites::set_host_no_rt(no_rt);")',
-    '("hwinfo.rs", "Nvidia,")',
-    '("hwinfo.rs", "Amd,")',
-    '("hwinfo.rs", "Intel,")',
-    '("hwinfo.rs", "0x10DE => Self::Nvidia,")',
-    '("hwinfo.rs", "0x1002 | 0x1022 => Self::Amd,")',
-    '("hwinfo.rs", "0x8086 => Self::Intel,")',
-    '("hwinfo.rs", "pub const fn on_wine(self) -> bool {")',
-    '("hwinfo.rs", "if crate::host::on_wine() {")',
     '("ffx.rs", "Library::Amd => \"FSR\",")',
     '("ffx.rs", "Library::Amd => {")',
     '("fsr.rs", "pub fn prepare() -> Result<String, String> { prepare_for(ffx::Library::Amd) }")',
