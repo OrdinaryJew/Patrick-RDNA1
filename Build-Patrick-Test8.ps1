@@ -227,12 +227,39 @@ $exceptionInsertion = @'
             ("fsr.rs", "pub fn version() -> Option<String> { version_for(ffx::Library::Amd) }"),
             ("fsrfg.rs", "let host = crate::host::host().filter(|_| library == ffx::Library::Amd && wanted.any());"),
             ("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),
-            ("dlssfg.rs", "_ => crate::ffx::Library::Amd,"),
-            ("dlssfg.rs", "let amd = crate::ffx::Library::Amd;"),
             ("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },"),
             ("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);"),
             ("host.rs", "larp_shader::emit::set_ps_keep_waterfall_default(is_amd && !on_wine() && no_barycentrics);"),
             ("host.rs", "larp_shader::emit::sites::set_host_no_rt(no_rt);"),
+            // Translator internals cannot depend on larp-gpu; these are exact
+            // Legacy translator-selector publication and consumption sites.
+            ("shader/emit/lower.rs", "resolve_host_float_bits(bits, host_nvidia())"),
+            ("shader/emit/lower.rs", "pub fn set_host_amd(amd: bool) {"),
+            ("shader/emit/lower.rs", "HOST_IS_AMD.store(amd, std::sync::atomic::Ordering::Relaxed);"),
+            ("shader/emit/lower.rs", "_ => host_is_amd(),"),
+            ("shader/emit/lower.rs", "pub fn set_host_nvidia(nvidia: bool) {"),
+            ("shader/emit/lower.rs", "HOST_NVIDIA.store(nvidia, std::sync::atomic::Ordering::Relaxed);"),
+            ("shader/emit/lower.rs", "host_is_amd(),"),
+            ("shader/emit/lower.rs", "super::on_wine(),"),
+            ("shader/emit/lower.rs", "on_wine: bool,"),
+            ("shader/emit/lower.rs", "_ => is_amd && !on_wine,"),
+            ("shader/emit/lower.rs", "set_host_wave_range(0, lanes);"),
+            ("shader/emit/lower.rs", "pub fn set_host_wave_range(min: u32, max: u32) {"),
+            ("shader/emit/lower.rs", "if (!host_is_amd() || buffer && !self.x.res.waterfall.loads.contains(&site))"),
+            ("shader/emit/lower.rs", "&& !host_is_amd()"),
+            ("shader/emit/mesh_emu.rs", "_ => super::lower::host_is_amd() && !super::on_wine(),"),
+            ("shader/emit/mod.rs", "host_wave64_only, ps_keep_waterfall_enabled, set_ps_keep_waterfall_default, set_host_wave_range,"),
+            ("shader/emit/mod.rs", "fn on_wine() -> bool {"),
+            ("shader/emit/mod.rs", "!ntdll.is_null() && GetProcAddress(ntdll, c\"wine_get_version\".as_ptr().cast()).is_some()"),
+            ("shader/emit/mod.rs", "_ => !on_wine(),"),
+            ("shader/emit/mod.rs", ")) && host_is_amd() && shader_opt() & FAST_MUL_LEGACY == 0"),
+            ("shader/emit/mod.rs", "fn takes(&self, host_amd: bool, hash: u64) -> bool {"),
+            ("shader/emit/mod.rs", "NoLiveQuads::ByHost => host_amd && AMD_NO_LIVE_QUADS.binary_search(&hash).is_ok(),"),
+            ("shader/emit/mod.rs", "fn key(&self, host_amd: bool) -> Option<String> {"),
+            ("shader/emit/mod.rs", "NoLiveQuads::ByHost => host_amd.then(|| AMD_NO_LIVE_QUADS.iter().map(|h| format!(\"{h:016x}\")).collect::<Vec<_>>().join(\",\")),"),
+            ("shader/emit/mod.rs", "lower::host_is_amd() && !on_wine()"),
+            ("shader/emit/mod.rs", "kills_go_on_key_of(no_live_quads() != &NoLiveQuads::None, kills_go_on(), lower::host_is_amd(), kills_go_on_default())"),
+            ("shader/emit/sites.rs", "pub fn set_host_no_rt(no_rt: bool) {"),
         ]);
 '@
 $vendorSource = $vendorSource.Replace($exceptionAnchor, "$exceptionInsertion`r`n$exceptionAnchor")
@@ -261,6 +288,18 @@ pub(crate) fn mesh_wine() -> bool {
     crate::host::on_wine()
 }
 
+/// Preserve the translator's actual published facts, including offline fixtures.
+/// Cache keys must reflect the translator state even before runtime device selection.
+pub(crate) fn shader_amd() -> bool {
+    emit::host_is_amd()
+}
+pub(crate) fn shader_rdna2() -> bool {
+    emit::host_is_rdna2()
+}
+pub(crate) fn shader_nvidia() -> bool {
+    emit::host_nvidia()
+}
+
 '@
 $vendorSource = $vendorSource.Replace($amdHelperAnchor, "$amdHelper$amdHelperAnchor")
 Set-Content -LiteralPath $vendorPath -Value $vendorSource -Encoding UTF8 -NoNewline
@@ -281,7 +320,7 @@ Set-Content -LiteralPath $hostPath -Value $hostSource -Encoding UTF8 -NoNewline
 $meshPath = Join-Path $Candidate 'crates\larp-gpu\src\mesh_emu.rs'
 $meshSource = Get-Content -LiteralPath $meshPath -Raw
 foreach ($rewrite in @(
-    @('larp_shader::emit::host_is_amd()', 'crate::vendor::amd()'),
+    @('larp_shader::emit::host_is_amd()', 'crate::vendor::shader_amd()'),
     @('crate::host::on_wine()', 'crate::vendor::mesh_wine()')
 )) {
     if (-not $meshSource.Contains($rewrite[0])) {
@@ -290,6 +329,29 @@ foreach ($rewrite in @(
     $meshSource = $meshSource.Replace($rewrite[0], $rewrite[1])
 }
 Set-Content -LiteralPath $meshPath -Value $meshSource -Encoding UTF8 -NoNewline
+# Runtime RT and shader-cache code must consume the actual translator facts
+# through vendor.rs so standalone translation/cache keys keep their existing semantics.
+foreach ($relativePath in @('crates\larp-gpu\src\rt.rs', 'crates\larp-gpu\src\shader_cache.rs')) {
+    $policyPath = Join-Path $Candidate $relativePath
+    $policySource = Get-Content -LiteralPath $policyPath -Raw
+    foreach ($rewrite in @(
+        @('larp_shader::emit::host_is_amd()', 'crate::vendor::shader_amd()'),
+        @('larp_shader::emit::host_is_rdna2()', 'crate::vendor::shader_rdna2()'),
+        @('larp_shader::emit::host_nvidia()', 'crate::vendor::shader_nvidia()')
+    )) {
+        $policySource = $policySource.Replace($rewrite[0], $rewrite[1])
+    }
+    Set-Content -LiteralPath $policyPath -Value $policySource -Encoding UTF8 -NoNewline
+}
+$guardPath = Join-Path $Candidate 'crates\larp-gpu\src\pipeline\make\compiler_guard.rs'
+$guardSource = Get-Content -LiteralPath $guardPath -Raw
+$guardOld = 'if unsafe { adapter.GetDesc1().ok()? }.VendorId != 0x1002 {'
+$guardNew = 'if !crate::vendor::is_amd_id(unsafe { adapter.GetDesc1().ok()? }.VendorId) {'
+if ([regex]::Matches($guardSource, [regex]::Escape($guardOld)).Count -ne 1) {
+    throw 'Could not uniquely locate compiler guard vendor comparison.'
+}
+$guardSource = $guardSource.Replace($guardOld, $guardNew)
+Set-Content -LiteralPath $guardPath -Value $guardSource -Encoding UTF8 -NoNewline
 $vendorSource = Get-Content -LiteralPath $vendorPath -Raw
 
 # Keep the original policy rules, but accumulate every violation and stale exception
@@ -303,6 +365,48 @@ function Replace-VendorAnchor {
 }
 # Normalize source line endings to make these checked multi-line replacements portable.
 $vendorSource = $vendorSource.Replace("`r`n", "`n")
+# Delete exact obsolete entries inherited from the upstream scanner, not the
+# underlying checks. The standalone scanner still rejects any stale exception.
+$obsoleteScannerEntries = @(
+    '            (
+                "shader/emit/mod.rs",
+                "kills_go_on_key_of(no_live_quads(), kills_go_on(), lower::host_is_amd(), kills_go_on_default())",
+            ),
+',
+    '            ("shader/emit/lower.rs", "pub fn set_host_amd(on: bool) {"),
+',
+    '            ("shader/emit/lower.rs", "amd_switch(\"LARP_HEAP_FIRST_LANE\")"),
+',
+    '            (
+                "shader/emit/lower.rs",
+                "HOST_NVIDIA.store(on, std::sync::atomic::Ordering::Relaxed);",
+            ),
+',
+    '            (
+                "shader/emit/mod.rs",
+                "if matches!(first, Err(ShaderError::Unsupported { .. })) && host_is_amd() && lower::host_runs_wave64() && !host_uses_wave32() {",
+            ),
+',
+    '            (
+                "shader/emit/lower.rs",
+                "resolve_host_float_bits(bits, HOST_NVIDIA.load(std::sync::atomic::Ordering::Relaxed))",
+            ),
+',
+    '            ("shader/emit/lower.rs", "amd_switch(\"LARP_COHERENT_VIEWS\")"),
+',
+    '            ("shader/emit/lower.rs", "pub fn set_host_nvidia(on: bool) {"),
+',
+    '            (
+                "shader/emit/lower.rs",
+                "HOST_IS_AMD.store(on, std::sync::atomic::Ordering::Relaxed);",
+            ),
+',
+    '            ("shader/emit/mod.rs", "_ => lower::host_is_amd(),"),
+'
+)
+foreach ($obsoleteEntry in $obsoleteScannerEntries) {
+    $vendorSource = Replace-VendorAnchor $vendorSource ($obsoleteEntry.Replace("`r`n", "`n")) ''
+}
 $vendorSource = Replace-VendorAnchor $vendorSource 'fn policy_violation<' 'fn policy_violations<'
 $vendorSource = Replace-VendorAnchor $vendorSource ") -> Option<(usize, &'a str)> {`n        let mut previous" ") -> Vec<(usize, &'a str)> {`n        let mut violations = vec![];`n        let mut previous"
 $vendorSource = Replace-VendorAnchor $vendorSource 'return Some((number, word));' 'violations.push((number, word));'
@@ -347,8 +451,6 @@ $requiredVendorExceptions = @(
     '("fsr.rs", "pub fn version() -> Option<String> { version_for(ffx::Library::Amd) }")',
     '("fsrfg.rs", "let host = crate::host::host().filter(|_| library == ffx::Library::Amd && wanted.any());")',
     '("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };")',
-    '("dlssfg.rs", "_ => crate::ffx::Library::Amd,")',
-    '("dlssfg.rs", "let amd = crate::ffx::Library::Amd;")',
     '("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },")'
 )
 foreach ($requiredException in $requiredVendorExceptions) {
