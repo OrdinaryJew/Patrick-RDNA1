@@ -236,6 +236,30 @@ $exceptionInsertion = @'
 $vendorSource = $vendorSource.Replace($exceptionAnchor, "$exceptionInsertion`r`n$exceptionAnchor")
 Set-Content -LiteralPath $vendorPath -Value $vendorSource -Encoding UTF8 -NoNewline
 $vendorSource = Get-Content -LiteralPath $vendorPath -Raw
+$amdHelperAnchor = 'pub(crate) fn amd() -> bool {'
+if ([regex]::Matches($vendorSource, [regex]::Escape($amdHelperAnchor)).Count -ne 1) {
+    throw 'Could not uniquely locate the centralized AMD helper insertion point.'
+}
+$amdHelper = @'
+/// Whether a reported adapter vendor ID belongs to AMD.
+pub(crate) fn is_amd_id(vendor_id: u32) -> bool {
+    Vendor::from(vendor_id) == Vendor::Amd
+}
+
+'@
+$vendorSource = $vendorSource.Replace($amdHelperAnchor, "$amdHelper$amdHelperAnchor")
+Set-Content -LiteralPath $vendorPath -Value $vendorSource -Encoding UTF8 -NoNewline
+
+$hostPath = Join-Path $Candidate 'crates\larp-gpu\src\host.rs'
+$hostSource = Get-Content -LiteralPath $hostPath -Raw
+$oldHostCheck = 'let is_amd = desc.VendorId == 0x1002;'
+if ([regex]::Matches($hostSource, [regex]::Escape($oldHostCheck)).Count -ne 1) {
+    throw 'Could not uniquely locate the direct AMD vendor-ID check in host.rs.'
+}
+$hostSource = $hostSource.Replace($oldHostCheck, 'let is_amd = crate::vendor::is_amd_id(desc.VendorId);')
+Set-Content -LiteralPath $hostPath -Value $hostSource -Encoding UTF8 -NoNewline
+$vendorSource = Get-Content -LiteralPath $vendorPath -Raw
+
 $requiredVendorExceptions = @(
     '("ffx.rs", "Amd,")',
     '("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);")',
@@ -255,7 +279,7 @@ foreach ($requiredException in $requiredVendorExceptions) {
         throw "Required exact FidelityFX library scanner exception is missing from vendor.rs: $requiredException"
     }
 }
-foreach ($required in @('pub(crate) fn amd()', 'pub(crate) fn pack_copies(', 'fn pack_copies_for(')) {
+foreach ($required in @('pub(crate) fn amd()', 'pub(crate) fn is_amd_id(', 'pub(crate) fn pack_copies(', 'fn pack_copies_for(')) {
     if (-not $vendorSource.Contains($required)) {
         throw "Required centralized vendor-policy helper is missing: $required"
     }
