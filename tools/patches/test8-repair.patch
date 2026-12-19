@@ -238,3 +238,105 @@
 +                        let offending = clean.lines().nth(number - 1).unwrap_or("<line unavailable>");
 +                        panic!("{file}:{number}: use crate::vendor for {word}; source: {offending}");
                      }
+--- a/crates/larp-hle/src/settings.rs
++++ b/crates/larp-hle/src/settings.rs
+@@ -2169,12 +2169,24 @@
+     }
+ 
+     #[test]
+-    fn the_effect_rows_and_motion_blur_have_no_variable() {
+-        for key in ["vignette", "film_grain", "lens_flares", "motion_blur"] {
+-            let def = SETTINGS.iter().find(|s| s.key == key).unwrap();
+-            assert_eq!(def.env, None, "{key}");
+-            assert!(env(def).is_none(), "{key}");
+-        }
++    fn screen_effect_variables_accept_switches_and_motion_blur_stays_file_only() {
++        const VAR: &str = "LARP_TEST_SCREEN_EFFECT_SWITCH";
++        for (key, variable) in [
++            ("depth_of_field", "LARP_DEPTH_OF_FIELD"),
++            ("vignette", "LARP_VIGNETTE"),
++            ("aim_vignette", "LARP_AIM_VIGNETTE"),
++            ("dark_edges", "LARP_DARK_EDGES"),
++            ("heat_haze", "LARP_HEAT_HAZE"),
++        ] {
++            let def = SETTINGS.iter().find(|s| s.key == key).expect(key);
++            assert_eq!(def.env, Some(variable), "{key}");
++            assert_eq!(from_env(key, VAR, "off"), Some(0.0), "{key}");
++            assert_eq!(from_env(key, VAR, "on"), Some(1.0), "{key}");
++            assert_eq!(from_env(key, VAR, "invalid"), None, "{key}");
++        }
++        let motion_blur = SETTINGS.iter().find(|s| s.key == "motion_blur").unwrap();
++        assert_eq!(motion_blur.env, None);
++        assert!(env(motion_blur).is_none());
+     }
+ 
+     #[test]
+@@ -2221,7 +2233,11 @@
+     fn the_effect_and_hdr_rows_are_at_default_in_a_new_settings_file() {
+         // Nothing is asked of the title or the layer until a player says so.
+         let file = file::File::parse(&file::default_text());
+-        for key in ["vignette", "film_grain", "lens_flares", "motion_blur", "hdr", "hdr_paper_white", "hdr_peak_nits"] {
++        for key in [
++            "depth_of_field", "vignette", "aim_vignette", "dark_edges", "heat_haze",
++            "motion_blur", "hdr", "hdr_paper_white", "hdr_peak_nits",
++            "fov_third_on_foot", "fov_third_vehicle", "fov_first_on_foot", "fov_first_vehicle",
++        ] {
+             let def = SETTINGS.iter().find(|s| s.key == key).unwrap();
+             let entry = file.entries().find(|e| e.key == key).unwrap_or_else(|| panic!("{key} is not in the file"));
+             assert_eq!(parse(def, entry.value), Some(None), "{key} = {}", entry.value);
+--- a/crates/larp-hle/src/settings/menu/catalog.rs
++++ b/crates/larp-hle/src/settings/menu/catalog.rs
+@@ -254,6 +254,9 @@
+             .slider().when(|v| v("hdr") > 0.0),
+         "hdr_paper_white" => row("HUD brightness", "Brightness of the HUD, the menus and these overlays.")
+             .slider().when(|v| v("hdr") > 0.0),
++        "hdr_peak_nits" => row("Reported HDR peak",
++            "Override the display peak reported to the title. Default uses the display report. Requires a restart.")
++            .slider().when(|v| v("hdr") > 0.0),
+     }
+     CAMERA("Camera") {
+         "first_person" => row("First-person view",
+@@ -262,6 +265,18 @@
+         "first_person_fov" => row("First-person field of view",
+             "How wide the view is, measured horizontally at 16:9. Zoom still works.")
+             .slider().when(|v| v("first_person") > 0.0),
++        "fov_third_on_foot" => row("Third-person FOV (on foot)",
++            "Horizontal field of view behind the character on foot. Default uses the title's view. Version 1.0.2.1 only.")
++            .slider(),
++        "fov_third_vehicle" => row("Third-person FOV (vehicle)",
++            "Horizontal field of view behind a vehicle. Default uses the title's view. Version 1.0.2.1 only.")
++            .slider(),
++        "fov_first_on_foot" => row("First-person FOV (on foot)",
++            "Horizontal field of view in first person on foot. Default uses the title's view. Version 1.0.2.1 only.")
++            .slider(),
++        "fov_first_vehicle" => row("First-person FOV (vehicle)",
++            "Horizontal field of view in first person in a vehicle. Default uses the title's view. Version 1.0.2.1 only.")
++            .slider(),
+     }
+     OVERLAYS("Overlays") {
+         "panel_scale" => row("Performance overlay size",
+@@ -462,8 +477,9 @@
+             _ => shift,
+         },
+         ("resolution", _) => return text.replace('x', "×").into(),
+-        ("hdr_peak_brightness" | "hdr_paper_white", _) => return format!("{text} nits").into(),
+-        ("first_person_fov" | "frame_warp_reach", _) => return format!("{text}°").into(),
++        ("hdr_peak_brightness" | "hdr_paper_white" | "hdr_peak_nits", _) => return format!("{text} nits").into(),
++        ("first_person_fov" | "frame_warp_reach" | "fov_third_on_foot" | "fov_third_vehicle"
++            | "fov_first_on_foot" | "fov_first_vehicle", _) => return format!("{text}°").into(),
+         (_, "dlss") => "DLSS",
+         (_, "fsr") => "FSR",
+         (_, "xess") => "XeSS",
+@@ -574,6 +590,12 @@
+         assert_eq!(choice("upscaler", "off"), "TAAU");
+         assert_eq!(choice("hdr_paper_white", "150"), "150 nits");
+         assert_eq!(choice("first_person_fov", "90"), "90°");
++        assert_eq!(control("hdr_peak_nits"), Kind::Slider);
++        assert_eq!(choice("hdr_peak_nits", "1500"), "1500 nits");
++        for key in ["fov_third_on_foot", "fov_third_vehicle", "fov_first_on_foot", "fov_first_vehicle"] {
++            assert_eq!(control(key), Kind::Slider, "{key}");
++            assert_eq!(choice(key, "90"), "90°", "{key}");
++        }
+     }
+ 
+     #[test]
