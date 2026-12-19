@@ -45,7 +45,7 @@ Patrick-RDNA1's own work is the Patrick launcher, packaging/bootstrapper, integr
 | `xtask/` | Repository maintenance and policy tasks |
 | `launcher/` | Windows launcher source |
 
-For the upstream/fork background and the current project status, see [the fork README](docs/UPSTREAM-FORK-README.md). For the overall system design, see [Architecture](docs/architecture.md).
+For the upstream/fork background and the current project status, see [the fork README](docs/UPSTREAM-FORK-README.md). For the overall system design, see [Architecture](docs/architecture.md). For the complete numbered hardware-test history, see the [Benchmark Index](docs/benchmarks/README.md).
 
 ## Build environment
 
@@ -70,7 +70,7 @@ The implementation has distinct host mesh-shader and compute-based translation p
 
 ## Development
 
-Experimental work belongs on descriptive feature branches, not directly on `main`. See [Development Workflow](docs/development-workflow.md) for the review and testing process, and [Development Log](docs/development-log.md) for experiment history.
+Experimental work belongs on descriptive feature branches, not directly on `main`. See [Development Workflow](docs/development-workflow.md) for the review and testing process, [Development Log](docs/development-log.md) for the development history, and the [Benchmark Index](docs/benchmarks/README.md) for one report per numbered hardware test.
 
 ## Asset and data policy
 
@@ -102,3 +102,13 @@ The single active Test 8 candidate is the pinned Vodka Legacy 0.8.0 development 
 The separate LumeGX-RDNA1 1.0.8 branch was reviewed as an alternative reference runtime. It is not merged into this candidate: it has a different runtime lineage, launch/build assumptions, memory policy and cache behavior. Its findings are documented in the Test 8 plan, but combining its implementation with Vodka Legacy would not be a safe or interpretable test.
 
 Test 8 is still an unvalidated development candidate. Passing source tests and building the executable do not establish RX 5500 XT gameplay, visual correctness, VRAM improvement, or higher FPS.
+
+
+## Current development status
+
+- **Known comparison baseline:** Test 6, on `patrick-lighting-vram-optimization`.
+- **Latest negative experiment:** Test 7, which built and installed but did not improve gameplay and caused a reported visual-accuracy regression.
+- **Active candidate:** Test 8 on `patrick-test8`. Its build/gameplay status is tracked in the [Test 8 pending report](docs/benchmarks/2026-12-19-test-8-pending.md).
+- **Benchmark history:** [Tests 1–8 index](docs/benchmarks/README.md).
+
+A successful source test, release build, or runtime installation is not evidence of gameplay compatibility or improved performance. Test reports distinguish these milestones and preserve negative results.
