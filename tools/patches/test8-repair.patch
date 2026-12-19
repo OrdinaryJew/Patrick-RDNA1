@@ -44,6 +44,47 @@
 +pub(crate) fn amd() -> bool {
 +    policy().vendor == Vendor::Amd
 +}
+@@ -453,3 +453,14 @@
+ pub(crate) fn amd() -> bool {
+     policy().vendor == Vendor::Amd
+ }
++
++fn pack_copies_for(amd: bool, wine: bool, budget: u64, share_under: u64) -> bool {
++    amd && !wine && budget < share_under
++}
++
++/// Whether the selected host may use the compact card-memory copy pool.
++pub(crate) fn pack_copies(budget: u64, share_under: u64) -> bool {
++    let _ = crate::host::host();
++    let selected = policy();
++    pack_copies_for(selected.vendor == Vendor::Amd, selected.translator.wine, budget, share_under)
++}
+@@ -616,3 +616,16 @@
+ 
++    #[test]
++    fn card_copy_packing_is_native_amd_only_and_budget_gated() {
++        for (amd, wine, budget, expected) in [
++            (true, false, 99, true),
++            (true, false, 100, false),
++            (true, true, 99, false),
++            (false, false, 99, false),
++            (false, true, 99, false),
++        ] {
++            assert_eq!(pack_copies_for(amd, wine, budget, 100), expected);
++        }
++    }
++
+     #[test]
+     fn portable_layout_on_wine_and_radeon() {
+@@ -1250,6 +1250,7 @@
+     fn only_vendor_module_selects_host_policy() {
+         use std::{fs, path::Path};
+         // Each exact exception can occur only once.
+         let mut exceptions = vec![
+             // Exact existing selector reads and publication sites.
++            ("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),
+             ("host.rs", "crate::vendor::driver_labels(vendor, version)"),
+
 --- a/crates/larp-gpu/src/ambient.rs
 +++ b/crates/larp-gpu/src/ambient.rs
 @@ -1703,7 +1703,7 @@
@@ -64,12 +105,6 @@
          || !matches!(role, Role::Resolve | Role::Radiance) { return; }
      static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
      static LAST: AtomicU64 = AtomicU64::new(0);
-@@ -2206,4 +2206,4 @@
- pub(crate) fn resolve_without_depth(list: &HostList, image: D3D12_GPU_DESCRIPTOR_HANDLE, size: [u32; 2]) -> bool {
--    if crate::rt::on() || !larp_shader::emit::host_is_amd() || !larp_shader::emit::mesh_emulation() {
-+    if crate::rt::on() || !crate::vendor::amd() || !larp_shader::emit::mesh_emulation() {
-         return false;
-     }
 @@ -2196,9 +2196,9 @@
      tracing::info!(
          radiance_recorded = COUNTS[0].swap(0, Relaxed),
@@ -81,8 +116,43 @@
 +        "NoMesh ambient dispatch coverage"
      );
  }
+@@ -2206,4 +2206,4 @@
+ pub(crate) fn resolve_without_depth(list: &HostList, image: D3D12_GPU_DESCRIPTOR_HANDLE, size: [u32; 2]) -> bool {
+-    if crate::rt::on() || !larp_shader::emit::host_is_amd() || !larp_shader::emit::mesh_emulation() {
++    if crate::rt::on() || !crate::vendor::amd() || !larp_shader::emit::mesh_emulation() {
+         return false;
+     }
 --- a/crates/larp-gpu/src/pipeline/make.rs
 +++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -2833,9 +2833,18 @@
+         if leaves(worker, plan.steady, holding) || (self.reserves_retired && worker >= plan.initial) {
+             self.done(worker);
+             return true;
+         }
+         false
+     }
+ 
++    /// Warm-start workers are temporary additions to the actual spawned pool.
++    fn retire_warm_extra_at_fence(&mut self, worker: usize, plan: &WorkerPlan) -> bool {
++        if self.reserves_retired && worker >= plan.spawn {
++            self.done(worker);
++            return true;
++        }
++        false
++    }
++
+     /// Whether warm-start worker `worker` leaves because the cache it was
+     /// added for turned out cold ([`startup_cache_cold`]).
+@@ -3254,7 +3262,8 @@
+     let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+     let (cap, req_cap) = in_world_caps_current();
+     loop {
+-        if queue.retire_worker(worker, plan, startup_active()) {
++        if queue.retire_worker(worker, plan, startup_active())
++            || (warm_extra && queue.retire_warm_extra_at_fence(worker, plan)) {
+             return None;
+         }
+         if warm_extra && queue.retire_warm_worker(worker, uncached_creations()) {
 @@ -3376,7 +3376,10 @@
          Some(gb) if gb <= 32 => 10,
          _ => memory_cap(ram_gib),
@@ -124,37 +194,6 @@
 +        },
      }
  }
---- a/crates/larp-gpu/src/pipeline/make.rs
-+++ b/crates/larp-gpu/src/pipeline/make.rs
-@@ -2833,9 +2833,18 @@
-         if leaves(worker, plan.steady, holding) || (self.reserves_retired && worker >= plan.initial) {
-             self.done(worker);
-             return true;
-         }
-         false
-     }
- 
-+    /// Warm-start workers are temporary additions to the actual spawned pool.
-+    fn retire_warm_extra_at_fence(&mut self, worker: usize, plan: &WorkerPlan) -> bool {
-+        if self.reserves_retired && worker >= plan.spawn {
-+            self.done(worker);
-+            return true;
-+        }
-+        false
-+    }
-+
-     /// Whether warm-start worker `worker` leaves because the cache it was
-     /// added for turned out cold ([`startup_cache_cold`]).
-@@ -3254,7 +3262,8 @@
-     let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
-     let (cap, req_cap) = in_world_caps_current();
-     loop {
--        if queue.retire_worker(worker, plan, startup_active()) {
-+        if queue.retire_worker(worker, plan, startup_active())
-+            || (warm_extra && queue.retire_warm_extra_at_fence(worker, plan)) {
-             return None;
-         }
-         if warm_extra && queue.retire_warm_worker(worker, uncached_creations()) {
 @@ -5437,6 +5446,9 @@
          queue.end_phase(true);
          for worker in 0..extras.end {
@@ -166,40 +205,6 @@
          }
      }
  
---- a/crates/larp-gpu/src/vendor.rs
-+++ b/crates/larp-gpu/src/vendor.rs
-@@ -453,3 +453,14 @@
- pub(crate) fn amd() -> bool {
-     policy().vendor == Vendor::Amd
- }
-+
-+fn pack_copies_for(amd: bool, wine: bool, budget: u64, share_under: u64) -> bool {
-+    amd && !wine && budget < share_under
-+}
-+
-+/// Whether the selected host may use the compact card-memory copy pool.
-+pub(crate) fn pack_copies(budget: u64, share_under: u64) -> bool {
-+    let _ = crate::host::host();
-+    let selected = policy();
-+    pack_copies_for(selected.vendor == Vendor::Amd, selected.translator.wine, budget, share_under)
-+}
-@@ -616,3 +616,16 @@
- 
-+    #[test]
-+    fn card_copy_packing_is_native_amd_only_and_budget_gated() {
-+        for (amd, wine, budget, expected) in [
-+            (true, false, 99, true),
-+            (true, false, 100, false),
-+            (true, true, 99, false),
-+            (false, false, 99, false),
-+            (false, true, 99, false),
-+        ] {
-+            assert_eq!(pack_copies_for(amd, wine, budget, 100), expected);
-+        }
-+    }
-+
-     #[test]
-     fn portable_layout_on_wine_and_radeon() {
 --- a/crates/larp-gpu/src/cardmem.rs
 +++ b/crates/larp-gpu/src/cardmem.rs
 @@ -1674,14 +1674,10 @@
@@ -219,13 +224,3 @@
 -    amd && !wine && budget < SHARE_UNDER
 -}
 
---- a/crates/larp-gpu/src/vendor.rs
-+++ b/crates/larp-gpu/src/vendor.rs
-@@ -1250,6 +1250,7 @@
-     fn only_vendor_module_selects_host_policy() {
-         use std::{fs, path::Path};
-         // Each exact exception can occur only once.
-         let mut exceptions = vec![
-             // Exact existing selector reads and publication sites.
-+            ("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),
-             ("host.rs", "crate::vendor::driver_labels(vendor, version)"),
