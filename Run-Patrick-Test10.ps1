@@ -1,0 +1,136 @@
+# Launch Patrick Test 10 with diagnostic telemetry only; no graphics settings are changed.
+[CmdletBinding()]
+param(
+    [string]$RuntimeRoot = (Join-Path $env:LOCALAPPDATA 'Patrick\Runtimes\VodkaNoMesh'),
+    [string]$GameExe = '',
+    [ValidateSet('series-s','series-x')][string]$Console = 'series-s',
+    [ValidateRange(0,1048576)][int]$StreamBudget = 0,
+    [ValidateRange(0,1048576)][int]$CardBudget = 0,
+    [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
+    [ValidateSet('Adaptive','Control','MeshDelta')][string]$Tuning = 'Adaptive',
+    [switch]$GpuTiming
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$exe = Join-Path $RuntimeRoot 'vodka.exe'
+$launcher = Join-Path $RuntimeRoot 'Launch-LARP-NoMesh.ps1'
+$marker = Join-Path $RuntimeRoot '.patrick-test10-v080-candidate'
+$buildManifest = Join-Path $RuntimeRoot 'test10-runtime-build.txt'
+$buildIdFile = Join-Path $RuntimeRoot 'BUILD-ID.txt'
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Runtime missing: $exe" }
+if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { throw "Launcher missing: $launcher" }
+if (-not (Test-Path -LiteralPath $buildManifest -PathType Leaf)) { throw "Test 10 build manifest missing: $buildManifest" }
+if (-not (Test-Path -LiteralPath $buildIdFile -PathType Leaf)) { throw "Test 10 BUILD-ID missing: $buildIdFile" }
+if (-not (Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne 'supported') {
+    throw 'Test 10 marker missing. Run Test10.ps1 Warmup first.'
+}
+$manifestText = Get-Content -LiteralPath $buildManifest -Raw
+$expectedHashLine = [regex]::Match($manifestText, '(?m)^ExeSHA256=([A-Fa-f0-9]{64})\s*$')
+if (-not $expectedHashLine.Success) { throw 'Build manifest does not contain a valid ExeSHA256. Rebuild Test 10 before launching.' }
+$expectedHash = $expectedHashLine.Groups[1].Value.ToUpperInvariant()
+$actualHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToUpperInvariant()
+if ($actualHash -ne $expectedHash) { throw "Installed runtime hash mismatch. Expected $expectedHash; found $actualHash. Refusing to launch." }
+$manifestBuildId = [regex]::Match($manifestText, '(?m)^BuildId=(.+)\s*$')
+if (-not $manifestBuildId.Success -or $manifestBuildId.Groups[1].Value.Trim() -ne (Get-Content -LiteralPath $buildIdFile -Raw).Trim()) { throw 'BUILD-ID.txt does not match the build manifest. Refusing to launch.' }
+
+$settingsRoot = Join-Path $RuntimeRoot 'data'
+$settings = Get-ChildItem -LiteralPath $settingsRoot -Filter 'settings.ini' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $settings) { throw 'settings.ini not found; no settings were changed.' }
+$textureLines = @(Get-Content $settings.FullName | Where-Object { $_ -match '^\s*texture_detail\s*=' })
+if ($textureLines.Count -ne 1 -or $textureLines[0] -notmatch '^\s*texture_detail\s*=\s*1 level down\s*$') {
+    throw 'Test 10 requires the Test 6 baseline: exactly one texture_detail = 1 level down setting. No settings were changed.'
+}
+
+# Diagnostic toggles carried forward from the Test 6/7 profile and supported by the pinned runtime.
+$envNames = @('LARP_ALIAS_SHARE','LARP_HOST_RAM_FLOOR_MB','LARP_NOTE_BUFFERS','LARP_CARD_TIMES','LARP_HITCH_MS','LARP_GPU_TIMING','LARP_HAIR_TILE_SHADOWS','LARP_PS_KEEP_WATERFALL','LARP_STREAM_PRESSURE_MARGIN_PCT','LARP_MESH_EMU_INDEXED','LARP_MESH_FAST','LARP_STREAM_TOTAL_CAP','LARP_SHADOW_SLABS','LARP_COPY_SLAB_BUDGET','LARP_MESH_EMU_COMPACT','LARP_MESH_ROOT_DELTA','LARP_MESH_SCOPED_BARRIERS','LARP_MESH_EMU_BATCH','LARP_PLACED_UNMAP_EVICT','LARP_COPY_SLAB_REUSE','PATRICK_ADAPTIVE','PATRICK_PROBES')
+$values = @{
+    LARP_ALIAS_SHARE='1'
+    LARP_HOST_RAM_FLOOR_MB='768'
+    LARP_NOTE_BUFFERS='1'
+    LARP_CARD_TIMES='1'
+    LARP_HITCH_MS='100'
+    LARP_HAIR_TILE_SHADOWS='on'
+    LARP_PS_KEEP_WATERFALL='1'
+    LARP_STREAM_PRESSURE_MARGIN_PCT='9'
+    LARP_MESH_EMU_INDEXED=$(if ($MeshMode -eq 'Indexed') {'1'} else {'0'})
+    LARP_MESH_EMU_COMPACT=$(if ($MeshMode -eq 'Indexed') {'1'} else {'0'})
+    LARP_MESH_EMU_BATCH='1'
+    LARP_MESH_ROOT_DELTA=$(if ($Tuning -eq 'MeshDelta') {'1'} else {'0'})
+    LARP_MESH_SCOPED_BARRIERS='0'
+    LARP_PLACED_UNMAP_EVICT='1'
+    LARP_COPY_SLAB_REUSE='1'
+    PATRICK_ADAPTIVE=$(if ($Tuning -eq 'Control') {'0'} else {'1'})
+    PATRICK_PROBES='1'
+    LARP_MESH_FAST='0'
+    LARP_STREAM_TOTAL_CAP='0'
+    # The RX 5500 XT reports 8151 MiB, below Legacy's 8192 MiB threshold.
+    LARP_SHADOW_SLABS='1'
+    LARP_COPY_SLAB_BUDGET='1'
+}
+$old = @{}
+foreach ($name in $envNames) { $old[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }
+try {
+    foreach ($name in $envNames) {
+        if ($name -eq 'LARP_GPU_TIMING') {
+            [Environment]::SetEnvironmentVariable($name, $(if($GpuTiming){'1'}else{$null}), 'Process')
+        } else {
+            [Environment]::SetEnvironmentVariable($name,$values[$name],'Process')
+        }
+    }
+    $logDir = Join-Path $RuntimeRoot 'logs'
+    New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $manifest = Join-Path $logDir "patrick-test10-profile-$stamp.txt"
+    $gpu = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'Basic Display|Microsoft' } | Select-Object -First 1
+    $cpu = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1
+    $computer = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue
+    if ($null -eq $gpu) { $gpu = [pscustomobject]@{Name='unavailable'; DriverVersion='unavailable'} }
+    if ($null -eq $cpu) { $cpu = [pscustomobject]@{Name='unavailable'} }
+    if ($null -eq $computer) { $computer = [pscustomobject]@{TotalPhysicalMemory='unavailable'} }
+    @(
+        'Patrick Test 10 - render correctness and VRAM diagnostic profile'
+        "StartedLocal=$((Get-Date).ToString('o'))"
+        "RuntimeSHA256=$((Get-FileHash $exe -Algorithm SHA256).Hash)"
+        "RuntimeBytes=$((Get-Item $exe).Length)"
+        "BuildManifest=$(Join-Path $RuntimeRoot 'test10-runtime-build.txt')"
+        "GPU=$($gpu.Name)"
+        "Driver=$($gpu.DriverVersion)"
+        "CPU=$($cpu.Name)"
+        "OS=$([Environment]::OSVersion.VersionString)"
+        "RAMBytes=$($computer.TotalPhysicalMemory)"
+        "Console=$Console"
+        "MeshMode=$MeshMode"
+        "Tuning=$Tuning"
+        "StreamBudgetMiB=$(if($StreamBudget){$StreamBudget}else{'automatic'})"
+        "CardBudgetMiB=$(if($CardBudget){$CardBudget}else{'automatic'})"
+        'ShadowMode=0'
+        'LARP_PS_KEEP_WATERFALL=1 (RDNA1 pixel-shader waterfall preservation; included in shader-cache switch fingerprint)'
+        "SettingsPath=$($settings.FullName)"
+        "SettingsSHA256=$((Get-FileHash $settings.FullName -Algorithm SHA256).Hash)"
+        'Environment:'
+    ) + @($envNames | ForEach-Object { "$_=$([Environment]::GetEnvironmentVariable($_,'Process'))" }) |
+        Set-Content -LiteralPath $manifest -Encoding UTF8
+
+    Write-Host 'Patrick Test 10 - Vodka 0.8.0 development candidate' -ForegroundColor Cyan
+    Write-Host 'Series S; automatic memory budgets; full shadows; Test 6 settings retained.'
+    Write-Host 'RDNA1 pixel-shader waterfall preservation is enabled; no shader skips or forced host-memory allocation are enabled.'
+    Write-Host "GPU timestamp timing: $(if($GpuTiming){'enabled (diagnostic overhead; use only for a separate timing run)'}else{'off for the primary performance run'})"
+    Write-Host "Profile manifest: $manifest" -ForegroundColor Yellow
+    $launchArgs = @{ Console=$Console; ShadowMode='0' }
+    if ($GameExe) { $launchArgs.GameExe=$GameExe }
+    if ($StreamBudget) { $launchArgs.StreamBudget=$StreamBudget }
+    if ($CardBudget) { $launchArgs.CardBudget=$CardBudget }
+    $exitCode=0
+    try {
+        & $launcher @launchArgs
+        if ($null -ne $LASTEXITCODE) { $exitCode=$LASTEXITCODE }
+    } finally {
+        Add-Content -LiteralPath $manifest -Value @("FinishedLocal=$((Get-Date).ToString('o'))","ExitCode=$exitCode")
+    }
+    $global:LASTEXITCODE = $exitCode
+    if ($exitCode -ne 0) { throw "Test 10 exited with code $exitCode. Run Collect for diagnostics." }
+}
+finally {
+    foreach ($name in $envNames) { [Environment]::SetEnvironmentVariable($name,$old[$name],'Process') }
+}
