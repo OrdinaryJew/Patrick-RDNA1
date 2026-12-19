@@ -38,6 +38,16 @@
  
  fn publish_translator_facts(policy: &HostPolicy, wave: Option<u32>, null_slot: Option<u32>) {
      emit::set_host_nvidia(policy.vendor == Vendor::Nvidia);
+@@ -422,3 +422,8 @@
+ pub(crate) fn nvidia() -> bool {
+     policy().vendor == Vendor::Nvidia
+ }
++
++/// Whether the selected host device is AMD.
++pub(crate) fn amd() -> bool {
++    policy().vendor == Vendor::Amd
++}
++
 --- a/crates/larp-gpu/src/ambient.rs
 +++ b/crates/larp-gpu/src/ambient.rs
 @@ -1703,7 +1703,7 @@
@@ -45,7 +55,7 @@
      })().inspect_err(|e| tracing::warn!(error = %e, "no history-aware diffuse light; keeping the spatial estimate")).ok() } else { None };
      let raise = pipeline("RAISE", s!("raise"))?;
 -    let raise_without_depth = if larp_shader::emit::host_is_amd() && larp_shader::emit::mesh_emulation() && !crate::rt::on() {
-+    let raise_without_depth = if crate::vendor::policy().vendor == crate::vendor::Vendor::Amd && larp_shader::emit::mesh_emulation() && !crate::rt::on() {
++    let raise_without_depth = if crate::vendor::amd() && larp_shader::emit::mesh_emulation() && !crate::rt::on() {
          pipeline("RAISE", s!("raise_without_depth"))
              .inspect_err(|error| tracing::warn!(%error, "depth-free diffuse recovery unavailable"))
              .ok()
@@ -54,7 +64,7 @@
  pub(crate) fn note_diffuse(role: Role, recorded: bool) {
      use AtomicOrdering::Relaxed;
 -    if crate::rt::on() || !larp_shader::emit::host_is_amd() || !larp_shader::emit::mesh_emulation()
-+    if crate::rt::on() || crate::vendor::policy().vendor != crate::vendor::Vendor::Amd || !larp_shader::emit::mesh_emulation()
++    if crate::rt::on() || !crate::vendor::amd() || !larp_shader::emit::mesh_emulation()
          || !matches!(role, Role::Resolve | Role::Radiance) { return; }
      static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
      static LAST: AtomicU64 = AtomicU64::new(0);
@@ -63,7 +73,7 @@
  
  pub(crate) fn resolve_without_depth(list: &HostList, image: D3D12_GPU_DESCRIPTOR_HANDLE, size: [u32; 2]) -> bool {
 -    if crate::rt::on() || !larp_shader::emit::host_is_amd() || !larp_shader::emit::mesh_emulation() {
-+    if crate::rt::on() || crate::vendor::policy().vendor != crate::vendor::Vendor::Amd || !larp_shader::emit::mesh_emulation() {
++    if crate::rt::on() || !crate::vendor::amd() || !larp_shader::emit::mesh_emulation() {
          return false;
      }
      let Set::Estimate(level) = set() else { return false };
@@ -77,7 +87,6 @@
 +    logical
 +        .clamp(2, 24)
 +        .min(burst)
-+        .min(memory_cap(ram_gib))
 +        .max(default_workers_for(logical, ram_gib))
  }
  
