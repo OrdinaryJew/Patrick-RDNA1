@@ -1,0 +1,628 @@
+diff --git a/apps/larp/src/hair.rs b/apps/larp/src/hair.rs
+new file mode 100644
+--- /dev/null
++++ b/apps/larp/src/hair.rs
+@@ -0,0 +1,122 @@
++//! Ported from larp-more-better v0.6.3 `apps/larp/src/hair.rs` (GPL-3.0-or-later).
++//!
++//! Hair shadowed in the sun with the title's own `rt_local_shadows` (Low): larp-more-better
++//! issue #12 (its `docs/help-wanted-hair.md`). On by default; `LARP_HAIR_TILE_SHADOWS=off` (or `0`) leaves the
++//! title as it is. The title's bytes are compared first: another build of the title is left alone.
++//!
++//! What the title does (target title 1.0.2.1, image offsets). The sun's tiled shadows send
++//! a tile to the four hair programs (`CS_ShadowRenderTiledMiscHair*`) only when the tile
++//! classifier (`9991e29feaa26e3e`) gives it bit 0x8000, and it does so only for pixels inside a
++//! box of type 4 in the list the CPU hands it (`t1+2` boxes, `t1+3` types). The only box of
++//! type 4 is the one the strand-hair submit (+0x3b0180) adds around a character's hair
++//! (+0x3b14b9, `AddAABB(.., 2)`), when bit 28 of the hair's draw flags is set. That bit is
++//! composed at +0x3b10a5 from three bytes (+0x8d59c28, +0x8d59c29, +0x8d7aae0) that +0x5b28110
++//! sets once, at boot, only when the settings' `rt_local_shadows` (+0x58c) is above Low. At Low
++//! (the title's own, and what larp holds it at: `LARP_RT_LOCAL_SHADOWS_ABOVE_RETAIL`) no hair
++//! box is made, the hair's tiles go through `CS_ShadowRenderTiledMiscAlpha`, and hair lit by
++//! the sun from behind or beside glows through its whole volume.
++//!
++//! The patch: bit 28 is set whatever those bytes say. The three bytes stay as the title made
++//! them, so the local lights' ray-traced shadows (which the same bytes turn on, with the blocky
++//! tiles of issue #4 above Low) are untouched. The box list is bounded (+0x516e2d0 drops a box
++//! when the list is full), so more boxes cannot overrun it.
++
++/// `cmp byte [rip+...], 0 ; je ; mov cl, [..c29] ; or cl, [..c28] ; mov eax, [rbp-10h] ;
++/// movzx ecx, cl ; and ecx, 1 ; shl ecx, 1Ch ; jmp +5`: bit 28 of the hair's draw flags from
++/// the three boot bytes. The flags-off path (`mov eax, [rbp-10h] ; xor ecx, ecx`) follows at
++/// +0x3b10c8, and both meet at +0x3b10cd (`and eax, 0xefffffff ; ... ; or eax, ecx`).
++const BIT28_AT: usize = 0x3b_10a5;
++const BIT28: [u8; 35] = [
++    0x80, 0x3d, 0x34, 0x9a, 0x9c, 0x08, 0x00, 0x74, 0x1a, 0x8a, 0x0d, 0x75, 0x8b, 0x9a, 0x08, 0x0a,
++    0x0d, 0x6e, 0x8b, 0x9a, 0x08, 0x8b, 0x45, 0xf0, 0x0f, 0xb6, 0xc9, 0x83, 0xe1, 0x01, 0xc1, 0xe1,
++    0x1c, 0xeb, 0x05,
++];
++/// `mov eax, [rbp-10h] ; mov ecx, 10000000h ; jmp +3b10cd ; nop5`: over the first fifteen
++/// bytes, the `cmp`, `je` and `mov cl` they replace, so whole instructions give way to whole
++/// instructions. The rest of the block is left in place, never reached.
++const SET_BIT28: [u8; 15] = [
++    0x8b, 0x45, 0xf0, 0xb9, 0x00, 0x00, 0x00, 0x10, 0xeb, 0x1e, 0x0f, 0x1f, 0x44, 0x00, 0x00,
++];
++
++/// The image's bytes at `at`, if they are `bytes`.
++fn matches(base: usize, size: usize, at: usize, bytes: &[u8]) -> bool {
++    if at.checked_add(bytes.len()).is_none_or(|end| end > size) {
++        return false;
++    }
++    // SAFETY: inside the mapped image (checked against its size).
++    unsafe { std::slice::from_raw_parts((base + at) as *const u8, bytes.len()) == bytes }
++}
++
++/// Applies the patch to the title image of `size` bytes at `base`, unless
++/// `LARP_HAIR_TILE_SHADOWS=off`. Call before the title runs.
++pub fn install(base: usize, size: usize) {
++    let mode = std::env::var("LARP_HAIR_TILE_SHADOWS").unwrap_or_default();
++    match mode.trim().to_ascii_lowercase().as_str() {
++        "off" | "0" => tracing::info!(
++            "title patch: hair tile shadows left as the title has them (LARP_HAIR_TILE_SHADOWS=off)"
++        ),
++        "" | "on" | "1" => tracing::info!("title patch: {}", hair_tile_shadows(base, size)),
++        other => {
++            tracing::warn!(
++                "title patch: LARP_HAIR_TILE_SHADOWS={other} is not known (on, off); on"
++            );
++            tracing::info!("title patch: {}", hair_tile_shadows(base, size));
++        }
++    }
++}
++
++fn hair_tile_shadows(base: usize, size: usize) -> String {
++    if !matches(base, size, BIT28_AT, &BIT28) {
++        return "hair tile shadows left out: the title's bytes are not the ones expected (another build?)".into();
++    }
++    // SAFETY: the start of a block of this image, compared above, that the title enters only at
++    // its first byte (a `jmp` from +0x3b10a1 and the fall-through; nothing else in the image
++    // branches into it). The fifteen bytes replaced are three whole instructions, and those
++    // written are whole instructions ending in a jump to where the block ends (and a `nop` never
++    // reached); no title code runs yet.
++    if let Err(e) =
++        unsafe { larp_loader::patch(base + BIT28_AT, &BIT28[..SET_BIT28.len()], &SET_BIT28) }
++    {
++        return format!("hair tile shadows: title+{BIT28_AT:#x} not patched: {e}");
++    }
++    "hair in the hair tile shadows whatever rt_local_shadows is (LARP_HAIR_TILE_SHADOWS=off leaves it out)".into()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn the_jump_lands_where_the_block_ends() {
++        // `jmp rel8` at +8 of the patch: the next instruction's address plus its operand.
++        let after_jmp = BIT28_AT + 10;
++        assert_eq!(SET_BIT28[8], 0xeb);
++        assert_eq!(after_jmp + SET_BIT28[9] as usize, 0x3b_10cd);
++        // The title's own `jmp +5` at the end of the block lands there too.
++        assert_eq!(BIT28[33], 0xeb);
++        assert_eq!(BIT28_AT + BIT28.len() + BIT28[34] as usize, 0x3b_10cd);
++    }
++
++    #[test]
++    fn the_bytes_replaced_are_whole_instructions() {
++        // `cmp byte [rip+d32], 0` (7), `je rel8` (2), `mov cl, [rip+d32]` (6).
++        assert_eq!(&BIT28[..2], &[0x80, 0x3d]);
++        assert_eq!(BIT28[7], 0x74);
++        assert_eq!(&BIT28[9..11], &[0x8a, 0x0d]);
++        assert_eq!(SET_BIT28.len(), 7 + 2 + 6);
++        // `mov ecx, imm32`: bit 28 alone.
++        assert_eq!(SET_BIT28[3], 0xb9);
++        assert_eq!(
++            u32::from_le_bytes(SET_BIT28[4..8].try_into().unwrap()),
++            1 << 28
++        );
++    }
++
++    #[test]
++    fn other_bytes_are_left_alone() {
++        let image = vec![0xccu8; 0x40_0000];
++        let base = image.as_ptr() as usize;
++        assert!(hair_tile_shadows(base, image.len()).contains("left out"));
++        assert!(hair_tile_shadows(base, 0x3b_10c0).contains("left out"));
++    }
++}
+diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
+--- a/apps/larp/src/main.rs
++++ b/apps/larp/src/main.rs
+@@ -6,6 +6,7 @@
+ mod agility;
+ mod census;
+ mod copyback;
++mod hair;
+ mod heap_events;
+ mod hooks;
+ mod inspect;
+diff --git a/apps/larp/src/run.rs b/apps/larp/src/run.rs
+--- a/apps/larp/src/run.rs
++++ b/apps/larp/src/run.rs
+@@ -297,6 +297,9 @@ pub fn run(
+     crate::hooks::speech(&hash, image.base());
+     crate::hooks::video_planes(&hash, image.base());
+     crate::heap_events::heap_events(&hash, image.base());
++    // Hair in the sun's hair tile shadows (LARP_HAIR_TILE_SHADOWS=off leaves it out); the
++    // title's bytes are compared first. No title thread runs yet.
++    crate::hair::install(image.base(), image.info().size_of_image as usize);
+     let late = LateDlls {
+         host: resolver.host.clone(),
+         title_dir: title_dir.to_owned(),
+diff --git a/crates/larp-gpu/src/sampler.rs b/crates/larp-gpu/src/sampler.rs
+--- a/crates/larp-gpu/src/sampler.rs
++++ b/crates/larp-gpu/src/sampler.rs
+@@ -11,11 +11,15 @@ fn mip_bias_offset() -> f32 {
+     static AUTO: OnceLock<bool> = OnceLock::new();
+     // When `LARP_MIP_BIAS` is explicitly set, `crate::mip_bias::adjust` applies
+     // it to all samplers (DLSS/FSR/XeSS); return 0.0 here so DLSS never gets
+-    // double-biased. When unset, keep DLSS's automatic `log2(ratio) - 1.0`.
++    // double-biased. When unset, DLSS's automatic `log2(ratio) - 1.0` is only
++    // added while the title's secondary bias is left out: that word already
++    // holds the title's own upscaler bias, and the two together sampled about
++    // two levels too sharp (shimmer and moire).
+     let auto = *AUTO.get_or_init(|| {
+         std::env::var("LARP_MIP_BIAS")
+             .ok()
+             .is_none_or(|v| v.trim().is_empty())
++            && !secondary_bias_on()
+     });
+     if !auto {
+         return 0.0;
+@@ -149,14 +153,70 @@ pub(crate) fn title_bias(words: &[u32; 27]) -> f32 {
+ /// two thirds, -2 at half). Left out, every texture is sampled as the
+ /// render size would sample it, not the output's. From SousaTrashBin/larp
+ /// 6827d49.
++///
++/// A negative second (the upscaler's) is eased toward `0.0` by
++/// [`texture_bias_offset`], never past it, so textures keep the output's
++/// sharpness without fine-pattern moire and shimmer.
+ fn level_bias(first: f32, second: f32) -> f32 {
+-    /// `LOD_BIAS_SEC`'s range: six bits, four of them fraction.
+-    const SECOND: (f32, f32) = (-2.0, 31.0 / 16.0);
+     let number = |v: f32| if v.is_finite() { v } else { 0.0 };
+-    let sum = number(first) + number(second).clamp(SECOND.0, SECOND.1);
++    let second = number(second).clamp(SECOND.0, SECOND.1);
++    let offset = if second < 0.0 { texture_bias_offset(second) } else { 0.0 };
++    level_bias_with_offset(first, second, offset)
++}
++
++/// `LOD_BIAS_SEC`'s range: six bits, four of them fraction.
++const SECOND: (f32, f32) = (-2.0, 31.0 / 16.0);
++
++/// [`level_bias`] with the easing `offset` given.
++fn level_bias_with_offset(first: f32, second: f32, offset: f32) -> f32 {
++    let number = |v: f32| if v.is_finite() { v } else { 0.0 };
++    let second = number(second).clamp(SECOND.0, SECOND.1);
++    let second = if second < 0.0 { (second + offset).min(0.0) } else { second };
++    let sum = number(first) + second;
+     sum.clamp(D3D12_MIP_LOD_BIAS_MIN, D3D12_MIP_LOD_BIAS_MAX)
+ }
+ 
++/// `LARP_TEXTURE_BIAS`: how far the upscaler's negative bias is eased toward
++/// 0. Unset or `auto`: [`auto_offset`]. A number from 0 to 2: that much; `0`
++/// (or `off`) keeps the title's bias as it is. From larp-more-better v0.6.3
++/// (`texture_bias`, GPL-3.0-or-later).
++fn texture_bias_offset(second: f32) -> f32 {
++    static FIXED: OnceLock<Option<f32>> = OnceLock::new();
++    let fixed = *FIXED.get_or_init(|| {
++        let fixed = parse_texture_bias(std::env::var("LARP_TEXTURE_BIAS").ok().as_deref());
++        match fixed {
++            Some(v) => tracing::info!("samplers: the upscaler's texture bias is eased by {v} (LARP_TEXTURE_BIAS)"),
++            None => tracing::info!("samplers: the upscaler's texture bias is eased automatically (LARP_TEXTURE_BIAS=auto)"),
++        }
++        fixed
++    });
++    fixed.unwrap_or_else(|| auto_offset(second))
++}
++
++/// `LARP_TEXTURE_BIAS` as read: `None` for auto (unset, empty, `auto` or
++/// unreadable), else the offset within 0 to 2.
++fn parse_texture_bias(text: Option<&str>) -> Option<f32> {
++    let text = text?.trim();
++    if matches!(text.to_ascii_lowercase().as_str(), "off" | "false" | "no") {
++        return Some(0.0);
++    }
++    text.parse::<f32>().ok().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 2.0))
++}
++
++/// The least the automatic easing gives: Quality's.
++const QUALITY_OFFSET: f32 = 0.58;
++
++/// The automatic easing for the title's upscaler bias `second`. The title
++/// writes `log2(scale) - 1` there, so `-(second + 1)` is how many levels the
++/// render size is under the output's: eased one for one up to one level,
++/// then gently, and never under [`QUALITY_OFFSET`], so native-resolution
++/// anti-aliasing and Ultra Quality sample no sharper than Quality does.
++fn auto_offset(second: f32) -> f32 {
++    let x = (-(second + 1.0)).max(0.0);
++    let v = if x <= 1.0 { x } else { 1.0 + (x - 1.0) * (0.25 / 0.585) };
++    ((v * 100.0).round() / 100.0).max(QUALITY_OFFSET)
++}
++
+ /// The console's sampler description (27 words): flags, magnification,
+ /// minification, mip and depth filters, filter mode, three address modes,
+ /// minimum and maximum LOD, LOD bias, secondary bias, anisotropy, its bias
+@@ -227,29 +287,77 @@ mod tests {
+ 
+     #[test]
+     fn the_secondary_bias_reaches_the_host_sampler() {
++        use super::level_bias_with_offset as with;
++        // With no easing: as the title writes its upscaler's bias.
++        assert_eq!(with(0.0, -2.0, 0.0), -2.0);
++        assert_eq!(with(0.0, -1.585, 0.0), -1.585);
++        assert_eq!(with(0.0, 0.0, 0.0), 0.0);
++        assert_eq!(with(0.5, 0.0, 0.0), 0.5);
++        assert_eq!(with(0.5, -1.5, 0.0), -1.0);
++        // A description with no secondary bias is never eased.
+         use super::title_bias;
+-        // As the title writes its upscaler's bias: the second word alone.
+-        assert_eq!(title_bias(&described(0.0, -2.0)), -2.0);
+-        assert_eq!(title_bias(&described(0.0, -1.585)), -1.585);
+-        // A description with none has none.
+         assert_eq!(title_bias(&described(0.0, 0.0)), 0.0);
+-        // The first alone, as before, and the two together.
+         assert_eq!(title_bias(&described(0.5, 0.0)), 0.5);
+-        assert_eq!(title_bias(&described(0.5, -1.5)), -1.0);
++    }
++
++    #[test]
++    fn the_upscalers_bias_is_eased_toward_zero() {
++        use super::{QUALITY_OFFSET, auto_offset, level_bias_with_offset as with};
++        // Quality (2/3), DLAA (1), Balanced (0.58), Performance (1/2), Ultra Performance (1/3).
++        assert_eq!(auto_offset((2.0f32 / 3.0).log2() - 1.0), QUALITY_OFFSET);
++        assert_eq!(auto_offset(-1.585), 0.59);
++        assert_eq!(auto_offset(-1.0), QUALITY_OFFSET);
++        assert_eq!(auto_offset(-1.79), 0.79);
++        assert_eq!(auto_offset(-2.0), 1.0);
++        assert_eq!(auto_offset(-2.585), 1.25);
++        assert!((with(0.0, -1.585, auto_offset(-1.585)) - -0.995).abs() < 1e-5);
++        assert_eq!(with(0.0, -2.0, auto_offset(-2.0)), -1.0);
++        // Never past 0, and a positive second is left alone.
++        assert_eq!(with(0.0, -0.5, 1.25), 0.0);
++        assert_eq!(with(0.0, 0.5, 1.0), 0.5);
++    }
++
++    #[test]
++    fn native_and_ultra_quality_sample_no_sharper_than_quality() {
++        use super::{auto_offset, level_bias_with_offset as with};
++        // The level sampled relative to the output's own.
++        let on_screen = |scale: f32| {
++            let second = scale.log2() - 1.0;
++            with(0.0, second, auto_offset(second)) - scale.log2()
++        };
++        let quality = on_screen(2.0 / 3.0);
++        assert!((quality - -0.42).abs() < 0.01, "{quality}");
++        for scale in [1.0, 0.77, 0.7] {
++            assert!((on_screen(scale) - quality).abs() < 0.01, "{scale}");
++        }
++        assert!(on_screen(0.5) > quality);
++    }
++
++    #[test]
++    fn the_texture_bias_switch_reads_auto_or_an_offset() {
++        use super::parse_texture_bias as parse;
++        for auto in [None, Some(""), Some("auto"), Some("AUTO"), Some("nonsense")] {
++            assert_eq!(parse(auto), None, "{auto:?}");
++        }
++        assert_eq!(parse(Some("off")), Some(0.0));
++        assert_eq!(parse(Some("0")), Some(0.0));
++        assert_eq!(parse(Some(" 0.75 ")), Some(0.75));
++        assert_eq!(parse(Some("5")), Some(2.0));
++        assert_eq!(parse(Some("-1")), Some(0.0));
+     }
+ 
+     #[test]
+     fn a_bias_stays_within_what_the_hardware_and_the_host_take() {
+-        use super::level_bias;
++        use super::level_bias_with_offset as with;
+         // The second stops at its field's ends.
+-        assert_eq!(level_bias(0.0, -2.585), -2.0);
+-        assert_eq!(level_bias(0.0, 3.0), 1.9375);
++        assert_eq!(with(0.0, -2.585, 0.0), -2.0);
++        assert_eq!(with(0.0, 3.0, 0.0), 1.9375);
+         // The sum stops at the host's.
+-        assert_eq!(level_bias(-15.0, -2.0), -16.0);
+-        assert_eq!(level_bias(15.0, 1.0), 15.99);
++        assert_eq!(with(-15.0, -2.0, 0.0), -16.0);
++        assert_eq!(with(15.0, 1.0, 0.0), 15.99);
+         // A word that is no number is none.
+-        assert_eq!(level_bias(f32::NAN, -2.0), -2.0);
+-        assert_eq!(level_bias(0.5, f32::INFINITY), 0.5);
++        assert_eq!(with(f32::NAN, -2.0, 0.0), -2.0);
++        assert_eq!(with(0.5, f32::INFINITY, 0.0), 0.5);
+     }
+ }
+ 
+diff --git a/crates/larp-gpu/src/shader_replace.rs b/crates/larp-gpu/src/shader_replace.rs
+--- a/crates/larp-gpu/src/shader_replace.rs
++++ b/crates/larp-gpu/src/shader_replace.rs
+@@ -932,10 +932,7 @@ pub fn without_translation(hash: &str, stage: &str, native: &NativeProgram) -> O
+         host.user_data.push(UserData { index, slot: 0, root: RootType::Other(USER_GROUP_BASE), dword: 0 });
+     }
+     for &(words, compare) in &f.samplers {
+-        let mut s = StaticSampler::from_words(words);
+-        if compare {
+-            s.filter |= 0x80;
+-        }
++        let s = StaticSampler::from_words_for(words, compare);
+         host.samplers.push(words);
+         host.static_samplers.push(s);
+     }
+diff --git a/crates/larp-shader/src/emit/by_hash.rs b/crates/larp-shader/src/emit/by_hash.rs
+--- a/crates/larp-shader/src/emit/by_hash.rs
++++ b/crates/larp-shader/src/emit/by_hash.rs
+@@ -783,3 +783,72 @@ mod tiled_shadow_tests {
+         }
+     }
+ }
++
++/// The water temporal resolve's and the fog ray coordinates' rules (ported from
++/// larp-more-better v0.6.3): they keep to their stretches, and every branch they write lands
++/// where its comment says.
++#[cfg(test)]
++mod water_fog_tests {
++    use super::{CODE, Code, S_NOP};
++
++    const WATER: (usize, u64) = (78528, 0x50dd_1599_dd20_8467);
++    const FOG: (usize, u64) = (2240, 0x344d_95a2_00f6_26b7);
++
++    fn rules(key: (usize, u64)) -> Vec<&'static Code> {
++        CODE.iter().filter(|r| (r.len, r.fnv) == key).collect()
++    }
++
++    /// The program's code, all `s_nop` with `s_endpgm` at `end`, after the rules for `key`.
++    fn patched(key: (usize, u64), end: usize) -> Vec<u8> {
++        let mut code: Vec<u8> = std::iter::repeat_n(S_NOP.to_le_bytes(), key.0 / 4).flatten().collect();
++        code[end..end + 4].copy_from_slice(&0xBF81_0000u32.to_le_bytes());
++        for rule in rules(key) {
++            let words = rule.words.iter().copied().chain(std::iter::repeat(S_NOP));
++            for (at, word) in (rule.from..rule.to).step_by(4).zip(words) {
++                code[at..at + 4].copy_from_slice(&word.to_le_bytes());
++            }
++        }
++        code
++    }
++
++    /// Where an `s_cbranch_*`/`s_branch` (SOPP) word at `at` lands.
++    fn target(code: &[u8], at: usize) -> usize {
++        let word = u32::from_le_bytes(code[at..at + 4].try_into().unwrap());
++        assert_eq!(word >> 23, 0x17f, "SOPP at {at:#x}");
++        (at as i64 + 4 + 4 * i64::from(word as u16 as i16)) as usize
++    }
++
++    #[test]
++    fn the_rules_keep_to_their_stretches() {
++        for (key, count) in [(WATER, 5), (FOG, 4)] {
++            let rules = rules(key);
++            assert_eq!(rules.len(), count, "{:016x}", key.1);
++            let mut taken = vec![false; key.0];
++            for r in rules {
++                assert!(r.every_host);
++                assert_eq!((r.from % 4, r.to % 4), (0, 0));
++                assert!(4 * r.words.len() <= r.to - r.from && r.to <= key.0);
++                assert!(!taken[r.from..r.to].contains(&true), "{:#x}", r.from);
++                taken[r.from..r.to].fill(true);
++            }
++        }
++    }
++
++    #[test]
++    fn the_branches_land_where_they_say() {
++        let water = patched(WATER, 0x131d4);
++        assert_eq!(target(&water, 0x11e98), 0x11f48); // s_cbranch_vccnz: the reconstruction
++        assert_eq!(target(&water, 0x13048), 0x131d4); // s_cbranch_scc1: s_endpgm
++        let fog = patched(FOG, 0x7b4);
++        assert_eq!(target(&fog, 0x708), 0x7b4); // s_cbranch_execz: the exit
++        assert_eq!(target(&fog, 0x758), 0x7b4); // the bounds check's exit
++    }
++
++    #[test]
++    fn the_patched_code_decodes() {
++        for (key, end) in [(WATER, 0x131d4), (FOG, 0x7b4)] {
++            let code = patched(key, end);
++            crate::gfx10::decode(&code).unwrap_or_else(|e| panic!("{:016x}: {e:?}", key.1));
++        }
++    }
++}
+diff --git a/crates/larp-shader/src/emit/by_hash/code.rs b/crates/larp-shader/src/emit/by_hash/code.rs
+--- a/crates/larp-shader/src/emit/by_hash/code.rs
++++ b/crates/larp-shader/src/emit/by_hash/code.rs
+@@ -44,6 +44,81 @@ const POPS_NOTHING_TO_WAIT_FOR: &[u32] = &[
+     0x8100_0481, // +0x88 s_add_i32 s0, 1, s4 (src_pops_exiting_wave_id for the 1)
+ ];
+ &[
++    // CS_TemporalResolve2_Water (9a33a94e28209a2f). Nerr f73e22b, via aqu1nex
++    // (#533); ported from larp-more-better v0.6.3 (GPL-3.0-or-later). Full resolution dispatches four groups per tile. Half resolution
++    // still doubles coordinates.
++    Code {
++        len: 78528,
++        fnv: 0x50dd_1599_dd20_8467,
++        from: 0x88,
++        to: 0xe0,
++        every_host: true,
++        words: &[
++            0x9007_814B, // s7 = s75 >> 1 (half: 0, full: 1)
++            0x8F08_8107, // s8 = s7 << 1
++            0x9006_080A, // s6 = group >> s8
++            0x8111_C110, // s17 = s75 * s75 - 1
++            0x8711_110A, // s17 = group & s17
++            0x81E0_0781, // s96 = 1 - s7
++        ],
++    },
++    Code {
++        len: 78528,
++        fnv: 0x50dd_1599_dd20_8467,
++        from: 0x1d0,
++        to: 0x1d8,
++        every_host: true,
++        words: &[
++            0x3402_1660, // v1 = v11 << s96
++            0x3400_1460, // v0 = v10 << s96
++        ],
++    },
++    // Adapted from upstream community shader-translator contributors
++    // (GPL-3.0-or-later). The nine history candidates are in-bounds integer
++    // pixels (0x11e5c..0x11e88). The original multiplies both axes by 0.5 even
++    // when equal widths (s[6:7], 0x1b8) skip reconstruction of the previous
++    // frame's pixel at 0x11ea8..0x11f48. Convert first and halve only on that
++    // reconstruction path. For nonnegative pixels uint(p) >> 1 equals
++    // uint(p * 0.5). The last word is s_nop padding.
++    Code {
++        len: 78528,
++        fnv: 0x50dd_1599_dd20_8467,
++        from: 0x11e8c,
++        to: 0x11ea8,
++        every_host: true,
++        words: &[
++            0x87EA_067E, // s_and_b64 vcc, exec, s[6:7]
++            0x7E1C_0F0E, // v_cvt_u32_f32 v14, v14
++            0x7E1E_0F0F, // v_cvt_u32_f32 v15, v15
++            0xBF87_002B, // s_cbranch_vccnz 0x11f48
++            0x2C1C_1C81, // v_lshrrev_b32 v14, 1, v14
++            0x2C1E_1E81, // v_lshrrev_b32 v15, 1, v15
++        ],
++    },
++    // Both output formats join at the first store (0x12f9c, left untouched). The
++    // three following stores at (+1,0), (0,+1), (+1,+1) belong only to a
++    // half-resolution ray; at full resolution they race adjacent lanes across
++    // tile boundaries. s96 still holds the shift above. Replace the two
++    // waitcnt no-op slots (0x12f98 before the first store and 0x13048 where both
++    // format arms rejoin before the second store; neither arm writes SCC or
++    // stores) to test s96 == 0 and branch directly to s_endpgm (0x131d4), leaving
++    // VCC for 0x12fa4 and the title store instruction at 0x12f9c untouched.
++    Code {
++        len: 78528,
++        fnv: 0x50dd_1599_dd20_8467,
++        from: 0x12f98,
++        to: 0x12f9c,
++        every_host: true,
++        words: &[0xBF06_8060], // s_cmp_eq_u32 s96, 0
++    },
++    Code {
++        len: 78528,
++        fnv: 0x50dd_1599_dd20_8467,
++        from: 0x13048,
++        to: 0x1304c,
++        every_host: true,
++        words: &[0xBF85_0062], // s_cbranch_scc1 0x131d4 (s_endpgm)
++    },
+     // Full-resolution reflections (temporal resolves and spatial filters) by zeldapkmn,
+     // LarpCity #5225. Backported by MarkPorohnja in VODKA #902.
+     // The reflections' temporal resolves, CS_TemporalResolve2_Opaque_FrameStatistics
+@@ -1622,5 +1697,33 @@ const POPS_NOTHING_TO_WAIT_FOR: &[u32] = &[
+             0x041D_0506,
+         ],
+     },
++    // CS_GenerateRayCoords (022eb4531da1421b) emits a 2x2 block of fog
++    // (ported from larp-more-better v0.6.3, GPL-3.0-or-later)
++    // reconstruction tiles per group. The final group can extend one tile
++    // past the visible grid on either axis. Padding must never take a slot
++    // from either compacted list. Use the same dimensions as the list stride.
++    // A 16384x16384 D3D12 fog image has at most 2048x2048 8x8 tiles,
++    // so even two lists of width*height entries fit signed 32-bit indices.
++    // Keep the last instruction at its original offset: the code is followed
++    // by a PC-relative lookup table read during the preceding texture work.
++    Code { len: 2240, fnv: 0x344d95a200f626b7, every_host: true, from: 0x708, to: 0x718,
++        words: &[
++            0xBF88_002A,              // s_cbranch_execz 0x7b4 (same exit, after the last barrier)
++            0xF424_0318, 0xFA00_0B90, // s_buffer_load_dwordx2 s[12:13], s[48:51], 0xb90
++            0xBF8C_C07F,              // s_waitcnt lgkmcnt(0)
++        ],
++    },
++    Code { len: 2240, fnv: 0x344d95a200f626b7, every_host: true, from: 0x750, to: 0x75c,
++        words: include!("fog_tile_bounds.rs"),
++    },
++    Code { len: 2240, fnv: 0x344d95a200f626b7, every_host: true, from: 0x76c, to: 0x780,
++        words: &[
++            0xD501_0002, 0x0011_0081, // v_cndmask_b32 v2, 1, 0, s4 (fold the list-select XOR)
++            0xD76F_0000, 0x0415_2100, // v_lshl_or_b32 v0, v0, 16, v5 (pack x:y)
++            0x7E02_0280,              // v_mov_b32 v1, 0 (unused output channel)
++        ],
++    },
++    Code { len: 2240, fnv: 0x344d95a200f626b7, every_host: true, from: 0x798, to: 0x79c,
++        words: &[0x9304_0D0C] }, // s_mul_i32 s4, s12, s13 (the list stride)
+ ]
+ }
+diff --git a/crates/larp-shader/src/emit/by_hash/fog_tile_bounds.rs b/crates/larp-shader/src/emit/by_hash/fog_tile_bounds.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/larp-shader/src/emit/by_hash/fog_tile_bounds.rs
+@@ -0,0 +1,7 @@
++// The entries of the fog tile-list bounds check in by_hash::CODE.
++// The active lanes hold an unpacked tile coordinate in v0 (x), v5 (y).
++&[
++    0x7DA8_000C, // v_cmpx_gt_u32 s12, v0 (x < width)
++    0x7DA8_0A0D, // v_cmpx_gt_u32 s13, v5 (y < height)
++    0xBF88_0016, // s_cbranch_execz 0x7b4 (exit before the atomic and store)
++]
+diff --git a/crates/larp-shader/src/emit/mod.rs b/crates/larp-shader/src/emit/mod.rs
+--- a/crates/larp-shader/src/emit/mod.rs
++++ b/crates/larp-shader/src/emit/mod.rs
+@@ -1627,13 +1627,7 @@ fn emit_program(
+             .samplers
+             .iter()
+             .enumerate()
+-            .map(|(n, &w)| {
+-                let mut s = StaticSampler::from_words(w);
+-                if l.cmp_samplers >> n & 1 != 0 {
+-                    s.filter |= 0x80;
+-                }
+-                s
+-            })
++            .map(|(n, &w)| StaticSampler::from_words_for(w, l.cmp_samplers >> n & 1 != 0))
+             .collect(),
+         samplers: l.samplers,
+         root_cbvs: l.root_cbvs,
+diff --git a/crates/larp-shader/src/emit/sampler.rs b/crates/larp-shader/src/emit/sampler.rs
+--- a/crates/larp-shader/src/emit/sampler.rs
++++ b/crates/larp-shader/src/emit/sampler.rs
+@@ -71,4 +71,48 @@ impl StaticSampler {
+             max_lod,
+         }
+     }
++
++    /// Whether the sampler compares (D3D12 reduction type comparison, 0x80).
++    pub fn compares(&self) -> bool {
++        self.filter & 0x180 == 0x80
++    }
++
++    /// Decodes the four sampler words for an instruction that compares or not.
++    ///
++    /// A comparison replaces the 2-bit reduction type (bits 7..8): a minimum
++    /// (0x100) sampler must become comparison (0x80), not maximum (0x180), as
++    /// OR-ing 0x80 in would make it. From larp-more-better (GPL-3.0-or-later).
++    pub fn from_words_for(words: [u32; 4], compares: bool) -> Self {
++        let mut sampler = Self::from_words(words);
++        if compares {
++            sampler.filter = (sampler.filter & !0x180) | 0x80;
++        }
++        sampler
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn filters(mag: u32, min: u32, mip: u32) -> u32 {
++        mag << 20 | min << 22 | mip << 26
++    }
++
++    #[test]
++    fn comparison_replaces_reduction_bits_instead_of_setting_maximum() {
++        let trilinear = filters(1, 1, 2);
++        let aniso = filters(2, 2, 2);
++        // Reduction field (word 0 bits 29..30): 0 standard, 1 minimum, 2 maximum.
++        for (reduction, plain) in [(0u32, 0x00), (1, 0x100), (2, 0x180)] {
++            for (f, low) in [(trilinear, 0x15), (aniso, 0x55)] {
++                let words = [reduction << 29, 0, f, 0];
++                let s = StaticSampler::from_words_for(words, false);
++                assert_eq!(s.filter, low | plain);
++                let c = StaticSampler::from_words_for(words, true);
++                assert_eq!(c.filter, low | 0x80, "reduction {reduction}");
++                assert!(c.compares());
++            }
++        }
++    }
+ }
