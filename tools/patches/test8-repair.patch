@@ -30,7 +30,7 @@
 +    fn unknown_architecture_falls_back_to_observed_vendor() {
 +        assert!(vram_model_uncompacted_pool("unknown", Some(AMD)));
 +        assert!(vram_model_uncompacted_pool("  ", Some(AMD)));
-+        assert!(!vram_model_uncompacted_pool("unknown", Some(NVIDIA)));
++        assert!(!vram_model_vram_model_uncompacted_pool("unknown", Some(NVIDIA)));
 +        assert!(!vram_model_uncompacted_pool("other", None));
 +    }
 +}
@@ -38,13 +38,12 @@
  
  fn publish_translator_facts(policy: &HostPolicy, wave: Option<u32>, null_slot: Option<u32>) {
      emit::set_host_nvidia(policy.vendor == Vendor::Nvidia);
-@@ -425,0 +453,6 @@
+@@ -425,0 +453,5 @@
 +
 +/// Whether the selected host device is AMD.
 +pub(crate) fn amd() -> bool {
 +    policy().vendor == Vendor::Amd
 +}
-+
 --- a/crates/larp-gpu/src/ambient.rs
 +++ b/crates/larp-gpu/src/ambient.rs
 @@ -1703,7 +1703,7 @@
