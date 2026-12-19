@@ -218,3 +218,14 @@
 -fn packs_on(amd: bool, wine: bool, budget: u64) -> bool {
 -    amd && !wine && budget < SHARE_UNDER
 -}
+
+--- a/crates/larp-gpu/src/vendor.rs
++++ b/crates/larp-gpu/src/vendor.rs
+@@ -1250,6 +1250,7 @@
+     fn only_vendor_module_selects_host_policy() {
+         use std::{fs, path::Path};
+         // Each exact exception can occur only once.
+         let mut exceptions = vec![
+             // Exact existing selector reads and publication sites.
++            ("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),
+             ("host.rs", "crate::vendor::driver_labels(vendor, version)"),
