@@ -45,11 +45,12 @@ The Test 8 candidate has had multiple source-test attempts. Keep these attempts 
 |---|---|---|
 | Earlier candidate run | 2,068 / 2,070 tests passed | Two failures remained; this was an intermediate source state. |
 | Later candidate run | 2,063 passed, 7 failed, 64 ignored | Six worker-count/startup tests and one AMD vendor-policy scanner test failed. |
-| Follow-up inspection | Two outstanding failures isolated in the latest inspected output | The 16 GB startup hold-worker expectation returned 4 where the test expected 6; the vendor scanner matched the AMD-labelled ambient diagnostic string. |
+| Follow-up inspection | Two outstanding failures isolated in an intermediate output | The 16 GB startup hold-worker expectation returned 4 where the test expected 6; the vendor scanner matched the AMD-labelled ambient diagnostic string. |
+| Latest Windows attempt (2026-12-19) | **2,067 passed, 3 failed, 64 ignored** | Worker warm-start returned 6 instead of 8; cold-cache/startup boolean assertion returned false instead of true; vendor-policy scanner flagged `cardmem.rs:1678: use crate::vendor for on_wine`. | Improved test count, but still failed in `larp-gpu --lib`; no release build, install or gameplay validation. |
 
-The repair patch was subsequently revised on `patrick-test8` and committed as [`892b4de`](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/892b4de4a80df21f4cfdb22d84de8064fd447f01). It adjusts the worker startup/recovery policy and removes the AMD wording from the diagnostic label. The patch file structure was checked after the update, but **the repaired candidate has not yet completed a fresh Windows test/build run**. Therefore none of the historical failure counts should be presented as the current result, and no passing status is claimed.
+The repair patch was revised on `patrick-test8` and committed as [`892b4de`](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/892b4de4a80df21f4cfdb22d84de8064fd447f01). A subsequent clean reconstruction applied the patch and ran the targeted Rust suites, but the latest run still failed: 2,067 passed, 3 failed, 64 ignored. The two remaining worker failures concern warm-start sizing and the cold-cache/startup invariant. The vendor-policy scanner now flags a different location, `cardmem.rs:1678`, for an `on_wine` vendor check outside the vendor module. The previous repair is therefore incomplete.
 
-The next validation must reconstruct the candidate from the pinned sources and apply the committed patches from scratch. Preserve all existing tests and assertions. Do not skip tests or weaken expected values to obtain a green build.
+The build script stopped at the `larp-gpu --lib` test failure. Release build, shader validation, install and RX 5500 XT gameplay have not been validated for this candidate. The exact latest failure output is recorded in the development dashboard. Reconstruct from pinned sources after the next repair, preserve all existing tests and assertions, and do not skip tests or weaken expected values to obtain a green build.
 
 ## Required result record
 
