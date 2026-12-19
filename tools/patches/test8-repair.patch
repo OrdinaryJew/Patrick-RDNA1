@@ -72,25 +72,6 @@
 +
      #[test]
      fn portable_layout_on_wine_and_radeon() {
-@@ -1250,5 +1306,18 @@
-     fn only_vendor_module_selects_host_policy() {
-         use std::{fs, path::Path};
-         // Each exact exception can occur only once.
-         let mut exceptions = vec![
-             // Exact existing selector reads and publication sites.
-+            // FidelityFX library enum, not a host-vendor policy selector.
-+            ("ffx.rs", "Amd,"),
-+            ("ffx.rs", "Library::Amd => \"FSR\","),
-+            ("ffx.rs", "Library::Amd => {"),
-+            ("fsr.rs", "pub fn prepare() -> Result<String, String> { prepare_for(ffx::Library::Amd) }"),
-+            ("fsr.rs", "pub fn ready() -> bool { ready_for(ffx::Library::Amd) }"),
-+            ("fsr.rs", "pub fn version() -> Option<String> { version_for(ffx::Library::Amd) }"),
-+            ("fsrfg.rs", "let host = crate::host::host().filter(|_| library == ffx::Library::Amd && wanted.any());"),
-+            ("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),
-+            ("dlssfg.rs", "_ => crate::ffx::Library::Amd,"),
-+            ("dlssfg.rs", "let amd = crate::ffx::Library::Amd;"),
-+            ("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },"),
-+            ("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);"),
 --- a/crates/larp-gpu/src/ambient.rs
 +++ b/crates/larp-gpu/src/ambient.rs
 @@ -1703,7 +1703,7 @@
