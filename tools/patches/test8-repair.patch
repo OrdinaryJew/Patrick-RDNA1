@@ -38,16 +38,16 @@
  
  fn publish_translator_facts(policy: &HostPolicy, wave: Option<u32>, null_slot: Option<u32>) {
      emit::set_host_nvidia(policy.vendor == Vendor::Nvidia);
-@@ -425,0 +453,5 @@
+@@ -422,4 +449,20 @@
+ /// For wording only: the host device is on an NVIDIA GPU.
+ pub(crate) fn nvidia() -> bool {
+     policy().vendor == Vendor::Nvidia
+ }
 +
 +/// Whether the selected host device is AMD.
 +pub(crate) fn amd() -> bool {
 +    policy().vendor == Vendor::Amd
 +}
-@@ -453,3 +453,14 @@
- pub(crate) fn amd() -> bool {
-     policy().vendor == Vendor::Amd
- }
 +
 +fn pack_copies_for(amd: bool, wine: bool, budget: u64, share_under: u64) -> bool {
 +    amd && !wine && budget < share_under
