@@ -3,7 +3,7 @@
 ## Branch and baseline
 
 Branch: `patrick-test8`
-Parent: `patrick-lighting-vram-optimization` (Test 6 baseline), **not** Test 7.
+Comparison baseline: Test 6; `patrick-lighting-fix` remains a separate investigation branch. Test 8 is not based on or merged with the lighting branch.
 Test 6 remains the comparison baseline. Test 7 is retained as a negative result and is not used as the new baseline.
 
 Hardware: AMD Radeon RX 5500 XT 8 GB (RDNA1), Ryzen 5 3600 (6C/12T), 32 GiB RAM, Windows 11, AMD driver 32.0.21045.35002.
@@ -30,7 +30,7 @@ Meaningful changes already included by this candidate:
 - Upstream 0.8.0's larger CPU/VRAM pass: submission/descriptor/streaming/mip and allocation improvements, VRAM-aware copy-slab retirement, 2 MiB RT slabs, lazy depth-plane twins, small-buffer packing and faster VRAM-pressure recovery.
 - Legacy follow-ups: submission-retirement diagnostics, alias-pool provenance/accounting, committed-vs-placed alias-barrier correctness, and shader manifest/cache safeguards.
 
-This is a development candidate, not a stable release. Its published Windows/WARP checks are not RX 5500 XT gameplay validation.
+This is a development candidate, not a stable release. Its published Windows/WARP checks are not RX 5500 XT gameplay validation. The current Test 8 builder also applies `tools/patches/test8-repair.patch`: known-architecture-first VRAM pool estimation, centralized AMD vendor policy for the ambient fallback, and a RAM-capped startup pipeline-worker hold. These changes directly address the eight previously failing tests, but the full Cargo suite still has to pass after patch application.
 
 The upstream 0.8.0 source also already includes the AMD wave32 lane-number correction from VODKA-RDNA #141 / upstream #2573 (window-glass horizontal bands on 64-lane AMD hosts), and the upstream #3802 full record-pool guard, #4224 oversized indirect-dispatch splitting, and #4160 comparison-sampler mip-bias correction. These were verified in the 0.8.0 source/changelog and are not redundantly backported.
 
@@ -50,7 +50,7 @@ Intentionally excluded from PR #348:
 - `settings/held.rs` and settings hooks that clamp sun directional shadows to Low, GI Ultra to High, tree/imposter quality, alpha transmission and local shadows. These can lower the requested graphics settings and conflict with the user's visual-quality requirement.
 - No global shader capability override or unsafe driver setting is added.
 
-PR #348's own report says its tests/type checks passed but **it had not been tested in-game**. The backport is therefore a hypothesis for Test 8, not a proven fix. The build runs tests for `larp`, `larp-game`, `larp-gpu`, `larp-shader` and `larp-hle`, not only the GPU crate.
+PR #348's own report says its tests/type checks passed but **it had not been tested in-game**. The backport is therefore a hypothesis for Test 8, not a proven fix. The build runs tests for `larp`, `larp-game`, `larp-gpu`, `larp-shader` and `larp-hle`, not only the GPU crate. The RDNA1 runner additionally enables `LARP_PS_KEEP_WATERFALL=1`; the pinned translator supports this switch and includes its effective value in shader and pipeline cache fingerprints. It preserves bounded pixel-shader resource-index behavior on this non-barycentric RDNA1 path, and is a translation-stability workaround rather than a graphics-quality reduction.
 
 
 ## Additional RDNA memory-fork findings
@@ -77,7 +77,7 @@ Do not blindly stack open PRs on top of the newer 0.8.0 source. In particular:
 
 ## LumeGX alternative reviewed — deliberately not merged
 
-The separate branch `patrick-test8-lumegx-rdna1` pins [LumeGX-RDNA1 1.0.8](https://github.com/gabztoo/LumeGX-RDNA1/tree/d9b9e5e787613f529fd77745aad0505a9972d2c5). It is a useful alternative reference because it explicitly targets RDNA1 and documents RX 5700 XT testing. Its reported work includes a screen-depth probe lighting path for non-ray-tracing GPUs, deferred/cloth/shadow shader replacements, shadow-cascade translation, packed uploaded copies, depth-twin copy avoidance, and RDNA1 mesh-record batching.
+The separate [LumeGX-RDNA1 1.0.8 project](https://github.com/gabztoo/LumeGX-RDNA1/tree/d9b9e5e787613f529fd77745aad0505a9972d2c5) was reviewed as an alternative reference. It explicitly targets RDNA1 and documents RX 5700 XT testing. Its former experimental Patrick branch has been removed; its upstream repository remains available as research material. Its reported work includes a screen-depth probe lighting path for non-ray-tracing GPUs, deferred/cloth/shadow shader replacements, shadow-cascade translation, packed uploaded copies, depth-twin copy avoidance, and RDNA1 mesh-record batching.
 
 It is not folded into this Vodka Legacy candidate for these reasons:
 
@@ -86,12 +86,12 @@ It is not folded into this Vodka Legacy candidate for these reasons:
 - Its run profile uses a 2,500 MiB stream budget and a fresh cache, unlike Test 6's automatic memory budgets and preserved cache. That makes direct FPS/VRAM comparisons more confounded.
 - Its RX 5700 XT results do not establish behavior on the RX 5500 XT. Combining its screen-probe/shader/allocator changes with the Vodka 0.8.0 candidate would make regressions difficult to attribute and would require a separate port and validation effort.
 
-Decision: keep LumeGX as a documented fallback/reference branch, but make this Vodka Legacy 0.8.0 branch the only active Test 8 build-and-test path. Do not delete the LumeGX branch until the canonical Test 8 experiment has been evaluated. If the Vodka candidate fails visually, LumeGX can be tested separately as a controlled alternative rather than merged into the same binary.
+Decision: keep LumeGX as a documented upstream reference, but make this Vodka Legacy 0.8.0 branch the only active Test 8 build-and-test path. If the Vodka candidate fails visually, LumeGX can be evaluated separately as a controlled alternative rather than merged into the same binary.
 
 ## Test 8 protocol
 
 - Keep Test 6 settings unchanged: Series S, FSR, same output/render resolution, full shadows, same save/location, same texture detail (one level down), same route.
-- Keep the existing shader cache; upstream 0.8.0 preserves compatible translations and refreshes changed AMD shader keys. Record first-run translation/pipeline work separately, then perform a same-build warm restart before comparing steady-state performance. Do not delete the Test 6 cache.
+- Keep the existing shader cache; upstream 0.8.0 preserves compatible translations and refreshes changed AMD shader keys. `LARP_PS_KEEP_WATERFALL=1` is hashed into shader/pipeline cache fingerprints, so the new translation mode cannot silently reuse the old mode's cache entries. Record first-run translation/pipeline work separately, then perform a same-build warm restart before comparing steady-state performance. Do not delete the Test 6 cache.
 - 10-minute PresentMon capture: 2 minutes stationary/low traversal, then 8 minutes repeatable traversal.
 - Do not change settings mid-capture. Do not enable optional quality-reducing controls, shader skips, global capability overrides, or unsafe driver overrides.
 - Capture video for visual A/B at matching location/camera/lighting, including terrain/shoreline, water/reflections, indoor bright windows, night lights/shadows, vehicle details and texture close-ups.
@@ -113,7 +113,7 @@ Capture every available signal without changing rendering policy:
 ## Acceptance gates
 
 1. Exact source/overlay tree and shader pack verification.
-2. Rust test suites for `larp`, `larp-game`, `larp-gpu`, `larp-shader` and `larp-hle` pass, including the newly added shader, sampler and hair-patch tests; release build passes.
+2. Rust test suites for `larp`, `larp-game`, `larp-gpu`, `larp-shader` and `larp-hle` pass, including the new VRAM architecture-policy tests, AMD vendor-policy checks, worker-cap tests, sampler, water/fog and hair-patch tests; release build passes.
 3. Runtime install is backed up and rollback-safe; builder never launches the game.
 4. Test 8 must not regress visual correctness versus Test 6. A VRAM improvement that causes obvious texture/lighting loss is a failure.
 5. Report memory, performance, visual quality and uncertainty separately. No improvement claim from compilation alone.
