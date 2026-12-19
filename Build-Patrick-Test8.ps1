@@ -181,17 +181,17 @@ foreach ($patch in @($VisualPatch,$RepairPatch)) {
 }
 
 Write-Host "[3/7] Checking and applying the visual-quality patch..." -ForegroundColor Cyan
-Push-Location $Candidate
-try {
-    Invoke-Checked git @('apply','--check','--whitespace=error-all',$VisualPatch)
-    Invoke-Checked git @('apply','--whitespace=error-all',$VisualPatch)
-
-    Write-Host "[4/7] Checking and applying the RDNA1 reliability repair..." -ForegroundColor Cyan
-    Invoke-Checked git @('apply','--check','--whitespace=error-all',$RepairPatch)
-    Invoke-Checked git @('apply','--whitespace=error-all',$RepairPatch)
-}
-finally {
-    Pop-Location
+# The preparation recipe exports a plain directory without .git. Running
+# git apply inside it inherits the Legacy checkout's subdirectory filter
+# and silently skips root-relative paths. Apply from the checkout root.
+$destination = '--directory=' + (Split-Path -Leaf $Candidate)
+foreach ($patch in @($VisualPatch, $RepairPatch)) {
+    if ($patch -eq $RepairPatch) {
+        Write-Host "[4/7] Checking and applying the RDNA1 reliability repair..." -ForegroundColor Cyan
+    }
+    Invoke-Checked git @('-C',$SourceRoot,'apply',$destination,'--check','--whitespace=error-all',$patch)
+    Invoke-Checked git @('-C',$SourceRoot,'apply',$destination,'--verbose','--whitespace=error-all',$patch)
+    Invoke-Checked git @('-C',$SourceRoot,'apply',$destination,'--reverse','--check',$patch)
 }
 
 # All Rust changes are checked in as unified diffs against the pinned candidate.
