@@ -183,7 +183,8 @@
 +    let selected = policy();
 +    pack_copies_for(selected.vendor == Vendor::Amd, selected.translator.wine, budget, share_under)
 +}
-@@ -617,3 +617,16 @@
+@@ -616,3 +616,16 @@
+ 
 +    #[test]
 +    fn card_copy_packing_is_native_amd_only_and_budget_gated() {
 +        for (amd, wine, budget, expected) in [
@@ -199,7 +200,6 @@
 +
      #[test]
      fn portable_layout_on_wine_and_radeon() {
-     {
 --- a/crates/larp-gpu/src/cardmem.rs
 +++ b/crates/larp-gpu/src/cardmem.rs
 @@ -1674,14 +1674,10 @@
