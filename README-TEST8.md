@@ -1,6 +1,6 @@
 # Patrick Test 8 — quick start
 
-Test 8 is a development build based on the newer Vodka Legacy `vodka-dev` / upstream Vodka 0.8.0 integration candidate. It is built separately from the installed runtime and only replaces the runtime after the complete unit-test, release-build and shader-pack verification gates pass.
+Test 8 is the single canonical development build on branch `patrick-test8`, based on the newer Vodka Legacy `vodka-dev` / upstream Vodka 0.8.0 integration candidate. The separate LumeGX reference branch was reviewed but deliberately not merged because it is a different runtime lineage and test profile. It is built separately from the installed runtime and only replaces the runtime after the complete unit-test, release-build and shader-pack verification gates pass.
 
 ## 1. Pull Test 8
 
@@ -9,8 +9,8 @@ From PowerShell:
 ```powershell
 cd "$env:USERPROFILE\Documents\GitHub\Patrick-RDNA1"
 git fetch origin
-git switch patrick-test8-render-memory-correctness
-git pull --ff-only origin patrick-test8-render-memory-correctness
+git switch patrick-test8
+git pull --ff-only origin patrick-test8
 ```
 
 ## 2. Build and install
