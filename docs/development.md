@@ -40,9 +40,13 @@ These are not strict same-scene A/B comparisons. Test 5 had runtime-applied FSR 
 - Active branch: [`patrick-test8`](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/patrick-test8)
 - Latest repair commit: [`892b4de`](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/892b4de4a80df21f4cfdb22d84de8064fd447f01)
 - Source pins: Vodka Legacy `5df866d324069c4991508f8d14d1492eebae852e`; upstream Vodka `7fc1ea06e380a0159d895c24743615d24f23bcdc`.
-- Latest recorded failed test attempt: 2,063 passed, 7 failed, 64 ignored. Six failures were worker-count/startup expectations and one was the AMD vendor-policy scanner. A later inspection showed a 16 GB hold-worker expectation mismatch (actual 4, expected 6) and the scanner tripping on an AMD-labelled diagnostic string.
-- The repair patch was subsequently revised and committed. **Those fixes have not yet been confirmed by a fresh Windows build/test run.** Do not treat the previous failure count as the current result.
-- Next gate: reconstruct the clean candidate, run the full targeted Rust suites, release build and shader validation. Only after that, install and run the fixed 10-minute gameplay/PresentMon protocol.
+- **Latest recorded Windows test attempt (2026-12-19): 2,067 passed, 3 failed, 64 ignored.** The test command stopped in `larp-gpu --lib`; the release build, shader validation, install and gameplay stages were not reached.
+- Remaining failures:
+  - `pipeline::make::tests::a_warm_start_fills_the_cpu_when_memory_is_free`: actual worker count 6, expected 8 (assertion context: `8 31 20`).
+  - `pipeline::make::tests::warm_start_workers_leave_a_cold_cache_and_the_finished_startup`: boolean assertion returned false, expected true.
+  - `vendor::tests::only_vendor_module_selects_host_policy`: scanner still flags `cardmem.rs:1678: use crate::vendor for on_wine`.
+- This is an improvement over the preceding 2,063-pass / 7-failure attempt, but Test 8 remains **failed and unvalidated**. The new output does not prove the remaining failures are harmless; preserve the tests and fix the underlying worker/cache behavior and vendor-policy placement.
+- Next gate: inspect the exact worker-plan/cache invariants and the scanner's `cardmem.rs` match, make a narrowly scoped repair, then reconstruct from pinned sources and rerun the full targeted suites. Do not proceed to install or gameplay until tests, release build and shader validation all pass.
 
 Test 8 keeps the Test 6 visual settings and excludes the failed Test 7 allocator patch stack, global AMD capability overrides, forced system-memory allocation, shader skips and blanket texture-quality reductions. It tests render correctness, VRAM estimation/policy, AMD ambient fallback policy, and bounded startup pipeline-worker behavior.
 
