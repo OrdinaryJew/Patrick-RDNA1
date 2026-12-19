@@ -19,7 +19,7 @@ git pull --ff-only origin patrick-test8-render-memory-correctness
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Build-Patrick-Test8Runtime.ps1"
 ```
 
-The first build downloads the pinned Legacy and upstream source, reconstructs the candidate, prepares FidelityFX, runs library tests for `larp`, `larp-game`, `larp-gpu`, `larp-shader` and `larp-hle`, builds release, verifies the replacement shader pack and installs with a pre-install backup. It does **not** launch the game or edit `settings.ini`.
+The first build downloads the pinned Legacy and upstream source, reconstructs the candidate, prepares FidelityFX, runs the Rust test suites for `larp`, `larp-game`, `larp-gpu`, `larp-shader` and `larp-hle`, builds release, verifies the replacement shader pack and installs with a pre-install backup. It does **not** launch the game or edit `settings.ini`.
 
 If any source check, test, build or shader verification fails, installation does not proceed. If installation itself fails, the previous runtime and metadata are restored.
 
