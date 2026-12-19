@@ -5,7 +5,8 @@ param(
     [string]$GameExe = '',
     [ValidateSet('series-s','series-x')][string]$Console = 'series-s',
     [ValidateRange(0,1048576)][int]$StreamBudget = 0,
-    [ValidateRange(0,1048576)][int]$CardBudget = 0
+    [ValidateRange(0,1048576)][int]$CardBudget = 0,
+    [switch]$GpuTiming
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -28,17 +29,14 @@ if ($textureLines.Count -ne 1 -or $textureLines[0] -notmatch '^\s*texture_detail
 }
 
 # Diagnostic toggles carried forward from the Test 6/7 profile and supported by the pinned runtime.
-$envNames = @('LARP_ALIAS_SHARE','LARP_PACK_COPIES','LARP_STREAM_PRESSURE','LARP_HOST_RAM_FLOOR_MB','LARP_NOTE_BUFFERS','LARP_CARD_TIMES','LARP_SESSION_WATCH','LARP_HITCH_MS','LARP_GPU_TIMING')
+$envNames = @('LARP_ALIAS_SHARE','LARP_HOST_RAM_FLOOR_MB','LARP_NOTE_BUFFERS','LARP_CARD_TIMES','LARP_HITCH_MS','LARP_GPU_TIMING')
 $values = @{
     LARP_ALIAS_SHARE='1'
-    LARP_PACK_COPIES='1'
-    LARP_STREAM_PRESSURE='1'
     LARP_HOST_RAM_FLOOR_MB='768'
     LARP_NOTE_BUFFERS='1'
     LARP_CARD_TIMES='1'
-    LARP_SESSION_WATCH='1'
     LARP_HITCH_MS='100'
-    LARP_GPU_TIMING='1'
+    LARP_GPU_TIMING=$(if($GpuTiming){'1'}else{'0'})
 }
 $old = @{}
 foreach ($name in $envNames) { $old[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }
@@ -75,6 +73,7 @@ try {
     Write-Host 'Patrick Test 8 — Vodka 0.8.0 development candidate' -ForegroundColor Cyan
     Write-Host 'Series S; automatic memory budgets; full shadows; Test 6 settings retained.'
     Write-Host 'No quality-reducing pressure overrides or shader skips are enabled.'
+    Write-Host "GPU timestamp timing: $(if($GpuTiming){'enabled (diagnostic overhead; use only for a separate timing run)'}else{'off for the primary performance run'})"
     Write-Host "Profile manifest: $manifest" -ForegroundColor Yellow
     $launchArgs = @{ Console=$Console; ShadowMode='0' }
     if ($GameExe) { $launchArgs.GameExe=$GameExe }
