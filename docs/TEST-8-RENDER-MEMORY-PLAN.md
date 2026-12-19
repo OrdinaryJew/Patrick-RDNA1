@@ -11,7 +11,7 @@ Hardware: AMD Radeon RX 5500 XT 8 GB (RDNA1), Ryzen 5 3600 (6C/12T), 32 GiB RAM,
 ## Test 6 baseline
 
 - Test 6 used the v0.8.8 Legacy candidate, upstream Vodka 0.7.6, Series S, FSR, full shadows, and `texture_detail = 1 level down`.
-- Test 6 footage (2026-12-18 16:10:25): representative overlay showed about 20 FPS / 50.3 ms, GPU 99%, dedicated VRAM 6.5 GB against 6.6 GB target / 6.8 GB DXGI budget, shared GPU memory about 1.7 GB.
+- Test 6 footage (2026-12-18 16:10:25): the sampled indoor overlay showed about 15 FPS / 65.6 ms, GPU 100%, dedicated VRAM 6.5 GB against a 6.6 GB target / 6.8 GB DXGI budget, and shared GPU memory about 1.7 GB. A later outdoor sample showed about 11 FPS / 90.2 ms and dedicated VRAM around 7.0 GB. These are individual video-overlay samples, not session averages.
 - Test 6 runtime logs and PresentMon results are documented in `docs/benchmarks/2026-12-19-test-6-baseline-for-test-8.md`.
 - Test 6 PresentMon coverage was incomplete; don't claim a strict same-route FPS delta unless both captures cover equivalent segments.
 
@@ -73,6 +73,20 @@ Do not blindly stack open PRs on top of the newer 0.8.0 source. In particular:
 - #975 deliberately escalates pressure to levels 3–4 when hard budget is exceeded, thinning nearest texture bands, and adds shadow demotion. Exclude from first Test 8 to protect near-field texture detail and visual fidelity.
 - #2457's dedicated 4 MiB geometry heap is a promising fragmentation fix but is a separate, not-yet-integrated change. Keep it as a follow-up experiment after Test 8 telemetry identifies geometry heaps as a real source of pinned slack.
 - #1675 overlaps multiple allocator/host files and is not needed on top of 0.8.0's broader CPU/VRAM pass. Do not layer it in without a fresh diff and conflict/test review.
+
+
+## LumeGX alternative reviewed — deliberately not merged
+
+The separate branch `patrick-test8-lumegx-rdna1` pins [LumeGX-RDNA1 1.0.8](https://github.com/gabztoo/LumeGX-RDNA1/tree/d9b9e5e787613f529fd77745aad0505a9972d2c5). It is a useful alternative reference because it explicitly targets RDNA1 and documents RX 5700 XT testing. Its reported work includes a screen-depth probe lighting path for non-ray-tracing GPUs, deferred/cloth/shadow shader replacements, shadow-cascade translation, packed uploaded copies, depth-twin copy avoidance, and RDNA1 mesh-record batching.
+
+It is not folded into this Vodka Legacy candidate for these reasons:
+
+- It is a different runtime/source lineage, not a patch series designed to apply to the Vodka 0.8.0 tree.
+- Its builder creates a separate `Patrick.exe`-style package and depends on the existing Test 7 runtime to source D3D12/FSR files and title data; it has a different package and launcher model from the current Vodka Legacy workflow.
+- Its run profile uses a 2,500 MiB stream budget and a fresh cache, unlike Test 6's automatic memory budgets and preserved cache. That makes direct FPS/VRAM comparisons more confounded.
+- Its RX 5700 XT results do not establish behavior on the RX 5500 XT. Combining its screen-probe/shader/allocator changes with the Vodka 0.8.0 candidate would make regressions difficult to attribute and would require a separate port and validation effort.
+
+Decision: keep LumeGX as a documented fallback/reference branch, but make this Vodka Legacy 0.8.0 branch the only active Test 8 build-and-test path. Do not delete the LumeGX branch until the canonical Test 8 experiment has been evaluated. If the Vodka candidate fails visually, LumeGX can be tested separately as a controlled alternative rather than merged into the same binary.
 
 ## Test 8 protocol
 
