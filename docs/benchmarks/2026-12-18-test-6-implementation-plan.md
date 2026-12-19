@@ -3,7 +3,7 @@
 **Branch:** `patrick-lighting-vram-optimization`  
 **Target hardware:** Radeon RX 5500 XT 8 GB / Ryzen 5 3600 / 32 GB RAM  
 **Pinned baseline:** Patrick's Vodka Legacy v0.8.8 runtime, upstream Vodka commit `0f331e0875b1fec4acfb663a098a4d4bd7bc0fdc`  
-**Status:** revised additive source patch and build/deployment scripts committed; the prior patch failed two existing unit tests. The regression was corrected, but the revised patch has not yet been built or validated on the user's PC.
+**Status:** historical implementation record. The first patch revision failed two existing unit tests; the regression was corrected in the guarded patcher. The subsequent Test 6 candidate was built, passed its targeted card-memory tests, and installed successfully on the user's PC. Gameplay results and limitations are recorded in [the Test 6 baseline report](2026-12-19-test-6-baseline-for-test-8.md).
 
 ## The key discovery from Tests 1–5
 
@@ -65,7 +65,7 @@ The new files are:
 - `Restore-Patrick-Test6Settings.ps1` — restores a selected settings backup.
 - `Run-Patrick-RDNA1-Experimental.ps1` — now accepts `-StreamPressureMarginPct`, records it in the profile, and refuses a nonzero margin unless the patched runtime marker is installed.
 
-The source patcher has not yet been executed against the locally reconstructed candidate. If its exact-source guards fail, stop; do not bypass them or manually force the patch. The runtime build is not claimed successful until the script completes and the new executable hash is recorded. The build script uses the Windows Python launcher (`py -3`) when available, falls back to `python`, archives any stale Test 6 candidate instead of stopping on it, and installs only after the source checks, unit tests, release build, and shader-deployment verification all succeed.
+Historical validation note: the user later confirmed that the Test 6 build completed, the targeted tests passed, and installation succeeded. The exact-source guards remain important for reproducing that historical build; if they fail on a new checkout, stop rather than bypassing them. Test 6's successful build/install does not imply a durable gameplay VRAM fix. The build script uses the Windows Python launcher (`py -3`) when available, falls back to `python`, archives any stale Test 6 candidate instead of stopping on it, and installs only after the source checks, unit tests, release build, and shader-deployment verification all succeed.
 
 ## Test 6 run
 
