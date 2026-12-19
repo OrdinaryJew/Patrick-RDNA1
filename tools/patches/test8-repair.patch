@@ -38,7 +38,7 @@
  
  fn publish_translator_facts(policy: &HostPolicy, wave: Option<u32>, null_slot: Option<u32>) {
      emit::set_host_nvidia(policy.vendor == Vendor::Nvidia);
-@@ -422,3 +422,8 @@
+@@ -422,3 +448,8 @@
  pub(crate) fn nvidia() -> bool {
      policy().vendor == Vendor::Nvidia
  }
