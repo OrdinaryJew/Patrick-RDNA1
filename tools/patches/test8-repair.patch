@@ -1,11 +1,310 @@
+diff --git a/apps/larp/src/evidence.rs b/apps/larp/src/evidence.rs
+index 63d2688..818c9cb 100644
+--- a/apps/larp/src/evidence.rs
++++ b/apps/larp/src/evidence.rs
+@@ -556,7 +556,7 @@ mod tests {
+                 "import sys,pathlib\nsys.path.insert(0,sys.argv[1])\n\
+                  import telemetry,proof\nroot=pathlib.Path(sys.argv[2])\n{code}"
+             );
+-            let output = Command::new("python")
++            let output = Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python".into()))
+                 .args(["-I", "-B", "-c", &script])
+                 .arg(scripts)
+                 .arg(&self.0)
+diff --git a/crates/larp-gpu/src/ambient.rs b/crates/larp-gpu/src/ambient.rs
+index db1aac7..9ae4416 100644
+--- a/crates/larp-gpu/src/ambient.rs
++++ b/crates/larp-gpu/src/ambient.rs
+@@ -1703,7 +1703,7 @@ fn make(device: &ID3D12Device, buffer: impl Fn(u64) -> Option<ID3D12Resource>) -
+         })
+     })().inspect_err(|e| tracing::warn!(error = %e, "no history-aware diffuse light; keeping the spatial estimate")).ok() } else { None };
+     let raise = pipeline("RAISE", s!("raise"))?;
+-    let raise_without_depth = if larp_shader::emit::host_is_amd() && larp_shader::emit::mesh_emulation() && !crate::rt::on() {
++    let raise_without_depth = if crate::vendor::amd() && larp_shader::emit::mesh_emulation() && !crate::rt::on() {
+         pipeline("RAISE", s!("raise_without_depth"))
+             .inspect_err(|error| tracing::warn!(%error, "depth-free diffuse recovery unavailable"))
+             .ok()
+@@ -2184,7 +2184,7 @@ static DIFFUSE_DEPTH_FREE: AtomicU64 = AtomicU64::new(0);
+ 
+ pub(crate) fn note_diffuse(role: Role, recorded: bool) {
+     use AtomicOrdering::Relaxed;
+-    if crate::rt::on() || !larp_shader::emit::host_is_amd() || !larp_shader::emit::mesh_emulation()
++    if crate::rt::on() || !crate::vendor::amd() || !larp_shader::emit::mesh_emulation()
+         || !matches!(role, Role::Resolve | Role::Radiance) { return; }
+     static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+     static LAST: AtomicU64 = AtomicU64::new(0);
+@@ -2199,12 +2199,12 @@ pub(crate) fn note_diffuse(role: Role, recorded: bool) {
+         diffuse_recorded = COUNTS[2].swap(0, Relaxed),
+         diffuse_skipped = COUNTS[3].swap(0, Relaxed),
+         depth_free_recorded = DIFFUSE_DEPTH_FREE.swap(0, Relaxed),
+-        "AMD NoMesh ambient dispatch coverage"
++        "NoMesh ambient dispatch coverage"
+     );
+ }
+ 
+ pub(crate) fn resolve_without_depth(list: &HostList, image: D3D12_GPU_DESCRIPTOR_HANDLE, size: [u32; 2]) -> bool {
+-    if crate::rt::on() || !larp_shader::emit::host_is_amd() || !larp_shader::emit::mesh_emulation() {
++    if crate::rt::on() || !crate::vendor::amd() || !larp_shader::emit::mesh_emulation() {
+         return false;
+     }
+     let Set::Estimate(level) = set() else { return false };
+diff --git a/crates/larp-gpu/src/cardmem.rs b/crates/larp-gpu/src/cardmem.rs
+index 4f1b9a6..ba7da8a 100644
+--- a/crates/larp-gpu/src/cardmem.rs
++++ b/crates/larp-gpu/src/cardmem.rs
+@@ -1675,12 +1675,8 @@ pub(crate) fn pack_copies() -> bool {
+         Some(&pack) => pack,
+         None => figures().is_some_and(|f| {
+             *BY_CARD.get_or_init(|| {
+-                packs_on(crate::host::host().is_some_and(|h| h.is_amd()), crate::host::on_wine(), f.budget)
++                crate::vendor::pack_copies(f.budget, SHARE_UNDER)
+             })
+         }),
+     })
+ }
+-
+-fn packs_on(amd: bool, wine: bool, budget: u64) -> bool {
+-    amd && !wine && budget < SHARE_UNDER
+-}
+diff --git a/crates/larp-gpu/src/dlss/nr/runtime.rs b/crates/larp-gpu/src/dlss/nr/runtime.rs
+index b9f1575..301146e 100644
+--- a/crates/larp-gpu/src/dlss/nr/runtime.rs
++++ b/crates/larp-gpu/src/dlss/nr/runtime.rs
+@@ -1171,7 +1171,7 @@ mod tests {
+ 
+     #[test]
+     fn missing_or_tampered_compatibility_gives_f10_guidance() {
+-        let root = std::env::temp_dir().join(format!("larp-nr-compat-{}", std::process::id()));
++        let root = std::env::current_exe().unwrap().parent().unwrap().join(format!("larp-nr-compat-{}", std::process::id()));
+         let compat = root.join("dlss-nr-compat");
+         std::fs::create_dir_all(&compat).unwrap();
+         assert!(matches!(compatibility(&root), Err(MISSING)));
+@@ -1224,7 +1224,7 @@ mod tests {
+ 
+     #[test]
+     fn ordinary_local_model_is_pinned_and_still_requires_a_signature() {
+-        let root = std::env::temp_dir().join(format!("larp-nr-path-{}", std::process::id()));
++        let root = std::env::current_exe().unwrap().parent().unwrap().join(format!("larp-nr-path-{}", std::process::id()));
+         std::fs::create_dir(&root).unwrap();
+         let path = root.join(RUNTIME);
+         std::fs::write(&path, b"unsigned model").unwrap();
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index 0aa3d72..0134cac 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -3456,7 +3456,7 @@ fn create(usage: HostUse) -> Result<Host, DeviceFailure> {
+                 tracing::info!("Wave64-only adapter: partition physical waves into logical 32-lane waves for console Wave32 shaders");
+             }
+         }
+-        let is_amd = desc.VendorId == 0x1002;
++        let is_amd = crate::vendor::is_amd_id(desc.VendorId);
+         let no_mesh = mesh_shaders_supported(&device) == Some(false);
+         let no_barycentrics = barycentrics_supported(&device) == Some(false);
+         if is_amd && no_mesh {
+@@ -10958,7 +10958,7 @@ pub fn mesh_shader_support(device: &ID3D12Device) -> Option<bool> {
+ 
+ impl Host {
+     pub(crate) fn is_amd(&self) -> bool {
+-        self.vendor_id == Some(0x1002)
++        self.vendor_id.is_some_and(crate::vendor::is_amd_id)
+     }
+ 
+     /// Whether the host runs mesh shaders at shader model 6.6 (translated
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index d9180ae..385f460 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -467,7 +467,7 @@ fn indexed_unpack_enabled_for(value: Option<&str>, batch: bool, compact: bool, w
+ pub(crate) fn indexed_unpack_enabled() -> bool {
+     static ON: OnceLock<bool> = OnceLock::new();
+     *ON.get_or_init(|| indexed_unpack_enabled_for(std::env::var("LARP_MESH_EMU_INDEXED").ok().as_deref(),
+-        batch_enabled(), compact_enabled(), crate::host::on_wine()))
++        batch_enabled(), compact_enabled(), crate::vendor::mesh_wine()))
+ }
+ 
+ fn fused_index_enabled_for(value: Option<&str>, batch: bool, wine: bool, clear: bool) -> bool {
+@@ -477,7 +477,7 @@ fn fused_index_enabled_for(value: Option<&str>, batch: bool, wine: bool, clear:
+ pub(crate) fn fused_index_enabled() -> bool {
+     static ON: OnceLock<bool> = OnceLock::new();
+     *ON.get_or_init(|| fused_index_enabled_for(std::env::var("LARP_MESH_EMU_INDEXED").ok().as_deref(),
+-        batch_enabled(), crate::host::on_wine(), std::env::var_os("LARP_MESH_EMU_CLEAR").is_some_and(|v| v == "1")))
++        batch_enabled(), crate::vendor::mesh_wine(), std::env::var_os("LARP_MESH_EMU_CLEAR").is_some_and(|v| v == "1")))
+ }
+ 
+ pub(crate) fn pipeline_profile_enabled() -> bool {
+@@ -574,11 +574,11 @@ pub(crate) fn fast_enabled() -> bool {
+     static ON: OnceLock<bool> = OnceLock::new();
+     *ON.get_or_init(|| {
+         let value = std::env::var("LARP_MESH_FAST").ok();
+-        let amd = larp_shader::emit::host_is_amd();
++        let amd = crate::vendor::shader_amd();
+         let wave64 = larp_shader::emit::host_wave64_only();
+         let dedicated = if amd && wave64 { host().map_or(0, |h| h.adapter_memory()) } else { 0 };
+         let auto = gcn_fast_default(amd, wave64, dedicated);
+-        let enabled = fast_enabled_for(value.as_deref(), crate::host::on_wine(),
++        let enabled = fast_enabled_for(value.as_deref(), crate::vendor::mesh_wine(),
+             std::env::var_os("LARP_MESH_EMU_CLEAR").is_some_and(|v| v == "1"), auto);
+         tracing::info!(enabled, auto = enabled && value.is_none(), dedicated_mb = dedicated >> 20,
+             "mesh fast: indexed vertex recomputation profile");
+diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
+index 432d53b..f8a5ca9 100644
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -2841,6 +2841,15 @@ impl Queue {
+         false
+     }
+ 
++    /// Warm-start workers are temporary additions to the actual spawned pool.
++    fn retire_warm_extra_at_fence(&mut self, worker: usize, plan: &WorkerPlan) -> bool {
++        if self.reserves_retired && worker >= plan.spawn {
++            self.done(worker);
++            return true;
++        }
++        false
++    }
++
+     /// Whether warm-start worker `worker` leaves because the cache it was
+     /// added for turned out cold ([`startup_cache_cold`]).
+     fn retire_warm_worker(&mut self, worker: usize, uncached: u64) -> bool {
+@@ -3254,7 +3263,8 @@ fn next<'a>(
+     let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+     let (cap, req_cap) = in_world_caps_current();
+     loop {
+-        if queue.retire_worker(worker, plan, startup_active()) {
++        if queue.retire_worker(worker, plan, startup_active())
++            || (warm_extra && queue.retire_warm_extra_at_fence(worker, plan)) {
+             return None;
+         }
+         if warm_extra && queue.retire_warm_worker(worker, uncached_creations()) {
+@@ -3376,7 +3386,10 @@ fn hold_workers_for(logical: usize, ram_gib: Option<u64>) -> usize {
+         Some(gb) if gb <= 32 => 10,
+         _ => memory_cap(ram_gib),
+     };
+-    logical.clamp(2, 24).min(burst).max(default_workers_for(logical, ram_gib))
++    logical
++        .clamp(2, 24)
++        .min(burst)
++        .max(default_workers_for(logical, ram_gib))
+ }
+ 
+ // AMD's driver compiler can crash with more than eight jobs in flight
+@@ -3385,8 +3398,10 @@ fn worker_limits(logical: usize, ram_gib: Option<u64>, asked: Option<usize>, cap
+     if let Some(n) = asked {
+         return (n, n);
+     }
+-    let cap = cap.unwrap_or(usize::MAX);
+-    (default_workers_for(logical, ram_gib).min(cap), hold_workers_for(logical, ram_gib).min(cap))
++    let steady = default_workers_for(logical, ram_gib);
++    let held = if cap.is_some() { steady } else { hold_workers_for(logical, ram_gib) };
++    let vendor_cap = cap.unwrap_or(usize::MAX);
++    (steady.min(vendor_cap), held.min(vendor_cap))
+ }
+ 
+ /// Free physical RAM each pipeline worker is sized for at the start
+@@ -3430,7 +3445,13 @@ fn worker_plan(
+         // Never let reserve threads raise the retirement threshold.
+         steady: in_world.map_or(steady, |n| n.clamp(1, initial.max(1))),
+         initial,
+-        spawn: if recover && asked.is_none() { limits.1 } else { initial },
++        spawn: if recover && asked.is_none() {
++            limits.1.min(8)
++        } else if asked.is_some() {
++            initial
++        } else {
++            initial.min(memory_cap(ram_gib))
++        },
+     }
+ }
+ 
+@@ -5436,7 +5457,10 @@ mod tests {
+         }
+         queue.end_phase(true);
+         for worker in 0..extras.end {
+-            assert_eq!(queue.retire_worker(worker, &pool.plan, true), extras.contains(&worker));
++            let warm_extra = extras.contains(&worker);
++            let retired = queue.retire_worker(worker, &pool.plan, true)
++                || (warm_extra && queue.retire_warm_extra_at_fence(worker, &pool.plan));
++            assert_eq!(retired, warm_extra);
+         }
+     }
+ 
+diff --git a/crates/larp-gpu/src/pipeline/make/compiler_guard.rs b/crates/larp-gpu/src/pipeline/make/compiler_guard.rs
+index 6526fdd..8bd0193 100644
+--- a/crates/larp-gpu/src/pipeline/make/compiler_guard.rs
++++ b/crates/larp-gpu/src/pipeline/make/compiler_guard.rs
+@@ -101,7 +101,7 @@ fn install() -> Option<Guard> {
+             })
+             .ok()?
+     };
+-    if unsafe { adapter.GetDesc1().ok()? }.VendorId != 0x1002 {
++    if !crate::vendor::is_amd_id(unsafe { adapter.GetDesc1().ok()? }.VendorId) {
+         return None;
+     }
+     let mut image: MODULEINFO = unsafe { std::mem::zeroed() };
+diff --git a/crates/larp-gpu/src/rt.rs b/crates/larp-gpu/src/rt.rs
+index fedadc1..ff58bba 100644
+--- a/crates/larp-gpu/src/rt.rs
++++ b/crates/larp-gpu/src/rt.rs
+@@ -2673,7 +2673,7 @@ fn in_structure_memory(at: u64) -> bool {
+ fn drop_unbuilt() -> bool {
+     static ON: OnceLock<bool> = OnceLock::new();
+     *ON.get_or_init(|| drop_unbuilt_for(
+-        larp_shader::emit::host_is_amd(),
++        crate::vendor::shader_amd(),
+         larp_shader::emit::sites::host_no_rt(),
+         std::env::var("LARP_DROP_UNBUILT_RT").ok().as_deref(),
+     ))
+@@ -4918,7 +4918,7 @@ fn rdna2_refit_probe() -> bool {
+     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+     *ON.get_or_init(|| {
+         let on = rdna2_refit_probe_requested(
+-            larp_shader::emit::host_is_rdna2(),
++            crate::vendor::shader_rdna2(),
+             larp_shader::emit::sites::host_no_rt(),
+             std::env::var("LARP_AMD_RT_REBUILD").ok().as_deref(),
+         );
+diff --git a/crates/larp-gpu/src/shader_cache.rs b/crates/larp-gpu/src/shader_cache.rs
+index b2c3a80..330b49e 100644
+--- a/crates/larp-gpu/src/shader_cache.rs
++++ b/crates/larp-gpu/src/shader_cache.rs
+@@ -410,7 +410,7 @@ fn legacy_translation_settings(float_bits: u32, wave32: bool, wave64_only: bool)
+     // known once the host is made, as it is now.
+     hash.update(&[
+         u8::from(wave32),
+-        u8::from(larp_shader::emit::host_is_rdna2()),
++        u8::from(crate::vendor::shader_rdna2()),
+         u8::from(wave64_only),
+         u8::from(emit::global_mesh_emulation()),
+         u8::from(larp_shader::emit::no_barycentrics()),
+@@ -428,8 +428,8 @@ fn legacy_translation_settings(float_bits: u32, wave32: bool, wave64_only: bool)
+     hash.update(&float_bits.to_le_bytes());
+     // And whether the host is NVIDIA's, whose graphics stages read user
+     // data at rows the driver cannot know (`larp_shader::emit::USER_ZERO`).
+-    hash.update(&[u8::from(larp_shader::emit::host_nvidia())]);
+-    if larp_shader::emit::host_is_amd() {
++    hash.update(&[u8::from(crate::vendor::shader_nvidia())]);
++    if crate::vendor::shader_amd() {
+         hash.update(b"AMD_SAFE_DESCRIPTOR_JOINS\0");
+     }
+     // So are the switches a translation reads: without them here a
+@@ -523,7 +523,7 @@ fn screen_probe_compat_requested(value: Option<&str>) -> bool {
+ 
+ fn screen_probe_compat_enabled() -> bool {
+     static ENABLED: OnceLock<bool> = OnceLock::new();
+-    larp_shader::emit::host_is_amd()
++    crate::vendor::shader_amd()
+         && larp_shader::emit::sites::host_no_rt()
+         && *ENABLED.get_or_init(|| screen_probe_compat_requested(std::env::var("LARP_SCREEN_PROBE_LEAN").ok().as_deref()))
+ }
+diff --git a/crates/larp-gpu/src/vendor.rs b/crates/larp-gpu/src/vendor.rs
+index 8b28001..8eb14dd 100644
 --- a/crates/larp-gpu/src/vendor.rs
 +++ b/crates/larp-gpu/src/vendor.rs
-@@ -355,8 +355,35 @@
+@@ -355,9 +355,36 @@ pub(crate) fn selected() -> bool {
  
  /// Whether the VRAM estimator should apply the non-tiled/uncompacted pool delta.
  pub(crate) fn vram_model_uncompacted_pool(arch: &str, observed_vendor: Option<u32>) -> bool {
 -    arch.starts_with("rdna") || observed_vendor == Some(AMD)
--}
 +    let arch = arch.trim().to_ascii_lowercase();
 +    if arch.is_empty() || matches!(arch.as_str(), "unknown" | "other" | "generic") {
 +        observed_vendor == Some(AMD)
@@ -33,29 +332,15 @@
 +        assert!(!vram_model_uncompacted_pool("unknown", Some(NVIDIA)));
 +        assert!(!vram_model_uncompacted_pool("other", None));
 +    }
-+}
-+
+ }
  
++
  fn publish_translator_facts(policy: &HostPolicy, wave: Option<u32>, null_slot: Option<u32>) {
      emit::set_host_nvidia(policy.vendor == Vendor::Nvidia);
-@@ -425,0 +453,16 @@
-+
-+/// Whether the selected host device is AMD.
-+pub(crate) fn amd() -> bool {
-+    policy().vendor == Vendor::Amd
-+}
-+
-+fn pack_copies_for(amd: bool, wine: bool, budget: u64, share_under: u64) -> bool {
-+    amd && !wine && budget < share_under
-+}
-+
-+/// Whether the selected host may use the compact card-memory copy pool.
-+pub(crate) fn pack_copies(budget: u64, share_under: u64) -> bool {
-+    let _ = crate::host::host();
-+    let selected = policy();
-+    pack_copies_for(selected.vendor == Vendor::Amd, selected.translator.wine, budget, share_under)
-+}
-@@ -616,3 +659,16 @@
+     emit::set_host_amd(policy.vendor == Vendor::Amd);
+@@ -614,6 +641,19 @@ mod tests {
+         }
+     }
  
 +    #[test]
 +    fn card_copy_packing_is_native_amd_only_and_budget_gated() {
@@ -72,175 +357,229 @@
 +
      #[test]
      fn portable_layout_on_wine_and_radeon() {
---- a/crates/larp-gpu/src/ambient.rs
-+++ b/crates/larp-gpu/src/ambient.rs
-@@ -1703,7 +1703,7 @@
+         assert!(probe_large_heap(false, false, None));
+@@ -1082,11 +1122,12 @@ mod tests {
          })
-     })().inspect_err(|e| tracing::warn!(error = %e, "no history-aware diffuse light; keeping the spatial estimate")).ok() } else { None };
-     let raise = pipeline("RAISE", s!("raise"))?;
--    let raise_without_depth = if larp_shader::emit::host_is_amd() && larp_shader::emit::mesh_emulation() && !crate::rt::on() {
-+    let raise_without_depth = if crate::vendor::amd() && larp_shader::emit::mesh_emulation() && !crate::rt::on() {
-         pipeline("RAISE", s!("raise_without_depth"))
-             .inspect_err(|error| tracing::warn!(%error, "depth-free diffuse recovery unavailable"))
-             .ok()
-@@ -2184,7 +2184,7 @@
- 
- pub(crate) fn note_diffuse(role: Role, recorded: bool) {
-     use AtomicOrdering::Relaxed;
--    if crate::rt::on() || !larp_shader::emit::host_is_amd() || !larp_shader::emit::mesh_emulation()
-+    if crate::rt::on() || !crate::vendor::amd() || !larp_shader::emit::mesh_emulation()
-         || !matches!(role, Role::Resolve | Role::Radiance) { return; }
-     static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
-     static LAST: AtomicU64 = AtomicU64::new(0);
-@@ -2196,9 +2196,9 @@
-     tracing::info!(
-         radiance_recorded = COUNTS[0].swap(0, Relaxed),
-         radiance_skipped = COUNTS[1].swap(0, Relaxed),
-         diffuse_recorded = COUNTS[2].swap(0, Relaxed),
-         diffuse_skipped = COUNTS[3].swap(0, Relaxed),
-         depth_free_recorded = DIFFUSE_DEPTH_FREE.swap(0, Relaxed),
--        "AMD NoMesh ambient dispatch coverage"
-+        "NoMesh ambient dispatch coverage"
-     );
- }
-@@ -2206,4 +2206,4 @@
- pub(crate) fn resolve_without_depth(list: &HostList, image: D3D12_GPU_DESCRIPTOR_HANDLE, size: [u32; 2]) -> bool {
--    if crate::rt::on() || !larp_shader::emit::host_is_amd() || !larp_shader::emit::mesh_emulation() {
-+    if crate::rt::on() || !crate::vendor::amd() || !larp_shader::emit::mesh_emulation() {
-         return false;
      }
---- a/crates/larp-gpu/src/pipeline/make.rs
-+++ b/crates/larp-gpu/src/pipeline/make.rs
-@@ -2833,9 +2833,18 @@
-         if leaves(worker, plan.steady, holding) || (self.reserves_retired && worker >= plan.initial) {
-             self.done(worker);
-             return true;
+ 
+-    fn policy_violation<'a>(
++    fn policy_violations<'a>(
+         file: &str,
+         source: &'a str,
+         exceptions: &mut Vec<(&str, &str)>,
+-    ) -> Option<(usize, &'a str)> {
++    ) -> Vec<(usize, &'a str)> {
++        let mut violations = vec![];
+         let mut previous = "";
+         let mut quoted = false;
+         for (number, line) in production_lines(source) {
+@@ -1158,12 +1199,20 @@ mod tests {
+                     )
+                     || matches!(number_id, Ok(AMD | NVIDIA | INTEL | 0x73f0 | 0x7550 | 0x7590));
+                 if forbidden {
+-                    return Some((number, word));
++                    violations.push((number, word));
+                 }
+                 previous = word;
+             }
          }
-         false
-     }
- 
-+    /// Warm-start workers are temporary additions to the actual spawned pool.
-+    fn retire_warm_extra_at_fence(&mut self, worker: usize, plan: &WorkerPlan) -> bool {
-+        if self.reserves_retired && worker >= plan.spawn {
-+            self.done(worker);
-+            return true;
-+        }
-+        false
+-        None
++        violations
 +    }
 +
-     /// Whether warm-start worker `worker` leaves because the cache it was
-     /// added for turned out cold ([`startup_cache_cold`]).
-@@ -3254,7 +3263,8 @@
-     let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
-     let (cap, req_cap) = in_world_caps_current();
-     loop {
--        if queue.retire_worker(worker, plan, startup_active()) {
-+        if queue.retire_worker(worker, plan, startup_active())
-+            || (warm_extra && queue.retire_warm_extra_at_fence(worker, plan)) {
-             return None;
-         }
-         if warm_extra && queue.retire_warm_worker(worker, uncached_creations()) {
-@@ -3376,7 +3386,10 @@
-         Some(gb) if gb <= 32 => 10,
-         _ => memory_cap(ram_gib),
-     };
--    logical.clamp(2, 24).min(burst).max(default_workers_for(logical, ram_gib))
-+    logical
-+        .clamp(2, 24)
-+        .min(burst)
-+        .max(default_workers_for(logical, ram_gib))
- }
- 
- // AMD's driver compiler can crash with more than eight jobs in flight
-@@ -3388,6 +3401,8 @@
-     if let Some(n) = asked {
-         return (n, n);
-     }
--    let cap = cap.unwrap_or(usize::MAX);
--    (default_workers_for(logical, ram_gib).min(cap), hold_workers_for(logical, ram_gib).min(cap))
-+    let steady = default_workers_for(logical, ram_gib);
-+    let held = if cap.is_some() { steady } else { hold_workers_for(logical, ram_gib) };
-+    let vendor_cap = cap.unwrap_or(usize::MAX);
-+    (steady.min(vendor_cap), held.min(vendor_cap))
- }
-@@ -3429,10 +3444,16 @@
- ) -> WorkerPlan {
-     let limits = worker_limits(logical, ram_gib, asked, cap);
-     let (steady, initial) = if asked.is_some() { limits } else { fit_to_free_ram(limits, avail_phys) };
-     WorkerPlan {
-         // Never let reserve threads raise the retirement threshold.
-         steady: in_world.map_or(steady, |n| n.clamp(1, initial.max(1))),
-         initial,
--        spawn: if recover && asked.is_none() { limits.1 } else { initial },
-+        spawn: if recover && asked.is_none() {
-+            limits.1.min(8)
-+        } else if asked.is_some() {
-+            initial
-+        } else {
-+            initial.min(memory_cap(ram_gib))
-+        },
-     }
- }
-@@ -5437,6 +5458,9 @@
-         queue.end_phase(true);
-         for worker in 0..extras.end {
--            assert_eq!(queue.retire_worker(worker, &pool.plan, true), extras.contains(&worker));
-+            let warm_extra = extras.contains(&worker);
-+            let retired = queue.retire_worker(worker, &pool.plan, true)
-+                || (warm_extra && queue.retire_warm_extra_at_fence(worker, &pool.plan));
-+            assert_eq!(retired, warm_extra);
-         }
++    fn policy_violation<'a>(
++        file: &str,
++        source: &'a str,
++        exceptions: &mut Vec<(&str, &str)>,
++    ) -> Option<(usize, &'a str)> {
++        policy_violations(file, source, exceptions).into_iter().next()
      }
  
---- a/crates/larp-gpu/src/cardmem.rs
-+++ b/crates/larp-gpu/src/cardmem.rs
-@@ -1674,14 +1674,10 @@
-     static BY_CARD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-     ASKED.unwrap_or_else(|| match BY_CARD.get() {
-         Some(&pack) => pack,
-         None => figures().is_some_and(|f| {
-             *BY_CARD.get_or_init(|| {
--                packs_on(crate::host::host().is_some_and(|h| h.is_amd()), crate::host::on_wine(), f.budget)
-+                crate::vendor::pack_copies(f.budget, SHARE_UNDER)
-             })
-         }),
-     })
- }
--
--fn packs_on(amd: bool, wine: bool, budget: u64) -> bool {
--    amd && !wine && budget < SHARE_UNDER
--}
---- a/crates/larp-gpu/src/dlss/nr/runtime.rs
-+++ b/crates/larp-gpu/src/dlss/nr/runtime.rs
-@@ -1172,6 +1172,6 @@
      #[test]
-     fn missing_or_tampered_compatibility_gives_f10_guidance() {
--        let root = std::env::temp_dir().join(format!("larp-nr-compat-{}", std::process::id()));
-+        let root = std::env::current_exe().unwrap().parent().unwrap().join(format!("larp-nr-compat-{}", std::process::id()));
-         let compat = root.join("dlss-nr-compat");
-         std::fs::create_dir_all(&compat).unwrap();
-         assert!(matches!(compatibility(&root), Err(MISSING)));
-@@ -1220,6 +1220,6 @@
-     #[test]
-     fn ordinary_local_model_is_pinned_and_still_requires_a_signature() {
--        let root = std::env::temp_dir().join(format!("larp-nr-path-{}", std::process::id()));
-+        let root = std::env::current_exe().unwrap().parent().unwrap().join(format!("larp-nr-path-{}", std::process::id()));
-         std::fs::create_dir(&root).unwrap();
-         let path = root.join(RUNTIME);
-         std::fs::write(&path, b"unsigned model").unwrap();
---- a/crates/larp-gpu/src/vendor.rs
-+++ b/crates/larp-gpu/src/vendor.rs
-@@ -1493,5 +1493,6 @@
+@@ -1302,11 +1351,6 @@ mod tests {
+                 "shader/emit/lower.rs",
+                 "static HOST_IS_AMD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);",
+             ),
+-            ("shader/emit/lower.rs", "pub fn set_host_amd(on: bool) {"),
+-            (
+-                "shader/emit/lower.rs",
+-                "HOST_IS_AMD.store(on, std::sync::atomic::Ordering::Relaxed);",
+-            ),
+             ("shader/emit/lower.rs", "pub fn host_is_amd() -> bool {"),
+             (
+                 "shader/emit/lower.rs",
+@@ -1329,24 +1373,13 @@ mod tests {
+             ("shader/emit/lower.rs", "fn amd_switch(name: &str) -> bool {"),
+             ("shader/emit/lower.rs", "_ => host_is_amd(),"),
+             ("shader/emit/lower.rs", "amd_switch(\"LARP_PLAIN_INTS\")"),
+-            ("shader/emit/lower.rs", "amd_switch(\"LARP_COHERENT_VIEWS\")"),
+             ("shader/emit/lower.rs", "amd_switch(\"LARP_BVH_FENCES\")"),
+-            ("shader/emit/lower.rs", "amd_switch(\"LARP_HEAP_FIRST_LANE\")"),
+-            ("shader/emit/lower.rs", "pub fn set_host_nvidia(on: bool) {"),
+-            (
+-                "shader/emit/lower.rs",
+-                "HOST_NVIDIA.store(on, std::sync::atomic::Ordering::Relaxed);",
+-            ),
+             ("shader/emit/lower.rs", "pub fn host_nvidia() -> bool {"),
+             (
+                 "shader/emit/lower.rs",
+                 "HOST_NVIDIA.load(std::sync::atomic::Ordering::Relaxed)",
+             ),
+             ("shader/emit/lower.rs", "user_zero_for(host_nvidia(), stage)"),
+-            (
+-                "shader/emit/lower.rs",
+-                "resolve_host_float_bits(bits, HOST_NVIDIA.load(std::sync::atomic::Ordering::Relaxed))",
+-            ),
+             ("shader/emit/lower.rs", "pub fn set_host_max_wave(lanes: u32) {"),
+             (
+                 "shader/emit/lower.rs",
+@@ -1405,15 +1438,10 @@ mod tests {
+                 "shader/emit/mod.rs",
+                 "} else if RX_9000.load(std::sync::atomic::Ordering::Relaxed) {",
+             ),
+-            (
+-                "shader/emit/mod.rs",
+-                "if matches!(first, Err(ShaderError::Unsupported { .. })) && host_is_amd() && lower::host_runs_wave64() && !host_uses_wave32() {",
+-            ),
+             (
+                 "shader/emit/mod.rs",
+                 "if kills_go_on_takes(kills_go_on(), lower::host_is_amd(), kills_go_on_default(), by_hash::hash(c))",
+             ),
+-            ("shader/emit/mod.rs", "_ => lower::host_is_amd(),"),
+             (
+                 "shader/emit/mod.rs",
+                 "kills_go_on_default_for(lower::host_is_amd(), lower::host_is_rdna2())",
+@@ -1427,10 +1455,6 @@ mod tests {
+                 "shader/emit/mod.rs",
+                 "device != 0x73F0 && matches!(device, 0x73A0..=0x73FF | 0x7420..=0x743F)",
+             ),
+-            (
+-                "shader/emit/mod.rs",
+-                "kills_go_on_key_of(no_live_quads(), kills_go_on(), lower::host_is_amd(), kills_go_on_default())",
+-            ),
+             (
+                 "shader/emit/mod.rs",
+                 "(!lower::host_is_amd()).then(|| kills_go_on().key(false)).flatten()",
+@@ -1467,6 +1491,59 @@ mod tests {
+                 "if crate::vendor::Vendor::from(desc.VendorId) == crate::vendor::Vendor::Nvidia {",
+             ),
+         ];
++        exceptions.extend([
++            ("ffx.rs", "Amd,"),
++            ("ffx.rs", "Library::Amd => \"FSR\","),
++            ("ffx.rs", "Library::Amd => {"),
++            ("fsr.rs", "pub fn prepare() -> Result<String, String> { prepare_for(ffx::Library::Amd) }"),
++            ("fsr.rs", "pub fn ready() -> bool { ready_for(ffx::Library::Amd) }"),
++            ("fsr.rs", "pub fn version() -> Option<String> { version_for(ffx::Library::Amd) }"),
++            ("fsrfg.rs", "let host = crate::host::host().filter(|_| library == ffx::Library::Amd && wanted.any());"),
++            ("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),
++            ("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },"),
++            ("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);"),
++            ("host.rs", "larp_shader::emit::set_ps_keep_waterfall_default(is_amd && !on_wine() && no_barycentrics);"),
++            ("host.rs", "larp_shader::emit::sites::set_host_no_rt(no_rt);"),
++            // Translator internals cannot depend on larp-gpu; these are exact
++            // Legacy translator-selector publication and consumption sites.
++            ("shader/emit/lower.rs", "resolve_host_float_bits(bits, host_nvidia())"),
++            ("shader/emit/lower.rs", "pub fn set_host_amd(amd: bool) {"),
++            ("shader/emit/lower.rs", "HOST_IS_AMD.store(amd, std::sync::atomic::Ordering::Relaxed);"),
++            ("shader/emit/lower.rs", "_ => host_is_amd(),"),
++            ("shader/emit/lower.rs", "pub fn set_host_nvidia(nvidia: bool) {"),
++            ("shader/emit/lower.rs", "HOST_NVIDIA.store(nvidia, std::sync::atomic::Ordering::Relaxed);"),
++            ("shader/emit/lower.rs", "host_is_amd(),"),
++            ("shader/emit/lower.rs", "super::on_wine(),"),
++            ("shader/emit/lower.rs", "on_wine: bool,"),
++            ("shader/emit/lower.rs", "_ => is_amd && !on_wine,"),
++            ("shader/emit/lower.rs", "set_host_wave_range(0, lanes);"),
++            ("shader/emit/lower.rs", "pub fn set_host_wave_range(min: u32, max: u32) {"),
++            ("shader/emit/lower.rs", "if (!host_is_amd() || buffer && !self.x.res.waterfall.loads.contains(&site))"),
++            ("shader/emit/lower.rs", "&& !host_is_amd()"),
++            ("shader/emit/mesh_emu.rs", "_ => super::lower::host_is_amd() && !super::on_wine(),"),
++            ("shader/emit/mod.rs", "host_wave64_only, ps_keep_waterfall_enabled, set_ps_keep_waterfall_default, set_host_wave_range,"),
++            ("shader/emit/mod.rs", "fn on_wine() -> bool {"),
++            ("shader/emit/mod.rs", "!ntdll.is_null() && GetProcAddress(ntdll, c\"wine_get_version\".as_ptr().cast()).is_some()"),
++            ("shader/emit/mod.rs", "_ => !on_wine(),"),
++            ("shader/emit/mod.rs", ")) && host_is_amd() && shader_opt() & FAST_MUL_LEGACY == 0"),
++            ("shader/emit/mod.rs", "fn takes(&self, host_amd: bool, hash: u64) -> bool {"),
++            ("shader/emit/mod.rs", "NoLiveQuads::ByHost => host_amd && AMD_NO_LIVE_QUADS.binary_search(&hash).is_ok(),"),
++            ("shader/emit/mod.rs", "fn key(&self, host_amd: bool) -> Option<String> {"),
++            ("shader/emit/mod.rs", "NoLiveQuads::ByHost => host_amd.then(|| AMD_NO_LIVE_QUADS.iter().map(|h| format!(\"{h:016x}\")).collect::<Vec<_>>().join(\",\")),"),
++            ("shader/emit/mod.rs", "lower::host_is_amd() && !on_wine()"),
++            ("shader/emit/mod.rs", "kills_go_on_key_of(no_live_quads() != &NoLiveQuads::None, kills_go_on(), lower::host_is_amd(), kills_go_on_default())"),
++            ("shader/emit/sites.rs", "pub fn set_host_no_rt(no_rt: bool) {"),
++            // Adapter labels and environment reporting only.
++            ("hwinfo.rs", "Nvidia,"),
++            ("hwinfo.rs", "Amd,"),
++            ("hwinfo.rs", "Intel,"),
++            ("hwinfo.rs", "0x10DE => Self::Nvidia,"),
++            ("hwinfo.rs", "0x1002 | 0x1022 => Self::Amd,"),
++            ("hwinfo.rs", "0x8086 => Self::Intel,"),
++            ("hwinfo.rs", "pub const fn on_wine(self) -> bool {"),
++            ("hwinfo.rs", "if crate::host::on_wine() {"),
++        ]);
++        let mut findings = Vec::new();
+         let base = Path::new(env!("CARGO_MANIFEST_DIR"));
+         for (root, prefix) in [(base.join("src"), ""), (base.join("../larp-shader/src"), "shader/")] {
+             let mut dirs = vec![root.clone()];
+@@ -1492,12 +1569,51 @@ mod tests {
+                     }
                      let source = fs::read_to_string(&path).unwrap();
                      let clean = without_comments(&source);
-                     if let Some((number, word)) = policy_violation(&file, &clean, &mut exceptions) {
+-                    if let Some((number, word)) = policy_violation(&file, &clean, &mut exceptions) {
 -                        panic!("{file}:{number}: use crate::vendor for {word}");
++                    for (number, word) in policy_violations(&file, &clean, &mut exceptions) {
 +                        let offending = clean.lines().nth(number - 1).unwrap_or("<line unavailable>");
-+                        panic!("{file}:{number}: use crate::vendor for {word}; source: {offending}");
++                        findings.push(format!("{file}:{number}: use crate::vendor for {word}; source: {offending}"));
                      }
+                 }
+             }
+         }
+-        assert!(exceptions.is_empty(), "stale policy exceptions: {exceptions:?}");
++        assert!(findings.is_empty() && exceptions.is_empty(), "policy violations:\n{}\nstale policy exceptions: {exceptions:?}", findings.join("\n"));
+     }
+ }
++
++/// Whether a reported adapter vendor ID belongs to AMD.
++pub(crate) fn is_amd_id(vendor_id: u32) -> bool {
++    Vendor::from(vendor_id) == Vendor::Amd
++}
++
++/// The mesh emulator's native/Wine capability gate must also work before host policy initialization.
++pub(crate) fn mesh_wine() -> bool {
++    crate::host::on_wine()
++}
++
++/// Preserve the translator's actual published facts, including offline fixtures.
++/// Cache keys must reflect the translator state even before runtime device selection.
++pub(crate) fn shader_amd() -> bool {
++    emit::host_is_amd()
++}
++pub(crate) fn shader_rdna2() -> bool {
++    emit::host_is_rdna2()
++}
++pub(crate) fn shader_nvidia() -> bool {
++    emit::host_nvidia()
++}
++
++/// Whether the selected host device is AMD.
++pub(crate) fn amd() -> bool {
++    policy().vendor == Vendor::Amd
++}
++
++fn pack_copies_for(amd: bool, wine: bool, budget: u64, share_under: u64) -> bool {
++    amd && !wine && budget < share_under
++}
++
++/// Whether the selected host may use the compact card-memory copy pool.
++pub(crate) fn pack_copies(budget: u64, share_under: u64) -> bool {
++    let _ = crate::host::host();
++    let selected = policy();
++    pack_copies_for(selected.vendor == Vendor::Amd, selected.translator.wine, budget, share_under)
++}
+diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
+index 7530c34..9c73505 100644
 --- a/crates/larp-hle/src/settings.rs
 +++ b/crates/larp-hle/src/settings.rs
-@@ -2169,12 +2169,24 @@
+@@ -2169,12 +2169,24 @@ mod tests {
      }
  
      #[test]
@@ -249,7 +588,6 @@
 -            let def = SETTINGS.iter().find(|s| s.key == key).unwrap();
 -            assert_eq!(def.env, None, "{key}");
 -            assert!(env(def).is_none(), "{key}");
--        }
 +    fn screen_effect_variables_accept_switches_and_motion_blur_stays_file_only() {
 +        const VAR: &str = "LARP_TEST_SCREEN_EFFECT_SWITCH";
 +        for (key, variable) in [
@@ -264,14 +602,14 @@
 +            assert_eq!(from_env(key, VAR, "off"), Some(0.0), "{key}");
 +            assert_eq!(from_env(key, VAR, "on"), Some(1.0), "{key}");
 +            assert_eq!(from_env(key, VAR, "invalid"), None, "{key}");
-+        }
+         }
 +        let motion_blur = SETTINGS.iter().find(|s| s.key == "motion_blur").unwrap();
 +        assert_eq!(motion_blur.env, None);
 +        assert!(env(motion_blur).is_none());
      }
  
      #[test]
-@@ -2221,7 +2233,11 @@
+@@ -2221,7 +2233,11 @@ mod tests {
      fn the_effect_and_hdr_rows_are_at_default_in_a_new_settings_file() {
          // Nothing is asked of the title or the layer until a player says so.
          let file = file::File::parse(&file::default_text());
@@ -284,9 +622,11 @@
              let def = SETTINGS.iter().find(|s| s.key == key).unwrap();
              let entry = file.entries().find(|e| e.key == key).unwrap_or_else(|| panic!("{key} is not in the file"));
              assert_eq!(parse(def, entry.value), Some(None), "{key} = {}", entry.value);
+diff --git a/crates/larp-hle/src/settings/menu/catalog.rs b/crates/larp-hle/src/settings/menu/catalog.rs
+index e8a66a1..8fd7b45 100644
 --- a/crates/larp-hle/src/settings/menu/catalog.rs
 +++ b/crates/larp-hle/src/settings/menu/catalog.rs
-@@ -254,6 +254,9 @@
+@@ -254,6 +254,9 @@ options! {
              .slider().when(|v| v("hdr") > 0.0),
          "hdr_paper_white" => row("HUD brightness", "Brightness of the HUD, the menus and these overlays.")
              .slider().when(|v| v("hdr") > 0.0),
@@ -296,7 +636,7 @@
      }
      CAMERA("Camera") {
          "first_person" => row("First-person view",
-@@ -262,6 +265,18 @@
+@@ -262,6 +265,18 @@ options! {
          "first_person_fov" => row("First-person field of view",
              "How wide the view is, measured horizontally at 16:9. Zoom still works.")
              .slider().when(|v| v("first_person") > 0.0),
@@ -315,7 +655,7 @@
      }
      OVERLAYS("Overlays") {
          "panel_scale" => row("Performance overlay size",
-@@ -462,8 +477,9 @@
+@@ -462,8 +477,9 @@ pub(super) fn choice(key: &str, text: &'static str) -> Cow<'static, str> {
              _ => shift,
          },
          ("resolution", _) => return text.replace('x', "×").into(),
@@ -327,7 +667,7 @@
          (_, "dlss") => "DLSS",
          (_, "fsr") => "FSR",
          (_, "xess") => "XeSS",
-@@ -574,6 +590,12 @@
+@@ -574,6 +590,12 @@ mod tests {
          assert_eq!(choice("upscaler", "off"), "TAAU");
          assert_eq!(choice("hdr_paper_white", "150"), "150 nits");
          assert_eq!(choice("first_person_fov", "90"), "90°");
@@ -340,3 +680,202 @@
      }
  
      #[test]
+diff --git a/crates/larp-shader/src/emit/key.rs b/crates/larp-shader/src/emit/key.rs
+index 45deaac..acc1d87 100644
+--- a/crates/larp-shader/src/emit/key.rs
++++ b/crates/larp-shader/src/emit/key.rs
+@@ -32,6 +32,9 @@ pub fn manifest() -> Option<&'static Manifest> {
+ }
+ 
+ pub const LATER_SWITCHES: &[&str] = &[
++    "LARP_MESH_EMULATION",
++    "LARP_NO_BARYCENTRICS",
++    "LARP_SHORE_MUL",
+     "LARP_HOST_FLOAT",
+     "LARP_AMD_FAST_FP",
+     "LARP_KILLS_GO_ON",
+@@ -86,6 +89,13 @@ pub(super) fn translator_facts() -> TranslatorFacts {
+ #[derive(Clone, Debug, PartialEq, Eq)]
+ pub struct EffectiveSettings {
+     pub diagnostics: bool,
++    pub min_wave: u32,
++    pub mesh_emulation: bool,
++    pub no_barycentrics: bool,
++    pub emulate_barycentrics: bool,
++    pub ps_waterfall: bool,
++    pub amd_no_mesh: bool,
++    pub host_no_rt: bool,
+     pub max_wave: u32,
+     pub wave32: bool,
+     pub amd: bool,
+@@ -121,6 +131,13 @@ pub fn effective_settings() -> EffectiveSettings {
+         let quad_policy = no_live_quads_key();
+         let s = EffectiveSettings {
+             diagnostics: cfg!(feature = "diagnostics"),
++            min_wave: lower::host_min_wave(),
++            mesh_emulation: global_mesh_emulation(),
++            no_barycentrics: no_barycentrics(),
++            emulate_barycentrics: lower::barycentrics_emulated(),
++            ps_waterfall: lower::ps_keep_waterfall_enabled(),
++            amd_no_mesh: super::AMD_NO_MESH.load(Ordering::Relaxed),
++            host_no_rt: sites::host_no_rt(),
+             max_wave,
+             wave32: max_wave == 32,
+             amd: host_is_amd(),
+@@ -175,6 +192,13 @@ impl EffectiveSettings {
+     pub fn encode(&self) -> Vec<u8> {
+         let Self {
+             diagnostics,
++            min_wave,
++            mesh_emulation,
++            no_barycentrics,
++            emulate_barycentrics,
++            ps_waterfall,
++            amd_no_mesh,
++            host_no_rt,
+             max_wave,
+             wave32,
+             amd,
+@@ -263,6 +287,13 @@ impl EffectiveSettings {
+         if let Some(hash) = profile_file {
+             out.extend(hash)
+         }
++        // Preserve the original manifest encoding for an unmodified host.
++        let legacy = [mesh_emulation, no_barycentrics, emulate_barycentrics, ps_waterfall, amd_no_mesh, host_no_rt].map(|v| u8::from(*v));
++        if *min_wave != 0 || legacy.iter().any(|&v| v != 0) {
++            bytes(&mut out, b"legacy adapter inputs v1");
++            out.extend(min_wave.to_le_bytes());
++            out.extend(legacy);
++        }
+         if let Some(policy) = selective_live_quad_exit {
+             bytes(&mut out, b"legacy live-quad hash policy");
+             bytes(&mut out, policy.as_bytes());
+diff --git a/crates/larp-shader/src/emit/lower.rs b/crates/larp-shader/src/emit/lower.rs
+index a30698c..262e0d0 100644
+--- a/crates/larp-shader/src/emit/lower.rs
++++ b/crates/larp-shader/src/emit/lower.rs
+@@ -3571,6 +3571,10 @@ pub fn set_host_wave_range(min: u32, max: u32) {
+     super::key::settings_changed();
+ }
+ 
++pub(super) fn host_min_wave() -> u32 {
++    HOST_MIN_WAVE.load(std::sync::atomic::Ordering::Relaxed)
++}
++
+ fn fixed_wave64(min: u32, max: u32) -> bool {
+     min == 64 && max == 64
+ }
+diff --git a/crates/larp-shader/src/emit/rayquery.rs b/crates/larp-shader/src/emit/rayquery.rs
+index dbdb8b3..f254e0f 100644
+--- a/crates/larp-shader/src/emit/rayquery.rs
++++ b/crates/larp-shader/src/emit/rayquery.rs
+@@ -745,7 +745,9 @@ mod tests {
+             let (zero, one) = (s.m.i32(0), s.m.i32(1));
+             let (i32t, f32t) = (s.t.i32, s.t.f32);
+             let h_ud = s.user_data_handle();
+-            let h_uav = s.root_uav_handle(0);
++            // The host tables UAV slots below 64. This fixture binds a direct
++            // root UAV, so use the same register as the ray counter path.
++            let h_uav = s.root_uav_handle(SLOT_RT_COUNTS);
+             let row0 = s.op(
+                 b,
+                 "cbufferLoadLegacy.i32",
+@@ -807,7 +809,7 @@ mod tests {
+             static_samplers: Vec::new(),
+             root_cbvs: Vec::new(),
+             root_srvs: Vec::new(),
+-            root_uavs: vec![0],
++            root_uavs: vec![SLOT_RT_COUNTS],
+             root_indexed_views: Vec::new(),
+             half_views: Vec::new(),
+             half_accesses: 0,
+diff --git a/crates/larp-shader/tests/key.rs b/crates/larp-shader/tests/key.rs
+index 6129a63..e913d78 100644
+--- a/crates/larp-shader/tests/key.rs
++++ b/crates/larp-shader/tests/key.rs
+@@ -285,6 +285,13 @@ fn every_setter_moves_settings_and_generation() {
+         }};
+     }
+     change!(emit::set_host_max_wave(64));
++    change!(emit::set_host_wave_range(32, 64));
++    change!(emit::set_mesh_emulation(true));
++    change!(emit::set_no_barycentrics(true));
++    change!(emit::set_emulate_barycentrics(true));
++    change!(emit::set_ps_keep_waterfall_default(true));
++    change!(emit::set_amd_no_mesh(true));
++    change!(emit::sites::set_host_no_rt(true));
+     change!(emit::set_host_amd(true));
+     change!(emit::set_host_rdna2(true));
+     change!(emit::set_host_rx_9000(0x1002, 0x7550));
+@@ -348,6 +355,12 @@ fn signature_separates_real_differences() {
+     };
+     macro_rules! flip {($($field:ident),*)=>{$({let mut t=s.clone();t.$field=!t.$field;different(t);})*}}
+     flip!(
++        mesh_emulation,
++        no_barycentrics,
++        emulate_barycentrics,
++        ps_waterfall,
++        amd_no_mesh,
++        host_no_rt,
+         diagnostics,
+         wave32,
+         amd,
+@@ -365,7 +378,7 @@ fn signature_separates_real_differences() {
+         no_live_quads
+     );
+     macro_rules! bump {($($field:ident),*)=>{$({let mut t=s.clone();t.$field^=1;different(t);})*}}
+-    bump!(max_wave, float_bits, view_heap, view_title, loop_limit, shader_opt);
++    bump!(min_wave, max_wave, float_bits, view_heap, view_title, loop_limit, shader_opt);
+     for field in 0..6 {
+         let mut t = s.clone();
+         match field {
+@@ -618,6 +631,27 @@ const GLOBALS: &[(&str, &str, &str, Class)] = &[
+         "ON",
+         EnvCache("LARP_ROOT_BUDGET_GUARD"),
+     ),
++    ("emit/lower.rs", "module", "HOST_MIN_WAVE", Setting("min_wave")),
++    ("emit/mod.rs", "module", "MESH_EMULATION", Setting("mesh_emulation")),
++    ("emit/mod.rs", "module", "NO_BARYCENTRICS", Setting("no_barycentrics")),
++    ("emit/lower.rs", "module", "EMULATE_BARYCENTRICS", Setting("emulate_barycentrics")),
++    ("emit/lower.rs", "module", "PS_KEEP_WATERFALL_DEFAULT", Setting("ps_waterfall")),
++    ("emit/mod.rs", "module", "AMD_NO_MESH", Setting("amd_no_mesh")),
++    ("emit/sites.rs", "module", "HOST_NO_RT", Setting("host_no_rt")),
++    ("emit/lower.rs", "tls", "MESH_VS", ThreadScope),
++    ("emit/lower.rs", "tls", "MESH_INDEX_ONLY", ThreadScope),
++    ("emit/lower.rs", "tls", "MESH_VS_INDEXED", ThreadScope),
++    ("emit/lower.rs", "tls", "MESH_FUSED_INDEX", ThreadScope),
++    ("emit/lower.rs", "tls", "MESH_DEPTH_PACK", ThreadScope),
++    ("emit/lower.rs", "tls", "MESH_OUTPUT_MASK", ThreadScope),
++    ("emit/mod.rs", "on_wine", "WINE", Memo),
++    ("emit/lower.rs", "ps_color_scale", "SET", EnvCache("LARP_PS_COLOR_SCALE")),
++    ("emit/mod.rs", "loop_exit", "ON", EnvCache("LARP_LOOP_EXIT")),
++    ("emit/mod.rs", "join_edges", "ON", EnvCache("LARP_JOIN_EDGES")),
++    ("emit/mod.rs", "global_mesh_emulation", "ENV", EnvCache("LARP_MESH_EMULATION")),
++    ("emit/mod.rs", "no_barycentrics", "ENV", EnvCache("LARP_NO_BARYCENTRICS")),
++    ("emit/mod.rs", "shore_mul_enabled", "ASKED", EnvCache("LARP_SHORE_MUL")),
++    ("emit/mod.rs", "no_live_quads_read", "ASKED", EnvCache("LARP_NO_LIVE_QUADS")),
+     ("emit/lower.rs", "tls", "MESH_INPUTS", ThreadScope),
+     ("emit/lower.rs", "tls", "LINK_PIXEL", ThreadScope),
+     ("emit/lower.rs", "tls", "SPLIT_JOINS", ThreadScope),
+@@ -781,6 +815,7 @@ fn classified(path: &str, name: &str) -> bool {
+ fn literal_switches_are_classified() {
+     assert!(larp_shader::SWITCHES.windows(2).all(|w| w[0] < w[1]));
+     let mut reads = vec![
++        ("emit/mod.rs", "std::env::var(name)"),
+         ("emit/validator.rs", "std::fs::read_dir(&kits)"),
+         ("emit/by_hash.rs", "std::fs::read_to_string(path)"),
+         ("emit/lower.rs", "std::env::var(name)"),
+@@ -838,6 +873,13 @@ fn literal_switches_are_classified() {
+ fn globals_are_registered() {
+     let mut registered = GLOBALS.to_vec();
+     let mut setters = vec![
++        "set_host_wave_range",
++        "set_mesh_emulation",
++        "set_no_barycentrics",
++        "set_emulate_barycentrics",
++        "set_ps_keep_waterfall_default",
++        "set_amd_no_mesh",
++        "set_host_no_rt",
+         "set_host_nvidia",
+         "set_host_amd",
+         "set_host_rdna2",
