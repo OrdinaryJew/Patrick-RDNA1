@@ -1,6 +1,6 @@
 # Patrick Test 8 — quick start
 
-Test 8 is the single canonical development build on branch `patrick-test8`, based on the newer Vodka Legacy `vodka-dev` / upstream Vodka 0.8.0 integration candidate. The separate LumeGX reference branch was reviewed but deliberately not merged because it is a different runtime lineage and test profile. It is built separately from the installed runtime and only replaces the runtime after the complete unit-test, release-build and shader-pack verification gates pass.
+Test 8 is the single canonical development build on branch `patrick-test8-preflight-hardened`, based on the newer Vodka Legacy `vodka-dev` / upstream Vodka 0.8.0 integration candidate. The separate LumeGX reference branch was reviewed but deliberately not merged because it is a different runtime lineage and test profile. It is built separately from the installed runtime and only replaces the runtime after the complete unit-test, release-build and shader-pack verification gates pass.
 
 ## 1. Pull Test 8
 
@@ -9,8 +9,8 @@ From PowerShell:
 ```powershell
 cd "$env:USERPROFILE\Documents\GitHub\Patrick-RDNA1"
 git fetch origin
-git switch patrick-test8
-git pull --ff-only origin patrick-test8
+git switch patrick-test8-preflight-hardened
+git pull --ff-only origin patrick-test8-preflight-hardened
 ```
 
 ## 2. Build and install
@@ -19,7 +19,7 @@ git pull --ff-only origin patrick-test8
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Build-Patrick-Test8Runtime.ps1"
 ```
 
-The first build downloads the pinned Legacy and upstream source, reconstructs the candidate, prepares FidelityFX, runs the Rust test suites for `larp`, `larp-game`, `larp-gpu`, `larp-shader` and `larp-hle`, builds release, verifies the replacement shader pack and installs with a pre-install backup. It does **not** launch the game or edit `settings.ini`.
+The launcher now verifies the installed executable SHA-256 and build ID against the build manifest before starting; a mismatch stops the run. The first build downloads the pinned Legacy and upstream source, reconstructs the candidate, prepares FidelityFX, runs the Rust test suites for `larp`, `larp-game`, `larp-gpu`, `larp-shader` and `larp-hle`, builds release, verifies the replacement shader pack and installs with a pre-install backup. It does **not** launch the game or edit `settings.ini`.
 
 If any source check, test, build or shader verification fails, installation does not proceed. If installation itself fails, the previous runtime and metadata are restored.
 
@@ -65,7 +65,7 @@ After PresentMon finishes and the game exits:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Collect-Patrick-Test8Results.ps1"
 ```
 
-Upload the generated `Patrick-Test8-Results-*.zip` and the matching gameplay video.
+The collector records CSV size, header and row count, and marks the 600-second duration as not yet independently validated. Verify the timestamps and route coverage before comparing results. Supply `-GameplayVideo` to include the matching gameplay recording in the archive.
 
 ## 6. Restore the previous runtime if needed
 
@@ -77,3 +77,8 @@ The build script records a backup path in `test8-runtime-build.txt`. Do not dele
 - The Test 8 source is a development candidate, not a stable release.
 - No gameplay performance or RDNA1 visual fix is claimed until it is verified on the RX 5500 XT.
 - Do not enable shader skips, global capability overrides, forced texture mip reductions, or other quality-reducing workarounds.
+
+
+## Branch status
+
+The current working branch is `patrick-test8-preflight-hardened`. See [Test 8 branch status](docs/TEST-8-BRANCH-STATUS.md) for the disposition of the original Test 8, render-memory checkpoint, LumeGX experiment and older development branches. Historical branches are intentionally retained until the hardened process passes the target-machine build and gameplay gates.
