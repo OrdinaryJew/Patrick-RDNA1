@@ -1,56 +1,107 @@
 # Development Log
 
-This file records meaningful development work and experimental results.
+This log records development work and experiment outcomes that are supported by repository history, user-provided test results, and benchmark reports. It distinguishes source changes, automated validation, installation, gameplay, and measured results. A planned experiment is not a completed test; a successful build is not a gameplay pass.
 
-Entries should be factual. Do not describe an untested change as a fix.
+## Project development principles
 
-## 2026-12-17 — Documentation and repository hygiene
+- Patrick packages and integrates upstream projects; inherited runtime and compatibility work remains credited to its authors.
+- Protect the Test 6 known-good comparison baseline. Keep experimental work on named branches.
+- Preserve full shadows and the Test 6 texture-detail setting unless an experiment explicitly studies one setting in isolation.
+- Do not force unsupported AMD capabilities, skip shaders, force memory placement, or trade away image quality without a separately controlled experiment.
+- Use reproducible routes, same-scene video, PresentMon and runtime telemetry. Record uncertainty rather than inventing missing data.
 
-Status: Initial documentation and housekeeping proposal.
+## Numbered experiment history
 
-Work prepared on the `mesh-translation-improvements` branch:
+### Tests 1–2 — streaming budget investigation
 
-- Add a repository introduction and contributor-facing entry points.
-- Document the distinct host mesh-shader and compute-based translation paths.
-- Establish a development workflow that protects the `main` baseline.
-- Add ignore rules for generated build directories.
-- Remove generated build output from Git tracking while preserving local working files.
+See [Test 1](benchmarks/2026-12-17-test-1-automatic-budget.md), [Test 2](benchmarks/2026-12-17-test-2-stream-budget-2200.md), and the [combined evidence report](benchmarks/2026-12-17-rdna1-controlled-tests-01-02.md).
 
-No shader behavior changes or rendering improvements are claimed in this entry. The existing mesh vertex shader source already contains comments explaining its buffer layout and dword-stride calculations; no redundant comment is added.
+- Test 1 established automatic-budget behavior and late-session degradation.
+- Test 2 tested a 2,200 MiB stream-category target. It did not cap total dedicated VRAM and had a worse late-session sampled FPS.
+- Decision: stop treating lower stream budget as a total-VRAM fix; investigate separate card-memory policy and telemetry.
+
+### Test 3 — card-budget policy
+
+See [Test 3 report](benchmarks/2026-12-18-test-3-present-pacing-pivot.md).
+
+- A 5,600 MiB card-budget policy actively moved/reclaimed copies but did not enforce a hard cap; reported card use reached 7,376 MiB.
+- Hitch records contained substantial `present_ms` with low `gpu_wait_ms` in representative samples.
+- Decision: stop lowering card budget and collect OS-level presentation/GPU timing evidence.
+
+### Test 4 — first PresentMon capture
+
+See [Test 4 report](benchmarks/2026-12-18-test-4-presentmon-analysis.md).
+
+- PresentMon recorded 7,411 `vodka.exe` frames over about 7m36s; mean frame time 61.49 ms (~16.26 FPS), median 62.08 ms.
+- Median GPU busy was 61.29 ms, GPU time 61.99 ms and GPU wait 0.56 ms.
+- Decision: GPU execution workload became a stronger lead; this was not a matched A/B comparison.
+
+### Test 5 — PresentMon and runtime telemetry
+
+See [Test 5 report](benchmarks/2026-12-18-test-5-presentmon-analysis.md).
+
+- 8,299 frames over about 7m32s; mean frame time 54.47 ms (~18.36 FPS), P95 85.38 ms.
+- Late capture minutes degraded to approximately 11.9–15.2 FPS. Runtime telemetry showed memory pressure and shared-memory/copy activity.
+- Runtime-applied FSR and two-level texture reduction make visual quality a confound.
+- Decision: retain matched settings and instrument runtime + OS timings together.
+
+### Test 6 — early distance-aware pressure
+
+See [Test 6 implementation record](benchmarks/2026-12-18-test-6-implementation-plan.md) and [Test 6 baseline report](benchmarks/2026-12-19-test-6-baseline-for-test-8.md).
+
+- The source patch and build/deployment workflow were developed to introduce earlier, distance-aware streaming pressure while restoring one level of texture detail relative to Tests 1–5.
+- User confirmed targeted tests/build/install succeeded.
+- Two gameplay runs were completed. Both still showed memory pressure; run 2 PresentMon averaged approximately 16.6 FPS across the capture, with later minutes around 11–13 FPS.
+- Decision: Test 6 is the known comparison baseline, not a proven VRAM fix.
+
+### Test 7 — allocator / residency candidate
+
+See [Test 7 report](benchmarks/2026-12-19-test-7-memory-residency.md).
+
+- Evaluated upstream VODKA PR #971 on top of Test 6.
+- User confirmed builder success and the installed executable hash was recorded.
+- User gameplay feedback: no meaningful performance improvement and a substantial loss of graphical accuracy. Approximate memory telemetry is recorded in the report with its evidence limitations.
+- Decision: negative result. Do not use Test 7 as baseline or carry its patch stack forward without a new source review.
+
+### Test 8 — render correctness + memory diagnostics
+
+See [Test 8 pending report](benchmarks/2026-12-19-test-8-pending.md) and [technical plan](TEST-8-RENDER-MEMORY-PLAN.md).
+
+- Consolidated canonical branch: `patrick-test8`, based on Test 6.
+- Candidate pins Vodka Legacy development source and upstream Vodka 0.8.0, with selected visual-correctness fixes.
+- LumeGX remains a separate reference branch and is deliberately not mixed into this runtime.
+- At the time of this entry the user is building Test 8. No build success or gameplay result is claimed.
+
+## Repository / process improvements
+
+- A single canonical Test 8 branch and quick-start path were established.
+- Numbered experiment reports and an index are maintained under `docs/benchmarks/`.
+- Future reports must explicitly label planned, built, installed, launched and gameplay-validated states.
 
 ## Experiment entry template
 
-Copy this template for each meaningful experiment.
+Use this template for future tests:
 
-### YYYY-MM-DD — Short experiment name
-
-- Branch:
-- Commit:
-- Goal:
-- Files changed:
-- Reason for change:
-- Expected behavior:
-- Test commands:
-- Automated test results:
-- GPU and driver:
-- Runtime configuration:
-- Scene or reproduction steps:
-- Resolution and graphics settings:
-- Baseline FPS / frame time:
-- Result FPS / frame time:
-- Visual result:
-- Regressions:
-- Decision: Keep / Revert / Investigate further
+- Date / branch / commit:
+- Hypothesis and single variable changed:
+- Source pins and patch list:
+- Build/test/install result:
+- Runtime executable size and SHA-256:
+- GPU / driver / CPU / RAM / Windows / game build:
+- Effective runtime profile and graphics settings:
+- Save, route, scene, camera, cache state and capture duration:
+- Evidence filenames (manifest, log, PresentMon CSV, video):
+- FPS and frame-time statistics (mean, median, P90/P95/P99, per-minute trend):
+- GPU busy/time/wait and CPU timing:
+- Dedicated/shared memory versus DXGI budget; pool/residency data:
+- Visual assessment (terrain, lighting, shadows, reflections, geometry, texture detail):
+- Regressions / confounders / missing evidence:
+- Decision: Keep / Revert / Investigate / Pending
 
 ## Measurement rules
 
-- Compare the same scene and camera position when possible.
-- Record resolution and graphics settings.
-- Record the GPU and driver version.
-- Distinguish average FPS from frame-time spikes.
-- Do not compare runs with materially different runtime settings.
-- Keep original footage and logs outside the repository unless the asset policy explicitly permits a scrubbed text diagnostic log.
-
-## Change history
-
-Future entries will be added here after changes are reviewed and tested.
+- Use equivalent scene, route, camera, duration, settings, cache state and instrumentation for comparisons.
+- Separate cold shader/pipeline compilation from warm steady-state runs.
+- Exclude menus/loading/shutdown from gameplay metrics and state when they could not be excluded.
+- Distinguish per-frame samples, per-minute session-watch values and whole-capture aggregates.
+- Preserve raw footage, game assets, saves and unredacted logs outside Git. Commit only sanitized reports.
