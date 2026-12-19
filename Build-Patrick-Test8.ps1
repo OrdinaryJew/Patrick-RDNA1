@@ -519,9 +519,9 @@ try {
             throw 'The verified FidelityFX SDK cache was not created.'
         }
 
-        Write-Host "[6a] Running the focused vendor-policy preflight before the full test suite..." -ForegroundColor Cyan
-        Invoke-Checked cargo @('test','--locked','-p','larp-gpu','vendor::tests::only_vendor_module_selects_host_policy','--','--exact','--test-threads=1')
-        Write-Host 'Vendor-policy preflight passed; proceeding to the complete selected Rust test suites.' -ForegroundColor Green
+        # The same vendor-policy unit test is part of the full suite below,
+        # after the standalone scanner has already passed. Avoid compiling
+        # larp-gpu twice under different workspace feature selections.
 
         Write-Host "[6/7] Running the complete selected Rust test suites..." -ForegroundColor Cyan
         $env:PYTHON = $PythonExecutable
@@ -536,7 +536,7 @@ try {
             throw "Python PATH resolution mismatch. Expected $PythonExecutable; found $resolvedPython"
         }
         # Keep process-global resource eviction tests deterministic; the upstream suite shares global caches.
-        Invoke-Checked cargo @('test','--locked','-p','larp','-p','larp-game','-p','larp-gpu','-p','larp-shader','-p','larp-hle','--','--test-threads=1')
+        Invoke-Checked cargo @('test','--locked','--no-fail-fast','-p','larp','-p','larp-game','-p','larp-gpu','-p','larp-shader','-p','larp-hle','--','--test-threads=1')
 
         $buildDate = (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss')
         $buildId = "$($UpstreamCommit.Substring(0,12))-$buildDate"
