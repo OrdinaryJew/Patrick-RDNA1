@@ -3,7 +3,8 @@
 [CmdletBinding()]
 param(
     [string]$SourceRoot = (Join-Path $env:USERPROFILE 'Documents\GitHub\Patrick-Vodka-Test8'),
-    [string]$RuntimeRoot = (Join-Path $env:LOCALAPPDATA 'Patrick\Runtimes\VodkaNoMesh')
+    [string]$RuntimeRoot = (Join-Path $env:LOCALAPPDATA 'Patrick\Runtimes\VodkaNoMesh'),
+    [switch]$BuildOnly
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -27,8 +28,10 @@ function Invoke-PythonChecked {
 foreach ($tool in @('git','cargo')) {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Required tool not found: $tool" }
 }
-if (-not (Test-Path (Join-Path $RuntimeRoot 'vodka.exe'))) { throw "Installed Patrick runtime not found: $RuntimeRoot" }
-if (-not (Test-Path (Join-Path $RuntimeRoot 'Launch-LARP-NoMesh.ps1'))) { throw 'Patrick runtime launcher not found.' }
+if (-not $BuildOnly) {
+    if (-not (Test-Path (Join-Path $RuntimeRoot 'vodka.exe'))) { throw "Installed Patrick runtime not found: $RuntimeRoot" }
+    if (-not (Test-Path (Join-Path $RuntimeRoot 'Launch-LARP-NoMesh.ps1'))) { throw 'Patrick runtime launcher not found.' }
+}
 
 if (-not (Test-Path (Join-Path $SourceRoot '.git'))) {
     if (Test-Path $SourceRoot) { throw "SourceRoot exists but is not a Git checkout: $SourceRoot" }
@@ -107,6 +110,18 @@ $BuiltExe = Join-Path $Candidate 'target\release\vodka.exe'
 $BuiltShaders = Join-Path $Candidate 'target\shader-replace'
 if (-not (Test-Path $BuiltExe)) { throw "Release executable missing: $BuiltExe" }
 if (-not (Test-Path $BuiltShaders)) { throw "Shader replacement pack missing: $BuiltShaders" }
+
+if ($BuildOnly) {
+    Write-Host ''
+    Write-Host 'Patrick Test 8 build-only validation completed.' -ForegroundColor Green
+    Write-Host 'Rust tests, release build, source shader checks and generated shader-pack validation passed.'
+    Write-Host 'No runtime was installed or modified; no gameplay validation occurred.'
+    Write-Host "Candidate executable: $BuiltExe"
+    Write-Host "Candidate SHA-256: $((Get-FileHash $BuiltExe -Algorithm SHA256).Hash)"
+    Write-Host "Shader pack: $BuiltShaders"
+    Write-Host "Source ledger: $(Join-Path $SourceRoot 'candidate-test8.json')"
+    return
+}
 
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $Backup = Join-Path $RuntimeRoot "backups\test8-preinstall-$stamp"
