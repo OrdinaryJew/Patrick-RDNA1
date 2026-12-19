@@ -32,6 +32,9 @@ Meaningful changes already included by this candidate:
 
 This is a development candidate, not a stable release. Its published Windows/WARP checks are not RX 5500 XT gameplay validation.
 
+The upstream 0.8.0 source also already includes the AMD wave32 lane-number correction from VODKA-RDNA #141 / upstream #2573 (window-glass horizontal bands on 64-lane AMD hosts), and the upstream #3802 full record-pool guard, #4224 oversized indirect-dispatch splitting, and #4160 comparison-sampler mip-bias correction. These were verified in the 0.8.0 source/changelog and are not redundantly backported.
+
+
 ## Selective visual-correctness backport
 
 Test 8 also applies the AMD-relevant visual fixes from [VODKA-RDNA PR #348](https://github.com/VGLALALA/vodka-rdna/pull/348), derived from larp-more-better v0.6.3 (GPL-3.0-or-later). The exact selected patch is stored at `tools/patches/test8-visual-quality.patch` and the builder requires `git apply --check` to succeed before applying it.
@@ -74,7 +77,7 @@ Do not blindly stack open PRs on top of the newer 0.8.0 source. In particular:
 ## Test 8 protocol
 
 - Keep Test 6 settings unchanged: Series S, FSR, same output/render resolution, full shadows, same save/location, same texture detail (one level down), same route.
-- Cold shader/pipeline cache on first launch is expected because the source changes AMD shader translations. Record first-run compilation separately; make a second warm-cache run before comparing steady-state performance.
+- Keep the existing shader cache; upstream 0.8.0 preserves compatible translations and refreshes changed AMD shader keys. Record first-run translation/pipeline work separately, then perform a same-build warm restart before comparing steady-state performance. Do not delete the Test 6 cache.
 - 10-minute PresentMon capture: 2 minutes stationary/low traversal, then 8 minutes repeatable traversal.
 - Do not change settings mid-capture. Do not enable optional quality-reducing controls, shader skips, global capability overrides, or unsafe driver overrides.
 - Capture video for visual A/B at matching location/camera/lighting, including terrain/shoreline, water/reflections, indoor bright windows, night lights/shadows, vehicle details and texture close-ups.
