@@ -62,6 +62,15 @@ if ($LASTEXITCODE -ne 0 -or $upstreamTree -ne $ExpectedTree) { throw "Upstream 0
 Push-Location $SourceRoot
 try {
     Invoke-PythonChecked @('tools/prepare-vodka080.py','--vodka','vodka-base','--out','vodka-candidate-test8','--ledger','candidate-test8.json')
+    $VisualPatch = Join-Path $PSScriptRoot 'tools\patches\test8-visual-quality.patch'
+    if (-not (Test-Path $VisualPatch)) { throw "Test 8 visual-quality patch missing: $VisualPatch" }
+    Push-Location $Candidate
+    try {
+        Write-Host 'Checking selective AMD visual-correctness backport (VODKA-RDNA PR #348)...' -ForegroundColor Cyan
+        Invoke-Checked git @('apply','--check','--whitespace=error-all',$VisualPatch)
+        Invoke-Checked git @('apply','--whitespace=error-all',$VisualPatch)
+    }
+    finally { Pop-Location }
     if (-not (Test-Path (Join-Path $Candidate 'tools\fetch-ffx.ps1'))) { throw 'FFX preparation script missing from candidate.' }
     Push-Location $Candidate
     try {
