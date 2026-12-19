@@ -12,7 +12,7 @@ Hardware: AMD Radeon RX 5500 XT 8 GB (RDNA1), Ryzen 5 3600 (6C/12T), 32 GiB RAM,
 
 - Test 6 used the v0.8.8 Legacy candidate, upstream Vodka 0.7.6, Series S, FSR, full shadows, and `texture_detail = 1 level down`.
 - Test 6 footage (2026-12-18 16:10:25): representative overlay showed about 20 FPS / 50.3 ms, GPU 99%, dedicated VRAM 6.5 GB against 6.6 GB target / 6.8 GB DXGI budget, shared GPU memory about 1.7 GB.
-- Test 6 runtime logs and PresentMon results are documented in `docs/benchmarks/2026-12-19-test-6-final-results.md`.
+- Test 6 runtime logs and PresentMon results are documented in `docs/benchmarks/2026-12-19-test-6-baseline-for-test-8.md`.
 - Test 6 PresentMon coverage was incomplete; don't claim a strict same-route FPS delta unless both captures cover equivalent segments.
 
 ## Test 7 negative result
