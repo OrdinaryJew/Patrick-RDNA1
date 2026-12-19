@@ -211,6 +211,7 @@ Write-Host 'Applied Python interpreter handoff to prepared evidence.rs.' -Foregr
 $vendorSource = Get-Content -LiteralPath (Join-Path $Candidate 'crates\larp-gpu\src\vendor.rs') -Raw
 $requiredVendorExceptions = @(
     '("ffx.rs", "Amd,"),',
+    '("ffx.rs", "Library::Amd => \"FSR\","),',
     '("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),'
     '("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },"),'
 )
