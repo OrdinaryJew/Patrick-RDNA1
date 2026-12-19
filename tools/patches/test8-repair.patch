@@ -84,3 +84,38 @@
  }
  
  // AMD's driver compiler can crash with more than eight jobs in flight
+--- a/crates/larp-gpu/src/ambient.rs
++++ b/crates/larp-gpu/src/ambient.rs
+@@ -2196,7 +2196,7 @@
+         diffuse_recorded = COUNTS[2].swap(0, Relaxed),
+         diffuse_skipped = COUNTS[3].swap(0, Relaxed),
+         depth_free_recorded = DIFFUSE_DEPTH_FREE.swap(0, Relaxed),
+-        "AMD NoMesh ambient dispatch coverage"
++        "NoMesh ambient dispatch coverage"
+     );
+ }
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -3387,7 +3387,10 @@
+     if let Some(n) = asked {
+         return (n, n);
+     }
+-    let cap = cap.unwrap_or(usize::MAX);
+-    (default_workers_for(logical, ram_gib).min(cap), hold_workers_for(logical, ram_gib).min(cap))
++    let steady = default_workers_for(logical, ram_gib);
++    let held = if cap.is_some() { steady } else { hold_workers_for(logical, ram_gib) };
++    let vendor_cap = cap.unwrap_or(usize::MAX);
++    (steady.min(vendor_cap), held.min(vendor_cap))
+ }
+@@ -3429,10 +3432,10 @@
+ ) -> WorkerPlan {
+     let limits = worker_limits(logical, ram_gib, asked, cap);
+     let (steady, initial) = if asked.is_some() { limits } else { fit_to_free_ram(limits, avail_phys) };
+     WorkerPlan {
+         // Never let reserve threads raise the retirement threshold.
+         steady: in_world.map_or(steady, |n| n.clamp(1, initial.max(1))),
+         initial,
+-        spawn: if recover && asked.is_none() { limits.1 } else { initial },
++        spawn: if recover && asked.is_none() { limits.1.min(8) } else { steady },
+     }
+ }
