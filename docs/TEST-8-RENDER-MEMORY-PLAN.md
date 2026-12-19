@@ -96,7 +96,7 @@ Capture every available signal without changing rendering policy:
 ## Acceptance gates
 
 1. Exact source/overlay tree and shader pack verification.
-2. Full `cargo test --locked -p larp-gpu --lib` and release build pass.
+2. Rust test suites for `larp`, `larp-game`, `larp-gpu`, `larp-shader` and `larp-hle` pass, including the newly added shader, sampler and hair-patch tests; release build passes.
 3. Runtime install is backed up and rollback-safe; builder never launches the game.
 4. Test 8 must not regress visual correctness versus Test 6. A VRAM improvement that causes obvious texture/lighting loss is a failure.
 5. Report memory, performance, visual quality and uncertainty separately. No improvement claim from compilation alone.
