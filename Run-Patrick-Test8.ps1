@@ -20,10 +20,17 @@ if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Runtime missing:
 if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { throw "Launcher missing: $launcher" }
 if (-not (Test-Path -LiteralPath $buildManifest -PathType Leaf)) { throw "Test 8 build manifest missing: $buildManifest" }
 if (-not (Test-Path -LiteralPath $buildIdFile -PathType Leaf)) { throw "Test 8 BUILD-ID missing: $buildIdFile" }
-$manifestText = Get-Content -LiteralPath $buildManifest -Raw
-$expectedHashLine = [regex]::Match($manifestText, '(?m)^ExeSHA256=([A-Fa-f0-9]{64})\s*if (-not (Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-Content $marker -Raw).Trim() -ne 'supported') {
+if (-not (Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne 'supported') {
     throw 'Test 8 marker missing. Run Build-Patrick-Test8Runtime.ps1 first.'
 }
+$manifestText = Get-Content -LiteralPath $buildManifest -Raw
+$expectedHashLine = [regex]::Match($manifestText, '(?m)^ExeSHA256=([A-Fa-f0-9]{64})\s*$')
+if (-not $expectedHashLine.Success) { throw 'Build manifest does not contain a valid ExeSHA256. Rebuild Test 8 before launching.' }
+$expectedHash = $expectedHashLine.Groups[1].Value.ToUpperInvariant()
+$actualHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToUpperInvariant()
+if ($actualHash -ne $expectedHash) { throw "Installed runtime hash mismatch. Expected $expectedHash; found $actualHash. Refusing to launch." }
+$manifestBuildId = [regex]::Match($manifestText, '(?m)^BuildId=(.+)\s*$')
+if (-not $manifestBuildId.Success -or $manifestBuildId.Groups[1].Value.Trim() -ne (Get-Content -LiteralPath $buildIdFile -Raw).Trim()) { throw 'BUILD-ID.txt does not match the build manifest. Refusing to launch.' }
 
 $settingsRoot = Join-Path $RuntimeRoot 'data'
 $settings = Get-ChildItem -LiteralPath $settingsRoot -Filter 'settings.ini' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
