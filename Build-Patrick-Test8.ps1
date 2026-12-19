@@ -231,6 +231,7 @@ $exceptionInsertion = @'
             ("dlssfg.rs", "let amd = crate::ffx::Library::Amd;"),
             ("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },"),
             ("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);"),
+            ("host.rs", "larp_shader::emit::set_ps_keep_waterfall_default(is_amd && !on_wine() && no_barycentrics);"),
         ]);
 '@
 $vendorSource = $vendorSource.Replace($exceptionAnchor, "$exceptionInsertion`r`n$exceptionAnchor")
@@ -263,6 +264,7 @@ $vendorSource = Get-Content -LiteralPath $vendorPath -Raw
 $requiredVendorExceptions = @(
     '("ffx.rs", "Amd,")',
     '("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);")',
+    '("host.rs", "larp_shader::emit::set_ps_keep_waterfall_default(is_amd && !on_wine() && no_barycentrics);")',
     '("ffx.rs", "Library::Amd => \"FSR\",")',
     '("ffx.rs", "Library::Amd => {")',
     '("fsr.rs", "pub fn prepare() -> Result<String, String> { prepare_for(ffx::Library::Amd) }")',
