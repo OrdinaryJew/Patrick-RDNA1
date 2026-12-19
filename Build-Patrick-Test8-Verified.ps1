@@ -191,6 +191,23 @@ finally {
     Pop-Location
 }
 
+# The Legacy overlay rewrites evidence.rs after the pinned upstream source is
+# prepared. Apply this one-line interpreter handoff after both source patches,
+# using a content match rather than a fragile line-number/context patch hunk.
+$evidencePath = Join-Path $Candidate 'apps\larp\src\evidence.rs'
+$evidenceText = Get-Content -LiteralPath $evidencePath -Raw
+$pythonCommandPattern = 'Command::new\("python"\)'
+$pythonCommandReplacement = 'Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python".into()))'
+$evidenceUpdated = [regex]::Replace($evidenceText, $pythonCommandPattern, $pythonCommandReplacement, 1)
+if ($evidenceUpdated -eq $evidenceText) {
+    throw 'Could not locate the Python subprocess invocation in the prepared evidence.rs source.'
+}
+Set-Content -LiteralPath $evidencePath -Value $evidenceUpdated -Encoding UTF8 -NoNewline
+if (-not (Select-String -LiteralPath $evidencePath -SimpleMatch $pythonCommandReplacement -Quiet)) {
+    throw 'Python subprocess interpreter handoff was not written to evidence.rs.'
+}
+Write-Host 'Applied Python interpreter handoff to prepared evidence.rs.' -ForegroundColor Green
+
 $vendorSource = Get-Content -LiteralPath (Join-Path $Candidate 'crates\larp-gpu\src\vendor.rs') -Raw
 $dlssException = '("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),'
 if (-not $vendorSource.Contains($dlssException)) {
