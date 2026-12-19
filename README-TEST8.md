@@ -41,7 +41,7 @@ If source checks, tests, build or shader validation fail, installation does not 
 For a compile/test pass that does **not** install or modify the local runtime, use:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\\Build-Patrick-Test8Runtime.ps1" -BuildOnly
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Build-Patrick-Test8Runtime.ps1" -BuildOnly
 ```
 
 The dedicated [Patrick Test 8 candidate workflow](.github/workflows/patrick-test8-candidate.yml) runs this build-only path on Windows when a new commit is pushed to this branch.
