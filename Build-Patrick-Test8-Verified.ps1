@@ -50,21 +50,24 @@ function Invoke-Checked {
 }
 $PythonCommand = $null
 $PythonPrefix = @()
-if (Get-Command py -ErrorAction SilentlyContinue) {
+# Prefer the interpreter explicitly placed on PATH by setup-python (CI) or
+# selected by the user's shell. The py launcher can silently choose a newer,
+# unrelated global interpreter when multiple Python versions are installed.
+if (Get-Command python -ErrorAction SilentlyContinue) {
+    try {
+        Invoke-Checked 'python' @('--version')
+        $PythonCommand = 'python'
+    } catch {
+        Write-Warning 'The python command is only a non-working alias or could not start.'
+    }
+}
+if (-not $PythonCommand -and (Get-Command py -ErrorAction SilentlyContinue)) {
     try {
         Invoke-Checked 'py' @('-3','--version')
         $PythonCommand = 'py'
         $PythonPrefix = @('-3')
     } catch {
         Write-Warning 'The py launcher was found but could not start Python 3.'
-    }
-}
-if (-not $PythonCommand -and (Get-Command python -ErrorAction SilentlyContinue)) {
-    try {
-        Invoke-Checked 'python' @('--version')
-        $PythonCommand = 'python'
-    } catch {
-        Write-Warning 'The python command is only a non-working alias or could not start.'
     }
 }
 if (-not $PythonCommand) {
@@ -210,10 +213,12 @@ Write-Host 'Applied Python interpreter handoff to prepared evidence.rs.' -Foregr
 
 $vendorSource = Get-Content -LiteralPath (Join-Path $Candidate 'crates\larp-gpu\src\vendor.rs') -Raw
 $requiredVendorExceptions = @(
-    '("ffx.rs", "Amd,"),',
-    '("ffx.rs", "Library::Amd => \"FSR\","),',
-    '("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),'
-    '("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },"),'
+    '("ffx.rs", "Amd,")',
+    '("ffx.rs", "Library::Amd => \"FSR\",")',
+    '("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };")',
+    '("dlssfg.rs", "_ => crate::ffx::Library::Amd,")',
+    '("dlssfg.rs", "let amd = crate::ffx::Library::Amd;")',
+    '("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },")'
 )
 foreach ($requiredException in $requiredVendorExceptions) {
     if (-not $vendorSource.Contains($requiredException)) {
