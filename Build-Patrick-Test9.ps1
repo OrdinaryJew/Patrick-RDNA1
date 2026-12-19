@@ -175,7 +175,7 @@ Write-Host "Verified $($sourceFiles.Count) candidate files against the preparati
 
 $VisualPatch = Join-Path $PSScriptRoot 'tools\patches\test8-visual-quality.patch'
 $RepairPatch = Join-Path $PSScriptRoot 'tools\patches\test8-repair.patch'
-$PerformancePatch = Join-Path $PSScriptRoot 'tools\patches\test9-performance.patch'
+$PerformancePatch = Join-Path $PSScriptRoot 'tools\patches\test9-performance.txt'
 foreach ($patch in @($VisualPatch,$RepairPatch,$PerformancePatch)) {
     if (-not (Test-Path -LiteralPath $patch -PathType Leaf)) {
         throw "Required Test 9 patch is missing: $patch"

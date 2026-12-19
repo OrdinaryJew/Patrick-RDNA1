@@ -3,7 +3,7 @@
 **Canonical branch:** `patrick-test8`  
 **Baseline:** Test 6, not Test 7  
 **Target:** Radeon RX 5500 XT 8 GB (RDNA1)  
-**Status:** Windows build verified, gameplay pending
+**Status:** Windows build verified, partial gameplay capture available
 
 ## Purpose
 
@@ -32,7 +32,7 @@ The candidate deliberately excludes the Test 7 allocator patch stack, global AMD
 
 ## Build and gameplay status
 
-The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50506043140) passed on December 19, 2026. The logs recorded 3,384 passes, 0 failures and 79 ignored tests. Shader verification passed. This optimized build uses 16 code generation units and disables link-time optimization. RX 5500 XT gameplay, FPS and VRAM results remain pending.
+The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50506043140) passed on December 19, 2026. The logs recorded 3,384 passes, 0 failures and 79 ignored tests. Shader verification passed. This optimized build uses 16 code generation units and disables link-time optimization. The Test 8 RX 5500 XT capture spanned 443 seconds at 12.31 FPS, with 7.28 FPS over seconds 240–420. Test 9 retains its visual changes and targets the late slowdown. See the [performance investigation](../TEST-9-PERFORMANCE.md).
 
 [Benchmark instructions](../../README-TEST8.md)
 

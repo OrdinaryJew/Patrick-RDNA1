@@ -1,5 +1,9 @@
 # Patrick-RDNA1
 
+**Active branch: [Test 9 setup and benchmark](README-TEST9.md)**
+
+Use the Test 9 PowerShell commands to stage a verified candidate and collect results. The general Windows test build produces a separate launcher. [Technical notes and upstream credits](docs/TEST-9-PERFORMANCE.md).
+
 Patrick-RDNA1 is an experimental RDNA1-focused derivative built substantially on **VODKA NoMesh** (now continued as **Vodka Legacy**), which itself builds on **VODKA** and **LARP**. The NoMesh legacy-GPU compatibility work was created and is maintained by **cgz12345**. Patrick incorporates and packages this community work; it is not a from-scratch implementation of the compatibility runtime or mesh-shader emulation. It is not a from-scratch implementation of an Xbox Series compatibility layer. Most of the underlying runtime, graphics, shader-translation, and compatibility work was created by the upstream developers and contributors credited below.
 
 The project builds on that foundation with the goal of improving compatibility and rendering correctness on AMD RDNA1 hardware. Our aim is to understand, preserve, test, and improve what these developers have already made—not to claim their work as our own. Where code or techniques have been adapted through an intermediate fork, that lineage is identified in the credits.
@@ -96,9 +100,9 @@ The pre-commit hook also runs the policy check when installed. The asset policy 
 This is an active research fork, not a claim of complete RDNA1 or mesh-shader support. The supported instruction set and runtime behavior must be verified against the current source, tests, and real hardware. Rendering changes should include a reproducible test description and measured results where possible.
 
 
-## Test 8 — canonical candidate
+## Test 8 comparison baseline
 
-The single active Test 8 candidate is the pinned Vodka Legacy 0.8.0 development integration on [`patrick-test8`](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/patrick-test8). Test 6 is the comparison baseline; the failed Test 7 allocator experiment is excluded.
+The Test 8 baseline is the pinned Vodka Legacy 0.8.0 development integration on [`patrick-test8`](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/patrick-test8). Test 6 is the comparison baseline; the failed Test 7 allocator experiment is excluded.
 
 - [Set up automatically, warm up, benchmark and collect results](README-TEST8.md) using [`Test8.ps1`](Test8.ps1)
 - [Build from source](Build-Patrick-Test8.ps1)
@@ -109,14 +113,14 @@ The single active Test 8 candidate is the pinned Vodka Legacy 0.8.0 development 
 
 The separate LumeGX-RDNA1 1.0.8 project was reviewed as an alternative reference runtime. It is not merged into this candidate: it has a different runtime lineage, launch/build assumptions, memory policy and cache behavior. Its findings are documented in the Test 8 plan, but combining its implementation with Vodka Legacy would not be a safe or interpretable test.
 
-The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50506043140) passed on December 19, 2026. The logs recorded 3,384 passes, 0 failures and 79 ignored tests. Shader verification passed. This optimized build uses 16 code generation units and disables link-time optimization. RX 5500 XT gameplay, FPS and VRAM results remain pending. Passing source tests and building the executable do not establish RX 5500 XT gameplay, visual correctness, VRAM improvement, or higher FPS. The run profile enables the RDNA1 pixel-shader waterfall-preservation switch; see [Test 8 instructions](README-TEST8.md).
+The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50506043140) passed on December 19, 2026. The logs recorded 3,384 passes, 0 failures and 79 ignored tests. Shader verification passed. This optimized build uses 16 code generation units and disables link-time optimization. See the Test 9 investigation for the partial Test 8 benchmark. Passing source tests and building the executable do not establish RX 5500 XT gameplay, visual correctness, VRAM improvement, or higher FPS. The run profile enables the RDNA1 pixel-shader waterfall-preservation switch; see [Test 8 instructions](README-TEST8.md).
 
 
 ## Current development status
 
-- **Known comparison baseline:** Test 6; the separate lighting investigation is on `patrick-lighting-fix`.
+- Compare against Test 8 for visuals and outdoor frame time.
 - **Latest negative experiment:** Test 7, which built and installed but did not improve gameplay and caused a reported visual-accuracy regression.
-- **Active candidate:** Test 8 on `patrick-test8`. Its build/gameplay status is tracked in the [Test 8 pending report](docs/benchmarks/2026-12-19-test-8-pending.md).
-- **Benchmark history:** [Tests 1–8 index](docs/benchmarks/README.md).
+- Test 9 on `patrick-test9` is the active candidate. [Run it here](README-TEST9.md).
+- **Benchmark history:** [Tests 1–9 index](docs/benchmarks/README.md).
 
 A successful source test, release build, or runtime installation is not evidence of gameplay compatibility or improved performance. Test reports distinguish these milestones and preserve negative results.

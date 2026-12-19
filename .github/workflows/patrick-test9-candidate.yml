@@ -7,7 +7,7 @@ on:
       - patrick-test9
     paths:
       - 'tools/patches/test8-*.patch'
-      - 'tools/patches/test9-*.patch'
+      - 'tools/patches/test9-*.txt'
       - 'Build-Patrick-Test9.ps1'
       - '.github/workflows/patrick-test9-candidate.yml'
 

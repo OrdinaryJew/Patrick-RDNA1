@@ -23,7 +23,8 @@ This page is the quick status view for the Patrick-RDNA1 RDNA1 hardware work. Th
 | Test 5 | PresentMon plus runtime memory/residency telemetry | 8,299 frames over about 7m32s; mean 54.47 ms (18.36 FPS), median 52.49 ms (~19.05 FPS), P95 85.38 ms, P99 99.58 ms. Late per-minute averages fell to 11.9 FPS in minute 6. Dedicated use reached 7,161 MiB vs 6,630 MiB budget. | Higher aggregate than Test 4, but not a controlled improvement; runtime automatically used FSR and texture detail two levels below title choice. |
 | Test 6 | Early distance-aware streaming-pressure policy; selected higher-quality baseline | Run 2: 7,965 frames/about 8 min; whole-capture ~16.6 FPS, excluding first minute ~15.6 FPS, median rate excluding first minute ~16.8 FPS, P95 99.6 ms, P99 119.0 ms. Peak reported card use ~7,271 MiB. | Build, targeted tests and install passed; gameplay remained memory-pressured. Test 6 is the comparison baseline for Test 8. |
 | Test 7 | Upstream PR #971 heap sizing / compaction / trimming candidate | No reliable numeric FPS aggregate preserved in the report. Approx. 7,284 MiB dedicated vs 6,638 MiB budget; approx. 1,894 MiB shared use. | Build/install passed, but user reported no meaningful performance improvement and substantial visual-accuracy regression. Rejected; not used as Test 8 base. |
-| Test 8 | Pinned Vodka Legacy 0.8.0 integration plus selected water/fog/sampler/hair visual fixes, AMD policy and worker-count repairs | **No RX 5500 XT gameplay FPS or PresentMon result yet.** The 20 FPS target is a goal, not a result. | Windows build and shader checks passed. Gameplay pending. |
+| Test 8 | Visual baseline | 443 seconds, 12.31 FPS average and 7.28 FPS during seconds 240–420 | Keep visuals, investigate late slowdown |
+| Test 9 | Targeted probe shader and VRAM changes | Hardware benchmark pending | [Protocol](../README-TEST9.md) |
 
 ## PresentMon comparison at a glance
 
@@ -35,11 +36,15 @@ This page is the quick status view for the Patrick-RDNA1 RDNA1 hardware work. Th
 
 These are not strict same-scene A/B comparisons. Test 5 had runtime-applied FSR and a two-level texture-detail reduction; Test 6 changed the memory policy and retained a one-level texture reduction. Compare only with those qualifications in mind.
 
-## Current Test 8 development status
+## Active Test 9 candidate
+
+The Test 8 RX 5500 XT capture spanned 443 seconds at 12.31 FPS, with 7.28 FPS over seconds 240–420. Test 9 retains its visual changes and targets the late slowdown. See the [performance investigation](TEST-9-PERFORMANCE.md).
+
+## Test 8 baseline
 
 - Active branch: [`patrick-test8`](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/patrick-test8)
 
-The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50506043140) passed on December 19, 2026. The logs recorded 3,384 passes, 0 failures and 79 ignored tests. Shader verification passed. This optimized build uses 16 code generation units and disables link-time optimization. RX 5500 XT gameplay, FPS and VRAM results remain pending.
+The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50506043140) passed on December 19, 2026. The logs recorded 3,384 passes, 0 failures and 79 ignored tests. Shader verification passed. This optimized build uses 16 code generation units and disables link-time optimization. A partial gameplay benchmark is available above.
 
 [Run and collect the benchmark](../README-TEST8.md)
 
@@ -54,7 +59,7 @@ Test 8 keeps the Test 6 visual settings and excludes the failed Test 7 allocator
 - [Test 5 PresentMon + runtime telemetry report](benchmarks/2026-12-18-test-5-presentmon-analysis.md)
 - [Test 6 baseline for Test 8](benchmarks/2026-12-19-test-6-baseline-for-test-8.md)
 - [Test 7 negative gameplay result](benchmarks/2026-12-19-test-7-memory-residency.md)
-- [Test 8 pending result report](benchmarks/2026-12-19-test-8-pending.md)
+- [Test 8 historical report](benchmarks/2026-12-19-test-8-pending.md)
 - [Test 8 render/memory plan and patch selection](TEST-8-RENDER-MEMORY-PLAN.md)
 - [Test 8 branch status and promotion gates](TEST-8-BRANCH-STATUS.md)
 

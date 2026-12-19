@@ -21,7 +21,8 @@ This index is the authoritative map of the numbered hardware experiments. Each t
 | 5 | PresentMon + runtime telemetry | Completed; ~18.36 FPS mean, late decline and memory pressure; quality settings confounded | [Test 5](2026-12-18-test-5-presentmon-analysis.md) |
 | 6 | Early distance-aware streaming pressure; higher-quality baseline | Build/tests/install passed; gameplay baseline, not a durable VRAM fix | [Test 6](2026-12-19-test-6-baseline-for-test-8.md) |
 | 7 | Heap sizing / compaction / residency candidate | Build/install passed; user reported no meaningful improvement and substantial visual regression | [Test 7](2026-12-19-test-7-memory-residency.md) |
-| 8 | Vodka Legacy 0.8.0 + selected visual fixes | Windows build verified, gameplay pending | [Test 8](2026-12-19-test-8-pending.md) |
+| 8 | Vodka Legacy 0.8.0 + selected visual fixes | 12.31 FPS, partial capture | [Test 8](2026-12-19-test-8-pending.md) |
+| 9 | Screen probes and VRAM | Hardware benchmark pending | [Test 9](../TEST-9-PERFORMANCE.md) |
 
 ## Supporting investigations
 

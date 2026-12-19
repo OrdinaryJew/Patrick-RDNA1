@@ -34,7 +34,7 @@ jobs:
             'BuildId=7fc1ea06e380-20261219153946'
             "ExeSHA256=$((Get-FileHash "$target\release\vodka.exe").Hash)"
             "VisualPatchSHA256=$((Get-FileHash tools\patches\test8-visual-quality.patch).Hash)"
-            "PerformancePatchSHA256=$((Get-FileHash tools\patches\test9-performance.patch).Hash)"
+            "PerformancePatchSHA256=$((Get-FileHash tools\patches\test9-performance.txt).Hash)"
             "RepairPatchSHA256=$((Get-FileHash tools\patches\test8-repair.patch).Hash)"
           ) | Set-Content "$pkg\test9-build-only-result.txt"
           Compress-Archive "$pkg\*" $zip

@@ -30,7 +30,7 @@ foreach ($kind in @('visual-quality', 'repair')) {
     $patch = Join-Path $PSScriptRoot "tools\patches\test8-$kind.patch"
     if ((Get-FileHash -LiteralPath $patch).Hash -ne $meta[$key]) { throw "Wrong branch or package for $kind" }
 }
-$perf = Join-Path $PSScriptRoot 'tools\patches\test9-performance.patch'
+$perf = Join-Path $PSScriptRoot 'tools\patches\test9-performance.txt'
 if ((Get-FileHash -LiteralPath $perf).Hash -ne $meta.PerformancePatchSHA256) { throw 'Wrong Test 9 performance patch.' }
 $exe = Join-Path $stage 'vodka.exe'
 Copy-Item -LiteralPath (Join-Path $target 'release\vodka.exe') -Destination $exe
