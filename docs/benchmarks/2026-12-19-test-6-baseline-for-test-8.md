@@ -1,7 +1,7 @@
 # Patrick Test 6 benchmark — allocator pressure baseline
 
 - Baseline branch: `patrick-lighting-vram-optimization`
-- Test 8 comparison branch: `patrick-test8-render-memory-correctness`
+- Test 8 comparison branch: `patrick-test8`
 - Runtime: Patrick Test 6, Vodka No-Mesh v0.8.8-derived candidate
 - GPU: AMD Radeon RX 5500 XT 8 GB (RDNA1)
 - CPU/RAM: Ryzen 5 3600 / 32 GB
