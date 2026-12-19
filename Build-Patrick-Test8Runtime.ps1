@@ -86,7 +86,11 @@ try {
         finally { $env:VODKA_BUILD_ID = $previousBuildId }
         Invoke-PythonChecked @((Join-Path $SourceRoot 'tools\verify-vodka071-deployment.py'),'--source',$Candidate,'--deployment',(Join-Path $Candidate 'target\shader-replace'),'--compiled',(Join-Path $Candidate 'target\shader-replace'))
         $VerifyScript = Join-Path $SourceRoot 'tools\verify-vodka071-deployment.py'
-        $ShaderFingerprint = & py -3 $VerifyScript --source $Candidate --deployment (Join-Path $Candidate 'target\shader-replace') --fingerprint
+        if (Get-Command py -ErrorAction SilentlyContinue) {
+            $ShaderFingerprint = & py -3 $VerifyScript --source $Candidate --deployment (Join-Path $Candidate 'target\shader-replace') --fingerprint
+        } else {
+            $ShaderFingerprint = & python $VerifyScript --source $Candidate --deployment (Join-Path $Candidate 'target\shader-replace') --fingerprint
+        }
         if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($ShaderFingerprint -join '').Trim())) { throw 'Could not fingerprint the verified shader replacement pack.' }
         $ShaderFingerprint = ($ShaderFingerprint -join '').Trim()
     }
