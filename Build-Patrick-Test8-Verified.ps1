@@ -216,6 +216,7 @@ $requiredVendorExceptions = @(
     '("ffx.rs", "Amd,")',
     '("ffx.rs", "Library::Amd => \"FSR\",")',
     '("ffx.rs", "Library::Amd => {")',
+    '("fsr.rs", "pub fn prepare() -> Result<String, String> { prepare_for(ffx::Library::Amd) }")',
     '("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };")',
     '("dlssfg.rs", "_ => crate::ffx::Library::Amd,")',
     '("dlssfg.rs", "let amd = crate::ffx::Library::Amd;")',
