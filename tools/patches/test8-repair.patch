@@ -38,7 +38,7 @@
  
  fn publish_translator_facts(policy: &HostPolicy, wave: Option<u32>, null_slot: Option<u32>) {
      emit::set_host_nvidia(policy.vendor == Vendor::Nvidia);
-@@ -422,3 +449,8 @@
+@@ -422,4 +449,10 @@
  pub(crate) fn nvidia() -> bool {
      policy().vendor == Vendor::Nvidia
  }
@@ -68,7 +68,7 @@
          || !matches!(role, Role::Resolve | Role::Radiance) { return; }
      static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
      static LAST: AtomicU64 = AtomicU64::new(0);
-@@ -2204,7 +2204,7 @@
+@@ -2204,8 +2204,8 @@
  }
  
  pub(crate) fn resolve_without_depth(list: &HostList, image: D3D12_GPU_DESCRIPTOR_HANDLE, size: [u32; 2]) -> bool {
@@ -79,7 +79,7 @@
      let Set::Estimate(level) = set() else { return false };
 --- a/crates/larp-gpu/src/pipeline/make.rs
 +++ b/crates/larp-gpu/src/pipeline/make.rs
-@@ -3376,7 +3376,11 @@
+@@ -3376,7 +3376,10 @@
          Some(gb) if gb <= 32 => 10,
          _ => memory_cap(ram_gib),
      };
