@@ -77,6 +77,8 @@ The default profile is:
 
 The waterfall option preserves bounded pixel-shader resource-index behavior on the RDNA1 path. It is a translation workaround, not a visual-quality preset. Its value is part of the shader-cache fingerprint. If you later compare it off, use a separate run and a separate shader cache.
 
+**Cache protocol:** make one first launch to let changed shaders and pipelines compile, record any startup errors/hitches, then exit cleanly. Relaunch the same build for the 600-second PresentMon comparison so the primary capture reflects warm-cache gameplay. Do not delete the existing Test 6 cache.
+
 ## 5. Capture PresentMon
 
 After the game reaches the world, open a **second PowerShell window** and run:
