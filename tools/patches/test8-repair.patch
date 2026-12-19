@@ -106,7 +106,7 @@
 +    let vendor_cap = cap.unwrap_or(usize::MAX);
 +    (steady.min(vendor_cap), held.min(vendor_cap))
  }
-@@ -3429,10 +3433,14 @@
+@@ -3429,10 +3433,16 @@
  ) -> WorkerPlan {
      let limits = worker_limits(logical, ram_gib, asked, cap);
      let (steady, initial) = if asked.is_some() { limits } else { fit_to_free_ram(limits, avail_phys) };
@@ -128,7 +128,7 @@
 
 --- a/crates/larp-gpu/src/pipeline/make.rs
 +++ b/crates/larp-gpu/src/pipeline/make.rs
-@@ -2833,6 +2833,14 @@
+@@ -2833,9 +2833,18 @@
          if leaves(worker, plan.steady, holding) || (self.reserves_retired && worker >= plan.initial) {
              self.done(worker);
              return true;
@@ -147,7 +147,7 @@
 +
      /// Whether warm-start worker `worker` leaves because the cache it was
      /// added for turned out cold ([`startup_cache_cold`]).
-@@ -3254,7 +3262,8 @@
+@@ -3254,6 +3262,9 @@
      let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
      let (cap, req_cap) = in_world_caps_current();
      loop {
@@ -170,7 +170,7 @@
  
 --- a/crates/larp-gpu/src/vendor.rs
 +++ b/crates/larp-gpu/src/vendor.rs
-@@ -453,6 +453,22 @@
+@@ -453,3 +453,14 @@
  pub(crate) fn amd() -> bool {
      policy().vendor == Vendor::Amd
  }
@@ -207,7 +207,7 @@
  
 --- a/crates/larp-gpu/src/cardmem.rs
 +++ b/crates/larp-gpu/src/cardmem.rs
-@@ -1674,13 +1674,10 @@
+@@ -1674,14 +1674,10 @@
      static BY_CARD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
      ASKED.unwrap_or_else(|| match BY_CARD.get() {
          Some(&pack) => pack,
