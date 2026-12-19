@@ -2,34 +2,39 @@
 
 **Canonical branch:** `patrick-test8`  
 **Baseline:** Test 6, not Test 7  
-**Target:** Radeon RX 5500 XT 8 GB (RDNA1), Ryzen 5 3600, 32 GB RAM  
-**Status:** Build pending / gameplay not yet evaluated
+**Target:** Radeon RX 5500 XT 8 GB (RDNA1)  
+**Status:** source changes prepared; target build and gameplay validation pending
 
 ## Purpose
 
-Test 8 is a controlled candidate intended to address the two unresolved priorities together: rendering correctness and memory/performance diagnostics. It preserves the Test 6 comparison profile rather than lowering requested visual quality to chase an FPS number.
+Test 8 is a controlled candidate intended to address rendering correctness and memory/performance diagnostics together. It preserves the Test 6 comparison profile rather than lowering requested visual quality to chase an FPS number.
 
 ## Candidate source and included work
 
-The builder reconstructs pinned Vodka Legacy development source at commit `5df866d324069c4991508f8d14d1492eebae852e`, integrating upstream Vodka 0.8.0 commit `7fc1ea06e380a0159d895c24743615d24f23bcdc` and the pinned upstream source tree `f6aff8e7f8bc2568f8f46377d91a373c3fb1cd41`.
+The builder reconstructs pinned Vodka Legacy development source at commit `5df866d324069c4991508f8d14d1492eebae852e`, integrating upstream Vodka 0.8.0 commit `7fc1ea06e380a0159d895c24743615d24f23bcdc` and upstream source tree `f6aff8e7f8bc2568f8f46377d91a373c3fb1cd41`.
 
-The candidate includes the selected AMD shader/rendering and ray-query safety work described in [the Test 8 technical plan](../TEST-8-RENDER-MEMORY-PLAN.md), plus a selective visual-correctness patch. The patch excludes changes that would lower shadow/GI quality or soften texture detail. It does not include the Test 7 PR #971 allocator patch stack, the separate LumeGX runtime, global AMD capability overrides, or forced system-memory allocation.
+The Test 8 build applies:
+- the selected visual-correctness patch for water temporal resolve, fog ray/tile bounds, sampler comparison decoding, and hair tile shadows;
+- the Test 8 repair patch: architecture-first VRAM pool estimation, centralized AMD vendor-policy checks in the ambient fallback, and a RAM-derived cap on startup pipeline workers;
+- the RDNA1 pixel-shader waterfall-preservation switch in the run profile.
+
+The candidate deliberately excludes the Test 7 allocator patch stack, global AMD capability overrides, forced system-memory allocation, shader skips, and blanket texture-quality reductions. The separate LumeGX runtime is not merged because it is a different runtime lineage with distinct build/cache assumptions.
 
 ## Fixed comparison profile
 
 - Xbox Series S title profile.
 - Full shadows (`ShadowMode=0`).
-- FSR and output/render resolution held to the Test 6 settings.
+- FSR and output/render resolution held to Test 6 settings.
 - Texture detail one level below the title's choice, matching Test 6.
 - Same save/location, route, camera and scene timing as closely as practical.
-- Preserve the existing shader cache; distinguish first-run shader/pipeline work from warm steady-state measurements.
-- Primary 10-minute PresentMon capture; no optional GPU timestamp instrumentation in the primary run.
+- Primary 10-minute PresentMon capture with GPU timestamp timing disabled.
+- Cold-cache startup is recorded separately from warm-cache steady-state performance.
 
 ## Build and gameplay status
 
-The builder must complete source integrity checks, targeted Rust test suites, release build, shader-pack verification and backup/install steps before the runtime is considered build-validated. The build does not launch the game.
+The build script must complete source integrity checks, targeted Rust test suites, release build, shader-pack verification and backup/install steps before the runtime is considered build-validated. The build does not launch the game.
 
-At the time this report was prepared, the user was waiting for the Test 8 build. No build success, gameplay launch, FPS result, VRAM improvement or visual fix is claimed.
+The repair patch was previously checked for clean application against the reconstructed candidate source. That is not equivalent to a successful full Rust test run. The target Windows build and RX 5500 XT gameplay run are still required.
 
 ## Required result record
 

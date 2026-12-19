@@ -41,7 +41,7 @@ if ($textureLines.Count -ne 1 -or $textureLines[0] -notmatch '^\s*texture_detail
 }
 
 # Diagnostic toggles carried forward from the Test 6/7 profile and supported by the pinned runtime.
-$envNames = @('LARP_ALIAS_SHARE','LARP_HOST_RAM_FLOOR_MB','LARP_NOTE_BUFFERS','LARP_CARD_TIMES','LARP_HITCH_MS','LARP_GPU_TIMING','LARP_HAIR_TILE_SHADOWS')
+$envNames = @('LARP_ALIAS_SHARE','LARP_HOST_RAM_FLOOR_MB','LARP_NOTE_BUFFERS','LARP_CARD_TIMES','LARP_HITCH_MS','LARP_GPU_TIMING','LARP_HAIR_TILE_SHADOWS','LARP_PS_KEEP_WATERFALL')
 $values = @{
     LARP_ALIAS_SHARE='1'
     LARP_HOST_RAM_FLOOR_MB='768'
@@ -49,6 +49,7 @@ $values = @{
     LARP_CARD_TIMES='1'
     LARP_HITCH_MS='100'
     LARP_HAIR_TILE_SHADOWS='on'
+    LARP_PS_KEEP_WATERFALL='1'
 }
 $old = @{}
 foreach ($name in $envNames) { $old[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }
@@ -82,6 +83,7 @@ try {
         "StreamBudgetMiB=$(if($StreamBudget){$StreamBudget}else{'automatic'})"
         "CardBudgetMiB=$(if($CardBudget){$CardBudget}else{'automatic'})"
         'ShadowMode=0'
+        'LARP_PS_KEEP_WATERFALL=1 (RDNA1 pixel-shader waterfall preservation; included in shader-cache switch fingerprint)'
         "SettingsPath=$($settings.FullName)"
         "SettingsSHA256=$((Get-FileHash $settings.FullName -Algorithm SHA256).Hash)"
         'Environment:'
@@ -90,7 +92,7 @@ try {
 
     Write-Host 'Patrick Test 8 — Vodka 0.8.0 development candidate' -ForegroundColor Cyan
     Write-Host 'Series S; automatic memory budgets; full shadows; Test 6 settings retained.'
-    Write-Host 'No quality-reducing pressure overrides or shader skips are enabled.'
+    Write-Host 'RDNA1 pixel-shader waterfall preservation is enabled; no shader skips or forced host-memory allocation are enabled.'
     Write-Host "GPU timestamp timing: $(if($GpuTiming){'enabled (diagnostic overhead; use only for a separate timing run)'}else{'off for the primary performance run'})"
     Write-Host "Profile manifest: $manifest" -ForegroundColor Yellow
     $launchArgs = @{ Console=$Console; ShadowMode='0' }

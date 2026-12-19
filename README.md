@@ -91,7 +91,7 @@ This is an active research fork, not a claim of complete RDNA1 or mesh-shader su
 
 ## Test 8 — canonical candidate
 
-The single active Test 8 candidate is the pinned Vodka Legacy 0.8.0 development integration on [`patrick-test8`](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/patrick-test8). It is based on the Test 6 baseline branch, not the failed Test 7 allocator experiment.
+The single active Test 8 candidate is the pinned Vodka Legacy 0.8.0 development integration on [`patrick-test8`](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/patrick-test8). Test 6 is the comparison baseline; the failed Test 7 allocator experiment is excluded.
 
 - Build: [`Build-Patrick-Test8Runtime.ps1`](Build-Patrick-Test8Runtime.ps1)
 - Run: [`Run-Patrick-Test8.ps1`](Run-Patrick-Test8.ps1)
@@ -101,12 +101,12 @@ The single active Test 8 candidate is the pinned Vodka Legacy 0.8.0 development 
 
 The separate LumeGX-RDNA1 1.0.8 branch was reviewed as an alternative reference runtime. It is not merged into this candidate: it has a different runtime lineage, launch/build assumptions, memory policy and cache behavior. Its findings are documented in the Test 8 plan, but combining its implementation with Vodka Legacy would not be a safe or interpretable test.
 
-Test 8 is still an unvalidated development candidate. Passing source tests and building the executable do not establish RX 5500 XT gameplay, visual correctness, VRAM improvement, or higher FPS.
+Test 8 is still an unvalidated development candidate. Passing source tests and building the executable do not establish RX 5500 XT gameplay, visual correctness, VRAM improvement, or higher FPS. The run profile enables the RDNA1 pixel-shader waterfall-preservation switch; see [Test 8 instructions](README-TEST8.md).
 
 
 ## Current development status
 
-- **Known comparison baseline:** Test 6, on `patrick-lighting-vram-optimization`.
+- **Known comparison baseline:** Test 6; the separate lighting investigation is on `patrick-lighting-fix`.
 - **Latest negative experiment:** Test 7, which built and installed but did not improve gameplay and caused a reported visual-accuracy regression.
 - **Active candidate:** Test 8 on `patrick-test8`. Its build/gameplay status is tracked in the [Test 8 pending report](docs/benchmarks/2026-12-19-test-8-pending.md).
 - **Benchmark history:** [Tests 1–8 index](docs/benchmarks/README.md).

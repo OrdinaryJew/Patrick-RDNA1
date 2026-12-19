@@ -69,6 +69,11 @@ try {
         Write-Host 'Checking selective AMD visual-correctness backport (VODKA-RDNA PR #348)...' -ForegroundColor Cyan
         Invoke-Checked git @('apply','--check','--whitespace=error-all',$VisualPatch)
         Invoke-Checked git @('apply','--whitespace=error-all',$VisualPatch)
+        $RepairPatch = Join-Path $PSScriptRoot 'tools\patches\test8-repair.patch'
+        if (-not (Test-Path $RepairPatch)) { throw "Test 8 repair patch missing: $RepairPatch" }
+        Write-Host 'Applying Test 8 RDNA1 reliability repair (vendor policy, VRAM model, startup worker cap)...' -ForegroundColor Cyan
+        Invoke-Checked git @('apply','--check','--whitespace=error-all',$RepairPatch)
+        Invoke-Checked git @('apply','--whitespace=error-all',$RepairPatch)
     }
     finally { Pop-Location }
     if (-not (Test-Path (Join-Path $Candidate 'tools\fetch-ffx.ps1'))) { throw 'FFX preparation script missing from candidate.' }
@@ -84,7 +89,7 @@ try {
         $env:VODKA_BUILD_ID = $buildId
         try { Invoke-Checked cargo @('build','--locked','--release','-p','larp') }
         finally { $env:VODKA_BUILD_ID = $previousBuildId }
-        Invoke-PythonChecked @((Join-Path $SourceRoot 'tools\verify-vodka071-deployment.py'),'--source',$Candidate,'--deployment',(Join-Path $Candidate 'target\shader-replace'),'--compiled',(Join-Path $Candidate 'target\shader-replace'))
+        Invoke-PythonChecked @((Join-Path $SourceRoot 'tools\verify-vodka071-deployment.py'),'--source',$Candidate,'--deployment',(Join-Path $Candidate 'target\shader-replace'))
         $VerifyScript = Join-Path $SourceRoot 'tools\verify-vodka071-deployment.py'
         if (Get-Command py -ErrorAction SilentlyContinue) {
             $ShaderFingerprint = & py -3 $VerifyScript --source $Candidate --deployment (Join-Path $Candidate 'target\shader-replace') --fingerprint
@@ -119,6 +124,7 @@ try {
     $LiveShaders = Join-Path $RuntimeRoot 'shader-replace'
     if (Test-Path $LiveShaders) { Remove-Item $LiveShaders -Recurse -Force }
     Copy-Item $BuiltShaders $LiveShaders -Recurse -Force
+    Invoke-PythonChecked @((Join-Path $SourceRoot 'tools\verify-vodka071-deployment.py'),'--source',$Candidate,'--deployment',$LiveShaders)
     Copy-Item (Join-Path $SourceRoot 'candidate-test8.json') (Join-Path $RuntimeRoot 'SOURCE-LEDGER.json') -Force
     Set-Content (Join-Path $RuntimeRoot 'BUILD-ID.txt') $buildId -Encoding ASCII
     Set-Content (Join-Path $RuntimeRoot 'VERSION.txt') 'patrick-test8-vodka080-rdna1' -Encoding ASCII
@@ -134,6 +140,10 @@ try {
         'VisualPatch=VODKA-RDNA PR #348 selected sampler/water/fog/hair fixes; settings holds and texture-bias easing excluded'
         "ShaderPackFingerprint=$ShaderFingerprint"
         "VisualPatchSHA256=$((Get-FileHash $VisualPatch -Algorithm SHA256).Hash)"
+        'RepairPatch=VRAM architecture precedence; AMD vendor policy centralization; RAM-capped startup worker hold'
+        "RepairPatchSHA256=$((Get-FileHash $RepairPatch -Algorithm SHA256).Hash)"
+        'ShaderVerification=source metadata and DXIL container validation; installed copy rechecked after deployment'
+        'CompiledVsDeploymentComparison=not claimed (verification script receives no duplicate compiled path)'
         "BuildId=$buildId"
         "ExeSHA256=$((Get-FileHash $BuiltExe -Algorithm SHA256).Hash)"
         "ExeBytes=$((Get-Item $BuiltExe).Length)"
@@ -158,7 +168,7 @@ catch {
     throw
 }
 Write-Host ''
-Write-Host 'Patrick Test 8 candidate built, tested, shader-verified, and installed.' -ForegroundColor Green
+Write-Host 'Patrick Test 8 candidate built, tests passed, shader pack verified before and after install.' -ForegroundColor Green
 Write-Host 'This is a development candidate; no gameplay validation has occurred.'
 Write-Host "Backup: $Backup"
 Write-Host "Runtime SHA-256: $((Get-FileHash (Join-Path $RuntimeRoot 'vodka.exe') -Algorithm SHA256).Hash)"

@@ -1,27 +1,42 @@
-# Patrick Test 8 — quick start
+# Patrick Test 8 — RX 5500 XT build and benchmark
 
-Test 8 is the single canonical development build on branch `patrick-test8-preflight-hardened`, based on the newer Vodka Legacy `vodka-dev` / upstream Vodka 0.8.0 integration candidate. The separate LumeGX reference branch was reviewed but deliberately not merged because it is a different runtime lineage and test profile. It is built separately from the installed runtime and only replaces the runtime after the complete unit-test, release-build and shader-pack verification gates pass.
+**Active branch:** `patrick-test8`  
+**Target:** AMD Radeon RX 5500 XT 8 GB (RDNA1)  
+**Comparison baseline:** Test 6  
+**Status:** development candidate; hardware validation still required
 
-## 1. Pull Test 8
+Test 8 combines the pinned Vodka Legacy 0.8.0 candidate with the selected rendering-correctness patch and the Test 8 reliability repair. It is intended to improve stability, reduce avoidable memory pressure and address visual defects without globally lowering image quality. It does not guarantee 20 FPS; that target must be evaluated using repeatable PresentMon captures on the RX 5500 XT.
 
-From PowerShell:
+## 1. Update the branch
+
+Open PowerShell:
 
 ```powershell
 cd "$env:USERPROFILE\Documents\GitHub\Patrick-RDNA1"
 git fetch origin
-git switch patrick-test8-preflight-hardened
-git pull --ff-only origin patrick-test8-preflight-hardened
+git switch patrick-test8
+git pull --ff-only origin patrick-test8
+git status --short --branch
 ```
 
-## 2. Build and install
+The last command should show `patrick-test8`. Do not switch to or merge `patrick-lighting-fix`; that branch remains separate.
+
+## 2. Build and install Test 8
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Build-Patrick-Test8Runtime.ps1"
 ```
 
-The launcher now verifies the installed executable SHA-256 and build ID against the build manifest before starting; a mismatch stops the run. The first build downloads the pinned Legacy and upstream source, reconstructs the candidate, prepares FidelityFX, runs the Rust test suites for `larp`, `larp-game`, `larp-gpu`, `larp-shader` and `larp-hle`, builds release, verifies the replacement shader pack and installs with a pre-install backup. It does **not** launch the game or edit `settings.ini`.
+The first run downloads the pinned Legacy and upstream source, reconstructs the candidate, applies the visual-quality and Test 8 repair patches, prepares FidelityFX, runs the Rust test suites for `larp`, `larp-game`, `larp-gpu`, `larp-shader` and `larp-hle`, builds the release executable, validates the shader pack and installs with a pre-install backup.
 
-If any source check, test, build or shader verification fails, installation does not proceed. If installation itself fails, the previous runtime and metadata are restored.
+The reliability repair addresses:
+- known-GPU architecture taking precedence over an inconsistent observed vendor ID in the VRAM model;
+- centralized AMD policy checks in the ambient-light fallback;
+- startup pipeline worker holds being bounded by the RAM-derived worker cap.
+
+The builder checks the shader pack against its source and validates DXIL containers. It then rechecks the copied shader pack in the installed runtime. It does not claim an independent compiled-versus-deployed comparison.
+
+If source checks, tests, build or shader validation fail, installation does not proceed. If installation fails, the previous runtime and metadata are restored. The build does not launch the game or edit `settings.ini`.
 
 ## 3. Verify the installed runtime
 
@@ -32,15 +47,31 @@ Get-FileHash "$Runtime\vodka.exe" -Algorithm SHA256
 Get-Content "$Runtime\test8-runtime-build.txt"
 ```
 
-## 4. Run the primary 10-minute benchmark
+Keep the backup path recorded in `test8-runtime-build.txt`.
 
-Start the game using the Test 8 diagnostic profile:
+## 4. Run the primary 10-minute test
+
+Use the same game executable and save/location as Test 6:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Run-Patrick-Test8.ps1"
+$Game = "$env:USERPROFILE\Desktop\GTA VI Game Files\game_scarlett_master.exe"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Run-Patrick-Test8.ps1" -GameExe $Game
 ```
 
-After the game loads, open a second PowerShell window and run:
+The default profile is:
+- Series S title profile;
+- full shadows (`ShadowMode=0`);
+- automatic stream and card-memory budgets;
+- Test 6 settings retained, including texture detail one level down;
+- `LARP_HAIR_TILE_SHADOWS=on`;
+- `LARP_PS_KEEP_WATERFALL=1` for the RDNA1 pixel-shader path;
+- no GPU timestamp timing in the primary run.
+
+The waterfall option preserves bounded pixel-shader resource-index behavior on the RDNA1 path. It is a translation workaround, not a visual-quality preset. Its value is part of the shader-cache fingerprint. If you later compare it off, use a separate run and a separate shader cache.
+
+## 5. Capture PresentMon
+
+After the game reaches the world, open a **second PowerShell window** and run:
 
 ```powershell
 $PresentMon = "$env:USERPROFILE\Downloads\PresentMon-2.6.0-x64.exe"
@@ -49,36 +80,40 @@ $Output = "$env:USERPROFILE\Desktop\Patrick-Test8-PresentMon.csv"
 ```
 
 For the 600-second capture:
-- First 2 minutes: remain in the same location with minimal movement.
-- Next 8 minutes: repeat the same route/save/location used in Test 6 as closely as possible.
-- Keep Series S, FSR, full shadows, the Test 6 texture-detail setting (one level down), resolution and other graphics settings unchanged.
-- Do not change settings or open the F10 menu during capture.
-- Record a video at the same scene/camera/lighting as Test 6 where possible. Include a beach/terrain pass, an indoor bright-window scene, water/reflections, night lighting and close texture detail if practical.
+- first 2 minutes: stay in one location with minimal movement;
+- next 8 minutes: repeat the same Test 6 route/save as closely as possible;
+- do not open the F10 menu or change settings during capture;
+- record a gameplay video covering the same route and scenes.
 
-The runner records `LARP_HAIR_TILE_SHADOWS=on` for the selected visual fix; texture mip bias is left unchanged from Test 6. The primary run deliberately leaves `LARP_GPU_TIMING` unset: GPU timestamp collection can add synchronization overhead and contaminate the performance comparison. The default runner enables supported low-overhead host, card-memory and hitch diagnostics. A separate optional diagnostic pass can use `-GpuTiming` after the primary benchmark if deeper GPU phase timings are needed; do not compare its FPS directly with the primary run.
+Include beach/terrain, water/reflections, bright indoor windows, night lighting, hair and close texture detail where practical. Keep the camera and route repeatable.
 
-## 5. Collect results
+The primary run leaves `LARP_GPU_TIMING` off because GPU timestamp instrumentation can add synchronization overhead. Use `-GpuTiming` only for a separate diagnostic pass, not the headline FPS comparison.
+
+## 6. Collect the logs and benchmark
 
 After PresentMon finishes and the game exits:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Collect-Patrick-Test8Results.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Collect-Patrick-Test8Results.ps1" -PresentMonCsv "$env:USERPROFILE\Desktop\Patrick-Test8-PresentMon.csv"
 ```
 
-The collector records CSV size, header and row count, and marks the 600-second duration as not yet independently validated. Verify the timestamps and route coverage before comparing results. Supply `-GameplayVideo` to include the matching gameplay recording in the archive.
+To include the gameplay video, add `-GameplayVideo "FULL_PATH_TO_VIDEO.mp4"`. The collector creates a timestamped results folder and ZIP on your Desktop containing runtime logs, build/source manifests, settings and PresentMon CSV.
 
-## 6. Restore the previous runtime if needed
+The collector currently records CSV header, bytes and row count; independently verify that the capture spans the full 600 seconds before treating it as a valid comparison. Upload the ZIP and matching gameplay video here.
 
-The build script records a backup path in `test8-runtime-build.txt`. Do not delete that backup. If Test 8 fails to launch or causes a regression, report the issue first; the Test 6 runtime can be restored from the recorded backup without rebuilding.
+## 7. What we will evaluate
 
-## Important
+Do not judge the run by average FPS alone. We will compare:
+- median, P95 and P99 frame time and hitch frequency;
+- whether the game sustains roughly 20 FPS through the full route, not just in a quiet scene;
+- dedicated and shared GPU memory, budget pressure and residency events;
+- terrain, water/reflections, fog, indoor lighting, hair shadows, geometry and texture detail;
+- cold-cache startup separately from warm-cache steady-state performance.
 
-- Test 6 is the baseline. Test 7 is a negative result, not the baseline.
-- The Test 8 source is a development candidate, not a stable release.
-- No gameplay performance or RDNA1 visual fix is claimed until it is verified on the RX 5500 XT.
-- Do not enable shader skips, global capability overrides, forced texture mip reductions, or other quality-reducing workarounds.
+No RT, shader-skip, forced system-memory, global capability override or blanket texture-quality reduction is enabled. If the test misses 20 FPS, we will use the frame-time and memory logs to identify the limiting stage before changing quality settings.
 
+## 8. Restore the previous runtime
 
-## Branch status
+If Test 8 fails to launch or causes a regression, use the backup path recorded in `test8-runtime-build.txt`. Do not delete that backup until the test is complete.
 
-The current working branch is `patrick-test8-preflight-hardened`. See [Test 8 branch status](docs/TEST-8-BRANCH-STATUS.md) for the disposition of the original Test 8, render-memory checkpoint, LumeGX experiment and older development branches. Historical branches are intentionally retained until the hardened process passes the target-machine build and gameplay gates.
+**Important:** a successful Rust test/build/install is not proof of RX 5500 XT gameplay compatibility. The visual fixes and 20 FPS target remain unverified until we review your real hardware logs and video.

@@ -1,0 +1,84 @@
+--- a/crates/larp-gpu/src/vendor.rs
++++ b/crates/larp-gpu/src/vendor.rs
+@@ -355,8 +355,35 @@
+ 
+ /// Whether the VRAM estimator should apply the non-tiled/uncompacted pool delta.
+ pub(crate) fn vram_model_uncompacted_pool(arch: &str, observed_vendor: Option<u32>) -> bool {
+-    arch.starts_with("rdna") || observed_vendor == Some(AMD)
+-}
++    let arch = arch.trim().to_ascii_lowercase();
++    if arch.is_empty() || matches!(arch.as_str(), "unknown" | "other" | "generic") {
++        observed_vendor == Some(AMD)
++    } else {
++        arch.starts_with("rdna")
++    }
++}
++
++#[cfg(test)]
++mod vram_pool_tests {
++    use super::*;
++
++    #[test]
++    fn known_architecture_takes_precedence_over_observed_vendor() {
++        assert!(!vram_model_uncompacted_pool("ampere", Some(AMD)));
++        assert!(!vram_model_uncompacted_pool("ada", Some(AMD)));
++        assert!(vram_model_uncompacted_pool("rdna1", Some(NVIDIA)));
++        assert!(vram_model_uncompacted_pool("rdna2", Some(NVIDIA)));
++    }
++
++    #[test]
++    fn unknown_architecture_falls_back_to_observed_vendor() {
++        assert!(vram_model_uncompacted_pool("unknown", Some(AMD)));
++        assert!(vram_model_uncompacted_pool("  ", Some(AMD)));
++        assert!(!vram_model_uncompacted_pool("unknown", Some(NVIDIA)));
++        assert!(!vram_model_uncompacted_pool("other", None));
++    }
++}
++
+ 
+ fn publish_translator_facts(policy: &HostPolicy, wave: Option<u32>, null_slot: Option<u32>) {
+     emit::set_host_nvidia(policy.vendor == Vendor::Nvidia);
+--- a/crates/larp-gpu/src/ambient.rs
++++ b/crates/larp-gpu/src/ambient.rs
+@@ -1703,7 +1703,7 @@
+         })
+     })().inspect_err(|e| tracing::warn!(error = %e, "no history-aware diffuse light; keeping the spatial estimate")).ok() } else { None };
+     let raise = pipeline("RAISE", s!("raise"))?;
+-    let raise_without_depth = if larp_shader::emit::host_is_amd() && larp_shader::emit::mesh_emulation() && !crate::rt::on() {
++    let raise_without_depth = if crate::vendor::policy().vendor == crate::vendor::Vendor::Amd && larp_shader::emit::mesh_emulation() && !crate::rt::on() {
+         pipeline("RAISE", s!("raise_without_depth"))
+             .inspect_err(|error| tracing::warn!(%error, "depth-free diffuse recovery unavailable"))
+             .ok()
+@@ -2184,7 +2184,7 @@
+ 
+ pub(crate) fn note_diffuse(role: Role, recorded: bool) {
+     use AtomicOrdering::Relaxed;
+-    if crate::rt::on() || !larp_shader::emit::host_is_amd() || !larp_shader::emit::mesh_emulation()
++    if crate::rt::on() || crate::vendor::policy().vendor != crate::vendor::Vendor::Amd || !larp_shader::emit::mesh_emulation()
+         || !matches!(role, Role::Resolve | Role::Radiance) { return; }
+     static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+     static LAST: AtomicU64 = AtomicU64::new(0);
+@@ -2204,7 +2204,7 @@
+ }
+ 
+ pub(crate) fn resolve_without_depth(list: &HostList, image: D3D12_GPU_DESCRIPTOR_HANDLE, size: [u32; 2]) -> bool {
+-    if crate::rt::on() || !larp_shader::emit::host_is_amd() || !larp_shader::emit::mesh_emulation() {
++    if crate::rt::on() || crate::vendor::policy().vendor != crate::vendor::Vendor::Amd || !larp_shader::emit::mesh_emulation() {
+         return false;
+     }
+     let Set::Estimate(level) = set() else { return false };
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -3376,7 +3376,11 @@
+         Some(gb) if gb <= 32 => 10,
+         _ => memory_cap(ram_gib),
+     };
+-    logical.clamp(2, 24).min(burst).max(default_workers_for(logical, ram_gib))
++    logical
++        .clamp(2, 24)
++        .min(burst)
++        .min(memory_cap(ram_gib))
++        .max(default_workers_for(logical, ram_gib))
+ }
+ 
+ // AMD's driver compiler can crash with more than eight jobs in flight
