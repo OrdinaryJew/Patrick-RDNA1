@@ -242,3 +242,11 @@
          std::fs::create_dir(&root).unwrap();
          let path = root.join(RUNTIME);
          std::fs::write(&path, b"unsigned model").unwrap();
+@@ -1493,7 +1556,8 @@
+                     let source = fs::read_to_string(&path).unwrap();
+                     let clean = without_comments(&source);
+                     if let Some((number, word)) = policy_violation(&file, &clean, &mut exceptions) {
+-                        panic!("{file}:{number}: use crate::vendor for {word}");
++                        let offending = clean.lines().nth(number - 1).unwrap_or("<line unavailable>");
++                        panic!("{file}:{number}: use crate::vendor for {word}; source: {offending}");
+                     }
