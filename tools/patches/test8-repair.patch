@@ -240,12 +240,7 @@
          std::fs::write(&path, b"unsigned model").unwrap();
 --- a/apps/larp/src/evidence.rs
 +++ b/apps/larp/src/evidence.rs
-@@ -555,6 +555,7 @@
-             let script = format!(
-                 "import sys,pathlib\nsys.path.insert(0,sys.argv[1])\n\\
-                  import telemetry,proof\nroot=pathlib.Path(sys.argv[2])\n{code}"
-             );
+@@ -559,1 +559,2 @@
 -            let output = Command::new("python")
 +            let python = env::var_os("PYTHON").unwrap_or_else(|| "python".into());
 +            let output = Command::new(python)
-                 .args(["-I", "-B", "-c", &script])
