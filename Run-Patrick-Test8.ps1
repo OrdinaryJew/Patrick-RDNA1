@@ -36,12 +36,17 @@ $values = @{
     LARP_NOTE_BUFFERS='1'
     LARP_CARD_TIMES='1'
     LARP_HITCH_MS='100'
-    LARP_GPU_TIMING=$(if($GpuTiming){'1'}else{'0'})
 }
 $old = @{}
 foreach ($name in $envNames) { $old[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }
 try {
-    foreach ($name in $envNames) { [Environment]::SetEnvironmentVariable($name,$values[$name],'Process') }
+    foreach ($name in $envNames) {
+        if ($name -eq 'LARP_GPU_TIMING') {
+            [Environment]::SetEnvironmentVariable($name, $(if($GpuTiming){'1'}else{$null}), 'Process')
+        } else {
+            [Environment]::SetEnvironmentVariable($name,$values[$name],'Process')
+        }
+    }
     $logDir = Join-Path $RuntimeRoot 'logs'
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
