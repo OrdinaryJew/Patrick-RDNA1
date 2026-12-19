@@ -45,8 +45,9 @@ These are not strict same-scene A/B comparisons. Test 5 had runtime-applied FSR 
   - `pipeline::make::tests::a_warm_start_fills_the_cpu_when_memory_is_free`: actual worker count 6, expected 8 (assertion context: `8 31 20`).
   - `pipeline::make::tests::warm_start_workers_leave_a_cold_cache_and_the_finished_startup`: boolean assertion returned false, expected true.
   - `vendor::tests::only_vendor_module_selects_host_policy`: scanner still flags `cardmem.rs:1678: use crate::vendor for on_wine`.
-- This is an improvement over the preceding 2,063-pass / 7-failure attempt, but Test 8 remains **failed and unvalidated**. The new output does not prove the remaining failures are harmless; preserve the tests and fix the underlying worker/cache behavior and vendor-policy placement.
-- Next gate: inspect the exact worker-plan/cache invariants and the scanner's `cardmem.rs` match, make a narrowly scoped repair, then reconstruct from pinned sources and rerun the full targeted suites. Do not proceed to install or gameplay until tests, release build and shader validation all pass.
+- This is an improvement over the preceding 2,063-pass / 7-failure attempt, but Test 8 remains **failed and unvalidated**. The 2,067/3 result predates the latest repair commit; no post-repair Windows test has run yet.
+- The revised patch now sizes the initially spawned pool from the fitted hold count with the installed-RAM cap, while keeping explicit worker overrides intact. Warm-start extras have a separate phase-fence retirement path, so they do not get confused with opt-in recovery reserves. Card-copy packing now reads AMD/Wine policy through `vendor.rs`; the scanner exception list is not broadened.
+- Next gate: reconstruct from pinned sources and rerun the full targeted suites. Do not proceed to release build, install or gameplay until tests and shader validation pass.
 
 Test 8 keeps the Test 6 visual settings and excludes the failed Test 7 allocator patch stack, global AMD capability overrides, forced system-memory allocation, shader skips and blanket texture-quality reductions. It tests render correctness, VRAM estimation/policy, AMD ambient fallback policy, and bounded startup pipeline-worker behavior.
 
