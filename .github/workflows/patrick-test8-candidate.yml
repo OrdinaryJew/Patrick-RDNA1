@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - patrick-test8
+      - test8-rebuild-7f8190be
 
 permissions:
   contents: read
