@@ -38,12 +38,12 @@ Test 8 also applies the AMD-relevant visual fixes from [VODKA-RDNA PR #348](http
 
 Included:
 - Correct comparison-sampler reduction bits (minimum reduction is replaced with comparison, rather than accidentally becoming maximum reduction), affecting shadow sampling.
-- Ease the title's secondary upscaler texture bias to reduce shimmer/moire; explicit `LARP_TEXTURE_BIAS=0` disables easing, and `LARP_TEXTURE_BIAS` can be tuned separately in a later A/B.
 - Correct full-resolution water temporal resolve coordinates/stores to address reflection ghosting/races.
 - Bounds-check fog ray-coordinate tile lists to keep padding tiles out of compacted work.
 - Guarded hair tile-shadow title patch with exact byte matching; it safely declines if the game executable does not match the expected bytes.
 
 Intentionally excluded from PR #348:
+- The texture-bias easing change in `crates/larp-gpu/src/sampler.rs`; it could soften apparent texture detail. Test 8 leaves the existing Test 6 sampler bias untouched so texture sharpness remains comparable.
 - `settings/held.rs` and settings hooks that clamp sun directional shadows to Low, GI Ultra to High, tree/imposter quality, alpha transmission and local shadows. These can lower the requested graphics settings and conflict with the user's visual-quality requirement.
 - No global shader capability override or unsafe driver setting is added.
 
