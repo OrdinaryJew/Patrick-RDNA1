@@ -23,10 +23,10 @@ The last command should show `patrick-test8`. Do not switch to or merge `patrick
 
 ## 2. Build-only validation first
 
-Do not install or launch Test 8 yet. First run the dedicated verified build-only script:
+Do not install or launch Test 8 yet. First run the single canonical build-only script:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Build-Patrick-Test8-Verified.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Build-Patrick-Test8.ps1"
 ```
 
 This script:
@@ -39,7 +39,7 @@ This script:
 
 It writes `test8-build-only-result.txt` under the source root. It never installs a runtime, edits game settings or launches GTA VI. If any source hash, patch check, test, build or shader verification fails, it stops.
 
-The [Patrick Test 8 candidate workflow](.github/workflows/patrick-test8-candidate.yml) runs this same build-only path on Windows for pushes to this branch. Do not run the older `Build-Patrick-Test8Runtime.ps1` installer until the verified build-only path has passed and we have reviewed its report.
+The [Patrick Test 8 candidate workflow](.github/workflows/patrick-test8-candidate.yml) runs this same build-only path on Windows for pushes to this branch. Do not run the older `Build-Patrick-Test8Runtime.ps1` installer until the canonical build-only path has passed and we have reviewed its report.
 
 ## 3. Verify the build-only result
 
