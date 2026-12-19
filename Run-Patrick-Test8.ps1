@@ -68,6 +68,9 @@ try {
     $gpu = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'Basic Display|Microsoft' } | Select-Object -First 1
     $cpu = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1
     $computer = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue
+    if ($null -eq $gpu) { $gpu = [pscustomobject]@{Name='unavailable'; DriverVersion='unavailable'} }
+    if ($null -eq $cpu) { $cpu = [pscustomobject]@{Name='unavailable'} }
+    if ($null -eq $computer) { $computer = [pscustomobject]@{TotalPhysicalMemory='unavailable'} }
     @(
         'Patrick Test 8 - render correctness and VRAM diagnostic profile'
         "StartedLocal=$((Get-Date).ToString('o'))"
