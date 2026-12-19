@@ -37,7 +37,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $sourceRoot = Join-Path $env:RUNNER_TEMP "Patrick-Vodka-Test8"
-          & .\Build-Patrick-Test8Runtime.ps1 -SourceRoot $sourceRoot -BuildOnly
+          & .\Build-Patrick-Test8-Verified.ps1 -SourceRoot $sourceRoot
 
       - name: Upload candidate runtime and source ledger
         uses: actions/upload-artifact@v4
@@ -47,5 +47,6 @@ jobs:
             ${{ runner.temp }}/Patrick-Vodka-Test8/vodka-candidate-test8/target/release/vodka.exe
             ${{ runner.temp }}/Patrick-Vodka-Test8/vodka-candidate-test8/target/shader-replace/
             ${{ runner.temp }}/Patrick-Vodka-Test8/candidate-test8.json
+            ${{ runner.temp }}/Patrick-Vodka-Test8/test8-build-only-result.txt
           if-no-files-found: error
           retention-days: 14
