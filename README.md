@@ -100,7 +100,7 @@ This is an active research fork, not a claim of complete RDNA1 or mesh-shader su
 
 The single active Test 8 candidate is the pinned Vodka Legacy 0.8.0 development integration on [`patrick-test8`](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/patrick-test8). Test 6 is the comparison baseline; the failed Test 7 allocator experiment is excluded.
 
-- [Download, warm up, benchmark and collect results](README-TEST8.md) using [`Test8.ps1`](Test8.ps1)
+- [Set up automatically, warm up, benchmark and collect results](README-TEST8.md) using [`Test8.ps1`](Test8.ps1)
 - [Build from source](Build-Patrick-Test8.ps1)
 - Run: [`Run-Patrick-Test8.ps1`](Run-Patrick-Test8.ps1)
 - Collect: [`Collect-Patrick-Test8Results.ps1`](Collect-Patrick-Test8Results.ps1)
