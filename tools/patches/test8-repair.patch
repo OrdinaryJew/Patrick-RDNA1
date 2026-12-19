@@ -185,7 +185,7 @@
 +    let selected = policy();
 +    pack_copies_for(selected.vendor == Vendor::Amd, selected.translator.wine, budget, share_under)
 +}
-@@ -609,6 +609,19 @@
+@@ -614,6 +614,19 @@
  mod tests {
      use super::*;
  
