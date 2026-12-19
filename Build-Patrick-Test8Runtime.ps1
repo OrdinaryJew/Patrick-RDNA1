@@ -74,7 +74,7 @@ try {
         Invoke-Checked git @('apply','--whitespace=error-all',$VisualPatch)
         $RepairPatch = Join-Path $PSScriptRoot 'tools\patches\test8-repair.patch'
         if (-not (Test-Path $RepairPatch)) { throw "Test 8 repair patch missing: $RepairPatch" }
-        Write-Host 'Applying Test 8 RDNA1 reliability repair (vendor policy, VRAM model, startup worker cap)...' -ForegroundColor Cyan
+        Write-Host 'Applying Test 8 RDNA1 reliability repair (worker pool sizing/fence retirement, card-memory vendor policy, VRAM model)...' -ForegroundColor Cyan
         Invoke-Checked git @('apply','--check','--whitespace=error-all',$RepairPatch)
         Invoke-Checked git @('apply','--whitespace=error-all',$RepairPatch)
     }
@@ -155,7 +155,7 @@ try {
         'VisualPatch=VODKA-RDNA PR #348 selected sampler/water/fog/hair fixes; settings holds and texture-bias easing excluded'
         "ShaderPackFingerprint=$ShaderFingerprint"
         "VisualPatchSHA256=$((Get-FileHash $VisualPatch -Algorithm SHA256).Hash)"
-        'RepairPatch=VRAM architecture precedence; AMD vendor policy centralization; RAM-capped startup worker hold'
+        'RepairPatch=VRAM architecture precedence; centralized AMD card-copy policy; fitted warm-start worker pool and phase-fence retirement'
         "RepairPatchSHA256=$((Get-FileHash $RepairPatch -Algorithm SHA256).Hash)"
         'ShaderVerification=source metadata and DXIL container validation; installed copy rechecked after deployment'
         'CompiledVsDeploymentComparison=not claimed (verification script receives no duplicate compiled path)'
