@@ -22,27 +22,32 @@ function Invoke-Checked {
         # Windows PowerShell 5.1 can promote native stderr to NativeCommandError
         # when ErrorActionPreference=Stop, even when the native exit code is zero.
         $ErrorActionPreference = 'Continue'
-        $output = @(& $Program @Arguments 2>&1)
+        if ($Capture) {
+            # Capture only when the caller needs to inspect output (for example,
+            # a Git SHA or generated fingerprint).
+            $output = @(& $Program @Arguments 2>&1)
+            $exitCode = $LASTEXITCODE
+            $lines = @($output | ForEach-Object { $_.ToString() })
+            if ($exitCode -ne 0) {
+                throw "$Program failed with exit code $exitCode. $($lines -join [Environment]::NewLine)"
+            }
+            return ,$lines
+        }
+
+        # Stream normal command output as it arrives. Previously every native
+        # command was buffered in an array, hiding Cargo's progress for minutes
+        # or hours and making long test/build stages appear frozen.
+        & $Program @Arguments 2>&1 | ForEach-Object { Write-Host $_ }
         $exitCode = $LASTEXITCODE
     }
     finally {
         $ErrorActionPreference = $savedPreference
     }
 
-    $lines = @($output | ForEach-Object { $_.ToString() })
-    if ($Capture) {
-        if ($exitCode -ne 0) {
-            throw "$Program failed with exit code $exitCode. $($lines -join [Environment]::NewLine)"
-        }
-        return ,$lines
-    }
-
-    foreach ($line in $lines) { Write-Host $line }
     if ($exitCode -ne 0) {
         throw "$Program failed with exit code $exitCode."
     }
 }
-
 $PythonCommand = $null
 $PythonPrefix = @()
 if (Get-Command py -ErrorAction SilentlyContinue) {
