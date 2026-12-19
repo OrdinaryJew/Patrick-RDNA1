@@ -82,7 +82,6 @@
 +            ("dlssfg.rs", "_ => crate::ffx::Library::Amd,"),
 +            ("dlssfg.rs", "let amd = crate::ffx::Library::Amd;"),
              ("host.rs", "crate::vendor::driver_labels(vendor, version)"),
-
 --- a/crates/larp-gpu/src/ambient.rs
 +++ b/crates/larp-gpu/src/ambient.rs
 @@ -1703,7 +1703,7 @@
@@ -221,10 +220,9 @@
 -fn packs_on(amd: bool, wine: bool, budget: u64) -> bool {
 -    amd && !wine && budget < SHARE_UNDER
 -}
-
 --- a/crates/larp-gpu/src/dlss/nr/runtime.rs
 +++ b/crates/larp-gpu/src/dlss/nr/runtime.rs
-@@ -1172,7 +1172,7 @@
+@@ -1172,6 +1172,6 @@
      #[test]
      fn missing_or_tampered_compatibility_gives_f10_guidance() {
 -        let root = std::env::temp_dir().join(format!("larp-nr-compat-{}", std::process::id()));
@@ -232,7 +230,7 @@
          let compat = root.join("dlss-nr-compat");
          std::fs::create_dir_all(&compat).unwrap();
          assert!(matches!(compatibility(&root), Err(MISSING)));
-@@ -1220,7 +1220,7 @@
+@@ -1220,6 +1220,6 @@
      #[test]
      fn ordinary_local_model_is_pinned_and_still_requires_a_signature() {
 -        let root = std::env::temp_dir().join(format!("larp-nr-path-{}", std::process::id()));
@@ -240,3 +238,14 @@
          std::fs::create_dir(&root).unwrap();
          let path = root.join(RUNTIME);
          std::fs::write(&path, b"unsigned model").unwrap();
+--- a/apps/larp/src/evidence.rs
++++ b/apps/larp/src/evidence.rs
+@@ -559,6 +559,7 @@
+             let script = format!(
+                 "import sys,pathlib\nsys.path.insert(0,sys.argv[1])\n\\
+                 import telemetry,proof\nroot=pathlib.Path(sys.argv[2])\n{code}"
+             );
+-            let output = Command::new("python")
++            let python = env::var_os("PYTHON").unwrap_or_else(|| "python".into());
++            let output = Command::new(python)
+                 .args(["-I", "-B", "-c", &script])
