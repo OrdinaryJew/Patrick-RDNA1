@@ -77,7 +77,7 @@ try {
         & .\tools\fetch-ffx.ps1
         if ($LASTEXITCODE -ne 0) { throw "FidelityFX preparation failed: $LASTEXITCODE" }
         Write-Host 'Running full larp-gpu library test suite...' -ForegroundColor Cyan
-        Invoke-Checked cargo @('test','--locked','-p','larp-gpu','--lib')
+        Invoke-Checked cargo @('test','--locked','-p','larp','-p','larp-game','-p','larp-gpu','-p','larp-shader','-p','larp-hle','--lib')
         $buildDate = (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss')
         $buildId = "$($UpstreamCommit.Substring(0,12))-$buildDate"
         $previousBuildId = $env:VODKA_BUILD_ID
@@ -123,6 +123,8 @@ try {
         "UpstreamVodkaCommit=$UpstreamCommit"
         "UpstreamTree=$ExpectedTree"
         'LegacyCandidateRecipe=tools/prepare-vodka080.py'
+        'VisualPatch=VODKA-RDNA PR #348 selected sampler/water/fog/hair fixes; settings holds excluded'
+        "VisualPatchSHA256=$((Get-FileHash $VisualPatch -Algorithm SHA256).Hash)"
         "BuildId=$buildId"
         "ExeSHA256=$((Get-FileHash $BuiltExe -Algorithm SHA256).Hash)"
         "ExeBytes=$((Get-Item $BuiltExe).Length)"
