@@ -80,7 +80,7 @@
              // Exact existing selector reads and publication sites.
 +            // FidelityFX library enum, not a host-vendor policy selector.
 +            ("ffx.rs", "Amd,"),
-            ("ffx.rs", "Library::Amd => \"FSR\","),
++            ("ffx.rs", "Library::Amd => \"FSR\","),
 +            ("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),
 +            ("dlssfg.rs", "_ => crate::ffx::Library::Amd,"),
 +            ("dlssfg.rs", "let amd = crate::ffx::Library::Amd;"),
