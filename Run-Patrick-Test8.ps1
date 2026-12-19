@@ -29,14 +29,13 @@ if ($textureLines.Count -ne 1 -or $textureLines[0] -notmatch '^\s*texture_detail
 }
 
 # Diagnostic toggles carried forward from the Test 6/7 profile and supported by the pinned runtime.
-$envNames = @('LARP_ALIAS_SHARE','LARP_HOST_RAM_FLOOR_MB','LARP_NOTE_BUFFERS','LARP_CARD_TIMES','LARP_HITCH_MS','LARP_GPU_TIMING','LARP_TEXTURE_BIAS','LARP_HAIR_TILE_SHADOWS')
+$envNames = @('LARP_ALIAS_SHARE','LARP_HOST_RAM_FLOOR_MB','LARP_NOTE_BUFFERS','LARP_CARD_TIMES','LARP_HITCH_MS','LARP_GPU_TIMING','LARP_HAIR_TILE_SHADOWS')
 $values = @{
     LARP_ALIAS_SHARE='1'
     LARP_HOST_RAM_FLOOR_MB='768'
     LARP_NOTE_BUFFERS='1'
     LARP_CARD_TIMES='1'
     LARP_HITCH_MS='100'
-    LARP_TEXTURE_BIAS='auto'
     LARP_HAIR_TILE_SHADOWS='on'
 }
 $old = @{}
