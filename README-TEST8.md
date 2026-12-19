@@ -21,41 +21,35 @@ git status --short --branch
 
 The last command should show `patrick-test8`. Do not switch to or merge `patrick-lighting-fix`; that branch remains separate.
 
-## 2. Build and install Test 8
+## 2. Build-only validation first
+
+Do not install or launch Test 8 yet. First run the dedicated verified build-only script:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Build-Patrick-Test8Runtime.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Build-Patrick-Test8-Verified.ps1"
 ```
 
-The first run downloads the pinned Legacy and upstream source, reconstructs the candidate, applies the visual-quality and Test 8 repair patches, prepares FidelityFX, runs the Rust test suites for `larp`, `larp-game`, `larp-gpu`, `larp-shader` and `larp-hle`, builds the release executable, validates the shader pack and installs with a pre-install backup.
+This script:
+- reconstructs the candidate from the pinned Legacy and upstream commits;
+- checks every prepared source file against the generated source ledger before patching, refusing to patch a reused or modified candidate;
+- checks and applies the visual-quality and Test 8 reliability patches;
+- includes the exact FidelityFX-library scanner exception, without weakening the rest of the vendor-policy test;
+- fetches and hash-verifies the pinned FidelityFX SDK, clears any inherited `LARP_FFX_DIR` override during Cargo, and runs the Rust suites for `larp`, `larp-game`, `larp-gpu`, `larp-shader` and `larp-hle`;
+- builds the release executable and verifies the shader replacement pack.
 
-The reliability repair addresses:
-- known-GPU architecture taking precedence over an inconsistent observed vendor ID in the VRAM model;
-- centralized AMD policy checks in the ambient-light fallback;
-- startup pipeline worker holds being bounded by the RAM-derived worker cap.
+It writes `test8-build-only-result.txt` under the source root. It never installs a runtime, edits game settings or launches GTA VI. If any source hash, patch check, test, build or shader verification fails, it stops.
 
-The builder checks the shader pack against its source and validates DXIL containers. It then rechecks the copied shader pack in the installed runtime. It does not claim an independent compiled-versus-deployed comparison.
+The [Patrick Test 8 candidate workflow](.github/workflows/patrick-test8-candidate.yml) runs this same build-only path on Windows for pushes to this branch. Do not run the older `Build-Patrick-Test8Runtime.ps1` installer until the verified build-only path has passed and we have reviewed its report.
 
-If source checks, tests, build or shader validation fail, installation does not proceed. If installation fails, the previous runtime and metadata are restored. The build does not launch the game or edit `settings.ini`.
-
-For a compile/test pass that does **not** install or modify the local runtime, use:
+## 3. Verify the build-only result
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Build-Patrick-Test8Runtime.ps1" -BuildOnly
+$Source = "$env:USERPROFILE\Documents\GitHub\Patrick-Vodka-Test8"
+Get-Content "$Source\test8-build-only-result.txt"
+Get-FileHash "$Source\vodka-candidate-test8\target\release\vodka.exe" -Algorithm SHA256
 ```
 
-The dedicated [Patrick Test 8 candidate workflow](.github/workflows/patrick-test8-candidate.yml) runs this build-only path on Windows when a new commit is pushed to this branch.
-
-## 3. Verify the installed runtime
-
-```powershell
-$Runtime = "$env:LOCALAPPDATA\Patrick\Runtimes\VodkaNoMesh"
-Get-Item "$Runtime\vodka.exe" | Select-Object FullName, Length, LastWriteTime
-Get-FileHash "$Runtime\vodka.exe" -Algorithm SHA256
-Get-Content "$Runtime\test8-runtime-build.txt"
-```
-
-Keep the backup path recorded in `test8-runtime-build.txt`.
+Keep the candidate source ledger, result report, executable and shader pack together. A successful compile and test run is not proof of RX 5500 XT gameplay compatibility. Installation and gameplay validation are deliberately separate steps.
 
 ## 4. Run the primary 10-minute test
 
