@@ -85,6 +85,10 @@ try {
         try { Invoke-Checked cargo @('build','--locked','--release','-p','larp') }
         finally { $env:VODKA_BUILD_ID = $previousBuildId }
         Invoke-PythonChecked @((Join-Path $SourceRoot 'tools\verify-vodka071-deployment.py'),'--source',$Candidate,'--deployment',(Join-Path $Candidate 'target\shader-replace'),'--compiled',(Join-Path $Candidate 'target\shader-replace'))
+        $VerifyScript = Join-Path $SourceRoot 'tools\verify-vodka071-deployment.py'
+        $ShaderFingerprint = & py -3 $VerifyScript --source $Candidate --deployment (Join-Path $Candidate 'target\shader-replace') --fingerprint
+        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($ShaderFingerprint -join '').Trim())) { throw 'Could not fingerprint the verified shader replacement pack.' }
+        $ShaderFingerprint = ($ShaderFingerprint -join '').Trim()
     }
     finally { Pop-Location }
 }
@@ -123,7 +127,8 @@ try {
         "UpstreamVodkaCommit=$UpstreamCommit"
         "UpstreamTree=$ExpectedTree"
         'LegacyCandidateRecipe=tools/prepare-vodka080.py'
-        'VisualPatch=VODKA-RDNA PR #348 selected sampler/water/fog/hair fixes; settings holds excluded'
+        'VisualPatch=VODKA-RDNA PR #348 selected sampler/water/fog/hair fixes; settings holds and texture-bias easing excluded'
+        "ShaderPackFingerprint=$ShaderFingerprint"
         "VisualPatchSHA256=$((Get-FileHash $VisualPatch -Algorithm SHA256).Hash)"
         "BuildId=$buildId"
         "ExeSHA256=$((Get-FileHash $BuiltExe -Algorithm SHA256).Hash)"
