@@ -239,6 +239,8 @@ $exceptionInsertion = @'
             ("hwinfo.rs", "0x10DE => Self::Nvidia,"),
             ("hwinfo.rs", "0x1002 | 0x1022 => Self::Amd,"),
             ("hwinfo.rs", "0x8086 => Self::Intel,"),
+            ("hwinfo.rs", "pub const fn on_wine(self) -> bool {"),
+            ("hwinfo.rs", "if crate::host::on_wine() {"),
         ]);
 '@
 $vendorSource = $vendorSource.Replace($exceptionAnchor, "$exceptionInsertion`r`n$exceptionAnchor")
@@ -284,6 +286,8 @@ $requiredVendorExceptions = @(
     '("hwinfo.rs", "0x10DE => Self::Nvidia,")',
     '("hwinfo.rs", "0x1002 | 0x1022 => Self::Amd,")',
     '("hwinfo.rs", "0x8086 => Self::Intel,")',
+    '("hwinfo.rs", "pub const fn on_wine(self) -> bool {")',
+    '("hwinfo.rs", "if crate::host::on_wine() {")',
     '("ffx.rs", "Library::Amd => \"FSR\",")',
     '("ffx.rs", "Library::Amd => {")',
     '("fsr.rs", "pub fn prepare() -> Result<String, String> { prepare_for(ffx::Library::Amd) }")',
