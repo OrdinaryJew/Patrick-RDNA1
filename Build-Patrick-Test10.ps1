@@ -329,7 +329,7 @@ try {
         'GameSettingsModified=false'
     ) | Set-Content -LiteralPath $resultPath -Encoding UTF8
 
-    Write-Host 'TEST 9 BUILD AND SHADER VALIDATION PASSED.' -ForegroundColor Green
+    Write-Host 'TEST 10 BUILD AND SHADER VALIDATION PASSED.' -ForegroundColor Green
     Write-Host "Executable: $BuiltExe"
     Write-Host "SHA-256: $exeHash"
     Write-Host "Size: $exeBytes bytes"

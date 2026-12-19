@@ -7,7 +7,7 @@ param(
     [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),
     [string]$PresentMon,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
-    [ValidateSet('Adaptive','Control','MeshDelta')][string]$Tuning = 'Adaptive'
+    [ValidateSet('Adaptive','Control','MeshDelta','GeometryFine')][string]$Tuning = 'Adaptive'
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'

@@ -7,7 +7,7 @@ param(
     [ValidateRange(0,1048576)][int]$StreamBudget = 0,
     [ValidateRange(0,1048576)][int]$CardBudget = 0,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
-    [ValidateSet('Adaptive','Control','MeshDelta')][string]$Tuning = 'Adaptive',
+    [ValidateSet('Adaptive','Control','MeshDelta','GeometryFine')][string]$Tuning = 'Adaptive',
     [switch]$GpuTiming
 )
 $ErrorActionPreference = 'Stop'
@@ -43,7 +43,7 @@ if ($textureLines.Count -ne 1 -or $textureLines[0] -notmatch '^\s*texture_detail
 }
 
 # Diagnostic toggles carried forward from the Test 6/7 profile and supported by the pinned runtime.
-$envNames = @('LARP_ALIAS_SHARE','LARP_HOST_RAM_FLOOR_MB','LARP_NOTE_BUFFERS','LARP_CARD_TIMES','LARP_HITCH_MS','LARP_GPU_TIMING','LARP_HAIR_TILE_SHADOWS','LARP_PS_KEEP_WATERFALL','LARP_STREAM_PRESSURE_MARGIN_PCT','LARP_MESH_EMU_INDEXED','LARP_MESH_FAST','LARP_STREAM_TOTAL_CAP','LARP_SHADOW_SLABS','LARP_COPY_SLAB_BUDGET','LARP_MESH_EMU_COMPACT','LARP_MESH_ROOT_DELTA','LARP_MESH_SCOPED_BARRIERS','LARP_MESH_EMU_BATCH','LARP_PLACED_UNMAP_EVICT','LARP_COPY_SLAB_REUSE','PATRICK_ADAPTIVE','PATRICK_PROBES')
+$envNames = @('LARP_ALIAS_SHARE','LARP_HOST_RAM_FLOOR_MB','LARP_NOTE_BUFFERS','LARP_CARD_TIMES','LARP_HITCH_MS','LARP_GPU_TIMING','LARP_HAIR_TILE_SHADOWS','LARP_PS_KEEP_WATERFALL','LARP_STREAM_PRESSURE_MARGIN_PCT','LARP_MESH_EMU_INDEXED','LARP_MESH_FAST','LARP_STREAM_TOTAL_CAP','LARP_SHADOW_SLABS','LARP_COPY_SLAB_BUDGET','LARP_MESH_EMU_COMPACT','LARP_MESH_ROOT_DELTA','LARP_MESH_SCOPED_BARRIERS','LARP_MESH_EMU_BATCH','LARP_PLACED_UNMAP_EVICT','LARP_COPY_SLAB_REUSE','PATRICK_ADAPTIVE','PATRICK_PROBES','LARP_GEOMETRY_CHUNK_MB','LARP_GEOMETRY_FULLEST_FIRST')
 $values = @{
     LARP_ALIAS_SHARE='1'
     LARP_HOST_RAM_FLOOR_MB='768'
@@ -62,6 +62,8 @@ $values = @{
     LARP_COPY_SLAB_REUSE='1'
     PATRICK_ADAPTIVE=$(if ($Tuning -eq 'Control') {'0'} else {'1'})
     PATRICK_PROBES='1'
+    LARP_GEOMETRY_CHUNK_MB=$(if ($Tuning -eq 'GeometryFine') {'1'} else {'2'})
+    LARP_GEOMETRY_FULLEST_FIRST='0'
     LARP_MESH_FAST='0'
     LARP_STREAM_TOTAL_CAP='0'
     # The RX 5500 XT reports 8151 MiB, below Legacy's 8192 MiB threshold.

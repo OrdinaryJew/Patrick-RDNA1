@@ -47,7 +47,7 @@ jobs:
           if ((Get-Content "$base\vodka.exe") -ne 'baseline') { throw 'Changed baseline' }
           if (!(Test-Path "$runtime\logs\fixture.log")) { throw 'Wrong runtime' }
           @('2026-12-19T16:36:11.395093Z INFO card memory summary pools=AliasPool',' 1397 card_mb=7170 budget_mb=6349 budget_samples=900 at_budget_samples=900','2026-12-19T16:36:12.395093Z INFO the card''s time by what ran graphics queue 135.14 ms compute 39f0e9aeb156a61c direct dispatch 48.66 (1.0)') | Set-Content -Encoding Unicode "$runtime\logs\larp-fixture.log"
-          @('2026-12-19T16:36:13.395093Z INFO P10V1|60|6900|6500|6455|5870|384|3900|3977|4|0|1360|1286|2|103|6|40|44|0|0|541|0|90|16|14137|1815|149|816|0|0|0|0|AliasPool:1397,Strea','med:1302,Geometry:1146,Copies:716,Extra:12|END','2026-12-19T16:36:15Z INFO P10V1|120|1|END') | Add-Content -Encoding Unicode "$runtime\logs\larp-fixture.log"
+          @('2026-12-19T16:36:13.395050Z INFO P10G1|60|3072|4096|6144|1|4|END','2026-12-19T16:36:13.395093Z INFO P10V1|60|6900|6500|6455|5870|384|3900|3977|4|0|1360|1286|2|103|6|40|44|0|0|541|0|90|16|14137|1815|149|816|0|0|0|0|AliasPool:1397,Strea','med:1302,Geometry:1146,Copies:716,Extra:12|END','2026-12-19T16:36:15Z INFO P10V1|120|1|END') | Add-Content -Encoding Unicode "$runtime\logs\larp-fixture.log"
           @('CaptureStartUTC=2026-12-19T16:36:10Z','CaptureEndUTC=2026-12-19T16:36:20Z') | Set-Content "$runtime\capture-clock.txt"
           & .\Test10.ps1 Collect
           @('Application,ProcessID,SwapChainAddress,TimeInMs,MsBetweenPresents','vodka.exe,7,0x1,50,50','vodka.exe,7,0x1,100,50','vodka.exe,7,0x1,150,50','other.exe,9,0x2,200,100') | Set-Content "$runtime\Patrick-Test10-PresentMon.csv"
@@ -65,7 +65,7 @@ jobs:
           if (!(Select-String -Quiet -Path "$env:RUNNER_TEMP\check\capture-validation.txt" -Pattern 'PARTIAL_OR_DIFFERENT_DURATION')) { throw 'Partial capture not flagged' }
           $probe = Import-Csv "$env:RUNNER_TEMP\check\vram-probes.csv"
           $mem = Import-Csv "$env:RUNNER_TEMP\check\vram-summary.csv"
-          if ($probe.StreamedMiB -ne 1302 -or $probe.GeometryMiB -ne 1146 -or $probe.OtherMiB -ne 12 -or $probe.CompactNoRoom -ne 816 -or $probe.HeadroomMiB -ne -445) { throw 'Probe decode failed' }
+          if ($probe.ChunkSlackKiB -ne 1024 -or $probe.SparseHeldKiB -ne 6144 -or $probe.StreamedMiB -ne 1302 -or $probe.GeometryMiB -ne 1146 -or $probe.OtherMiB -ne 12 -or $probe.CompactNoRoom -ne 816 -or $probe.HeadroomMiB -ne -445) { throw 'Probe decode failed' }
           if ($mem.Scope -ne 'capture' -or $mem.Samples -ne 1 -or $mem.AtBudgetPct -ne 100) { throw 'VRAM summary failed' }
           if (!(Select-String -Quiet -Path "$env:RUNNER_TEMP\check\capture-validation.txt" -Pattern 'MalformedProbes=1')) { throw 'Corrupt row not flagged' }
           $env:LARP_MESH_EMU_COMPACT='0'
@@ -74,6 +74,8 @@ jobs:
           if (!(Select-String -Quiet -Path "$runtime\logs\patrick-test10-profile-*.txt" -Pattern 'PATRICK_ADAPTIVE=0')) { throw 'Control failed' }
           & .\Test10.ps1 Run -GameExe "$base\vodka.exe" -Tuning MeshDelta
           if (!(Select-String -Quiet -Path "$runtime\logs\patrick-test10-profile-*.txt" -Pattern 'LARP_MESH_ROOT_DELTA=1')) { throw 'Delta profile failed' }
+          & .\Test10.ps1 Run -GameExe "$base\vodka.exe" -Tuning GeometryFine
+          if (!(Select-String -Quiet -Path "$runtime\logs\patrick-test10-profile-*.txt" -Pattern 'LARP_GEOMETRY_CHUNK_MB=1')) { throw 'Fine geometry profile failed' }
           'changed' | Set-Content "$runtime\vodka.exe"
           try { & .\Test10.ps1 Run -GameExe "$base\vodka.exe"; throw 'Accepted changed executable' }
           catch { if ($_.Exception.Message -notmatch 'hash mismatch') { throw } }

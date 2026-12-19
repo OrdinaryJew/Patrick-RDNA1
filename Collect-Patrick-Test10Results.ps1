@@ -71,7 +71,14 @@ try {
  $timings = @(foreach($log in (Get-ChildItem -LiteralPath $folder -Filter 'larp-*.log' -File)) {
     $raw = (Get-Content -LiteralPath $log.FullName -Raw) -replace '\x1b\[[0-9;]*m',''
     $lines = ($raw -replace '\r?\n(?!\d{4}-\d\d-\d\dT)','') -split '\r?\n'
+    $geometry = @{}
     foreach($line in $lines) {
+        if ($line.Contains('P10G1|')) {
+            if (($line -replace '\s','') -match 'P10G1\|(\d+)\|(\d+)\|(\d+)\|(\d+)\|(\d+)\|(\d+)\|END') {
+                $geometry[$Matches[1]] = @([long]$Matches[2],[long]$Matches[3],[long]$Matches[4],[long]$Matches[5],[long]$Matches[6])
+            } else { $bad++ }
+            continue
+        }
         if ($line.Contains('P10V1|')) {
             $record = ($line -replace '\s','') -split 'P10V1\|',2
             $parts = $record[1] -split '\|'
@@ -80,6 +87,10 @@ try {
             $row = [ordered]@{Log=$log.Name;TimeUTC=$stamp;CaptureSecond=$null}
             $valid = $true
             for ($i=0; $i -lt $fields.Count; $i++) {
+                if (!$parts[$i] -and $fields[$i] -in @('HeapMiB','TakenMiB','GeometryFreeMiB')) {
+                    $row[$fields[$i]] = $null
+                    continue
+                }
                 if ($parts[$i] -notmatch '^[0-9]+$') { $valid=$false; break }
                 $row[$fields[$i]] = [uint64]$parts[$i]
             }
@@ -105,6 +116,18 @@ try {
                         $row['CaptureSecond'] = [math]::Round(($instant-$begin).TotalSeconds,2)
                     }
                 } catch { $bad++; continue }
+            }
+            $occupancy = $geometry[$parts[0]]
+            foreach ($metric in @('OccupiedKiB','CoveredKiB','SparseHeldKiB','SparseBuffers','Resting','ChunkSlackKiB')) {
+                $row[$metric] = $null
+            }
+            if ($null -ne $occupancy) {
+                $row.OccupiedKiB = $occupancy[0]
+                $row.CoveredKiB = $occupancy[1]
+                $row.SparseHeldKiB = $occupancy[2]
+                $row.SparseBuffers = $occupancy[3]
+                $row.Resting = $occupancy[4]
+                $row.ChunkSlackKiB = $occupancy[1] - $occupancy[0]
             }
             $probes.Add([pscustomobject]$row)
             continue
@@ -147,6 +170,7 @@ if ($probes.Count) {
             LocalAtWorstMiB=$peak.LocalMiB;BudgetAtWorstMiB=$peak.BudgetMiB
             StreamedAtWorstMiB=$peak.StreamedMiB;GeometryAtWorstMiB=$peak.GeometryMiB
             CopiesAtWorstMiB=$peak.CopiesMiB;FreeAtWorstMiB=$peak.FreeMiB
+            ChunkSlackAtWorstKiB=$peak.ChunkSlackKiB
             MaxExtraReserveMiB=($window | Measure-Object -Property ExtraReserveMiB -Maximum).Maximum
         }
     }
