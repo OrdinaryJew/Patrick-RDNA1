@@ -223,7 +223,7 @@ $requiredVendorExceptions = @(
     '("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };")',
     '("dlssfg.rs", "_ => crate::ffx::Library::Amd,")',
     '("dlssfg.rs", "let amd = crate::ffx::Library::Amd;")',
-    '("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },")'
+    '("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },"),
 )
 foreach ($requiredException in $requiredVendorExceptions) {
     if (-not $vendorSource.Contains($requiredException)) {
