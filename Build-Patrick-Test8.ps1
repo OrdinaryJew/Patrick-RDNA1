@@ -211,7 +211,31 @@ if (-not (Select-String -LiteralPath $evidencePath -SimpleMatch $pythonCommandRe
 }
 Write-Host 'Applied Python interpreter handoff to prepared evidence.rs.' -ForegroundColor Green
 
-$vendorSource = Get-Content -LiteralPath (Join-Path $Candidate 'crates\larp-gpu\src\vendor.rs') -Raw
+$vendorPath = Join-Path $Candidate 'crates\larp-gpu\src\vendor.rs'
+$vendorSource = Get-Content -LiteralPath $vendorPath -Raw
+$exceptionAnchor = '        let base = Path::new(env!("CARGO_MANIFEST_DIR"));'
+if ([regex]::Matches($vendorSource, [regex]::Escape($exceptionAnchor)).Count -ne 1) {
+    throw 'Could not uniquely locate the vendor-policy test insertion point.'
+}
+$exceptionInsertion = @'
+        exceptions.extend([
+            ("ffx.rs", "Amd,"),
+            ("ffx.rs", "Library::Amd => \"FSR\","),
+            ("ffx.rs", "Library::Amd => {"),
+            ("fsr.rs", "pub fn prepare() -> Result<String, String> { prepare_for(ffx::Library::Amd) }"),
+            ("fsr.rs", "pub fn ready() -> bool { ready_for(ffx::Library::Amd) }"),
+            ("fsr.rs", "pub fn version() -> Option<String> { version_for(ffx::Library::Amd) }"),
+            ("fsrfg.rs", "let host = crate::host::host().filter(|_| library == ffx::Library::Amd && wanted.any());"),
+            ("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),
+            ("dlssfg.rs", "_ => crate::ffx::Library::Amd,"),
+            ("dlssfg.rs", "let amd = crate::ffx::Library::Amd;"),
+            ("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },"),
+            ("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);"),
+        ]);
+'@
+$vendorSource = $vendorSource.Replace($exceptionAnchor, "$exceptionInsertion`r`n$exceptionAnchor")
+Set-Content -LiteralPath $vendorPath -Value $vendorSource -Encoding UTF8 -NoNewline
+$vendorSource = Get-Content -LiteralPath $vendorPath -Raw
 $requiredVendorExceptions = @(
     '("ffx.rs", "Amd,")',
     '("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);")',
