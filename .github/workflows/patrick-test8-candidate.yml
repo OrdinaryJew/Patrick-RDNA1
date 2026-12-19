@@ -32,12 +32,6 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            ${{ runner.temp }}/Patrick-Vodka-Test8/vodka-candidate-test8 -> target
-
       - name: Reconstruct, test and build Test 8 (no install)
         shell: pwsh
         run: |
