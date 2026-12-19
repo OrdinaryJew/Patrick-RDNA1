@@ -76,7 +76,7 @@ try {
     try {
         & .\tools\fetch-ffx.ps1
         if ($LASTEXITCODE -ne 0) { throw "FidelityFX preparation failed: $LASTEXITCODE" }
-        Write-Host 'Running full larp-gpu library test suite...' -ForegroundColor Cyan
+        Write-Host 'Running library tests for larp, larp-game, larp-gpu, larp-shader and larp-hle...' -ForegroundColor Cyan
         Invoke-Checked cargo @('test','--locked','-p','larp','-p','larp-game','-p','larp-gpu','-p','larp-shader','-p','larp-hle','--lib')
         $buildDate = (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss')
         $buildId = "$($UpstreamCommit.Substring(0,12))-$buildDate"
