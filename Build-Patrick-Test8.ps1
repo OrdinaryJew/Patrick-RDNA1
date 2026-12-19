@@ -233,8 +233,6 @@ $exceptionInsertion = @'
             ("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);"),
             ("host.rs", "larp_shader::emit::set_ps_keep_waterfall_default(is_amd && !on_wine() && no_barycentrics);"),
             ("host.rs", "larp_shader::emit::sites::set_host_no_rt(no_rt);"),
-            ("mesh_emu.rs", "batch_enabled(), compact_enabled(), crate::host::on_wine()))"),
-            ("mesh_emu.rs", "batch_enabled(), crate::host::on_wine(), std::env::var_os(\"LARP_MESH_EMU_CLEAR\").is_some_and(|v| v == \"1\")))"),
         ]);
 '@
 $vendorSource = $vendorSource.Replace($exceptionAnchor, "$exceptionInsertion`r`n$exceptionAnchor")
@@ -258,6 +256,11 @@ pub(crate) fn is_amd_id(vendor_id: u32) -> bool {
     Vendor::from(vendor_id) == Vendor::Amd
 }
 
+/// The mesh emulator's native/Wine capability gate must also work before host policy initialization.
+pub(crate) fn mesh_wine() -> bool {
+    crate::host::on_wine()
+}
+
 '@
 $vendorSource = $vendorSource.Replace($amdHelperAnchor, "$amdHelper$amdHelperAnchor")
 Set-Content -LiteralPath $vendorPath -Value $vendorSource -Encoding UTF8 -NoNewline
@@ -275,15 +278,68 @@ if ([regex]::Matches($hostSource, [regex]::Escape($oldVendorCheck)).Count -ne 1)
 }
 $hostSource = $hostSource.Replace($oldVendorCheck, 'self.vendor_id.is_some_and(crate::vendor::is_amd_id)')
 Set-Content -LiteralPath $hostPath -Value $hostSource -Encoding UTF8 -NoNewline
+$meshPath = Join-Path $Candidate 'crates\larp-gpu\src\mesh_emu.rs'
+$meshSource = Get-Content -LiteralPath $meshPath -Raw
+foreach ($rewrite in @(
+    @('larp_shader::emit::host_is_amd()', 'crate::vendor::amd()'),
+    @('crate::host::on_wine()', 'crate::vendor::mesh_wine()')
+)) {
+    if (-not $meshSource.Contains($rewrite[0])) {
+        throw "Mesh policy source no longer contains expected selector: $($rewrite[0])"
+    }
+    $meshSource = $meshSource.Replace($rewrite[0], $rewrite[1])
+}
+Set-Content -LiteralPath $meshPath -Value $meshSource -Encoding UTF8 -NoNewline
 $vendorSource = Get-Content -LiteralPath $vendorPath -Raw
+
+# Keep the original policy rules, but accumulate every violation and stale exception
+# in a single test run instead of stopping at the first offending identifier.
+function Replace-VendorAnchor {
+    param([string]$Text, [string]$Old, [string]$New)
+    if ([regex]::Matches($Text, [regex]::Escape($Old)).Count -ne 1) {
+        throw "Could not uniquely locate scanner anchor: $Old"
+    }
+    return $Text.Replace($Old, $New)
+}
+# Normalize source line endings to make these checked multi-line replacements portable.
+$vendorSource = $vendorSource.Replace("`r`n", "`n")
+$vendorSource = Replace-VendorAnchor $vendorSource 'fn policy_violation<' 'fn policy_violations<'
+$vendorSource = Replace-VendorAnchor $vendorSource ") -> Option<(usize, &'a str)> {`n        let mut previous" ") -> Vec<(usize, &'a str)> {`n        let mut violations = vec![];`n        let mut previous"
+$vendorSource = Replace-VendorAnchor $vendorSource 'return Some((number, word));' 'violations.push((number, word));'
+$scannerTailOld = @'
+        None
+    }
+
+    #[test]
+    fn policy_lint_rejects_direct_vendor_checks() {
+'@
+$scannerTailNew = @'
+        violations
+    }
+
+    fn policy_violation<'a>(
+        file: &str,
+        source: &'a str,
+        exceptions: &mut Vec<(&str, &str)>,
+    ) -> Option<(usize, &'a str)> {
+        policy_violations(file, source, exceptions).into_iter().next()
+    }
+
+    #[test]
+    fn policy_lint_rejects_direct_vendor_checks() {
+'@
+$vendorSource = Replace-VendorAnchor $vendorSource ($scannerTailOld.Replace("`r`n", "`n")) ($scannerTailNew.Replace("`r`n", "`n"))
+$vendorSource = Replace-VendorAnchor $vendorSource '        let base = Path::new(env!("CARGO_MANIFEST_DIR"));' "        let mut findings = Vec::new();`n        let base = Path::new(env!(`"CARGO_MANIFEST_DIR`"));"
+$vendorSource = Replace-VendorAnchor $vendorSource 'if let Some((number, word)) = policy_violation(&file, &clean, &mut exceptions) {' 'for (number, word) in policy_violations(&file, &clean, &mut exceptions) {'
+$vendorSource = Replace-VendorAnchor $vendorSource 'panic!("{file}:{number}: use crate::vendor for {word}; source: {offending}");' 'findings.push(format!("{file}:{number}: use crate::vendor for {word}; source: {offending}"));'
+$vendorSource = Replace-VendorAnchor $vendorSource 'assert!(exceptions.is_empty(), "stale policy exceptions: {exceptions:?}");' 'assert!(findings.is_empty() && exceptions.is_empty(), "policy violations:\n{}\nstale policy exceptions: {exceptions:?}", findings.join("\n"));'
+Set-Content -LiteralPath $vendorPath -Value $vendorSource -Encoding UTF8 -NoNewline
 
 $requiredVendorExceptions = @(
     '("ffx.rs", "Amd,")',
     '("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);")',
     '("host.rs", "larp_shader::emit::set_ps_keep_waterfall_default(is_amd && !on_wine() && no_barycentrics);")',
     '("host.rs", "larp_shader::emit::sites::set_host_no_rt(no_rt);")',
-    '("mesh_emu.rs", "batch_enabled(), compact_enabled(), crate::host::on_wine()))")',
-    '("mesh_emu.rs", "batch_enabled(), crate::host::on_wine(), std::env::var_os(\"LARP_MESH_EMU_CLEAR\").is_some_and(|v| v == \"1\")))")',
     '("ffx.rs", "Library::Amd => \"FSR\",")',
     '("ffx.rs", "Library::Amd => {")',
     '("fsr.rs", "pub fn prepare() -> Result<String, String> { prepare_for(ffx::Library::Amd) }")',
@@ -300,7 +356,7 @@ foreach ($requiredException in $requiredVendorExceptions) {
         throw "Required exact vendor-policy scanner exception is missing from vendor.rs: $requiredException"
     }
 }
-foreach ($required in @('pub(crate) fn amd()', 'pub(crate) fn is_amd_id(', 'pub(crate) fn pack_copies(', 'fn pack_copies_for(')) {
+foreach ($required in @('pub(crate) fn amd()', 'pub(crate) fn is_amd_id(', 'pub(crate) fn mesh_wine(', 'pub(crate) fn pack_copies(', 'fn pack_copies_for(')) {
     if (-not $vendorSource.Contains($required)) {
         throw "Required centralized vendor-policy helper is missing: $required"
     }
@@ -312,6 +368,35 @@ if (-not (Test-Path (Join-Path $Candidate 'tools\fetch-ffx.ps1') -PathType Leaf)
 $VerifyScript = Join-Path $SourceRoot 'tools\verify-vodka071-deployment.py'
 if (-not (Test-Path $VerifyScript -PathType Leaf)) {
     throw "Shader deployment verifier missing: $VerifyScript"
+}
+
+# Compile the very same scanner and assertions without any GPU or Cargo dependencies.
+# This is an early diagnostic only: the full Cargo test suite still runs afterward.
+Write-Host 'Running standalone vendor-policy scanner before compiling the candidate...' -ForegroundColor Cyan
+$scannerStart = '    // Preserve line numbers, quoted strings and code following nested comments.'
+$scannerIndex = $vendorSource.IndexOf($scannerStart)
+if ($scannerIndex -lt 0 -or $scannerIndex -ne $vendorSource.LastIndexOf($scannerStart)) {
+    throw 'Could not uniquely locate the standalone scanner extraction boundary.'
+}
+$scannerConstants = [regex]::Matches($vendorSource, '(?m)^(?:pub\(crate\) )?const (?:AMD|NVIDIA|INTEL): u32 = 0x[0-9a-fA-F]+;')
+if ($scannerConstants.Count -ne 3) {
+    throw 'Could not extract all three vendor constants.'
+}
+$scannerSource = (($scannerConstants | ForEach-Object { $_.Value }) -join "`n") + "`n#[cfg(test)] mod tests { use super::*;`n" + $vendorSource.Substring($scannerIndex)
+$scannerDir = Join-Path ([IO.Path]::GetTempPath()) ("patrick-vendor-lint-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $scannerDir | Out-Null
+$oldManifestDir = $env:CARGO_MANIFEST_DIR
+try {
+    $scannerFile = Join-Path $scannerDir 'vendor_scan.rs'
+    $scannerExe = Join-Path $scannerDir 'vendor_scan.exe'
+    Set-Content -LiteralPath $scannerFile -Value $scannerSource -Encoding UTF8 -NoNewline
+    $env:CARGO_MANIFEST_DIR = Join-Path $Candidate 'crates\larp-gpu'
+    Invoke-Checked rustc @('--edition=2024','--test',$scannerFile,'-o',$scannerExe)
+    Invoke-Checked $scannerExe @('--test-threads=1')
+}
+finally {
+    $env:CARGO_MANIFEST_DIR = $oldManifestDir
+    Remove-Item -LiteralPath $scannerDir -Recurse -Force
 }
 
 Write-Host "[5/7] Fetching and hash-verifying the pinned FidelityFX SDK..." -ForegroundColor Cyan
