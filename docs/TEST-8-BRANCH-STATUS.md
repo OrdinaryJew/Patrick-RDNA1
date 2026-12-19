@@ -13,7 +13,7 @@ The user has retained three branches:
 - `patrick-lighting-fix`: separate lighting investigation; leave untouched by Test 8 changes.
 - `patrick-test8`: the single canonical build/test candidate.
 
-Do not recreate deleted Test 8 branches or refer to `patrick-test8-preflight-hardened`. Keep the lighting investigation separate so Test 8 results remain interpretable.
+Do not recreate deleted Test 8 branches. Keep the lighting investigation separate so Test 8 results remain interpretable.
 
 ## Test policy
 
