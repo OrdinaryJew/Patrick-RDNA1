@@ -233,6 +233,12 @@ $exceptionInsertion = @'
             ("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);"),
             ("host.rs", "larp_shader::emit::set_ps_keep_waterfall_default(is_amd && !on_wine() && no_barycentrics);"),
             ("host.rs", "larp_shader::emit::sites::set_host_no_rt(no_rt);"),
+            ("hwinfo.rs", "Nvidia,"),
+            ("hwinfo.rs", "Amd,"),
+            ("hwinfo.rs", "Intel,"),
+            ("hwinfo.rs", "0x10DE => Self::Nvidia,"),
+            ("hwinfo.rs", "0x1002 | 0x1022 => Self::Amd,"),
+            ("hwinfo.rs", "0x8086 => Self::Intel,"),
         ]);
 '@
 $vendorSource = $vendorSource.Replace($exceptionAnchor, "$exceptionInsertion`r`n$exceptionAnchor")
@@ -272,6 +278,12 @@ $requiredVendorExceptions = @(
     '("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);")',
     '("host.rs", "larp_shader::emit::set_ps_keep_waterfall_default(is_amd && !on_wine() && no_barycentrics);")',
     '("host.rs", "larp_shader::emit::sites::set_host_no_rt(no_rt);")',
+    '("hwinfo.rs", "Nvidia,")',
+    '("hwinfo.rs", "Amd,")',
+    '("hwinfo.rs", "Intel,")',
+    '("hwinfo.rs", "0x10DE => Self::Nvidia,")',
+    '("hwinfo.rs", "0x1002 | 0x1022 => Self::Amd,")',
+    '("hwinfo.rs", "0x8086 => Self::Intel,")',
     '("ffx.rs", "Library::Amd => \"FSR\",")',
     '("ffx.rs", "Library::Amd => {")',
     '("fsr.rs", "pub fn prepare() -> Result<String, String> { prepare_for(ffx::Library::Amd) }")',
