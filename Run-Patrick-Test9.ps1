@@ -42,7 +42,7 @@ if ($textureLines.Count -ne 1 -or $textureLines[0] -notmatch '^\s*texture_detail
 }
 
 # Diagnostic toggles carried forward from the Test 6/7 profile and supported by the pinned runtime.
-$envNames = @('LARP_ALIAS_SHARE','LARP_HOST_RAM_FLOOR_MB','LARP_NOTE_BUFFERS','LARP_CARD_TIMES','LARP_HITCH_MS','LARP_GPU_TIMING','LARP_HAIR_TILE_SHADOWS','LARP_PS_KEEP_WATERFALL','LARP_STREAM_PRESSURE_MARGIN_PCT','LARP_MESH_EMU_INDEXED','LARP_MESH_FAST','LARP_STREAM_TOTAL_CAP')
+$envNames = @('LARP_ALIAS_SHARE','LARP_HOST_RAM_FLOOR_MB','LARP_NOTE_BUFFERS','LARP_CARD_TIMES','LARP_HITCH_MS','LARP_GPU_TIMING','LARP_HAIR_TILE_SHADOWS','LARP_PS_KEEP_WATERFALL','LARP_STREAM_PRESSURE_MARGIN_PCT','LARP_MESH_EMU_INDEXED','LARP_MESH_FAST','LARP_STREAM_TOTAL_CAP','LARP_SHADOW_SLABS','LARP_COPY_SLAB_BUDGET')
 $values = @{
     LARP_ALIAS_SHARE='1'
     LARP_HOST_RAM_FLOOR_MB='768'
@@ -55,6 +55,9 @@ $values = @{
     LARP_MESH_EMU_INDEXED=$(if ($MeshMode -eq 'Indexed') {'1'} else {'0'})
     LARP_MESH_FAST='0'
     LARP_STREAM_TOTAL_CAP='0'
+    # The RX 5500 XT reports 8151 MiB, below Legacy's 8192 MiB threshold.
+    LARP_SHADOW_SLABS='1'
+    LARP_COPY_SLAB_BUDGET='1'
 }
 $old = @{}
 foreach ($name in $envNames) { $old[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }

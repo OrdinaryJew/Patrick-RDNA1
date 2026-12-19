@@ -26,7 +26,7 @@ jobs:
           'texture_detail = 1 level down' | Set-Content "$base\data\settings.ini"
           'fixture' | Set-Content "$base\SDL3.dll"
           'baseline' | Set-Content "$base\vodka.exe"
-          'param($Console,$ShadowMode,$GameExe) Set-Content "$PSScriptRoot\logs\fixture.log" "ok"' | Set-Content "$base\Launch-LARP-NoMesh.ps1"
+          'param($Console,$ShadowMode,$GameExe) if ($env:LARP_SHADOW_SLABS -ne "1" -or $env:LARP_COPY_SLAB_BUDGET -ne "1" -or $env:LARP_STREAM_PRESSURE_MARGIN_PCT -ne "9") { throw "Profile mismatch" }; Set-Content "$PSScriptRoot\logs\fixture.log" "ok"' | Set-Content "$base\Launch-LARP-NoMesh.ps1"
           'candidate' | Set-Content "$target\release\vodka.exe"
           'shader' | Set-Content "$target\shader-replace\fixture.bin"
           '{}' | Set-Content "$pkg\candidate-test9.json"
@@ -40,7 +40,9 @@ jobs:
           Compress-Archive "$pkg\*" $zip
           & .\Stage-Patrick-Test9.ps1 -Zip $zip
           $runtime = Get-Content "$env:LOCALAPPDATA\Patrick\Test9\current-runtime.txt"
+          $env:LARP_SHADOW_SLABS = '0'
           & .\Test9.ps1 Run -GameExe "$base\vodka.exe"
+          if ($env:LARP_SHADOW_SLABS -ne '0') { throw 'Environment leaked' }
           if ((Get-Content "$base\vodka.exe") -ne 'baseline') { throw 'Changed baseline' }
           if (!(Test-Path "$runtime\logs\fixture.log")) { throw 'Wrong runtime' }
           @('2026-12-19T16:36:11.395093Z INFO card memory summary pools=AliasPool',' 1397 card_mb=7170 budget_mb=6349 budget_samples=900 at_budget_samples=900','2026-12-19T16:36:12.395093Z INFO the card''s time by what ran graphics queue 135.14 ms compute 39f0e9aeb156a61c direct dispatch 48.66 (1.0)') | Set-Content -Encoding Unicode "$runtime\logs\larp-fixture.log"
