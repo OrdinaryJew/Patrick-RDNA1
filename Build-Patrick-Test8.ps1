@@ -1,0 +1,361 @@
+# Rebuild and validate Patrick Test 8 from the pinned Vodka Legacy 0.8.0 source.
+# This script is build-only: it never installs a runtime, changes game settings, or launches GTA VI.
+[CmdletBinding()]
+param(
+    [string]$SourceRoot = (Join-Path $env:USERPROFILE 'Documents\GitHub\Patrick-Vodka-Test8')
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$LegacyCommit = '5df866d324069c4991508f8d14d1492eebae852e'
+$UpstreamCommit = '7fc1ea06e380a0159d895c24743615d24f23bcdc'
+$ExpectedTree = 'f6aff8e7f8bc2568f8f46377d91a373c3fb1cd41'
+
+function Invoke-Checked {
+    param(
+        [Parameter(Mandatory=$true)][string]$Program,
+        [Parameter(Mandatory=$true)][string[]]$Arguments,
+        [switch]$Capture
+    )
+    $savedPreference = $ErrorActionPreference
+    try {
+        # Windows PowerShell 5.1 can promote native stderr to NativeCommandError
+        # when ErrorActionPreference=Stop, even when the native exit code is zero.
+        $ErrorActionPreference = 'Continue'
+        if ($Capture) {
+            # Capture only when the caller needs to inspect output (for example,
+            # a Git SHA or generated fingerprint).
+            $output = @(& $Program @Arguments 2>&1)
+            $exitCode = $LASTEXITCODE
+            $lines = @($output | ForEach-Object { $_.ToString() })
+            if ($exitCode -ne 0) {
+                throw "$Program failed with exit code $exitCode. $($lines -join [Environment]::NewLine)"
+            }
+            return ,$lines
+        }
+
+        # Stream normal command output as it arrives. Previously every native
+        # command was buffered in an array, hiding Cargo's progress for minutes
+        # or hours and making long test/build stages appear frozen.
+        & $Program @Arguments 2>&1 | ForEach-Object { Write-Host $_ }
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $savedPreference
+    }
+
+    if ($exitCode -ne 0) {
+        throw "$Program failed with exit code $exitCode."
+    }
+}
+$PythonCommand = $null
+$PythonPrefix = @()
+# Prefer the interpreter explicitly placed on PATH by setup-python (CI) or
+# selected by the user's shell. The py launcher can silently choose a newer,
+# unrelated global interpreter when multiple Python versions are installed.
+if (Get-Command python -ErrorAction SilentlyContinue) {
+    try {
+        Invoke-Checked 'python' @('--version')
+        $PythonCommand = 'python'
+    } catch {
+        Write-Warning 'The python command is only a non-working alias or could not start.'
+    }
+}
+if (-not $PythonCommand -and (Get-Command py -ErrorAction SilentlyContinue)) {
+    try {
+        Invoke-Checked 'py' @('-3','--version')
+        $PythonCommand = 'py'
+        $PythonPrefix = @('-3')
+    } catch {
+        Write-Warning 'The py launcher was found but could not start Python 3.'
+    }
+}
+if (-not $PythonCommand) {
+    throw 'A working Python 3 installation is required. The Microsoft Store python alias is not sufficient.'
+}
+function Invoke-PythonChecked {
+    param([string[]]$Arguments,[switch]$Capture)
+    Invoke-Checked $PythonCommand ($PythonPrefix + $Arguments) -Capture:$Capture
+}
+
+# Resolve the actual interpreter executable once. Rust's integration tests spawn
+# Python directly, so the launcher alias ("py") alone is not sufficient.
+$PythonExecutableLines = Invoke-PythonChecked @('-c','import sys; print(sys.executable)') -Capture
+$PythonExecutable = $PythonExecutableLines[-1].Trim()
+if (-not (Test-Path -LiteralPath $PythonExecutable -PathType Leaf)) {
+    throw "Python reported a missing executable path: $PythonExecutable"
+}
+Write-Host "Python executable: $PythonExecutable" -ForegroundColor DarkGray
+
+foreach ($tool in @('git','cargo')) {
+    if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
+        throw "Required tool not found: $tool"
+    }
+}
+
+$SourceRoot = [IO.Path]::GetFullPath($SourceRoot)
+if (-not (Test-Path (Join-Path $SourceRoot '.git'))) {
+    if (Test-Path $SourceRoot) {
+        throw "SourceRoot exists but is not a Git checkout: $SourceRoot"
+    }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $SourceRoot) | Out-Null
+    Invoke-Checked git @('clone','--no-tags','--branch','vodka-dev','https://github.com/cgz12345/vodka-legacy.git',$SourceRoot)
+}
+
+Write-Host "[1/7] Pinning the Legacy preparation recipe..." -ForegroundColor Cyan
+Invoke-Checked git @('-C',$SourceRoot,'fetch','--no-tags','origin','vodka-dev')
+Invoke-Checked git @('-C',$SourceRoot,'checkout','--detach',$LegacyCommit)
+$legacyHead = (Invoke-Checked git @('-C',$SourceRoot,'rev-parse','HEAD') -Capture)[0].Trim()
+if ($legacyHead -ne $LegacyCommit) {
+    throw "Unexpected Legacy source commit: $legacyHead"
+}
+$prepare = Join-Path $SourceRoot 'tools\prepare-vodka080.py'
+if (-not (Test-Path $prepare -PathType Leaf)) {
+    throw "Pinned Legacy 0.8.0 preparation recipe missing: $prepare"
+}
+
+$Base = Join-Path $SourceRoot 'vodka-base'
+$Candidate = Join-Path $SourceRoot 'vodka-candidate-test8'
+$LedgerPath = Join-Path $SourceRoot 'candidate-test8.json'
+if (-not (Test-Path (Join-Path $Base '.git'))) {
+    New-Item -ItemType Directory -Force -Path $Base | Out-Null
+    Invoke-Checked git @('-C',$Base,'init')
+}
+Invoke-Checked git @('-C',$Base,'config','core.autocrlf','false')
+Invoke-Checked git @('-C',$Base,'config','core.longpaths','true')
+Invoke-Checked git @('-C',$Base,'fetch','--depth=1','--no-tags','https://github.com/skuza-oss/vodka.git',"$($UpstreamCommit):refs/heads/vodka080")
+$upstreamTree = (Invoke-Checked git @('-C',$Base,'rev-parse','vodka080^{tree}') -Capture)[0].Trim()
+if ($upstreamTree -ne $ExpectedTree) {
+    throw "Upstream 0.8.0 tree mismatch: $upstreamTree"
+}
+
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+if (Test-Path $Candidate) {
+    $archive = Join-Path $SourceRoot "vodka-candidate-test8-previous-$stamp"
+    Move-Item -LiteralPath $Candidate -Destination $archive
+    Write-Host "Preserved previous candidate: $archive" -ForegroundColor Yellow
+}
+if (Test-Path $LedgerPath) {
+    $ledgerArchive = Join-Path $SourceRoot "candidate-test8-previous-$stamp.json"
+    Move-Item -LiteralPath $LedgerPath -Destination $ledgerArchive
+    Write-Host "Preserved previous source ledger: $ledgerArchive" -ForegroundColor Yellow
+}
+
+Write-Host "[2/7] Reconstructing the clean, manifest-pinned candidate..." -ForegroundColor Cyan
+Push-Location $SourceRoot
+try {
+    Invoke-PythonChecked @('tools/prepare-vodka080.py','--vodka','vodka-base','--out','vodka-candidate-test8','--ledger','candidate-test8.json')
+}
+finally {
+    Pop-Location
+}
+if (-not (Test-Path $LedgerPath -PathType Leaf)) {
+    throw "Preparation did not create the source ledger: $LedgerPath"
+}
+$ledger = Get-Content -LiteralPath $LedgerPath -Raw | ConvertFrom-Json
+if ($ledger.vodka_commit -ne $UpstreamCommit -or $ledger.upstream_tree -ne $ExpectedTree) {
+    throw 'Source ledger does not match the pinned upstream commit/tree.'
+}
+$sourceFiles = @($ledger.source_files_sha256.PSObject.Properties)
+if ($sourceFiles.Count -lt 100) {
+    throw "Source ledger has an implausible tracked-file count: $($sourceFiles.Count)"
+}
+foreach ($entry in $sourceFiles) {
+    $file = Join-Path $Candidate ($entry.Name -replace '/', '\')
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        throw "Candidate is missing a ledger-tracked file: $($entry.Name)"
+    }
+    $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actual -ne [string]$entry.Value) {
+        throw "Candidate is not pristine at $($entry.Name). Expected $($entry.Value); found $actual. Refusing to patch."
+    }
+}
+Write-Host "Verified $($sourceFiles.Count) candidate files against the preparation ledger." -ForegroundColor Green
+
+$VisualPatch = Join-Path $PSScriptRoot 'tools\patches\test8-visual-quality.patch'
+$RepairPatch = Join-Path $PSScriptRoot 'tools\patches\test8-repair.patch'
+foreach ($patch in @($VisualPatch,$RepairPatch)) {
+    if (-not (Test-Path -LiteralPath $patch -PathType Leaf)) {
+        throw "Required Test 8 patch is missing: $patch"
+    }
+}
+
+Write-Host "[3/7] Checking and applying the visual-quality patch..." -ForegroundColor Cyan
+Push-Location $Candidate
+try {
+    Invoke-Checked git @('apply','--check','--whitespace=error-all',$VisualPatch)
+    Invoke-Checked git @('apply','--whitespace=error-all',$VisualPatch)
+
+    Write-Host "[4/7] Checking and applying the RDNA1 reliability repair..." -ForegroundColor Cyan
+    Invoke-Checked git @('apply','--check','--whitespace=error-all',$RepairPatch)
+    Invoke-Checked git @('apply','--whitespace=error-all',$RepairPatch)
+}
+finally {
+    Pop-Location
+}
+
+# The Legacy overlay rewrites evidence.rs after the pinned upstream source is
+# prepared. Apply this one-line interpreter handoff after both source patches,
+# using a content match rather than a fragile line-number/context patch hunk.
+$evidencePath = Join-Path $Candidate 'apps\larp\src\evidence.rs'
+$evidenceText = Get-Content -LiteralPath $evidencePath -Raw
+$pythonCommandPattern = 'Command::new\("python"\)'
+$pythonCommandReplacement = 'Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python".into()))'
+$evidenceUpdated = [regex]::Replace($evidenceText, $pythonCommandPattern, $pythonCommandReplacement, 1)
+if ($evidenceUpdated -eq $evidenceText) {
+    throw 'Could not locate the Python subprocess invocation in the prepared evidence.rs source.'
+}
+Set-Content -LiteralPath $evidencePath -Value $evidenceUpdated -Encoding UTF8 -NoNewline
+if (-not (Select-String -LiteralPath $evidencePath -SimpleMatch $pythonCommandReplacement -Quiet)) {
+    throw 'Python subprocess interpreter handoff was not written to evidence.rs.'
+}
+Write-Host 'Applied Python interpreter handoff to prepared evidence.rs.' -ForegroundColor Green
+
+$vendorSource = Get-Content -LiteralPath (Join-Path $Candidate 'crates\larp-gpu\src\vendor.rs') -Raw
+$requiredVendorExceptions = @(
+    '("ffx.rs", "Amd,")',
+    '("ffx.rs", "Library::Amd => \"FSR\",")',
+    '("ffx.rs", "Library::Amd => {")',
+    '("fsr.rs", "pub fn prepare() -> Result<String, String> { prepare_for(ffx::Library::Amd) }")',
+    '("fsr.rs", "pub fn ready() -> bool { ready_for(ffx::Library::Amd) }")',
+    '("fsr.rs", "pub fn version() -> Option<String> { version_for(ffx::Library::Amd) }")',
+    '("fsrfg.rs", "let host = crate::host::host().filter(|_| library == ffx::Library::Amd && wanted.any());"),
+    '("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };")',
+    '("dlssfg.rs", "_ => crate::ffx::Library::Amd,")',
+    '("dlssfg.rs", "let amd = crate::ffx::Library::Amd;")',
+    '("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },")'
+)
+foreach ($requiredException in $requiredVendorExceptions) {
+    if (-not $vendorSource.Contains($requiredException)) {
+        throw "Required exact FidelityFX library scanner exception is missing from vendor.rs: $requiredException"
+    }
+}
+foreach ($required in @('pub(crate) fn amd()', 'pub(crate) fn pack_copies(', 'fn pack_copies_for(')) {
+    if (-not $vendorSource.Contains($required)) {
+        throw "Required centralized vendor-policy helper is missing: $required"
+    }
+}
+
+if (-not (Test-Path (Join-Path $Candidate 'tools\fetch-ffx.ps1') -PathType Leaf)) {
+    throw 'FFX preparation script missing from the candidate.'
+}
+$VerifyScript = Join-Path $SourceRoot 'tools\verify-vodka071-deployment.py'
+if (-not (Test-Path $VerifyScript -PathType Leaf)) {
+    throw "Shader deployment verifier missing: $VerifyScript"
+}
+
+Write-Host "[5/7] Fetching and hash-verifying the pinned FidelityFX SDK..." -ForegroundColor Cyan
+$previousFfxDir = $env:LARP_FFX_DIR
+$previousBuildId = $env:VODKA_BUILD_ID
+$previousPython = $env:PYTHON
+$previousPath = $env:Path
+try {
+    # The SDK fetcher writes to target\ffx-fg-v2.4.0\stock. Remove any inherited
+    # override so Cargo cannot silently consume a stale SDK directory elsewhere.
+    Remove-Item Env:LARP_FFX_DIR -ErrorAction SilentlyContinue
+    Push-Location $Candidate
+    try {
+        & .\tools\fetch-ffx.ps1
+        if (-not (Test-Path (Join-Path $Candidate 'target\ffx-fg-v2.4.0\stock') -PathType Container)) {
+            throw 'The verified FidelityFX SDK cache was not created.'
+        }
+
+        Write-Host "[6a] Running the focused vendor-policy preflight before the full test suite..." -ForegroundColor Cyan
+        Invoke-Checked cargo @('test','--locked','-p','larp-gpu','vendor::tests::only_vendor_module_selects_host_policy','--','--exact','--test-threads=1')
+        Write-Host 'Vendor-policy preflight passed; proceeding to the complete selected Rust test suites.' -ForegroundColor Green
+
+        Write-Host "[6/7] Running the complete selected Rust test suites..." -ForegroundColor Cyan
+        $env:PYTHON = $PythonExecutable
+
+        # Some Rust tests spawn `python` by executable name rather than reading
+        # the PYTHON variable. Put the interpreter selected above first on PATH,
+        # then verify that PowerShell resolves that exact executable.
+        $pythonDirectory = Split-Path -Parent $PythonExecutable
+        $env:Path = "$pythonDirectory;$env:Path"
+        $resolvedPython = (Get-Command python -ErrorAction Stop).Source
+        if ([IO.Path]::GetFullPath($resolvedPython) -ne [IO.Path]::GetFullPath($PythonExecutable)) {
+            throw "Python PATH resolution mismatch. Expected $PythonExecutable; found $resolvedPython"
+        }
+        # Keep process-global resource eviction tests deterministic; the upstream suite shares global caches.
+        Invoke-Checked cargo @('test','--locked','-p','larp','-p','larp-game','-p','larp-gpu','-p','larp-shader','-p','larp-hle','--','--test-threads=1')
+
+        $buildDate = (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss')
+        $buildId = "$($UpstreamCommit.Substring(0,12))-$buildDate"
+        $env:VODKA_BUILD_ID = $buildId
+        Write-Host "[7/7] Building the release executable..." -ForegroundColor Cyan
+        Invoke-Checked cargo @('build','--locked','--release','-p','larp')
+    }
+    finally {
+        Pop-Location
+    }
+
+    $BuiltExe = Join-Path $Candidate 'target\release\vodka.exe'
+    $BuiltShaders = Join-Path $Candidate 'target\shader-replace'
+    if (-not (Test-Path $BuiltExe -PathType Leaf)) {
+        throw "Release executable missing: $BuiltExe"
+    }
+    if (-not (Test-Path $BuiltShaders -PathType Container)) {
+        throw "Shader replacement pack missing: $BuiltShaders"
+    }
+
+    Write-Host 'Verifying source shader metadata and built shader deployment...' -ForegroundColor Cyan
+    Invoke-PythonChecked @($VerifyScript,'--source',$Candidate,'--deployment',$BuiltShaders)
+    $fingerprintLines = Invoke-PythonChecked @($VerifyScript,'--source',$Candidate,'--deployment',$BuiltShaders,'--fingerprint') -Capture
+    $ShaderFingerprint = ($fingerprintLines -join '').Trim()
+    if ([string]::IsNullOrWhiteSpace($ShaderFingerprint)) {
+        throw 'Could not fingerprint the verified shader replacement pack.'
+    }
+
+    $exeHash = (Get-FileHash -LiteralPath $BuiltExe -Algorithm SHA256).Hash
+    $exeBytes = (Get-Item -LiteralPath $BuiltExe).Length
+    $resultPath = Join-Path $SourceRoot 'test8-build-only-result.txt'
+    @(
+        'Patrick Test 8 build-only validation'
+        "LegacyCommit=$LegacyCommit"
+        "UpstreamVodkaCommit=$UpstreamCommit"
+        "UpstreamTree=$ExpectedTree"
+        "CandidateSourceTree=$($ledger.source_tree)"
+        "TrackedSourceFiles=$($sourceFiles.Count)"
+        "VisualPatchSHA256=$((Get-FileHash $VisualPatch -Algorithm SHA256).Hash)"
+        "RepairPatchSHA256=$((Get-FileHash $RepairPatch -Algorithm SHA256).Hash)"
+        "ShaderPackFingerprint=$ShaderFingerprint"
+        "BuildId=$buildId"
+        "ExeSHA256=$exeHash"
+        "ExeBytes=$exeBytes"
+        "CandidateExe=$BuiltExe"
+        "ShaderPack=$BuiltShaders"
+        'RuntimeInstalled=false'
+        'GameLaunched=false'
+        'GameSettingsModified=false'
+    ) | Set-Content -LiteralPath $resultPath -Encoding UTF8
+
+    Write-Host 'TEST 8 BUILD-ONLY VALIDATION PASSED.' -ForegroundColor Green
+    Write-Host "Executable: $BuiltExe"
+    Write-Host "SHA-256: $exeHash"
+    Write-Host "Size: $exeBytes bytes"
+    Write-Host "Shader fingerprint: $ShaderFingerprint"
+    Write-Host "Result report: $resultPath"
+    Write-Host 'Nothing was installed or launched. Gameplay and RX 5500 XT visual/performance validation remain untested.'
+}
+finally {
+    if ($null -eq $previousFfxDir) {
+        Remove-Item Env:LARP_FFX_DIR -ErrorAction SilentlyContinue
+    } else {
+        $env:LARP_FFX_DIR = $previousFfxDir
+    }
+    if ($null -eq $previousBuildId) {
+        Remove-Item Env:VODKA_BUILD_ID -ErrorAction SilentlyContinue
+    } else {
+        $env:VODKA_BUILD_ID = $previousBuildId
+    }
+    if ($null -eq $previousPython) {
+        Remove-Item Env:PYTHON -ErrorAction SilentlyContinue
+    } else {
+        $env:PYTHON = $previousPython
+    }
+    if ($null -eq $previousPath) {
+        Remove-Item Env:Path -ErrorAction SilentlyContinue
+    } else {
+        $env:Path = $previousPath
+    }
+}
