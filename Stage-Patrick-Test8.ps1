@@ -44,6 +44,8 @@ Copy-Item -LiteralPath $report -Destination (Join-Path $stage 'test8-runtime-bui
 Set-Content -LiteralPath (Join-Path $stage 'BUILD-ID.txt') -Value $meta.BuildId -Encoding ASCII
 Set-Content -LiteralPath (Join-Path $stage 'VERSION.txt') -Value 'patrick-test8-vodka080-rdna1' -Encoding ASCII
 Set-Content -LiteralPath (Join-Path $stage '.patrick-test8-v080-candidate') -Value 'supported' -Encoding ASCII
+$pointer = Join-Path $env:LOCALAPPDATA 'Patrick\Test8\current-runtime.txt'
+Set-Content -LiteralPath $pointer -Value $stage -Encoding UTF8
 Write-Host "Test 8 runtime ready at $stage"
 $global:LASTEXITCODE = 0
 if ($Launch) {

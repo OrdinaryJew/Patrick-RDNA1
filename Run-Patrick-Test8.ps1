@@ -21,7 +21,7 @@ if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { throw "Launcher mi
 if (-not (Test-Path -LiteralPath $buildManifest -PathType Leaf)) { throw "Test 8 build manifest missing: $buildManifest" }
 if (-not (Test-Path -LiteralPath $buildIdFile -PathType Leaf)) { throw "Test 8 BUILD-ID missing: $buildIdFile" }
 if (-not (Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne 'supported') {
-    throw 'Test 8 marker missing. Run Build-Patrick-Test8Runtime.ps1 first.'
+    throw 'Test 8 marker missing. Run Test8.ps1 Warmup first.'
 }
 $manifestText = Get-Content -LiteralPath $buildManifest -Raw
 $expectedHashLine = [regex]::Match($manifestText, '(?m)^ExeSHA256=([A-Fa-f0-9]{64})\s*$')
@@ -69,7 +69,7 @@ try {
     $cpu = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1
     $computer = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue
     @(
-        'Patrick Test 8 — render correctness and VRAM diagnostic profile'
+        'Patrick Test 8 - render correctness and VRAM diagnostic profile'
         "StartedLocal=$((Get-Date).ToString('o'))"
         "RuntimeSHA256=$((Get-FileHash $exe -Algorithm SHA256).Hash)"
         "RuntimeBytes=$((Get-Item $exe).Length)"
@@ -90,7 +90,7 @@ try {
     ) + @($envNames | ForEach-Object { "$_=$([Environment]::GetEnvironmentVariable($_,'Process'))" }) |
         Set-Content -LiteralPath $manifest -Encoding UTF8
 
-    Write-Host 'Patrick Test 8 — Vodka 0.8.0 development candidate' -ForegroundColor Cyan
+    Write-Host 'Patrick Test 8 - Vodka 0.8.0 development candidate' -ForegroundColor Cyan
     Write-Host 'Series S; automatic memory budgets; full shadows; Test 6 settings retained.'
     Write-Host 'RDNA1 pixel-shader waterfall preservation is enabled; no shader skips or forced host-memory allocation are enabled.'
     Write-Host "GPU timestamp timing: $(if($GpuTiming){'enabled (diagnostic overhead; use only for a separate timing run)'}else{'off for the primary performance run'})"

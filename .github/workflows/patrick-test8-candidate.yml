@@ -5,7 +5,10 @@ on:
   push:
     branches:
       - patrick-test8
-      - test8-rebuild-7f8190be
+    paths:
+      - 'tools/patches/test8-*.patch'
+      - 'Build-Patrick-Test8.ps1'
+      - '.github/workflows/patrick-test8-candidate.yml'
 
 permissions:
   contents: read
