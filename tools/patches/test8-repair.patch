@@ -147,7 +147,7 @@
 +
      /// Whether warm-start worker `worker` leaves because the cache it was
      /// added for turned out cold ([`startup_cache_cold`]).
-@@ -3254,6 +3262,9 @@
+@@ -3254,7 +3262,8 @@
      let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
      let (cap, req_cap) = in_world_caps_current();
      loop {
@@ -157,7 +157,7 @@
              return None;
          }
          if warm_extra && queue.retire_warm_worker(worker, uncached_creations()) {
-@@ -5437,7 +5446,9 @@
+@@ -5437,6 +5446,9 @@
          queue.end_phase(true);
          for worker in 0..extras.end {
 -            assert_eq!(queue.retire_worker(worker, &pool.plan, true), extras.contains(&worker));
