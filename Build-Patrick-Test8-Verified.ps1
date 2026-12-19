@@ -209,9 +209,14 @@ if (-not (Select-String -LiteralPath $evidencePath -SimpleMatch $pythonCommandRe
 Write-Host 'Applied Python interpreter handoff to prepared evidence.rs.' -ForegroundColor Green
 
 $vendorSource = Get-Content -LiteralPath (Join-Path $Candidate 'crates\larp-gpu\src\vendor.rs') -Raw
-$dlssException = '("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),'
-if (-not $vendorSource.Contains($dlssException)) {
-    throw 'The exact FidelityFX library scanner exception is missing from vendor.rs.'
+$requiredVendorExceptions = @(
+    '("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),'
+    '("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },"),'
+)
+foreach ($requiredException in $requiredVendorExceptions) {
+    if (-not $vendorSource.Contains($requiredException)) {
+        throw "Required exact FidelityFX library scanner exception is missing from vendor.rs: $requiredException"
+    }
 }
 foreach ($required in @('pub(crate) fn amd()', 'pub(crate) fn pack_copies(', 'fn pack_copies_for(')) {
     if (-not $vendorSource.Contains($required)) {
@@ -231,6 +236,7 @@ Write-Host "[5/7] Fetching and hash-verifying the pinned FidelityFX SDK..." -For
 $previousFfxDir = $env:LARP_FFX_DIR
 $previousBuildId = $env:VODKA_BUILD_ID
 $previousPython = $env:PYTHON
+$previousPath = $env:Path
 try {
     # The SDK fetcher writes to target\ffx-fg-v2.4.0\stock. Remove any inherited
     # override so Cargo cannot silently consume a stale SDK directory elsewhere.
@@ -244,6 +250,16 @@ try {
 
         Write-Host "[6/7] Running the complete selected Rust test suites..." -ForegroundColor Cyan
         $env:PYTHON = $PythonExecutable
+
+        # Some Rust tests spawn `python` by executable name rather than reading
+        # the PYTHON variable. Put the interpreter selected above first on PATH,
+        # then verify that PowerShell resolves that exact executable.
+        $pythonDirectory = Split-Path -Parent $PythonExecutable
+        $env:Path = "$pythonDirectory;$env:Path"
+        $resolvedPython = (Get-Command python -ErrorAction Stop).Source
+        if ([IO.Path]::GetFullPath($resolvedPython) -ne [IO.Path]::GetFullPath($PythonExecutable)) {
+            throw "Python PATH resolution mismatch. Expected $PythonExecutable; found $resolvedPython"
+        }
         Invoke-Checked cargo @('test','--locked','-p','larp','-p','larp-game','-p','larp-gpu','-p','larp-shader','-p','larp-hle')
 
         $buildDate = (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss')
@@ -319,5 +335,10 @@ finally {
         Remove-Item Env:PYTHON -ErrorAction SilentlyContinue
     } else {
         $env:PYTHON = $previousPython
+    }
+    if ($null -eq $previousPath) {
+        Remove-Item Env:Path -ErrorAction SilentlyContinue
+    } else {
+        $env:Path = $previousPath
     }
 }
