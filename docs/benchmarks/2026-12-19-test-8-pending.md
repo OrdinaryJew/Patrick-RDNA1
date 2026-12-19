@@ -15,7 +15,7 @@ The builder reconstructs pinned Vodka Legacy development source at commit `5df86
 
 The Test 8 build applies:
 - the selected visual-correctness patch for water temporal resolve, fog ray/tile bounds, sampler comparison decoding, and hair tile shadows;
-- the Test 8 repair patch: architecture-first VRAM pool estimation, centralized AMD vendor-policy checks in the ambient fallback, and a RAM-derived cap on startup pipeline workers;
+- the Test 8 repair patch: architecture-first VRAM pool estimation, centralized AMD vendor-policy checks in the ambient fallback and card-memory copy policy, and fitted warm-start worker sizing with separate phase-fence retirement;
 - the RDNA1 pixel-shader waterfall-preservation switch in the run profile.
 
 The candidate deliberately excludes the Test 7 allocator patch stack, global AMD capability overrides, forced system-memory allocation, shader skips, and blanket texture-quality reductions. The separate LumeGX runtime is not merged because it is a different runtime lineage with distinct build/cache assumptions.
@@ -48,9 +48,9 @@ The Test 8 candidate has had multiple source-test attempts. Keep these attempts 
 | Follow-up inspection | Two outstanding failures isolated in an intermediate output | The 16 GB startup hold-worker expectation returned 4 where the test expected 6; the vendor scanner matched the AMD-labelled ambient diagnostic string. |
 | Latest Windows attempt (2026-12-19) | **2,067 passed, 3 failed, 64 ignored** | Worker warm-start returned 6 instead of 8; cold-cache/startup boolean assertion returned false instead of true; vendor-policy scanner flagged `cardmem.rs:1678: use crate::vendor for on_wine`. | Improved test count, but still failed in `larp-gpu --lib`; no release build, install or gameplay validation. |
 
-The repair patch was revised on `patrick-test8` and committed as [`892b4de`](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/892b4de4a80df21f4cfdb22d84de8064fd447f01). A subsequent clean reconstruction applied the patch and ran the targeted Rust suites, but the latest run still failed: 2,067 passed, 3 failed, 64 ignored. The two remaining worker failures concern warm-start sizing and the cold-cache/startup invariant. The vendor-policy scanner now flags a different location, `cardmem.rs:1678`, for an `on_wine` vendor check outside the vendor module. The previous repair is therefore incomplete.
+The first repair was committed as [`892b4de`](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/892b4de4a80df21f4cfdb22d84de8064fd447f01). The latest Windows run against that patch state failed with 2,067 passed, 3 failed, 64 ignored. Diagnosis of the exact source and test invariants led to a revised patch committed as [`1158bbb`](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/1158bbb88653a31e3ec3d418c02d2a3580656b05): it separates temporary warm-start worker retirement from recovery-reserve retirement, sizes the initial pool against the fitted hold count and RAM cap, and moves card-copy AMD/Wine selection into `vendor.rs` using the already-selected host policy.
 
-The build script stopped at the `larp-gpu --lib` test failure. Release build, shader validation, install and RX 5500 XT gameplay have not been validated for this candidate. The exact latest failure output is recorded in the development dashboard. Reconstruct from pinned sources after the next repair, preserve all existing tests and assertions, and do not skip tests or weaken expected values to obtain a green build.
+**The revised patch has not yet been run on the Windows candidate.** The 2,067/3 result is the pre-revision result, not a result for commit `1158bbb`. The next required step is a clean reconstruction from pinned sources and the full targeted Rust test suites. Preserve all assertions; do not skip tests or weaken expected values. Release build, shader validation, install and RX 5500 XT gameplay remain unvalidated.
 
 ## Required result record
 
