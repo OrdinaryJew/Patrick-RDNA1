@@ -72,13 +72,15 @@
 +
      #[test]
      fn portable_layout_on_wine_and_radeon() {
-@@ -1250,6 +1306,7 @@
+@@ -1250,6 +1306,9 @@
      fn only_vendor_module_selects_host_policy() {
          use std::{fs, path::Path};
          // Each exact exception can occur only once.
          let mut exceptions = vec![
              // Exact existing selector reads and publication sites.
 +            ("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),
++            ("dlssfg.rs", "_ => crate::ffx::Library::Amd,"),
++            ("dlssfg.rs", "let amd = crate::ffx::Library::Amd;"),
              ("host.rs", "crate::vendor::driver_labels(vendor, version)"),
 
 --- a/crates/larp-gpu/src/ambient.rs
