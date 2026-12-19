@@ -43,7 +43,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $sourceRoot = Join-Path $env:RUNNER_TEMP "Patrick-Vodka-Test8"
-          & .\Build-Patrick-Test8-Verified.ps1 -SourceRoot $sourceRoot
+          & .\Build-Patrick-Test8.ps1 -SourceRoot $sourceRoot
 
       - name: Upload candidate runtime and source ledger
         uses: actions/upload-artifact@v4
