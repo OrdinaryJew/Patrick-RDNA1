@@ -91,6 +91,7 @@
 +            ("dlssfg.rs", "let amd = crate::ffx::Library::Amd;"),
 +            ("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },"),
              ("host.rs", "crate::vendor::driver_labels(vendor, version)"),
++            ("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);"),
 --- a/crates/larp-gpu/src/ambient.rs
 +++ b/crates/larp-gpu/src/ambient.rs
 @@ -1703,7 +1703,7 @@
