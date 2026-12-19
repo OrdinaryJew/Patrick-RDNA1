@@ -38,6 +38,14 @@ The builder checks the shader pack against its source and validates DXIL contain
 
 If source checks, tests, build or shader validation fail, installation does not proceed. If installation fails, the previous runtime and metadata are restored. The build does not launch the game or edit `settings.ini`.
 
+For a compile/test pass that does **not** install or modify the local runtime, use:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\\Build-Patrick-Test8Runtime.ps1" -BuildOnly
+```
+
+The dedicated [Patrick Test 8 candidate workflow](.github/workflows/patrick-test8-candidate.yml) runs this build-only path on Windows when a new commit is pushed to this branch.
+
 ## 3. Verify the installed runtime
 
 ```powershell
