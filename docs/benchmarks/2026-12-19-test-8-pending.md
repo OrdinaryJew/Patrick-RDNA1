@@ -36,6 +36,21 @@ The build script must complete source integrity checks, targeted Rust test suite
 
 The repair patch was previously checked for clean application against the reconstructed candidate source. That is not equivalent to a successful full Rust test run. The target Windows build and RX 5500 XT gameplay run are still required.
 
+
+## Automated-test history and current repair status
+
+The Test 8 candidate has had multiple source-test attempts. Keep these attempts separate because they were run against different intermediate patch states:
+
+| Attempt | Result | Interpretation |
+|---|---|---|
+| Earlier candidate run | 2,068 / 2,070 tests passed | Two failures remained; this was an intermediate source state. |
+| Later candidate run | 2,063 passed, 7 failed, 64 ignored | Six worker-count/startup tests and one AMD vendor-policy scanner test failed. |
+| Follow-up inspection | Two outstanding failures isolated in the latest inspected output | The 16 GB startup hold-worker expectation returned 4 where the test expected 6; the vendor scanner matched the AMD-labelled ambient diagnostic string. |
+
+The repair patch was subsequently revised on `patrick-test8` and committed as [`892b4de`](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/892b4de4a80df21f4cfdb22d84de8064fd447f01). It adjusts the worker startup/recovery policy and removes the AMD wording from the diagnostic label. The patch file structure was checked after the update, but **the repaired candidate has not yet completed a fresh Windows test/build run**. Therefore none of the historical failure counts should be presented as the current result, and no passing status is claimed.
+
+The next validation must reconstruct the candidate from the pinned sources and apply the committed patches from scratch. Preserve all existing tests and assertions. Do not skip tests or weaken expected values to obtain a green build.
+
 ## Required result record
 
 When the user supplies the build output and gameplay archive, append:
