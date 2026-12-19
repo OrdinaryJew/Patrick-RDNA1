@@ -1,0 +1,72 @@
+# Patrick Test 8 — render correctness + VRAM investigation
+
+## Branch and baseline
+
+Branch: `patrick-test8-render-memory-correctness`
+Parent: `patrick-lighting-vram-optimization` (Test 6 baseline), **not** Test 7.
+Test 6 remains the comparison baseline. Test 7 is retained as a negative result and is not used as the new baseline.
+
+Hardware: AMD Radeon RX 5500 XT 8 GB (RDNA1), Ryzen 5 3600 (6C/12T), 32 GiB RAM, Windows 11, AMD driver 32.0.21045.35002.
+
+## Test 6 baseline
+
+- Test 6 used the v0.8.8 Legacy candidate, upstream Vodka 0.7.6, Series S, FSR, full shadows, and `texture_detail = 1 level down`.
+- Test 6 footage (2026-12-18 16:10:25): representative overlay showed about 20 FPS / 50.3 ms, GPU 99%, dedicated VRAM 6.5 GB against 6.6 GB target / 6.8 GB DXGI budget, shared GPU memory about 1.7 GB.
+- Test 6 runtime logs and PresentMon results are documented in `docs/benchmarks/2026-12-19-test-6-final-results.md`.
+- Test 6 PresentMon coverage was incomplete; don't claim a strict same-route FPS delta unless both captures cover equivalent segments.
+
+## Test 7 negative result
+
+Test 7 added upstream PR #971 to the Test 6 stream policy, but did not improve the memory/performance outcome. Its uploaded results showed approximately 7,284 MiB dedicated use against a 6,638 MiB budget, 1,894 MiB shared use, and late-session slowdown. User reported a clear visual-accuracy regression. Do not use Test 7 as baseline or silently carry its patch stack forward.
+
+## Test 8 candidate source
+
+Use the newer **Vodka Legacy `vodka-dev`** integration candidate, pinned at Legacy commit `5df866d324069c4991508f8d14d1492eebae852e`, which integrates upstream Vodka 0.8.0 commit `7fc1ea06e380a0159d895c24743615d24f23bcdc`. The Legacy preparation recipe pins the upstream tree `f6aff8e7f8bc2568f8f46377d91a373c3fb1cd41` and checks the complete overlay/post-patch tree before build.
+
+Meaningful changes already included by this candidate:
+- Upstream #3969 AMD plain-branch shader rewrite across AMD shaders, specifically reported to fix black terrain and stretched mud/ground geometry on RDNA. This is the most direct render-correctness candidate for RDNA1.
+- AMD ray-query committed-triangle hit guards, intended to prevent out-of-bounds ray-query behavior/device loss.
+- Upstream #3693 GPU residency and allocator diagnostics: per-pool D3D12MA block/allocation bytes, per-pool free space, residency CPU wait/gate timing, pending paging counts and residency hitch attribution.
+- Upstream 0.8.0's larger CPU/VRAM pass: submission/descriptor/streaming/mip and allocation improvements, VRAM-aware copy-slab retirement, 2 MiB RT slabs, lazy depth-plane twins, small-buffer packing and faster VRAM-pressure recovery.
+- Legacy follow-ups: submission-retirement diagnostics, alias-pool provenance/accounting, committed-vs-placed alias-barrier correctness, and shader manifest/cache safeguards.
+
+This is a development candidate, not a stable release. Its published Windows/WARP checks are not RX 5500 XT gameplay validation.
+
+## Patch selection and exclusions
+
+Do not blindly stack open PRs on top of the newer 0.8.0 source. In particular:
+- #971 and #547 are open, source-overlapping 8 GB allocator changes. #971 was already tested in Test 7 without a meaningful result. Re-evaluate against the new source before backporting.
+- #547's 64 MiB retained-mip ceiling and tighter texture reserve may increase mip eviction/blur. Do not include these quality-affecting changes in the first Test 8 candidate.
+- #975 deliberately escalates pressure to levels 3–4 when hard budget is exceeded, thinning nearest texture bands, and adds shadow demotion. Exclude from first Test 8 to protect near-field texture detail and visual fidelity.
+- #2457's dedicated 4 MiB geometry heap is a promising fragmentation fix but is a separate, not-yet-integrated change. Keep it as a follow-up experiment after Test 8 telemetry identifies geometry heaps as a real source of pinned slack.
+- #1675 overlaps multiple allocator/host files and is not needed on top of 0.8.0's broader CPU/VRAM pass. Do not layer it in without a fresh diff and conflict/test review.
+
+## Test 8 protocol
+
+- Keep Test 6 settings unchanged: Series S, FSR, same output/render resolution, full shadows, same save/location, same texture detail (one level down), same route.
+- Cold shader/pipeline cache on first launch is expected because the source changes AMD shader translations. Record first-run compilation separately; make a second warm-cache run before comparing steady-state performance.
+- 10-minute PresentMon capture: 2 minutes stationary/low traversal, then 8 minutes repeatable traversal.
+- Do not change settings mid-capture. Do not enable optional quality-reducing controls, shader skips, global capability overrides, or unsafe driver overrides.
+- Capture video for visual A/B at matching location/camera/lighting, including terrain/shoreline, water/reflections, indoor bright windows, night lights/shadows, vehicle details and texture close-ups.
+
+## Required telemetry
+
+Capture every available signal without changing rendering policy:
+- PresentMon per-frame timings and process metrics.
+- DXGI local usage/budget, shared/non-local use, budget changes and pressure transitions.
+- D3D12MA pool block/allocation bytes and free space per pool.
+- Texture streaming pressure level, requested/kept/dropped mips, texture counts/bytes and refusal counts.
+- Residency enqueue/pending/peak/wait/gate timing and residency-attributed hitches.
+- Heap count/bytes, allocation/release counts, sparse/dense/compaction attempts, moved bytes, refusals and cooldowns where exposed.
+- Geometry, RT/DS, alias pool, unpooled/title copies, upload/readback and mip-read pool bytes where exposed.
+- Host physical RAM, commit headroom, process working set/private bytes, page faults and CPU thread/submit timing where exposed.
+- Shader replacement inventory/fingerprint, cache state, runtime SHA, exact source ledger, settings hash, driver, OS and all environment overrides.
+- Keep raw logs and video. Do not add overlapping telemetry categories together as if disjoint.
+
+## Acceptance gates
+
+1. Exact source/overlay tree and shader pack verification.
+2. Full `cargo test --locked -p larp-gpu --lib` and release build pass.
+3. Runtime install is backed up and rollback-safe; builder never launches the game.
+4. Test 8 must not regress visual correctness versus Test 6. A VRAM improvement that causes obvious texture/lighting loss is a failure.
+5. Report memory, performance, visual quality and uncertainty separately. No improvement claim from compilation alone.
