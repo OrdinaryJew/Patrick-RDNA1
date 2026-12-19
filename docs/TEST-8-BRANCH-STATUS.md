@@ -8,12 +8,9 @@ The canonical development candidate is on `patrick-test8`. It reconstructs the p
 
 ## Active branch policy
 
-The user has retained three branches:
-- `main`: project baseline.
-- `patrick-lighting-fix`: separate lighting investigation; leave untouched by Test 8 changes.
-- `patrick-test8`: the single canonical build/test candidate.
+The verified rebuild now lives on `patrick-test8`. Keep `main` and the separate lighting investigation unchanged. [Use the verified package](../README-TEST8.md) to compare against Test 6.
 
-Do not recreate deleted Test 8 branches. Keep the lighting investigation separate so Test 8 results remain interpretable.
+The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50506043140) passed on December 19, 2026. The logs recorded 3,384 passes, 0 failures and 79 ignored tests. Shader verification passed. This optimized build uses 16 code generation units and disables link-time optimization. RX 5500 XT gameplay, FPS and VRAM results remain pending.
 
 ## Test policy
 
@@ -40,5 +37,5 @@ Do not call Test 8 release-ready until:
 
 - The source candidate is based on the pinned 0.8.0 integration; it is not the latest Vodka Legacy head.
 - The visual patch is selective and does not claim to resolve every temporal-reflection or indoor-lighting artifact.
-- The Test 8 repair fixes the known VRAM model, ambient AMD policy and worker-cap test failures, but the complete Rust suite must be run to verify the patch in the candidate.
+- Hardware validation remains separate from the passing Windows test suites.
 - No RX 5500 XT gameplay result is available yet. Consistent 20 FPS and reduced VRAM use remain test goals, not established results.

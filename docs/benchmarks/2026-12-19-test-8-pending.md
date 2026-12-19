@@ -3,7 +3,7 @@
 **Canonical branch:** `patrick-test8`  
 **Baseline:** Test 6, not Test 7  
 **Target:** Radeon RX 5500 XT 8 GB (RDNA1)  
-**Status:** source changes prepared; target build and gameplay validation pending
+**Status:** Windows build verified, gameplay pending
 
 ## Purpose
 
@@ -14,7 +14,7 @@ Test 8 is a controlled candidate intended to address rendering correctness and m
 The builder reconstructs pinned Vodka Legacy development source at commit `5df866d324069c4991508f8d14d1492eebae852e`, integrating upstream Vodka 0.8.0 commit `7fc1ea06e380a0159d895c24743615d24f23bcdc` and upstream source tree `f6aff8e7f8bc2568f8f46377d91a373c3fb1cd41`.
 
 The Test 8 build applies:
-- the selected visual-correctness patch for water temporal resolve, fog ray/tile bounds, sampler comparison decoding, and hair tile shadows;
+- the pinned water and fog implementation with regression tests, sampler comparison decoding and hair tile shadows;
 - the Test 8 repair patch: architecture-first VRAM pool estimation, centralized AMD vendor-policy checks in the ambient fallback and card-memory copy policy, and fitted warm-start worker sizing with separate phase-fence retirement;
 - the RDNA1 pixel-shader waterfall-preservation switch in the run profile.
 
@@ -32,10 +32,9 @@ The candidate deliberately excludes the Test 7 allocator patch stack, global AMD
 
 ## Build and gameplay status
 
-The build script must complete source integrity checks, targeted Rust test suites, release build, shader-pack verification and backup/install steps before the runtime is considered build-validated. The build does not launch the game.
+The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50506043140) passed on December 19, 2026. The logs recorded 3,384 passes, 0 failures and 79 ignored tests. Shader verification passed. This optimized build uses 16 code generation units and disables link-time optimization. RX 5500 XT gameplay, FPS and VRAM results remain pending.
 
-The repair patch was previously checked for clean application against the reconstructed candidate source. That is not equivalent to a successful full Rust test run. The target Windows build and RX 5500 XT gameplay run are still required.
-
+[Benchmark instructions](../../README-TEST8.md)
 
 ## Automated-test history and current repair status
 
@@ -46,11 +45,11 @@ The Test 8 candidate has had multiple source-test attempts. Keep these attempts 
 | Earlier candidate run | 2,068 / 2,070 tests passed | Two failures remained; this was an intermediate source state. |
 | Later candidate run | 2,063 passed, 7 failed, 64 ignored | Six worker-count/startup tests and one AMD vendor-policy scanner test failed. |
 | Follow-up inspection | Two outstanding failures isolated in an intermediate output | The 16 GB startup hold-worker expectation returned 4 where the test expected 6; the vendor scanner matched the AMD-labelled ambient diagnostic string. |
-| Latest Windows attempt (2026-12-19) | **2,067 passed, 3 failed, 64 ignored** | Worker warm-start returned 6 instead of 8; cold-cache/startup boolean assertion returned false instead of true; vendor-policy scanner flagged `cardmem.rs:1678: use crate::vendor for on_wine`. | Improved test count, but still failed in `larp-gpu --lib`; no release build, install or gameplay validation. |
+| Earlier Windows attempt (2026-12-19) | **2,067 passed, 3 failed, 64 ignored** | Worker warm-start returned 6 instead of 8; cold-cache/startup boolean assertion returned false instead of true; vendor-policy scanner flagged `cardmem.rs:1678: use crate::vendor for on_wine`. | Improved test count, but still failed in `larp-gpu --lib`; no release build, install or gameplay validation. |
 
-The first repair was committed as [`892b4de`](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/892b4de4a80df21f4cfdb22d84de8064fd447f01). The latest Windows run against that patch state failed with 2,067 passed, 3 failed, 64 ignored. Diagnosis of the exact source and test invariants led to a revised patch committed as [`1158bbb`](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/1158bbb88653a31e3ec3d418c02d2a3580656b05): it separates temporary warm-start worker retirement from recovery-reserve retirement, sizes the initial pool against the fitted hold count and RAM cap, and moves card-copy AMD/Wine selection into `vendor.rs` using the already-selected host policy.
+The first repair was committed as [`892b4de`](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/892b4de4a80df21f4cfdb22d84de8064fd447f01). The earlier Windows run against that patch state failed with 2,067 passed, 3 failed, 64 ignored. Diagnosis of the exact source and test invariants led to a revised patch committed as [`1158bbb`](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/1158bbb88653a31e3ec3d418c02d2a3580656b05): it separates temporary warm-start worker retirement from recovery-reserve retirement, sizes the initial pool against the fitted hold count and RAM cap, and moves card-copy AMD/Wine selection into `vendor.rs` using the already-selected host policy.
 
-**The revised patch has not yet been run on the Windows candidate.** The 2,067/3 result is the pre-revision result, not a result for commit `1158bbb`. The next required step is a clean reconstruction from pinned sources and the full targeted Rust test suites. Preserve all assertions; do not skip tests or weaken expected values. Release build, shader validation, install and RX 5500 XT gameplay remain unvalidated.
+The later rebuild fixed patch application and validated the water branch at offset `0x12fa0`. The pinned source already contains the water and fog fixes.
 
 ## Required result record
 

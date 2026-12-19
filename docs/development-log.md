@@ -1,5 +1,11 @@
 # Development Log
 
+## December 19, 2026 — Test 8 rebuild
+
+The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50506043140) passed on December 19, 2026. The logs recorded 3,384 passes, 0 failures and 79 ignored tests. Shader verification passed. This optimized build uses 16 code generation units and disables link-time optimization. RX 5500 XT gameplay, FPS and VRAM results remain pending.
+
+The renamed branch is `patrick-test8`. [Testing instructions](../README-TEST8.md) cover isolated staging, warm-up, capture and collection.
+
 This log records development work and experiment outcomes that are supported by repository history, user-provided test results, and benchmark reports. It distinguishes source changes, automated validation, installation, gameplay, and measured results. A planned experiment is not a completed test; a successful build is not a gameplay pass.
 
 ## Project development principles

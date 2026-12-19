@@ -23,7 +23,7 @@ This page is the quick status view for the Patrick-RDNA1 RDNA1 hardware work. Th
 | Test 5 | PresentMon plus runtime memory/residency telemetry | 8,299 frames over about 7m32s; mean 54.47 ms (18.36 FPS), median 52.49 ms (~19.05 FPS), P95 85.38 ms, P99 99.58 ms. Late per-minute averages fell to 11.9 FPS in minute 6. Dedicated use reached 7,161 MiB vs 6,630 MiB budget. | Higher aggregate than Test 4, but not a controlled improvement; runtime automatically used FSR and texture detail two levels below title choice. |
 | Test 6 | Early distance-aware streaming-pressure policy; selected higher-quality baseline | Run 2: 7,965 frames/about 8 min; whole-capture ~16.6 FPS, excluding first minute ~15.6 FPS, median rate excluding first minute ~16.8 FPS, P95 99.6 ms, P99 119.0 ms. Peak reported card use ~7,271 MiB. | Build, targeted tests and install passed; gameplay remained memory-pressured. Test 6 is the comparison baseline for Test 8. |
 | Test 7 | Upstream PR #971 heap sizing / compaction / trimming candidate | No reliable numeric FPS aggregate preserved in the report. Approx. 7,284 MiB dedicated vs 6,638 MiB budget; approx. 1,894 MiB shared use. | Build/install passed, but user reported no meaningful performance improvement and substantial visual-accuracy regression. Rejected; not used as Test 8 base. |
-| Test 8 | Pinned Vodka Legacy 0.8.0 integration plus selected water/fog/sampler/hair visual fixes, AMD policy and worker-count repairs | **No RX 5500 XT gameplay FPS or PresentMon result yet.** The 20 FPS target is a goal, not a result. | Development candidate. Latest repair patch is committed; target Windows tests/build and gameplay validation remain outstanding. |
+| Test 8 | Pinned Vodka Legacy 0.8.0 integration plus selected water/fog/sampler/hair visual fixes, AMD policy and worker-count repairs | **No RX 5500 XT gameplay FPS or PresentMon result yet.** The 20 FPS target is a goal, not a result. | Windows build and shader checks passed. Gameplay pending. |
 
 ## PresentMon comparison at a glance
 
@@ -38,16 +38,10 @@ These are not strict same-scene A/B comparisons. Test 5 had runtime-applied FSR 
 ## Current Test 8 development status
 
 - Active branch: [`patrick-test8`](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/patrick-test8)
-- Latest repair commit: [`892b4de`](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/892b4de4a80df21f4cfdb22d84de8064fd447f01)
-- Source pins: Vodka Legacy `5df866d324069c4991508f8d14d1492eebae852e`; upstream Vodka `7fc1ea06e380a0159d895c24743615d24f23bcdc`.
-- **Latest recorded Windows test attempt (2026-12-19): 2,067 passed, 3 failed, 64 ignored.** The test command stopped in `larp-gpu --lib`; the release build, shader validation, install and gameplay stages were not reached.
-- Remaining failures:
-  - `pipeline::make::tests::a_warm_start_fills_the_cpu_when_memory_is_free`: actual worker count 6, expected 8 (assertion context: `8 31 20`).
-  - `pipeline::make::tests::warm_start_workers_leave_a_cold_cache_and_the_finished_startup`: boolean assertion returned false, expected true.
-  - `vendor::tests::only_vendor_module_selects_host_policy`: scanner still flags `cardmem.rs:1678: use crate::vendor for on_wine`.
-- This is an improvement over the preceding 2,063-pass / 7-failure attempt, but Test 8 remains **failed and unvalidated**. The 2,067/3 result predates the latest repair commit; no post-repair Windows test has run yet.
-- The revised patch now sizes the initially spawned pool from the fitted hold count with the installed-RAM cap, while keeping explicit worker overrides intact. Warm-start extras have a separate phase-fence retirement path, so they do not get confused with opt-in recovery reserves. Card-copy packing now reads AMD/Wine policy through `vendor.rs`; the scanner exception list is not broadened.
-- Next gate: reconstruct from pinned sources and rerun the full targeted suites. Do not proceed to release build, install or gameplay until tests and shader validation pass.
+
+The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50506043140) passed on December 19, 2026. The logs recorded 3,384 passes, 0 failures and 79 ignored tests. Shader verification passed. This optimized build uses 16 code generation units and disables link-time optimization. RX 5500 XT gameplay, FPS and VRAM results remain pending.
+
+[Run and collect the benchmark](../README-TEST8.md)
 
 Test 8 keeps the Test 6 visual settings and excludes the failed Test 7 allocator patch stack, global AMD capability overrides, forced system-memory allocation, shader skips and blanket texture-quality reductions. It tests render correctness, VRAM estimation/policy, AMD ambient fallback policy, and bounded startup pipeline-worker behavior.
 
