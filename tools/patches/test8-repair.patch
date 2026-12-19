@@ -106,7 +106,7 @@
 +    let vendor_cap = cap.unwrap_or(usize::MAX);
 +    (steady.min(vendor_cap), held.min(vendor_cap))
  }
-@@ -3429,10 +3433,10 @@
+@@ -3429,10 +3433,14 @@
  ) -> WorkerPlan {
      let limits = worker_limits(logical, ram_gib, asked, cap);
      let (steady, initial) = if asked.is_some() { limits } else { fit_to_free_ram(limits, avail_phys) };
@@ -114,7 +114,112 @@
          // Never let reserve threads raise the retirement threshold.
          steady: in_world.map_or(steady, |n| n.clamp(1, initial.max(1))),
          initial,
--        spawn: if recover && asked.is_none() { limits.1 } else { initial },
-+        spawn: if recover && asked.is_none() { limits.1.min(8) } else { steady },
+-        spawn: if recover && asked.is_none() { limits.1.min(8) } else { steady },
++        spawn: if recover && asked.is_none() {
++            limits.1.min(8)
++        } else if asked.is_some() {
++            initial
++        } else {
++            initial.min(memory_cap(ram_gib))
++        },
      }
  }
+
+
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -2833,6 +2833,14 @@
+         if leaves(worker, plan.steady, holding) || (self.reserves_retired && worker >= plan.initial) {
+             self.done(worker);
+             return true;
+         }
+         false
+     }
+ 
++    /// Warm-start workers are temporary additions to the actual spawned pool.
++    fn retire_warm_extra_at_fence(&mut self, worker: usize, plan: &WorkerPlan) -> bool {
++        if self.reserves_retired && worker >= plan.spawn {
++            self.done(worker);
++            return true;
++        }
++        false
++    }
++
+     /// Whether warm-start worker `worker` leaves because the cache it was
+     /// added for turned out cold ([`startup_cache_cold`]).
+@@ -3254,7 +3262,8 @@
+     let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+     let (cap, req_cap) = in_world_caps_current();
+     loop {
+-        if queue.retire_worker(worker, plan, startup_active()) {
++        if queue.retire_worker(worker, plan, startup_active())
++            || (warm_extra && queue.retire_warm_extra_at_fence(worker, plan)) {
+             return None;
+         }
+         if warm_extra && queue.retire_warm_worker(worker, uncached_creations()) {
+@@ -5437,7 +5446,9 @@
+         queue.end_phase(true);
+         for worker in 0..extras.end {
+-            assert_eq!(queue.retire_worker(worker, &pool.plan, true), extras.contains(&worker));
++            let warm_extra = extras.contains(&worker);
++            let retired = queue.retire_worker(worker, &pool.plan, true)
++                || (warm_extra && queue.retire_warm_extra_at_fence(worker, &pool.plan));
++            assert_eq!(retired, warm_extra);
+         }
+     }
+ 
+--- a/crates/larp-gpu/src/vendor.rs
++++ b/crates/larp-gpu/src/vendor.rs
+@@ -453,6 +453,22 @@
+ pub(crate) fn amd() -> bool {
+     policy().vendor == Vendor::Amd
+ }
++
++fn pack_copies_for(amd: bool, wine: bool, budget: u64, share_under: u64) -> bool {
++    amd && !wine && budget < share_under
++}
++
++/// Whether the selected host may use the compact card-memory copy pool.
++pub(crate) fn pack_copies(budget: u64, share_under: u64) -> bool {
++    let _ = crate::host::host();
++    let selected = policy();
++    pack_copies_for(selected.vendor == Vendor::Amd, selected.translator.wine, budget, share_under)
++}
+@@ -571,6 +587,19 @@
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn card_copy_packing_is_native_amd_only_and_budget_gated() {
++        for (amd, wine, budget, expected) in [
++            (true, false, 99, true),
++            (true, false, 100, false),
++            (true, true, 99, false),
++            (false, false, 99, false),
++            (false, true, 99, false),
++        ] {
++            assert_eq!(pack_copies_for(amd, wine, budget, 100), expected);
++        }
++    }
++
+     #[test]
+     fn new_mappings_default_to_copy_ordering_only_on_amd() {
+ 
+--- a/crates/larp-gpu/src/cardmem.rs
++++ b/crates/larp-gpu/src/cardmem.rs
+@@ -1674,13 +1674,10 @@
+     static BY_CARD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+     ASKED.unwrap_or_else(|| match BY_CARD.get() {
+         Some(&pack) => pack,
+         None => figures().is_some_and(|f| {
+             *BY_CARD.get_or_init(|| {
+-                packs_on(crate::host::host().is_some_and(|h| h.is_amd()), crate::host::on_wine(), f.budget)
++                crate::vendor::pack_copies(f.budget, SHARE_UNDER)
+             })
+         }),
+     })
+ }
+-
+-fn packs_on(amd: bool, wine: bool, budget: u64) -> bool {
+-    amd && !wine && budget < SHARE_UNDER
+-}
