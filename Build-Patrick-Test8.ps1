@@ -2,6 +2,7 @@
 # This script is build-only: it never installs a runtime, changes game settings, or launches GTA VI.
 [CmdletBinding()]
 param(
+    [ValidateSet("All","Tests","Release")][string]$Phase = "All",
     [string]$SourceRoot = (Join-Path $env:USERPROFILE 'Documents\GitHub\Patrick-Vodka-Test8')
 )
 $ErrorActionPreference = 'Stop'
@@ -269,7 +270,10 @@ try {
             throw "Python PATH resolution mismatch. Expected $PythonExecutable; found $resolvedPython"
         }
         # Keep process-global resource eviction tests deterministic; the upstream suite shares global caches.
-        Invoke-Checked cargo @('test','--locked','--no-fail-fast','-p','larp','-p','larp-game','-p','larp-gpu','-p','larp-shader','-p','larp-hle','--','--test-threads=1')
+        if ($Phase -ne 'Release') {
+            Invoke-Checked cargo @('test','--locked','--no-fail-fast','-p','larp','-p','larp-game','-p','larp-gpu','-p','larp-shader','-p','larp-hle','--','--test-threads=1')
+        }
+        if ($Phase -eq 'Tests') { return }
 
         $buildDate = (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss')
         $buildId = "$($UpstreamCommit.Substring(0,12))-$buildDate"
@@ -321,7 +325,7 @@ try {
         'GameSettingsModified=false'
     ) | Set-Content -LiteralPath $resultPath -Encoding UTF8
 
-    Write-Host 'TEST 8 BUILD-ONLY VALIDATION PASSED.' -ForegroundColor Green
+    Write-Host 'TEST 8 BUILD AND SHADER VALIDATION PASSED.' -ForegroundColor Green
     Write-Host "Executable: $BuiltExe"
     Write-Host "SHA-256: $exeHash"
     Write-Host "Size: $exeBytes bytes"

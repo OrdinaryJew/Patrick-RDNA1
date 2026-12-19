@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: patrick-test8-candidate-${{ github.ref }}
@@ -16,7 +17,16 @@ concurrency:
 
 jobs:
   candidate:
-    name: Reconstruct, test and build pinned RDNA1 candidate
+    name: Test 8 ${{ matrix.phase }}
+    strategy:
+      fail-fast: true
+      matrix:
+        phase: [Tests, Release]
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_RELEASE_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     runs-on: windows-latest
     timeout-minutes: 120
 
@@ -53,9 +63,28 @@ jobs:
           }
           Write-Host "PowerShell syntax preflight passed." -ForegroundColor Green
           $sourceRoot = Join-Path $env:RUNNER_TEMP "Patrick-Vodka-Test8"
-          & .\Build-Patrick-Test8.ps1 -SourceRoot $sourceRoot
+          & .\Build-Patrick-Test8.ps1 -SourceRoot $sourceRoot -Phase "${{ matrix.phase }}"
+
+      - name: Require passing tests before publishing the candidate
+        if: matrix.phase == 'Release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          do {
+            $jobs = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID/jobs" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { throw 'Unable to verify test status' }
+            $test = @($jobs.jobs | Where-Object name -eq 'Test 8 Tests')
+            if ($test.Count -ne 1) { throw 'Missing Test 8 test job' }
+            if ($test[0].status -eq 'completed') { break }
+            Start-Sleep -Seconds 15
+          } while ($true)
+          if ($test[0].conclusion -ne 'success') { throw 'Tests did not pass' }
+          Add-Content "$env:RUNNER_TEMP/Patrick-Vodka-Test8/test8-build-only-result.txt" "Tests=passed (same run, Windows x64)`nReleaseLTO=off`nReleaseCodegenUnits=16"
 
       - name: Upload candidate runtime and source ledger
+        if: matrix.phase == 'Release'
         uses: actions/upload-artifact@v4
         with:
           name: Patrick-Test8-Candidate-${{ github.sha }}
