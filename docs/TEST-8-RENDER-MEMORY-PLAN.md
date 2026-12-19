@@ -32,6 +32,36 @@ Meaningful changes already included by this candidate:
 
 This is a development candidate, not a stable release. Its published Windows/WARP checks are not RX 5500 XT gameplay validation.
 
+## Selective visual-correctness backport
+
+Test 8 also applies the AMD-relevant visual fixes from [VODKA-RDNA PR #348](https://github.com/VGLALALA/vodka-rdna/pull/348), derived from larp-more-better v0.6.3 (GPL-3.0-or-later). The exact selected patch is stored at `tools/patches/test8-visual-quality.patch` and the builder requires `git apply --check` to succeed before applying it.
+
+Included:
+- Correct comparison-sampler reduction bits (minimum reduction is replaced with comparison, rather than accidentally becoming maximum reduction), affecting shadow sampling.
+- Ease the title's secondary upscaler texture bias to reduce shimmer/moire; explicit `LARP_TEXTURE_BIAS=0` disables easing, and `LARP_TEXTURE_BIAS` can be tuned separately in a later A/B.
+- Correct full-resolution water temporal resolve coordinates/stores to address reflection ghosting/races.
+- Bounds-check fog ray-coordinate tile lists to keep padding tiles out of compacted work.
+- Guarded hair tile-shadow title patch with exact byte matching; it safely declines if the game executable does not match the expected bytes.
+
+Intentionally excluded from PR #348:
+- `settings/held.rs` and settings hooks that clamp sun directional shadows to Low, GI Ultra to High, tree/imposter quality, alpha transmission and local shadows. These can lower the requested graphics settings and conflict with the user's visual-quality requirement.
+- No global shader capability override or unsafe driver setting is added.
+
+PR #348's own report says its tests/type checks passed but **it had not been tested in-game**. The backport is therefore a hypothesis for Test 8, not a proven fix. The build runs tests for `larp`, `larp-game`, `larp-gpu`, `larp-shader` and `larp-hle`, not only the GPU crate.
+
+
+## Additional RDNA memory-fork findings
+
+Reviewed VODKA-RDNA's recent merged work:
+- [#233 memory savings from the jaxe fork](https://github.com/VGLALALA/vodka-rdna/pull/233): small-copy packing (the report cites 1.4 GB of committed VRAM for 361 MB of copies in an RMV trace), residency-priority tiers, BCpack decode working-set reduction, and opt-in tiered mip trimming. This is a high-value follow-up for an 8 GB AMD card, but it changes many allocator/host paths and was built against a different source generation; it is not blindly stacked onto the 0.8.0 candidate.
+- [#213 paging watchdog](https://github.com/VGLALALA/vodka-rdna/pull/213): bounded 50 ms residency waits, paging-stall accounting, and VRAM shedding outside locks when the card is at/past target. Highly relevant to 8–10 GB cards; defer until the new 0.8.0 residency code is compared to the patch, to avoid duplicating or conflicting wait logic.
+- [#214 earlier heap compaction](https://github.com/VGLALALA/vodka-rdna/pull/214): scans from 192 MiB slack for the normal 128 MiB block and backs off eight frames after no progress. Its report is an eligibility calculation, not proof that moves/FPS improve.
+- [#260 idle list-buffer trimming](https://github.com/VGLALALA/vodka-rdna/pull/260): reclaims cold GPU_UPLOAD scratch and DEFAULT constant slabs during card-pressure sweeps; bounded to 16 releases per pool per sweep.
+- [#300–#302 mip reuse/burst series](https://github.com/VGLALALA/vodka-rdna/pull/302): recent-key retention, spare-memory mip preparation, and coarser-mip borrowing. These are opt-in and need a visual comparison; don't turn them on in the first run.
+- [#325 sparse residency check opt-in](https://github.com/VGLALALA/vodka-rdna/pull/325): prevents a diagnostic full reserved-chunk walk on every submission from taxing frame time by default.
+
+These are documented as follow-up candidates; no code from these PRs is currently included in Test 8.
+
 ## Patch selection and exclusions
 
 Do not blindly stack open PRs on top of the newer 0.8.0 source. In particular:
