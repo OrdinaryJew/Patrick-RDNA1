@@ -244,7 +244,7 @@
          std::fs::write(&path, b"unsigned model").unwrap();
 --- a/crates/larp-gpu/src/vendor.rs
 +++ b/crates/larp-gpu/src/vendor.rs
-@@ -1493,7 +1493,8 @@
+@@ -1493,5 +1493,6 @@
                      let source = fs::read_to_string(&path).unwrap();
                      let clean = without_comments(&source);
                      if let Some((number, word)) = policy_violation(&file, &clean, &mut exceptions) {
