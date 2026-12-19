@@ -2,7 +2,7 @@
 
 ## Branch and baseline
 
-Branch: `patrick-test8-render-memory-correctness`
+Branch: `patrick-test8`
 Parent: `patrick-lighting-vram-optimization` (Test 6 baseline), **not** Test 7.
 Test 6 remains the comparison baseline. Test 7 is retained as a negative result and is not used as the new baseline.
 
