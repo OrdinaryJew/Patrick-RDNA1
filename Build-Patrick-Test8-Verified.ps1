@@ -210,6 +210,7 @@ Write-Host 'Applied Python interpreter handoff to prepared evidence.rs.' -Foregr
 
 $vendorSource = Get-Content -LiteralPath (Join-Path $Candidate 'crates\larp-gpu\src\vendor.rs') -Raw
 $requiredVendorExceptions = @(
+    '("ffx.rs", "Amd,"),',
     '("dlss.rs", "let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };"),'
     '("dlssfg.rs", "if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd },"),'
 )
@@ -260,7 +261,8 @@ try {
         if ([IO.Path]::GetFullPath($resolvedPython) -ne [IO.Path]::GetFullPath($PythonExecutable)) {
             throw "Python PATH resolution mismatch. Expected $PythonExecutable; found $resolvedPython"
         }
-        Invoke-Checked cargo @('test','--locked','-p','larp','-p','larp-game','-p','larp-gpu','-p','larp-shader','-p','larp-hle')
+        # Keep process-global resource eviction tests deterministic; the upstream suite shares global caches.
+        Invoke-Checked cargo @('test','--locked','-p','larp','-p','larp-game','-p','larp-gpu','-p','larp-shader','-p','larp-hle','--','--test-threads=1')
 
         $buildDate = (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss')
         $buildId = "$($UpstreamCommit.Substring(0,12))-$buildDate"
