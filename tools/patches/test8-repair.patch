@@ -30,7 +30,7 @@
 +    fn unknown_architecture_falls_back_to_observed_vendor() {
 +        assert!(vram_model_uncompacted_pool("unknown", Some(AMD)));
 +        assert!(vram_model_uncompacted_pool("  ", Some(AMD)));
-+        assert!(!vram_model_vram_model_uncompacted_pool("unknown", Some(NVIDIA)));
++        assert!(!vram_model_uncompacted_pool("unknown", Some(NVIDIA)));
 +        assert!(!vram_model_uncompacted_pool("other", None));
 +    }
 +}
