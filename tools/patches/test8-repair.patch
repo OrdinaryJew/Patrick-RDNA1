@@ -65,9 +65,12 @@
          || !matches!(role, Role::Resolve | Role::Radiance) { return; }
      static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
      static LAST: AtomicU64 = AtomicU64::new(0);
-@@ -2207 +2207 @@
+@@ -2206,4 +2206,4 @@
+ pub(crate) fn resolve_without_depth(list: &HostList, image: D3D12_GPU_DESCRIPTOR_HANDLE, size: [u32; 2]) -> bool {
 -    if crate::rt::on() || !larp_shader::emit::host_is_amd() || !larp_shader::emit::mesh_emulation() {
 +    if crate::rt::on() || !crate::vendor::amd() || !larp_shader::emit::mesh_emulation() {
+         return false;
+     }
 --- a/crates/larp-gpu/src/pipeline/make.rs
 +++ b/crates/larp-gpu/src/pipeline/make.rs
 @@ -3376,7 +3376,10 @@
