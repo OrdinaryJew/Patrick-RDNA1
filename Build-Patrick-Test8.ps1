@@ -214,6 +214,7 @@ Write-Host 'Applied Python interpreter handoff to prepared evidence.rs.' -Foregr
 $vendorSource = Get-Content -LiteralPath (Join-Path $Candidate 'crates\larp-gpu\src\vendor.rs') -Raw
 $requiredVendorExceptions = @(
     '("ffx.rs", "Amd,")',
+    '("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);")',
     '("ffx.rs", "Library::Amd => \"FSR\",")',
     '("ffx.rs", "Library::Amd => {")',
     '("fsr.rs", "pub fn prepare() -> Result<String, String> { prepare_for(ffx::Library::Amd) }")',
