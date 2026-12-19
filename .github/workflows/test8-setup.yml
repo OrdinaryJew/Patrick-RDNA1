@@ -1,0 +1,31 @@
+name: Test 8 automatic setup
+on:
+  workflow_dispatch:
+  push:
+    branches: [patrick-test8]
+    paths:
+      - '.github/workflows/test8-setup.yml'
+      - 'Get-Patrick-Test8.ps1'
+      - 'Test8.ps1'
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check public artifact and official PresentMon release
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $assets = (Invoke-RestMethod 'https://api.github.com/repos/GameTechDev/PresentMon/releases/tags/v2.6.0').assets
+          $assets | Select-Object name,digest,browser_download_url | Format-List
+          $file = Join-Path $env:RUNNER_TEMP 'candidate.zip'
+          foreach ($url in @(
+            'https://api.github.com/repos/OrdinaryJew/Patrick-RDNA1/actions/artifacts/17317910605/zip',
+            'https://nightly.link/OrdinaryJew/Patrick-RDNA1/actions/artifacts/17317910605.zip'
+          )) {
+            Write-Host $url
+            & curl.exe -sSL --max-time 45 -w '%{http_code}' -o $file $url
+            if (Test-Path $file) { Write-Host (Get-FileHash $file).Hash }
+          }
