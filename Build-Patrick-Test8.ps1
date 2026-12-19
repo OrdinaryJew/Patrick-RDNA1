@@ -233,7 +233,7 @@ $exceptionInsertion = @'
             ("host.rs", "larp_shader::emit::set_host_wave_range(o1.WaveLaneCountMin, effective);"),
             ("host.rs", "larp_shader::emit::set_ps_keep_waterfall_default(is_amd && !on_wine() && no_barycentrics);"),
             ("host.rs", "larp_shader::emit::sites::set_host_no_rt(no_rt);"),
-            ("mesh_emu.rs", "batch_enabled(), compact_enabled(), crate::host::on_wine())),") ,
+            ("mesh_emu.rs", "batch_enabled(), compact_enabled(), crate::host::on_wine()))"),
             ("mesh_emu.rs", "batch_enabled(), crate::host::on_wine(), std::env::var_os(\"LARP_MESH_EMU_CLEAR\").is_some_and(|v| v == \"1\")))"),
         ]);
 '@
