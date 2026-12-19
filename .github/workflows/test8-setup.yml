@@ -14,18 +14,28 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Check public artifact and official PresentMon release
+      - name: Verify real downloads, warm-up staging and offline cache with a mock launcher
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $assets = (Invoke-RestMethod 'https://api.github.com/repos/GameTechDev/PresentMon/releases/tags/v2.6.0').assets
-          $assets | Select-Object name,digest,browser_download_url | Format-List
-          $file = Join-Path $env:RUNNER_TEMP 'candidate.zip'
-          foreach ($url in @(
-            'https://api.github.com/repos/OrdinaryJew/Patrick-RDNA1/actions/artifacts/17317910605/zip',
-            'https://nightly.link/OrdinaryJew/Patrick-RDNA1/actions/artifacts/17317910605.zip'
-          )) {
-            Write-Host $url
-            & curl.exe -sSL --max-time 45 -w '%{http_code}' -o $file $url
-            if (Test-Path $file) { Write-Host (Get-FileHash $file).Hash }
-          }
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'profile with spaces'
+          $base = Join-Path $env:LOCALAPPDATA 'Patrick\Runtimes\VodkaNoMesh'
+          New-Item -ItemType Directory -Force -Path "$base\data" | Out-Null
+          'texture_detail = 1 level down' | Set-Content "$base\data\settings.ini"
+          'mock' | Set-Content "$base\SDL3.dll"
+          'baseline' | Set-Content "$base\vodka.exe"
+          'param($Console,$ShadowMode,$GameExe) Set-Content "$PSScriptRoot\logs\mock.log" "ok"' | Set-Content "$base\Launch-LARP-NoMesh.ps1"
+          & .\Test8.ps1 Warmup -GameExe "$base\vodka.exe"
+          $runtime = Get-Content "$env:LOCALAPPDATA\Patrick\Test8\current-runtime.txt"
+          if (!(Test-Path "$runtime\logs\mock.log")) { throw 'Wrong runtime' }
+          if ((Get-FileHash "$runtime\vodka.exe").Hash -ne '3D91A8CA138B8693D0D238511863947DBD80F61B7107F4EB12BA2A668D797ADF') { throw 'Unexpected candidate' }
+          $pm = & .\Get-Patrick-Test8.ps1 -Package PresentMon
+          $env:HTTPS_PROXY = 'http://127.0.0.1:1'
+          $cached = & .\Get-Patrick-Test8.ps1 -Package PresentMon
+          $zip = & .\Get-Patrick-Test8.ps1 -Package Candidate
+          if ($cached -ne $pm -or !(Test-Path $zip)) { throw 'Cache miss' }
+          try { & .\Get-Patrick-Test8.ps1 -Package Candidate -LocalFile "$base\vodka.exe"; throw 'Invalid ZIP accepted' }
+          catch { if ($_.Exception.Message -notmatch 'SHA-256 mismatch') { throw } }
+          & .\Test8.ps1 Run -GameExe "$base\vodka.exe"
+          if ((Get-Content "$base\vodka.exe") -ne 'baseline') { throw 'Baseline changed' }
+          if ((Get-Content "$env:LOCALAPPDATA\Patrick\Test8\current-runtime.txt") -ne $runtime) { throw 'Cache lost on relaunch' }
