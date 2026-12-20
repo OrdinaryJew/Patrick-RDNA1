@@ -111,6 +111,16 @@ jobs:
           $row = Import-Csv "$env:RUNNER_TEMP\full\vram-probes.csv"
           if ($row.RecycledTotalKiB -ne '' -or $row.GeometryMiB -ne 1146 -or $row.GeometryFreeMiB -ne '' -or $row.HeapMiB -ne '' -or $row.ChunkSlackKiB -ne '') { throw 'Missing heap counters decoded incorrectly' }
           if (!(Select-String -Quiet -Path "$env:RUNNER_TEMP\full\capture-validation.txt" -Pattern 'FULL_SPAN_REVIEW_ROUTE')) { throw '600 second span not recognized' }
+          'Automatic=True' | Add-Content "$runtime\capture-clock.txt"
+          @('Application,ProcessID,SwapChainAddress,TimeInMs,MsBetweenPresents'
+            foreach ($i in 0..399) { "vodka.exe,7,0x1,$(2000+$i*50),50" }
+          ) | Set-Content "$runtime\Patrick-Test14-PresentMon.csv"
+          & .\Test14.ps1 Collect
+          $latest = Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter 'Patrick-Test14-Results-*.zip' | Sort-Object Name | Select-Object -Last 1
+          Expand-Archive $latest.FullName "$env:RUNNER_TEMP\untimed"
+          $auto = @(Import-Csv "$env:RUNNER_TEMP\untimed\performance-windows.csv")
+          if ($auto.Count -ne 2 -or $auto[0].TraceOffsetMs -ne 2000 -or $auto[0].FPS -ne 20 -or $auto[0].Interval -ne 'Unlabelled') { throw 'Unexpected automatic windows' }
+          if (!(Select-String -Quiet -Path "$env:RUNNER_TEMP\untimed\capture-validation.txt" -Pattern 'SESSION_ONLY')) { throw 'Untimed session misclassified' }
           $route = Join-Path $env:RUNNER_TEMP 'segmented'
           New-Item -ItemType Directory -Path $route | Out-Null
           'Route=True' | Set-Content "$route\capture-clock.txt"

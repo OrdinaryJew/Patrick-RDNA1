@@ -384,7 +384,7 @@ if ($SceneOutput) {
             $null -ne $_.CaptureSecond -and $_.Ticks -gt 0 -and $_.IntervalMs -gt 0 -and
             $_.CaptureSecond*1000 -ge $_.IntervalMs
         })
-        $ticks = ($inside | Measure-Object Ticks -Sum).Sum
+        $ticks = if ($inside.Count) { ($inside | Measure-Object Ticks -Sum).Sum } else { 0 }
         $score | Add-Member NoteProperty Profile ((Get-Content (Join-Path $folder 'active-profile.txt') | Where-Object { $_ -match '^Tuning=' }) -replace '^Tuning=','')
         $score | Add-Member NoteProperty MemorySamples $ticks
         $score | Add-Member NoteProperty MinHeadroomMiB $(if ($ticks) { ($inside | Measure-Object LowMiB -Minimum).Minimum })
