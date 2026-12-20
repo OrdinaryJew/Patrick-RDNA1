@@ -4,6 +4,7 @@ on:
   push:
     branches: [patrick-test11]
     paths:
+      - 'test11-artifact.json'
       - '*Test11*.ps1'
       - '.github/workflows/test11-staging.yml'
 permissions:
