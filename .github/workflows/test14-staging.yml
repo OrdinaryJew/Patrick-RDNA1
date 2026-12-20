@@ -154,6 +154,11 @@ jobs:
           $passes = @(Import-Csv "$env:RUNNER_TEMP\scenecheck\Indoor-010101\gpu-passes.csv")
           if ($passes.Count -ne 2 -or $passes[1].Pass -ne 'layer: ambient diffuse' -or $passes[0].MsPerFrame -ne '8.853' -or $passes[0].CaptureSecond -ne 10 -or $scores[1].PressureCoverage -ne 'Partial') { throw 'Per-pass timings or coverage flags missing' }
           if ($data[1].SystemUploadsKiB -ne 333 -or $data[1].Batches13Plus -ne 27 -or $data[1].CategoryMiB -ne 1169) { throw 'Probe layout changed' }
+          $scores[0].AverageFPS = 8
+          $scores[1].P95ms = 60
+          $scores | Export-Csv -NoTypeInformation "$env:RUNNER_TEMP\regressed.csv"
+          $check = @(& .\Compare-Patrick-Test14.ps1 -Baseline $last.FullName -Candidate "$env:RUNNER_TEMP\regressed.csv")
+          if ($check.Count -ne 2 -or !$check[0].PerformanceWarning -or !$check[1].PerformanceWarning -or $null -ne $check[0].MeetsMemoryGoal) { throw 'Comparison did not flag regression or missing telemetry' }
           'changed' | Set-Content "$runtime\vodka.exe"
           try { & .\Test14.ps1 Run -GameExe "$base\vodka.exe"; throw 'Accepted changed executable' }
           catch { if ($_.Exception.Message -notmatch 'hash mismatch') { throw } }
