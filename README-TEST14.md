@@ -6,6 +6,8 @@ Start with **Reserve**. Compare **Async** under the same conditions. These build
 
 The Windows candidate reported 3,408 tests passed, zero failed and 79 ignored. All 292 packaged shader files match Test 13. The automatic download uses a GitHub Actions artifact scheduled to expire January 19, 2027. Keep the verified local package after installation.
 
+**Already warmed up?** [Follow the route](#2-use-the-same-route) and [choose one command](#3-run-one-profile-at-a-time). Automatic runs need one PowerShell window. Leave it open until the ZIP is ready.
+
 ## Already using Test 14?
 
 Close the game, collect any outstanding captures, then run the following in PowerShell. The executable and shader pack are unchanged. Skip Warmup if Test 14 is already staged.
@@ -38,38 +40,123 @@ Set-Location $repo
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Warmup
 ```
 
-Warmup downloads and checks the pinned build through nightly.link. Dependencies and data come from your current Test 13 copy, with fallback through Tests 12–8 and VodkaNoMesh. Keep the existing FSR mode and texture detail one level down. The default game executable is GTA VI Game Files\game_scarlett_master.exe on your Desktop. Append -GameExe "D:\path\game_scarlett_master.exe" to Warmup and Run for a custom path. Let pipeline preparation finish, enter the world and exit normally. Repeating Warmup creates a fresh runtime. Saves in separate runtimes can diverge.
+Warmup downloads and checks the pinned build through nightly.link. Dependencies and data come from your current Test 13 copy, with fallback through Tests 12–8 and VodkaNoMesh. Keep the existing FSR mode and texture detail one level down. The default game executable is GTA VI Game Files\game_scarlett_master.exe on your Desktop. Append -GameExe "D:\path\game_scarlett_master.exe" to Warmup and Run for a custom path. Let pipeline preparation finish, enter the world, walk and drive for about five minutes, then exit normally. Repeating Warmup creates a fresh runtime. Saves in separate runtimes can diverge.
 
-## 2. Launch a measured run
+## 2. Use the same route
+
+Close other `vodka.exe` instances. Keep the same save, vehicle, route, weather and camera where possible. Keep the previous FSR mode and texture detail one level down. Turn off frame generation, OBS and the AMD performance overlay. Leave Series S and full shadows at launcher defaults. Keep graphics settings fixed across profiles, including when Relief requests its own resolution.
+
+Allow loading to finish, then follow this approximate route. **No timer, hotkeys, second window or in-game monitoring required.**
+
+| Phase | Approximate time | Activity |
+|---|---:|---|
+| Indoor | 2 min | Walk around the same interior and rotate the camera. |
+| Outdoor | 2 min | Walk through a populated area. |
+| Driving | 3 min | Drive through the city at normal speed. |
+| Stress | 2 min | Drive quickly through a demanding area. |
+| Recovery | 1 min | Stop moving and let the game settle. |
+
+Aim for about ten minutes of play per run. For Trace, about five minutes covering the same demanding areas is enough. Automatic capture has no preset time limit. Allow roughly 90–120 minutes for all eight including loading and saving. If time is limited, prioritize the first four.
+
+## 3. Run one profile at a time
+
+If you reopened PowerShell, return to the repository first.
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Run
+Set-Location "$env:USERPROFILE\Documents\GitHub\Patrick-Test14"
 ```
 
-Run verifies PresentMon and waits for its trace session before launching. Close other vodka.exe instances first. Leave the launch window open, play normally and quit the game. No second window, keys, timer or Collect command is needed. If trace setup fails, check the diagnostic message and retry from an administrator PowerShell window.
+Copy **one** command. The launcher verifies PresentMon and waits for its trace session before starting the game. Play normally, quit and wait for the Desktop ZIP path. Rename the ZIP using the suggested name before continuing. Plain `Run` selects Reserve.
 
-The launcher waits for PresentMon to finish and writes Patrick-Test14-Results-*.zip to the Desktop, including available diagnostics after a game crash. Wait for the ZIP path before closing PowerShell. If interrupted, use Test14.ps1 Collect before relaunching. Warmup stays separate.
+### 1. Reserve
 
-The raw CSV covers vodka.exe, including menus, loading and gameplay. The summary uses the busiest swap chain. Check per-second.csv, performance-windows.csv and capture-clock.txt for gaps and timing. Memory alignment is approximate. A full-session average cannot identify rooms or driving conditions. No video is recorded.
+Default candidate with earlier memory pressure response, smaller blocks and Fine geometry. Check texture detail. Save as `Reserve.zip`.
 
-## 3. Compare another profile
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Run -Tuning Reserve
+```
 
-Repeat the same route and settings with the following command.
+### 2. Async
+
+Control using Test 13’s asynchronous upload policy with Test 14 telemetry. Save as `Async.zip`.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Run -Tuning Async
 ```
 
-| Tuning | Purpose |
+### 3. AsyncFine
+
+Async plus Fine geometry and alias packing. Check geometry pop-in. Save as `AsyncFine.zip`.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Run -Tuning AsyncFine
+```
+
+### 4. Tight
+
+Reserve with a 1,024 MiB category scaling input. Watch for missing or late textures. Save as `Tight.zip`.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Run -Tuning Tight
+```
+
+### 5. Ring12
+
+Smaller concurrent mesh ring. Watch for stutters while driving. Save as `Ring12.zip`.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Run -Tuning Ring12
+```
+
+### 6. Shared
+
+Tests up to 128 MiB of small uploads in system RAM. Watch for transfer stalls. Save as `Shared.zip`.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Run -Tuning Shared
+```
+
+### 7. Relief
+
+Requests 1664 × 936 for this run. Check sharpness and the actual resolution. Save as `Relief.zip`.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Run -Tuning Relief
+```
+
+### 8. Trace
+
+GPU pass timing adds overhead. Use for diagnosis and keep separate from FPS rankings. Save as `Trace.zip`.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Run -Tuning Trace
+```
+
+## 4. Save and check results
+
+The launcher saves `Patrick-Test14-Results-*.zip` on the Desktop. Keep each ZIP intact. For repeats, add a suffix such as `Reserve-2.zip`. Share the ZIPs for analysis along with any crashes, missing surfaces, pop-in or unusual pauses you noticed. No video is recorded.
+
+| File in the ZIP | What to check |
 |---|---|
-| Reserve | Default. Async uploads, Fine geometry, earlier pressure response and smaller allocation blocks. May affect streamed detail. |
-| Async | Test 13 Async policy with the new probes |
-| AsyncFine | Async plus Fine geometry and alias packing only |
-| Tight | Reserve with a 1,024 MiB category scaling input. Inspect texture loading. |
-| Ring12 | Reserve with a smaller concurrent mesh ring. Check batch counts and frame times. |
-| Shared | Reserve with limited small uploads moved to system RAM. Watch for PCIe stalls. |
-| Relief | Reserve requesting 1664×936 output for this launch. Check resolution and image quality. |
-| Trace | Reserve with GPU pass timing for a separate diagnostic run |
+| `active-profile.txt` | Confirms tuning if you forgot to rename a ZIP. |
+| `capture-clock.txt`, `capture-validation.txt`, `presentmon-stderr.txt` | Startup, exit, missing frames and recorder diagnostics. |
+| `Patrick-Test14-PresentMon.csv` | Raw application presents including menus and loading. |
+| `frame-summary.csv`, `per-second.csv` | Frame times and present counts for the busiest swap chain. |
+| `performance-windows.csv`, `vram-probes.csv` | Ten-second performance windows and available memory samples. Timing alignment is approximate. |
+
+A partial run may only contain diagnostics. Automatic capture leaves scenes unlabeled. Use the timeline to investigate stalls. The overall average includes menus and loading. Confirm scene-specific targets with labeled runs if needed. Check for crashes and visual regressions alongside FPS. Missing memory samples cannot establish that the 512 MiB goal was met.
+
+### If a run fails
+
+- **PresentMon fails to start.** Check the error, close any other game instances and retry the same command from an administrator PowerShell window.
+- **Game crashes.** Leave PowerShell open to let it finish saving. Keep even a short capture and note where it crashed.
+- **No ZIP after the launcher finishes.** Once the game and recorder have exited, run the following in the repository **before another launch or warmup**. This packages available files and cannot recreate missing frames.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Collect
+```
+
+[Windows setup check with a mock launcher](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50684109462) · [Windows staging and analysis checks with synthetic frames](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50684243521). These checks do not measure gameplay on the RX 5500 XT.
 
 ## Optional manual scene scoring only
 

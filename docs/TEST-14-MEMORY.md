@@ -18,6 +18,8 @@ Test 13 Async reached 6,794 MiB against 6,357 MiB during the capture. At that po
 
 ## Read the data
 
+The [standard Test 14 procedure](../README-TEST14.md) records one untimed session from launch through exit. Use `active-profile.txt` for the profile and `performance-windows.csv` for unlabeled windows. StartSecond is relative to the first valid primary-chain present. TraceOffsetMs accounts for the delay to that present when matching memory samples. The capture clock is approximate. Automatic runs do not produce all-scenes.csv.
+
 Each manual segment has its own clock. Use all-scenes.csv for a quick comparison. In the raw per-scene files use the rows with a populated CaptureSecond. Logs can include earlier runs. Scene labels are supplied by the tester. Old -Route labels have LabelSource Schedule and should never be treated as observed gameplay locations.
 
 * Average FPS uses the primary swap chain and the longer of elapsed time including the initial interval and the sum of valid intervals. Peak1sFPS counts presents in the busiest complete non-overlapping second. Worst1sFPS includes empty seconds. Frame gaps, P95 and P99 frame times, frames over 100 ms, GPU busy time and CPU time in Present are reported separately. GPU busy time may overlap other work. PresentMon reports application presents, which may differ from frames displayed.
