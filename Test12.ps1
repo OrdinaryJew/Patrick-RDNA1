@@ -8,7 +8,7 @@ param(
     [string]$PresentMon,
     [switch]$Route,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
-    [ValidateSet('Combined','Control','Memory','Speed','Wide','Trace')][string]$Tuning = 'Combined'
+    [ValidateSet('Combined','Control','Memory','Speed','Wide','Trace','Async')][string]$Tuning = 'Combined'
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'

@@ -7,7 +7,7 @@ param(
     [ValidateRange(0,1048576)][int]$StreamBudget = 0,
     [ValidateRange(0,1048576)][int]$CardBudget = 0,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
-    [ValidateSet('Combined','Control','Memory','Speed','Wide','Trace')][string]$Tuning = 'Combined',
+    [ValidateSet('Combined','Control','Memory','Speed','Wide','Trace','Async')][string]$Tuning = 'Combined',
     [switch]$GpuTiming
 )
 $ErrorActionPreference = 'Stop'
@@ -43,10 +43,11 @@ if ($textureLines.Count -ne 1 -or $textureLines[0] -notmatch '^\s*texture_detail
 }
 
 # Diagnostic toggles carried forward from the Test 6/7 profile and supported by the pinned runtime.
-$envNames = @('PATRICK_RESIDENCY','PATRICK_SMALL_RING','LARP_ALIAS_SHARE','LARP_HOST_RAM_FLOOR_MB','LARP_NOTE_BUFFERS','LARP_CARD_TIMES','LARP_HITCH_MS','LARP_GPU_TIMING','LARP_HAIR_TILE_SHADOWS','LARP_PS_KEEP_WATERFALL','LARP_STREAM_PRESSURE_MARGIN_PCT','LARP_MESH_EMU_INDEXED','LARP_MESH_FAST','LARP_STREAM_TOTAL_CAP','LARP_SHADOW_SLABS','LARP_COPY_SLAB_BUDGET','LARP_MESH_EMU_COMPACT','LARP_MESH_ROOT_DELTA','LARP_MESH_SCOPED_BARRIERS','LARP_MESH_EMU_BATCH','LARP_PLACED_UNMAP_EVICT','LARP_COPY_SLAB_REUSE','PATRICK_ADAPTIVE_V2','PATRICK_COPY_REUSE','PATRICK_BOUNDED','LARP_POOL_PACK','LARP_UHD_PACK','LARP_COPY_SLAB','LARP_TEX_BLOCK_MB','PATRICK_ADAPTIVE','PATRICK_PROBES','LARP_GEOMETRY_CHUNK_MB','LARP_GEOMETRY_FULLEST_FIRST')
-$speed = $Tuning -in @('Combined','Wide','Speed','Trace')
-$residency = $Tuning -in @('Combined','Wide','Memory','Trace')
+$envNames = @('LARP_TEXTURE_ASYNC_UPLOAD','PATRICK_RESIDENCY','PATRICK_SMALL_RING','LARP_ALIAS_SHARE','LARP_HOST_RAM_FLOOR_MB','LARP_NOTE_BUFFERS','LARP_CARD_TIMES','LARP_HITCH_MS','LARP_GPU_TIMING','LARP_HAIR_TILE_SHADOWS','LARP_PS_KEEP_WATERFALL','LARP_STREAM_PRESSURE_MARGIN_PCT','LARP_MESH_EMU_INDEXED','LARP_MESH_FAST','LARP_STREAM_TOTAL_CAP','LARP_SHADOW_SLABS','LARP_COPY_SLAB_BUDGET','LARP_MESH_EMU_COMPACT','LARP_MESH_ROOT_DELTA','LARP_MESH_SCOPED_BARRIERS','LARP_MESH_EMU_BATCH','LARP_PLACED_UNMAP_EVICT','LARP_COPY_SLAB_REUSE','PATRICK_ADAPTIVE_V2','PATRICK_COPY_REUSE','PATRICK_BOUNDED','LARP_POOL_PACK','LARP_UHD_PACK','LARP_COPY_SLAB','LARP_TEX_BLOCK_MB','PATRICK_ADAPTIVE','PATRICK_PROBES','LARP_GEOMETRY_CHUNK_MB','LARP_GEOMETRY_FULLEST_FIRST')
+$speed = $Tuning -in @('Combined','Wide','Speed','Trace','Async')
+$residency = $Tuning -in @('Combined','Wide','Memory','Trace','Async')
 $values = @{
+    LARP_TEXTURE_ASYNC_UPLOAD=$(if ($Tuning -eq 'Async') {'1'} else {'0'})
     PATRICK_RESIDENCY=$(if ($residency) {'1'} else {'0'})
     PATRICK_SMALL_RING=$(if ($residency -and $Tuning -ne 'Wide') {'1'} else {'0'})
     LARP_ALIAS_SHARE='1'
