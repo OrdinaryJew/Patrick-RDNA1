@@ -1,0 +1,120 @@
+# PresentMon 2.6 uses milliseconds. Aggregate actual frame intervals, not instantaneous FPS.
+[CmdletBinding()]
+param([Parameter(Mandatory=$true)][string]$Csv,[Parameter(Mandatory=$true)][string]$Output)
+$ErrorActionPreference = 'Stop'
+$inv = [Globalization.CultureInfo]::InvariantCulture
+function Read-PatrickNumber($Value) {
+    $x = 0.0
+    if ([double]::TryParse([string]$Value, [Globalization.NumberStyles]::Float, $inv, [ref]$x) -and
+        -not [double]::IsInfinity($x) -and -not [double]::IsNaN($x)) { return $x }
+}
+$frames = @(foreach ($row in (Import-Csv -LiteralPath $Csv)) {
+    if ($row.Application -ne 'vodka.exe') { continue }
+    $t = Read-PatrickNumber $row.TimeInMs
+    $dt = Read-PatrickNumber $row.MsBetweenPresents
+    if ($null -eq $t -or $dt -le 0) { continue }
+    $busy = if ($row.PSObject.Properties['MsGPUBusy']) { Read-PatrickNumber $row.MsGPUBusy }
+    $api = if ($row.PSObject.Properties['MsInPresentAPI']) { Read-PatrickNumber $row.MsInPresentAPI }
+    [pscustomobject]@{Gpu=$busy;Api=$api;Time=$t; Duration=$dt; Chain="$($row.ProcessID)/$($row.SwapChainAddress)"}
+})
+if ($frames.Count -lt 2) { throw 'Insufficient valid vodka.exe present intervals' }
+$groups = @($frames | Group-Object Chain | Sort-Object Count -Descending)
+$primary = @($groups[0].Group | Sort-Object Time)
+$start = $primary[0].Time
+$seconds = ($primary[-1].Time - $start) / 1000
+function Measure-PatrickInterval($Name,$Records) {
+    $times = [double[]]@($Records | ForEach-Object { $_.Duration })
+    [array]::Sort($times)
+    $n = $times.Length
+    $sum = ($times | Measure-Object -Sum).Sum
+    $wall = $Records[-1].Time - $Records[0].Time + $Records[0].Duration
+    $gpu = @($Records | Where-Object { $null -ne $_.Gpu })
+    $api = @($Records | Where-Object { $null -ne $_.Api })
+    $onTime = @($times | Where-Object { $_ -le 50 }).Count
+    [pscustomobject]@{
+        Interval=$Name
+        Frames=$n
+        FPS=[math]::Round(1000 * $n / [math]::Max([double]$wall,[double]$sum),2)
+        MissingMs=[math]::Round([math]::Max(0.0,($wall-$sum)),2)
+        GpuBusyPct=$(if ($gpu.Count -eq $n) { [math]::Round(100*($gpu | Measure-Object Gpu -Sum).Sum/$sum,2) })
+        MeanPresentMs=$(if ($api.Count -eq $n) { [math]::Round(($api | Measure-Object Api -Average).Average,2) })
+        P95ms=[math]::Round($times[[int][math]::Ceiling(0.95*$n)-1],2)
+        P99ms=[math]::Round($times[[int][math]::Ceiling(0.99*$n)-1],2)
+        Within50msPercent=[math]::Round(100*$onTime/$n,2)
+        Over100ms=@($times | Where-Object { $_ -gt 100 }).Count
+    }
+}
+$clock = Join-Path $Output 'capture-clock.txt'
+$route = (Test-Path $clock) -and (Select-String -Path $clock -Quiet -Pattern '^Route=True$')
+$requested = if ($route) { 360 } else { 600 }
+$scene = ''
+if (Test-Path $clock) {
+    foreach ($item in (Get-Content $clock)) {
+        if ($item -match '^Scene=(Indoor|FreeRoam|Demanding)$') { $scene = $Matches[1] }
+        if ($item -match '^RequestedSeconds=(\d+)$') { $requested = [int]$Matches[1] }
+    }
+}
+$windows = foreach ($group in ($primary | Group-Object { [math]::Floor(($_.Time-$start)/10000) })) {
+    $sec = [int]$group.Name * 10
+    $segment = 'Unlabelled'
+    if ($scene) { $segment = $scene } elseif ($route) {
+        $segment = if ($sec -lt 120) {'Indoor'} elseif ($sec -lt 240) {'FreeRoam'} elseif ($sec -lt 360) {'Demanding'} else {'After'}
+    }
+    $w = Measure-PatrickInterval $segment $group.Group
+    $w | Add-Member NoteProperty LabelSource $(if ($scene) {'Manual'} elseif ($route) {'Schedule'} else {'None'})
+    $w | Add-Member NoteProperty StartSecond $sec
+    $span = $group.Group[-1].Time-$group.Group[0].Time
+    $w | Add-Member NoteProperty ObservedMs ([math]::Round($span,1))
+    $w | Add-Member NoteProperty Complete ($seconds -ge ($sec+9.5) -and $span -ge 9500)
+    $w | Add-Member NoteProperty Within67msPercent ([math]::Round(100*@($group.Group | Where-Object { $_.Duration -le (1000/15) }).Count/$group.Count,2))
+    $w
+}
+$windows | Export-Csv -NoTypeInformation -Encoding UTF8 -LiteralPath (Join-Path $Output 'frame-windows.csv')
+$total = Measure-PatrickInterval 'All' $primary
+# Count all presents in each observed whole second. Empty bins are
+# real gaps. Never report an isolated reciprocal frame time as peak FPS.
+$bins = [int[]]::new([int][math]::Floor($seconds))
+foreach ($frame in $primary) {
+    $i = [int][math]::Floor(($frame.Time-$start)/1000)
+    if ($i -lt $bins.Length) { $bins[$i]++ }
+}
+if ($bins.Length) {
+    $timeline = for ($i=0; $i -lt $bins.Length; $i++) {
+        [pscustomobject]@{Second=$i;Presents=$bins[$i]}
+    }
+    $timeline | Export-Csv -NoTypeInformation -Encoding UTF8 (Join-Path $Output 'per-second.csv')
+}
+if ($scene) {
+    $peak = if ($bins.Length) { ($bins | Measure-Object -Maximum).Maximum }
+    $covered = [math]::Abs($seconds-$requested) -le 1 -and $total.MissingMs -lt 250
+    $score = [pscustomobject]@{
+        Scene=$scene
+        ObservedSec=[math]::Round($seconds,2)
+        Complete=$covered
+        AverageFPS=$total.FPS
+        Peak1sFPS=$peak
+        Worst1sFPS=$(if ($bins.Length) { ($bins | Measure-Object -Minimum).Minimum })
+        P95ms=$total.P95ms
+        Over100ms=$total.Over100ms
+        GpuBusyPct=$total.GpuBusyPct
+        Average20=$(if ($covered -and $scene -ne 'Demanding') { $total.FPS -ge 20 })
+        Peak25=$(if ($covered -and $scene -eq 'Indoor') { $peak -ge 25 })
+    }
+    $score | Export-Csv -NoTypeInformation -Encoding UTF8 (Join-Path $Output 'scene-summary.csv')
+    $score | Format-List | Out-Host
+}
+$minutes = $primary | Group-Object { [int][math]::Floor(($_.Time - $start)/60000) }
+$summary = @($total) + @(foreach ($minute in $minutes) {
+    Measure-PatrickInterval ("Minute " + (1 + [int]$minute.Name)) $minute.Group
+})
+$summary | Export-Csv -LiteralPath (Join-Path $Output 'frame-summary.csv') -Encoding UTF8 -NoTypeInformation
+$summary | Format-Table -AutoSize | Out-Host
+@(
+    "PrimaryChain=$($groups[0].Name)"
+    "OtherRowsExcluded=$($frames.Count - $primary.Count)"
+    "PresentSpanSeconds=$([math]::Round($seconds,3))"
+    "CaptureDurationValidated=$([math]::Abs($seconds-$requested) -le 1)"
+    "AverageFPS=$($total.FPS)"
+    "FramesWithin50msPercent=$($total.Within50msPercent)"
+    "Result=$(if ([math]::Abs($seconds-$requested) -le 1) {'FULL_SPAN_REVIEW_ROUTE'} else {'PARTIAL_OR_DIFFERENT_DURATION'})"
+) | Add-Content -LiteralPath (Join-Path $Output 'capture-validation.txt') -Encoding UTF8
