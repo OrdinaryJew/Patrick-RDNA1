@@ -1,0 +1,427 @@
+diff --git a/crates/larp-gpu/src/cardmem.rs b/crates/larp-gpu/src/cardmem.rs
+index 3aed5c1..335c87e 100644
+--- a/crates/larp-gpu/src/cardmem.rs
++++ b/crates/larp-gpu/src/cardmem.rs
+@@ -149,6 +149,89 @@ fn adaptive_v2() -> bool {
+     *ON.get_or_init(|| std::env::var_os("PATRICK_ADAPTIVE_V2").is_some_and(|v| v == "1"))
+ }
+ 
++// Test 14. The admission pool is independent of DXGI. Maintain a rolling
++// watermark from the existing per-frame samples, never query DXGI in a bind.
++pub(crate) fn reserve_mode() -> bool {
++    static ENABLED: OnceLock<bool> = OnceLock::new();
++    *ENABLED.get_or_init(|| std::env::var_os("PATRICK_RESERVE").is_some_and(|v| v == "1"))
++}
++
++#[derive(Default)]
++struct Watermark {
++    last: Option<i64>,
++    shock: i64,
++    hot: bool,
++    calm: u16,
++    samples: u64,
++    below: u64,
++    over: u64,
++    worst: Option<i64>,
++    peak: u64,
++    active: u64,
++}
++
++impl Watermark {
++    fn update(&mut self, f: Option<Figures>, enabled: bool) -> bool {
++        let Some(f) = f.filter(|v| v.budget > 0) else {
++            self.hot = false;
++            self.last = None;
++            self.shock = 0;
++            self.calm = 0;
++            return false;
++        };
++        let room = (f.budget >> 20) as i64 - (f.used >> 20) as i64;
++        self.samples += 1;
++        self.below += u64::from(f.used.saturating_add(512 << 20) > f.budget);
++        self.over += u64::from(f.used >= f.budget);
++        self.peak = self.peak.max(f.used >> 20);
++        self.worst = Some(self.worst.unwrap_or(room).min(room));
++        // A budget cut is as important as an allocation surge. Decay
++        // quickly on flat samples, but require real room before easing off.
++        let loss = (self.last.replace(room).unwrap_or(room) - room).clamp(0, 256);
++        self.shock = (self.shock * 7 / 8).max(loss);
++        if !enabled || !(4 << 30..=8 << 30).contains(&f.budget) {
++            self.hot = false;
++            self.calm = 0;
++        } else if room - self.shock < 512 {
++            self.hot = true;
++            self.calm = 0;
++        } else if self.hot {
++            self.calm = if room > 768 { self.calm + 1 } else { 0 };
++            if self.calm >= 45 { self.hot = false; self.calm = 0; }
++        }
++        self.active += u64::from(self.hot);
++        self.hot
++    }
++
++    fn interval(&mut self) -> [i64; 7] {
++        let v = [self.samples as i64, self.below as i64, self.over as i64,
++            self.worst.take().unwrap_or(0), self.peak as i64, self.active as i64, self.shock];
++        self.samples = 0;
++        self.below = 0;
++        self.over = 0;
++        self.peak = 0;
++        self.active = 0;
++        v
++    }
++}
++
++#[test]
++fn test14_budget_cut_recovery_and_interval() {
++    let mut w = Watermark::default();
++    let f = |budget: u64| Some(Figures { used: 5500 << 20, budget: budget << 20, system: budget << 20 });
++    assert!(!w.update(f(6500), true));
++    assert!(w.update(f(6150), true));
++    assert!(w.update(f(5400), true));
++    assert_eq!(w.interval(), [3,1,1,-100,5500,2,256]);
++    for _ in 0..44 { assert!(w.update(f(6500), true)); }
++    assert!(!w.update(f(6500), true));
++    assert_eq!(w.interval()[3], 1000);
++    assert!(!w.update(f(5400), false));
++    assert!(!w.update(None, true));
++    assert!(!w.update(f(0), true));
++    assert!(!w.update(f(3500), true));
++}
++
+ pub(crate) fn trim_idle() -> bool {
+     adaptive_v2() && T10_EXTRA.load(Relaxed) >= 192 << 20
+ }
+@@ -301,6 +384,12 @@ fn test10_probe(frame: u64, f: Figures, used: u64, budget: u64, level: u32, refu
+     report.push(GROW_SKIPPED.load(Relaxed));
+     report.push(crate::pager::space_refusals());
+     let packet = report.iter().map(u64::to_string).collect::<Vec<_>>().join("|");
++    let pc = crate::hostmem::Place::Pc as usize;
++    let pc_copies = a.pools[Pool::Copies as usize][pc] >> 10;
++    let pc_upload = a.pools[Pool::Upload as usize][pc] >> 10;
++    let free_ram = crate::host::available_physical_ram().unwrap_or(0) >> 20;
++    let commit = crate::host::available_commit_headroom().unwrap_or(0) >> 20;
++    tracing::info!("P14M1|{frame}|{pc_copies}|{pc_upload}|{free_ram}|{commit}|END");
+     tracing::info!("P13V1|{frame}|{packet}|END");
+     tracing::info!("P12V1|{frame}|{detail}|END");
+     tracing::info!("P11V1|{frame}|{fields}|END");
+@@ -804,8 +893,17 @@ pub(crate) fn pressure_tick(frame: u64) {
+         T10_EXTRA.store(extra, Relaxed);
+     }
+     let paging = paging_stall(card);
++    static WATER: std::sync::LazyLock<Mutex<Watermark>> = std::sync::LazyLock::new(Mutex::default);
++    let (protect, interval) = {
++        let mut w = WATER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++        let hot = w.update(card, reserve_mode());
++        let interval = (frame % 60 == 0 && card.is_some() && test10_probes()).then(|| w.interval());
++        (hot, interval)
++    };
+     let stalled = paging && margin_pct != 0 && larp_shader::emit::mesh_emulation();
+-    let card_floor = card.map(|f| card_pressure_limit(f, margin_pct).max(if stalled { CARD_OVER_MOST } else { 0 }));
++    let card_floor = card.map(|f| card_pressure_limit(f, margin_pct).max(if protect && margin_pct != 0 {
++        MOST_PRESSURE
++    } else if stalled { CARD_OVER_MOST } else { 0 }));
+     let next_budget = card.and_then(|f| {
+         let room = if stalled || !credit_texture_heap_room(f, margin_pct, larp_shader::emit::mesh_emulation()) {
+             0
+@@ -840,6 +938,14 @@ pub(crate) fn pressure_tick(frame: u64) {
+     let level = p.level;
+     drop(g);
+     if test10_probes() && frame % 60 == 0 {
++        if let Some(interval) = interval {
++            let window = interval.map(|v| v.to_string()).join("|");
++            let [opened, closed, redirects] = crate::pieces::turnover();
++            let [allocated, fallback] = crate::ownedslab::spill_stats();
++            let [small, medium, large] = crate::mesh_emu::batch_sizes();
++            let category = crate::pager::category_target_mb();
++            tracing::info!("P14V1|{frame}|{window}|{opened}|{closed}|{redirects}|{allocated}|{fallback}|{small}|{medium}|{large}|{category}|END");
++        }
+         if let Some(f) = card { test10_probe(frame, f, used, budget, level, budget_total); }
+     }
+     if let Some((f, interval)) = report {
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 408ffe1..c3d253b 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -35,7 +35,13 @@ pub(crate) fn mesh_demand() -> [u64; 6] {
+     std::array::from_fn(|i| DEMAND[i].load(Ordering::Relaxed))
+ }
+ 
++static BATCH_SIZES: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
++pub(crate) fn batch_sizes() -> [u64; 3] {
++    std::array::from_fn(|i| BATCH_SIZES[i].load(Ordering::Relaxed))
++}
++
+ fn record_demand(items: &[PendingMeshDraw]) {
++    BATCH_SIZES[usize::from(items.len() > 8) + usize::from(items.len() > 12)].fetch_add(1, Ordering::Relaxed);
+     let mut totals = [0u64; 6];
+     for item in items {
+         let indirect = item.direct_groups == 0;
+@@ -1758,6 +1764,10 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+     let memory = mesh_memory_limit(h.adapter_memory(), h.video_memory_groups().map_or(0, |groups| groups[0][0]));
+     let preferred_ring = scratch_slots(scene_ring_size(memory, h.adapter_memory()),
+         std::env::var_os("PATRICK_SMALL_RING").is_some_and(|v| v == "1"));
++    // Keep the full indirect output bound. Only change concurrent slots
++    // in an explicit comparison on the existing 16-slot path.
++    let intermediate = preferred_ring == 16 &&
++        std::env::var_os("PATRICK_RING12").is_some_and(|v| v == "1");
+     let mut chosen = None;
+     let mut candidates = Vec::new();
+     for size in custom_bytes.into_iter().chain(OUTPUT_FALLBACK_SIZES.iter().copied()) {
+@@ -1778,7 +1788,7 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+         } else {
+             COMPACT_FALLBACK_SIZES[2]
+         };
+-        for count in mesh_ring_candidates(preferred_ring) {
++        for count in mesh_ring_candidates(preferred_ring).map(|n| if intermediate && n == 16 { 12 } else { n }) {
+             if !mesh_pool_allowed(size, compact_size, count, memory) {
+                 tracing::warn!(output_mb = size >> 20, ring = count, "mesh emulation scratch exceeds memory allowance; trying a smaller pool");
+                 continue;
+diff --git a/crates/larp-gpu/src/mips.rs b/crates/larp-gpu/src/mips.rs
+index d3f7d43..68f62cf 100644
+--- a/crates/larp-gpu/src/mips.rs
++++ b/crates/larp-gpu/src/mips.rs
+@@ -2798,7 +2798,10 @@ impl Store {
+         };
+         let cap = kept_cap();
+         let normal = scene_kept_limit(f.target(), cap, crate::cardmem::test10_reclaiming());
+-        self.limit = inactive_limit(normal, f.budget.saturating_sub(f.used),
++        // Start shrinking inactive storage ahead of an allocation surge.
++        let room = f.budget.saturating_sub(f.used);
++        let room = if crate::cardmem::reserve_mode() { room.saturating_sub(384 << 20) } else { room };
++        self.limit = inactive_limit(normal, room,
+             cap.is_none() && f.budget != 0 && (crate::cardmem::resident_v3() || crate::cardmem::efficient()));
+         self.trim_to_limit(frame);
+         let going: u64 = self.going.iter().map(|g| g.2).sum();
+diff --git a/crates/larp-gpu/src/ownedslab.rs b/crates/larp-gpu/src/ownedslab.rs
+index d105e1f..fc6b5b9 100644
+--- a/crates/larp-gpu/src/ownedslab.rs
++++ b/crates/larp-gpu/src/ownedslab.rs
+@@ -551,7 +551,9 @@ pub(crate) fn sweep() {
+     let Some(f) = crate::cardmem::figures().filter(|f| f.budget != 0) else { return };
+     // The sweep only retires unreferenced storage. Keep live slots and
+     // ordinary hot reuse intact while shortening cold retention in a surge.
+-    let (ms, frames) = if crate::cardmem::test10_adaptive() && f.used > f.target() {
++    let (ms, frames) = if crate::cardmem::reserve_mode() && f.used >= f.budget {
++        (500, 12)
++    } else if crate::cardmem::test10_adaptive() && f.used > f.target() {
+         (1_000, 24)
+     } else if f.used > f.target() {
+         (2_000, 60)
+@@ -746,6 +748,45 @@ pub(crate) fn shadow_buffer(size: u64, shared: bool) -> Option<(ID3D12Resource,
+     Some((buffer, placed))
+ }
+ 
++// A separate experiment for small, non-mapped uploads only. Never move
++// an existing resource or redirect owned render data. Limit cumulative
++// admissions for the process, even if a heap has already been released.
++static SHARED_ADMITTED: AtomicU64 = AtomicU64::new(0);
++static SHARED_FAILED: AtomicU64 = AtomicU64::new(0);
++pub(crate) fn spill_stats() -> [u64; 2] {
++    [SHARED_ADMITTED.load(Relaxed) >> 10, SHARED_FAILED.load(Relaxed)]
++}
++
++fn admit_upload(total: u64, size: u64) -> Option<u64> {
++    if size != ALIGN { return None; }
++    total.checked_add(size).filter(|&v| v <= 128 << 20)
++}
++
++#[test]
++fn test14_shared_fallback_is_bounded() {
++    assert_eq!(admit_upload(0, ALIGN), Some(ALIGN));
++    assert_eq!(admit_upload(0, ALIGN * 2), None);
++    assert_eq!(admit_upload(128 << 20, ALIGN), None);
++    assert_eq!(admit_upload(u64::MAX, ALIGN), None);
++}
++
++pub(crate) fn shared_upload(size: u64) -> Option<(ID3D12Resource, Placed)> {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    if !*ON.get_or_init(|| std::env::var_os("PATRICK_SHARED").is_some_and(|v| v == "1"))
++        || size != ALIGN || crate::cardmem::shared_pressure() != 0
++        || !crate::host::shadow_ram_ok() || SHARED_ADMITTED.load(Relaxed) >= 128 << 20
++        || !crate::host::available_physical_ram().is_some_and(|n| n >= 6 << 30)
++        || !crate::host::available_commit_headroom().is_some_and(|n| n >= 6 << 30)
++    { return None; }
++    SHARED_ADMITTED.fetch_update(Relaxed, Relaxed, |v| admit_upload(v, size)).ok()?;
++    let made = shadow_buffer(size, true);
++    if made.is_none() {
++        SHARED_ADMITTED.fetch_sub(size, Relaxed);
++        SHARED_FAILED.fetch_add(1, Relaxed);
++    }
++    made
++}
++
+ pub(crate) fn trim_idle() {
+     trim_bump_idle(&SHARED, |_| true);
+     trim_bump_idle(&SLABS, |_| true);
+diff --git a/crates/larp-gpu/src/pager.rs b/crates/larp-gpu/src/pager.rs
+index e3cf50f..2e69b90 100644
+--- a/crates/larp-gpu/src/pager.rs
++++ b/crates/larp-gpu/src/pager.rs
+@@ -623,6 +623,30 @@ fn test10_preserves_manual_and_smaller_category_targets() {
+ /// [`auto_category_target`]'s most on a discrete NVIDIA card under Wine.
+ const NVIDIA_WINE_MOST: u64 = 3000 << 20;
+ 
++static CATEGORY_TARGET: AtomicU64 = AtomicU64::new(0);
++pub(crate) fn category_target_mb() -> u64 { CATEGORY_TARGET.load(Relaxed) >> 20 }
++
++fn forecast_categories(old: u64, physical: u64, process: u64, automatic: bool, tight: bool) -> u64 {
++    if !automatic || !(7 << 30..=8 << 30).contains(&physical) || process < 4 << 30 {
++        return old;
++    }
++    // Allow for the ~1 GiB launch-to-world budget contraction seen on
++    // Navi 14, and headroom beyond it. Only the initial category weights.
++    let world = process.saturating_sub(1024 << 20);
++    let goal = (world.saturating_sub(512 << 20) / 5).clamp(1024 << 20, 1280 << 20);
++    old.min(if tight { 1024 << 20 } else { goal & !0xffff })
++}
++
++#[test]
++fn test14_category_forecast_bounds() {
++    let goal = |old: u64, budget: u64, auto, tight| forecast_categories(old << 20, 8151 << 20, budget << 20, auto, tight);
++    assert_eq!(goal(1792,7383,true,false), (5847u64 << 20) / 5 & !0xffff);
++    assert_eq!(goal(1792,7383,true,true), 1024 << 20);
++    assert_eq!(goal(960,7383,true,true), 960 << 20);
++    assert_eq!(goal(1792,7383,false,true), 1792 << 20);
++    assert_eq!(goal(1792,0,true,true), 1792 << 20);
++}
++
+ /// The target the launch asked for (`larp run --stream-budget`) lowers
+ /// the larger category budgets relative to the console pool. Without an
+ /// explicit target, use the card policy in [`auto_category_target`].
+@@ -653,6 +677,10 @@ fn lower_categories() {
+     let asked = probe_stream_target(initial, requested, process, physical, larp_shader::emit::mesh_emulation());
+     let asked = scene_categories(asked, process, physical,
+         requested == 0 && larp_shader::emit::mesh_emulation() && crate::cardmem::test10_adaptive());
++    let asked = forecast_categories(asked, physical, process,
++        requested == 0 && crate::cardmem::reserve_mode() && larp_shader::emit::mesh_emulation(),
++        std::env::var_os("PATRICK_TIGHT").is_some_and(|v| v == "1"));
++    CATEGORY_TARGET.store(asked, Relaxed);
+     if asked != initial {
+         tracing::info!(initial_mb = initial >> 20, target_mb = asked >> 20,
+             "Test 10: leave room for the scene transition, retaining native admission");
+diff --git a/crates/larp-gpu/src/pieces.rs b/crates/larp-gpu/src/pieces.rs
+index 7073091..07c9ea8 100644
+--- a/crates/larp-gpu/src/pieces.rs
++++ b/crates/larp-gpu/src/pieces.rs
+@@ -379,13 +379,17 @@ impl Space {
+             let next = ((c as u32 + 1) * self.chunk_units).min(end);
+             let delta = next - at;
+             if add {
+-                if self.chunk_used[c] == 0 { self.occupied_since[c] = crate::frame::current() as u64; }
++                if self.chunk_used[c] == 0 {
++                    OPENED.fetch_add(1, Relaxed);
++                    self.occupied_since[c] = crate::frame::current() as u64;
++                }
+                 self.chunk_used[c] += delta;
+                 self.chunk_emptied_ms[c] = 0;
+             } else {
+                 self.chunk_used[c] -= delta;
+                 if self.chunk_used[c] == 0 {
+                     self.occupied_since[c] = 0;
++                    CLOSED.fetch_add(1, Relaxed);
+                     self.chunk_emptied_ms[c] = now_ms;
+                 }
+             }
+@@ -712,7 +716,12 @@ impl State {
+                 let mut runs = s.free.iter();
+                 let (&first, &len) = runs.find(|&(_, &len)| len >= n)?;
+                 if n == 0 || n > s.chunk_units || !local_pack() { return Some((slot, first)); }
+-                let candidate = local_fit(s, first, len, n, runs.take(8).map(|(&a, &b)| (a, b)));
++                let tail = runs.take(8).map(|(&a, &b)| (a, b));
++                let candidate = if crate::cardmem::reserve_mode() {
++                    let at = dense_fit(s, first, len, n, tail);
++                    if at != first { DENSE.fetch_add(1, Relaxed); }
++                    at
++                } else { local_fit(s, first, len, n, tail) };
+                 if candidate != first { REDIRECTS.fetch_add(1, Relaxed); }
+                 Some((slot, candidate))
+             })
+@@ -869,6 +878,52 @@ fn take_range(free: &mut BTreeMap<u32, u32>, at: u32, n: u32) {
+     }
+ }
+ 
++static OPENED: AtomicU64 = AtomicU64::new(0);
++static CLOSED: AtomicU64 = AtomicU64::new(0);
++static DENSE: AtomicU64 = AtomicU64::new(0);
++pub(crate) fn turnover() -> [u64; 3] {
++    [&OPENED, &CLOSED, &DENSE].map(|v| v.load(Relaxed))
++}
++
++// Rank at most nine runs in this buffer. The live edges of each free run
++// are its only candidates that can share backing. Prefer filling a live
++// chunk over starting a new one, including after a partially filled gap.
++fn dense_fit(s: &Space, first: u32, len: u32, n: u32, runs: impl Iterator<Item=(u32,u32)>) -> u32 {
++    let mut best = first;
++    let mut score = 0;
++    let chunk = s.chunk_units;
++    for (a, available) in std::iter::once((first, len)).chain(runs) {
++        if available < n { continue; }
++        for at in [a, a + available - n] {
++            if n > chunk - at % chunk { continue; }
++            let used = s.chunk_used[(at / chunk) as usize];
++            if used > score {
++                best = at;
++                score = used;
++                if used + n == chunk { return best; }
++            }
++        }
++    }
++    best
++}
++
++#[test]
++fn test14_dense_fit_reuses_live_edges_only() {
++    for size in [512 << 10, 1 << 20] {
++        let mut s = Space::new(size);
++        let n = s.chunk_units;
++        assert_eq!(dense_fit(&s, 0, n, n, std::iter::empty()), 0);
++        s.take(0, 3);
++        s.take(n, n - 8);
++        let at = dense_fit(&s, 3, n - 3, 8, [(2*n - 8, 8)].into_iter());
++        assert_eq!(at, 2*n - 8);
++        s.take(at, 8);
++        assert_eq!(s.chunk_used[1], n);
++        s.release(at, 8, 1);
++        assert_eq!(dense_fit(&s, 3, n - 3, 9, [(2*n - 8, 8)].into_iter()), 3);
++    }
++}
++
+ static REDIRECTS: AtomicU64 = AtomicU64::new(0);
+ static COLD: AtomicU64 = AtomicU64::new(0);
+ static OBSERVED: AtomicU64 = AtomicU64::new(0);
+diff --git a/crates/larp-gpu/src/shadow.rs b/crates/larp-gpu/src/shadow.rs
+index d0805f1..4a48d9b 100644
+--- a/crates/larp-gpu/src/shadow.rs
++++ b/crates/larp-gpu/src/shadow.rs
+@@ -3110,7 +3110,9 @@ impl Shadow {
+             };
+             let (buffer, object_direct, slab) = match direct {
+                 Some((buffer, map)) => (buffer, Some(Box::new(objdirect::Direct::new(map))), None),
+-                None => if let Some((buffer, placed)) = crate::ownedslab::small_copy(size, true) {
++                None => if let Some((buffer, placed)) = (!in_place)
++                    .then(|| crate::ownedslab::shared_upload(size)).flatten()
++                    .or_else(|| crate::ownedslab::small_copy(size, true)) {
+                     (buffer, None, Some(placed))
+                 } else { match crate::copyheaps::buffer(size, |heap, offset| host()?.uav_buffer_from(heap, offset, size)) {
+                     Some(buffer) => { crate::host::note_buffer("unordered access", &buffer, size); (buffer, None, None) },
+diff --git a/crates/larp-gpu/src/sparse.rs b/crates/larp-gpu/src/sparse.rs
+index 41bd924..758a77d 100644
+--- a/crates/larp-gpu/src/sparse.rs
++++ b/crates/larp-gpu/src/sparse.rs
+@@ -87,7 +87,14 @@ fn rapid_release() -> bool {
+ }
+ 
+ fn idle_timeout_us() -> u64 {
+-    if rapid_release() { return 200_000; }
++    if rapid_release() {
++        // Only unreferenced chunks enter the idle queue. Preserve the
++        // normal reuse period until pressure actually reaches its ceiling.
++        if crate::cardmem::reserve_mode() && crate::cardmem::pressure_level() == 4 {
++            return 100_000;
++        }
++        return 200_000;
++    }
+     idle_timeout_for(crate::cardmem::pressure_level(), || {
+         // Avoid taking the card figures lock on every calm submission.
+         // Like cardmem's frame sample, expire the hint even if frames stop.
