@@ -77,6 +77,8 @@ jobs:
             & .\Test13.ps1 Run -GameExe "$base\vodka.exe" -Tuning $profileName
             $latest = Get-ChildItem "$runtime\logs\patrick-test13-profile-*.txt" | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
             $manifest = Get-Content $latest.FullName
+            $fastValue = [int]($profileName -eq 'Recompute')
+            if ($manifest -notcontains "LARP_MESH_FAST=$fastValue") { throw 'Mesh path mismatch' }
             $asyncValue = [int]($profileName -eq 'Async')
             if ($manifest -notcontains "LARP_TEXTURE_ASYNC_UPLOAD=$asyncValue") { throw 'Upload flag mismatch' }
             foreach ($flag in @("Tuning=$profileName","LARP_TEX_BLOCK_MB=16","PATRICK_ADAPTIVE_V2=1","PATRICK_COPY_REUSE=1","PATRICK_BOUNDED=1","LARP_POOL_PACK=1","PATRICK_SMALL_RING=0","PATRICK_WAKE=$wake","PATRICK_LOCAL_PACK=$pack","PATRICK_EFFICIENT=$opt","PATRICK_RESIDENCY=$res","LARP_CARD_TIMES=$timing","LARP_MESH_SCOPED_BARRIERS=1","LARP_GEOMETRY_CHUNK_MB=1","PATRICK_ADAPTIVE=1","LARP_MESH_ROOT_DELTA=1")) {
@@ -90,6 +92,7 @@ jobs:
           Check-Profile Fine 1 1 1 1 0
           Check-Profile Trace 1 1 1 0 1
           Check-Profile Async 1 1 1 0 0
+          Check-Profile Recompute 1 1 1 0 0
           if ($env:LARP_MESH_EMU_COMPACT -ne '0') { throw 'Mesh environment leaked' }
           @('2026-12-19T16:36:13.395093Z INFO P10V1|60|6900|6500|6455|5870|384|3900|3977|4|0|||2|103||40|44|0|0|541|0|90|16|14137|1815|149|816|0|0|0|0|Geometry:1146|END') | Set-Content -Encoding Unicode "$runtime\logs\larp-fixture.log"
           @('CaptureStartUTC=2026-12-19T16:36:10Z','CaptureEndUTC=2026-12-19T16:46:10Z') | Set-Content "$runtime\capture-clock.txt"
@@ -116,11 +119,14 @@ jobs:
           Copy-Item "$route\route.csv" "$runtime\Patrick-Test13-PresentMon.csv" -Force
           @('2026-12-19T16:36:13.395050Z INFO P10G1|60|3072|4096|6144|1|4|END','2026-12-19T16:36:13.395052Z INFO P13V1|60|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|165888|26|27|END','2026-12-19T16:36:13.395055Z INFO P12V1|60|100|200|0|301|20|1|4|5|6|7|8|12|1|13|14|15|16|17|82944|8|20|21|22|23|24|25|END','2026-12-19T16:36:13.395060Z INFO P11V1|60|255|15000|1024|4096|8192|122|34|56|78|100|11|12|34567|1|END','2026-12-19T16:36:13.395093Z INFO P10V1|60|6900|6500|6455|5870|384|3900|3977|4|0|1360|1286|2|103|6|40|44|0|0|541|0|90|16|14137|1815|149|816|0|0|0|0|AliasPool:1397,Strea','med:1302,Geometry:1146,Copies:716,Extra:12|END') | Set-Content -Encoding Unicode "$runtime\logs\larp-fixture.log"
           @('2026-12-19T16:36:16.395050Z INFO P10G1|120|3072|4096|6144|1|4|END','2026-12-19T16:36:16.395052Z INFO P13V1|120|1|2|3|4|5|7|1007|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|165888|26|27|END','2026-12-19T16:36:16.395055Z INFO P12V1|120|100|200|0|301|20|1|4|5|6|7|8|12|1|13|14|15|16|17|82944|8|20|21|22|23|24|3025|END','2026-12-19T16:36:16.395060Z INFO P11V1|120|255|15000|1024|4096|8192|122|34|56|78|100|11|12|34567|1|END','2026-12-19T16:36:16.395093Z INFO P10V1|120|6900|6500|6455|5870|384|3900|3977|4|0|1360|1286|2|103|6|40|44|0|0|541|0|90|16|14137|1815|149|816|0|0|0|0|AliasPool:1397,Strea','med:1302,Geometry:1146,Copies:716,Extra:12|END') | Add-Content -Encoding Unicode "$runtime\logs\larp-fixture.log"
+          '2026-12-19T16:36:17.001Z WARN hitch: frame interval exceeded threshold dt_ms=105.8 present_ms=96.2 gpu_wait_ms=2.5 draws=12003' | Add-Content -Encoding Unicode "$runtime\logs\larp-fixture.log"
           Add-Content "$runtime\capture-clock.txt" 'Route=True'
           & .\Test13.ps1 Collect
           $last = Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter 'Patrick-Test13-Results-*.zip' | Sort-Object Name | Select-Object -Last 1
           Expand-Archive $last.FullName "$env:RUNNER_TEMP\rcheck"
           $windows = @(Import-Csv "$env:RUNNER_TEMP\rcheck\performance-windows.csv")
+          $hitch = Import-Csv "$env:RUNNER_TEMP\rcheck\hitches.csv"
+          if ($hitch.draws -ne 12003 -or $hitch.present_ms -ne '96.2' -or $windows[0].LoggedHitches -ne 1) { throw 'Hitch decoding failed' }
           if ($windows[0].DeltaWaitUs -ne 1000 -or $windows[0].RetryIntervals -ne 1 -or $windows[1].DeltaWaitUs -ne '') { throw 'Retry interval decode failed' }
           $sections = @(Import-Csv "$env:RUNNER_TEMP\rcheck\route-summary.csv")
           if ($sections.Count -ne 3 -or $sections[0].WindowsAtFloor -ne 12 -or $sections[0].MinHeadroomMiB -ne -445 -or $sections[2].WindowsWithMemory -ne 0 -or $sections[2].MinHeadroomMiB -ne '') { throw 'Invalid partial telemetry summary' }

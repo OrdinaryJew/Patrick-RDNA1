@@ -7,7 +7,7 @@ param(
     [ValidateRange(0,1048576)][int]$StreamBudget = 0,
     [ValidateRange(0,1048576)][int]$CardBudget = 0,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
-    [ValidateSet('Core','Speed','NoWake','FirstFit','Fine','Trace','Async')][string]$Tuning = 'Core',
+    [ValidateSet('Core','Speed','NoWake','FirstFit','Fine','Trace','Async','Recompute')][string]$Tuning = 'Core',
     [switch]$GpuTiming
 )
 $ErrorActionPreference = 'Stop'
@@ -77,7 +77,7 @@ $values = @{
     PATRICK_PROBES='1'
     LARP_GEOMETRY_CHUNK_MB='1'
     LARP_GEOMETRY_FULLEST_FIRST='0'
-    LARP_MESH_FAST='0'
+    LARP_MESH_FAST=$(if ($Tuning -eq 'Recompute') {'1'} else {'0'})
     LARP_STREAM_TOTAL_CAP='0'
     # The RX 5500 XT reports 8151 MiB, below Legacy's 8192 MiB threshold.
     LARP_SHADOW_SLABS='1'

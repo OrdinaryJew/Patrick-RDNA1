@@ -68,6 +68,7 @@ if (Test-Path $clockFile) {
 # Windows PowerShell wraps the UTF-16 runtime output across lines.
 # Join only continuations and keep UTC timestamps and run IDs for attribution.
 try {
+ $hitches = [System.Collections.Generic.List[object]]::new()
  $timings = @(foreach($log in (Get-ChildItem -LiteralPath $folder -Filter 'larp-*.log' -File)) {
     $raw = (Get-Content -LiteralPath $log.FullName -Raw) -replace '\x1b\[[0-9;]*m',''
     $lines = ($raw -replace '\r?\n(?!\d{4}-\d\d-\d\dT)','') -split '\r?\n'
@@ -80,6 +81,22 @@ try {
     $names = 'NonLocalMiB,NonLocalBudgetMiB,CardWindowKiB,OwnedKiB,UploadedKiB,RetiredTotalKiB,FreshTotalKiB,RecycledTotalKiB,MissedTotalKiB,BumpPlaced,BumpHeaps,BumpRefused,PackSavedTotalKiB,FastTrim' -split ','
     $geometry = @{}
     foreach($line in $lines) {
+        if ($line.Contains('hitch: frame interval exceeded')) {
+            $utc = ($line.Trim() -split '\s+')[0]
+            $offset = $null
+            if ($begin) {
+                try {
+                    $ts = [datetimeoffset]::Parse($utc)
+                    if ($ts -ge $begin -and (!$end -or $ts -le $end)) { $offset=[math]::Round(($ts-$begin).TotalSeconds,3) }
+                } catch { continue }
+            }
+            $eventRow = [ordered]@{Log=$log.Name;TimeUTC=$utc;CaptureSecond=$offset}
+            foreach ($key in 'dt_ms','present_ms','gpu_wait_ms','prep_ms','thin_wait_ms','frame_wait_ms','pso_wait_ms','residency_ms','copies_ms','copyback_ms','draws') {
+                $eventRow[$key] = [regex]::Match($line,('\b'+$key+'=([0-9.]+)')).Groups[1].Value
+            }
+            $hitches.Add([pscustomobject]$eventRow)
+            continue
+        }
         if ($line.Contains('P13V1|')) {
             $packet = ($line -replace '\s','') -split 'P13V1\|',2
             $cells = $packet[1] -split '\|'
@@ -213,6 +230,7 @@ try {
         [pscustomobject]$values
     }
  })
+ if ($hitches.Count) { $hitches | Export-Csv -NoTypeInformation -Encoding UTF8 -LiteralPath (Join-Path $folder 'hitches.csv') }
  if($timings.Count){ $timings | Export-Csv -LiteralPath (Join-Path $folder 'gpu-samples.csv') -NoTypeInformation -Encoding UTF8 }
 } catch { Write-Warning "GPU summary unavailable. Keeping raw logs. $_" }
 if ($probes.Count) {
@@ -254,6 +272,8 @@ if (Test-Path $windows) {
         $startSec = [int]$w.StartSecond
         $hits = @($probes | Where-Object { $null -ne $_.CaptureSecond -and $_.CaptureSecond -ge $startSec -and $_.CaptureSecond -lt ($startSec+10) })
         $worst = $hits | Sort-Object HeadroomMiB | Select-Object -First 1
+        $stalls = @($hitches | Where-Object { $null -ne $_.CaptureSecond -and $_.CaptureSecond -ge $startSec -and $_.CaptureSecond -lt ($startSec+10) })
+        $w | Add-Member NoteProperty LoggedHitches $stalls.Count
         $w | Add-Member NoteProperty ProbeCount $hits.Count
         $peakLocal = $null
         if ($hits.Count) {
