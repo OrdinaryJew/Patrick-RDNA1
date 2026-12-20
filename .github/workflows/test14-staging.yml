@@ -134,6 +134,7 @@ jobs:
           if ($windows[0].DeltaWaitUs -ne 1000 -or $windows[0].RetryIntervals -ne 1 -or $windows[1].DeltaWaitUs -ne '') { throw 'Retry interval decode failed' }
           $sections = @(Import-Csv "$env:RUNNER_TEMP\rcheck\route-summary.csv")
           if ($sections.Count -ne 3 -or $sections[0].WindowsAtFloor -ne 12 -or $sections[0].MinHeadroomMiB -ne -445 -or $sections[2].WindowsWithMemory -ne 0 -or $sections[2].MinHeadroomMiB -ne '') { throw 'Invalid partial telemetry summary' }
+          '2026-12-19T16:36:20.000Z INFO the card''s time by what ran (LARP_CARD_TIMES), per frame over 78 frames: graphics queue 62.67 ms in 1162 kinds, the heaviest as ms a frame (stretches a frame, the longest stretch in ms): mesh emulation raster 8.853 (569.3, 2.125); layer: ambient diffuse 1.502 (1.0, 1.596)' | Add-Content -Encoding Unicode "$runtime\logs\larp-fixture.log"
           foreach ($type in 'Indoor','FreeRoam') {
             $part = Join-Path $runtime "SceneCaptures\$type-010101"
             New-Item -ItemType Directory -Force $part | Out-Null
@@ -150,6 +151,8 @@ jobs:
           if ($scores.Count -ne 2 -or $scores[0].Scene -ne 'FreeRoam' -or $scores[0].AverageFPS -ne 10 -or $scores[0].Average20 -ne 'False' -or $scores[1].Peak1sFPS -ne 25 -or $scores[1].Peak25 -ne 'True' -or $scores[1].GpuBusyPct -ne 75) { throw 'Scene attribution or FPS failed' }
           if ($scores[1].MemorySamples -ne 60 -or $scores[1].MinHeadroomMiB -ne -91 -or $scores[1].PeakLocalMiB -ne 6600) { throw 'Interval VRAM accounting failed' }
           $data = @(Import-Csv "$env:RUNNER_TEMP\scenecheck\Indoor-010101\vram-probes.csv")
+          $passes = @(Import-Csv "$env:RUNNER_TEMP\scenecheck\Indoor-010101\gpu-passes.csv")
+          if ($passes.Count -ne 2 -or $passes[1].Pass -ne 'layer: ambient diffuse' -or $passes[0].MsPerFrame -ne '8.853' -or $passes[0].CaptureSecond -ne 10 -or $scores[1].PressureCoverage -ne 'Partial') { throw 'Per-pass timings or coverage flags missing' }
           if ($data[1].SystemUploadsKiB -ne 333 -or $data[1].Batches13Plus -ne 27 -or $data[1].CategoryMiB -ne 1169) { throw 'Probe layout changed' }
           'changed' | Set-Content "$runtime\vodka.exe"
           try { & .\Test14.ps1 Run -GameExe "$base\vodka.exe"; throw 'Accepted changed executable' }

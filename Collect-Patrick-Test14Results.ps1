@@ -73,6 +73,7 @@ if (Test-Path $clockFile) {
 # Windows PowerShell wraps the UTF-16 runtime output across lines.
 # Join only continuations and keep UTC timestamps and run IDs for attribution.
 try {
+ $passes = [System.Collections.Generic.List[object]]::new()
  $hitches = [System.Collections.Generic.List[object]]::new()
  $timings = @(foreach($log in (Get-ChildItem -LiteralPath $folder -Filter 'larp-*.log' -File)) {
     $raw = (Get-Content -LiteralPath $log.FullName -Raw) -replace '\x1b\[[0-9;]*m',''
@@ -233,6 +234,28 @@ try {
         }
         if ($line -notmatch 'card memory summary|the card.s time by what ran|session watch.*retirement queue objects') { continue }
         $values = [ordered]@{Log=$log.Name; TimeUTC=($line -split ' ')[0]}
+        $values['CaptureSecond'] = $null
+        if ($begin -and $values.TimeUTC -match '^\d{4}-') {
+            $at = [datetimeoffset]::Parse($values.TimeUTC)
+            if ($at -ge $begin -and (!$end -or $at -le $end)) {
+                $values.CaptureSecond = [math]::Round(($at-$begin).TotalSeconds,3)
+            }
+        }
+        # Card timings list the heaviest passes in each report. A missing
+        # row is unknown. Between-list subtotals overlap their parent.
+        if ($line -match 'per frame over (\d+) frames?.*?longest stretch in ms\): (.+)$') {
+            $frameCount = [long]$Matches[1]
+            $list = $Matches[2] -split '; '
+            foreach ($pass in $list) {
+                if ($pass -match '^(.+?) ([\d.]+) \(([\d.]+), ([\d.]+)\)') {
+                    $passes.Add([pscustomobject]@{
+                        Log=$log.Name;TimeUTC=$values.TimeUTC;CaptureSecond=$values.CaptureSecond
+                        Frames=$frameCount;Pass=$Matches[1];MsPerFrame=$Matches[2]
+                        StretchesPerFrame=$Matches[3];LongestMs=$Matches[4]
+                    })
+                }
+            }
+        }
         $patterns = [ordered]@{
             LocalMiB='card_mb=(\d+)'
             BudgetMiB='budget_mb=(\d+)'
@@ -257,6 +280,7 @@ try {
         [pscustomobject]$values
     }
  })
+ if ($passes.Count) { $passes | Export-Csv -NoTypeInformation -Encoding UTF8 -LiteralPath (Join-Path $folder 'gpu-passes.csv') }
  if ($hitches.Count) { $hitches | Export-Csv -NoTypeInformation -Encoding UTF8 -LiteralPath (Join-Path $folder 'hitches.csv') }
  if($timings.Count){ $timings | Export-Csv -LiteralPath (Join-Path $folder 'gpu-samples.csv') -NoTypeInformation -Encoding UTF8 }
 } catch { Write-Warning "GPU summary unavailable. Keeping raw logs. $_" }
@@ -360,6 +384,7 @@ if ($SceneOutput) {
         $score | Add-Member NoteProperty AtBudgetPct $(if ($ticks) { [math]::Round(100*($inside | Measure-Object AtBudgetTicks -Sum).Sum/$ticks,2) })
         $score | Add-Member NoteProperty Below512Pct $(if ($ticks) { [math]::Round(100*($inside | Measure-Object Below512Ticks -Sum).Sum/$ticks,2) })
         $score | Add-Member NoteProperty SampledSeconds $(if ($ticks) { [math]::Round(($inside | Measure-Object IntervalMs -Sum).Sum/1000,2) })
+        $score | Add-Member NoteProperty PressureCoverage $(if (!$ticks) { 'No intervals' } elseif ($score.SampledSeconds -lt 0.9*[double]$score.ObservedSec) { 'Partial' } else { 'At least 90%' })
         $score | Export-Csv -NoTypeInformation -Encoding UTF8 $summaryFile
     }
     return
