@@ -162,7 +162,7 @@ try {
             $probes.Add([pscustomobject]$row)
             continue
         }
-        if ($line -notmatch 'card memory summary|the card.s time by what ran') { continue }
+        if ($line -notmatch 'card memory summary|the card.s time by what ran|session watch.*retirement queue objects') { continue }
         $values = [ordered]@{Log=$log.Name; TimeUTC=($line -split ' ')[0]}
         $patterns = [ordered]@{
             LocalMiB='card_mb=(\d+)'
@@ -173,6 +173,10 @@ try {
             MeshCompactMs='mesh emulation compact ([0-9.]+)'
             BetweenListsMs='between lists ([0-9.]+)'
             WaitCopyMs='behind a wait for the copy queue ([0-9.]+)'
+            RetirementObjects='retirement queue objects (\d+)'
+            GraphicsFenceBacklog='graphics queue fence backlog (\d+)'
+            UnretiredTags='unretired submission tags (\d+)'
+            UnpooledMiB='on the card in no pool (\d+)'
             GraphicsMs='graphics queue ([0-9.]+)'
             ProbeMs='39f0e9aeb156a61c direct dispatch ([0-9.]+)'
             MeshRasterMs='mesh emulation raster ([0-9.]+)'
@@ -225,12 +229,37 @@ if (Test-Path $windows) {
         $hits = @($probes | Where-Object { $null -ne $_.CaptureSecond -and $_.CaptureSecond -ge $startSec -and $_.CaptureSecond -lt ($startSec+10) })
         $worst = $hits | Sort-Object HeadroomMiB | Select-Object -First 1
         $w | Add-Member NoteProperty ProbeCount $hits.Count
+        $peakLocal = $null
+        if ($hits.Count) {
+            $peakLocal = ($hits | Measure-Object -Property LocalMiB -Maximum).Maximum
+        } else {
+            $worst = [pscustomobject]@{HeadroomMiB=$null;GeometryMiB=$null;StreamedMiB=$null}
+        }
         $w | Add-Member NoteProperty MinHeadroomMiB $worst.HeadroomMiB
-        $w | Add-Member NoteProperty MaxLocalMiB ($hits | Measure-Object -Property LocalMiB -Maximum).Maximum
+        $w | Add-Member NoteProperty MaxLocalMiB $peakLocal
         $w | Add-Member NoteProperty GeometryAtWorstMiB $worst.GeometryMiB
         $w | Add-Member NoteProperty StreamedAtWorstMiB $worst.StreamedMiB
         $w
     }
+    $sections = foreach ($section in 'Indoor','FreeRoam','Demanding') {
+        $rows = @($combined | Where-Object { $_.Interval -eq $section -and $_.Complete -eq 'True' })
+        if (!$rows.Count) { continue }
+        $goal = if ($section -eq 'Indoor') { 20 } else { 15 }
+        $fps = @($rows | ForEach-Object { [double]::Parse($_.FPS, [Globalization.CultureInfo]::InvariantCulture) })
+        $withVram = @($rows | Where-Object { $_.ProbeCount -gt 0 })
+        $low = if ($withVram.Count) { ($withVram | Measure-Object MinHeadroomMiB -Minimum).Minimum } else { $null }
+        [pscustomobject]@{
+            PlannedSection=$section
+            FloorFPS=$goal
+            FullWindows=$rows.Count
+            WindowsAtFloor=@($fps | Where-Object { $_ -ge $goal }).Count
+            WorstWindowFPS=($fps | Measure-Object -Minimum).Minimum
+            WindowsWithMemory=$withVram.Count
+            WindowsAtBudget=@($withVram | Where-Object { $_.MinHeadroomMiB -le 0 }).Count
+            MinHeadroomMiB=$low
+        }
+    }
+    if ($sections) { $sections | Export-Csv -NoTypeInformation -Encoding UTF8 -LiteralPath (Join-Path $folder 'route-summary.csv') }
     $combined | Export-Csv -NoTypeInformation -Encoding UTF8 -LiteralPath (Join-Path $folder 'performance-windows.csv')
 }
 $zip="$folder.zip"

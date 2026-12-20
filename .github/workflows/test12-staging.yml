@@ -109,6 +109,13 @@ jobs:
           & .\Measure-Patrick-Test12.ps1 -Output $route -Csv "$route\route.csv"
           $seg = @(Import-Csv "$route\frame-windows.csv")
           if ($seg.Count -ne 36 -or $seg[0].Interval -ne 'Indoor' -or $seg[12].Interval -ne 'FreeRoam' -or $seg[24].Interval -ne 'Demanding' -or $seg[35].Complete -ne 'True') { throw 'Route windows failed' }
+          Copy-Item "$route\route.csv" "$runtime\Patrick-Test12-PresentMon.csv" -Force
+          Add-Content "$runtime\capture-clock.txt" 'Route=True'
+          & .\Test12.ps1 Collect
+          $last = Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter 'Patrick-Test12-Results-*.zip' | Sort-Object Name | Select-Object -Last 1
+          Expand-Archive $last.FullName "$env:RUNNER_TEMP\rcheck"
+          $sections = @(Import-Csv "$env:RUNNER_TEMP\rcheck\route-summary.csv")
+          if ($sections.Count -ne 3 -or $sections[0].WindowsAtFloor -ne 12 -or $sections[0].MinHeadroomMiB -ne -445 -or $sections[2].WindowsWithMemory -ne 0 -or $sections[2].MinHeadroomMiB -ne '') { throw 'Invalid partial telemetry summary' }
           'changed' | Set-Content "$runtime\vodka.exe"
           try { & .\Test12.ps1 Run -GameExe "$base\vodka.exe"; throw 'Accepted changed executable' }
           catch { if ($_.Exception.Message -notmatch 'hash mismatch') { throw } }
