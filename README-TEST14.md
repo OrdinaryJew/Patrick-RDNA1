@@ -46,9 +46,36 @@ Warmup downloads and checks the pinned build through nightly.link. Dependencies 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Run
 ```
 
-Keep frame generation and recording off. Choose a repeatable save, weather, vehicle and route. Wait until the area is loaded.
+Run verifies PresentMon and waits for its trace session before launching. Close other vodka.exe instances first. Leave the launch window open, play normally and quit the game. No second window, keys, timer or Collect command is needed. If trace setup fails, check the diagnostic message and retry from an administrator PowerShell window.
 
-## 3. Start PresentMon once per game launch
+The launcher waits for PresentMon to finish and writes Patrick-Test14-Results-*.zip to the Desktop, including available diagnostics after a game crash. Wait for the ZIP path before closing PowerShell. If interrupted, use Test14.ps1 Collect before relaunching. Warmup stays separate.
+
+The raw CSV covers vodka.exe, including menus, loading and gameplay. The summary uses the busiest swap chain. Check per-second.csv, performance-windows.csv and capture-clock.txt for gaps and timing. Memory alignment is approximate. A full-session average cannot identify rooms or driving conditions. No video is recorded.
+
+## 3. Compare another profile
+
+Repeat the same route and settings with the following command.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Run -Tuning Async
+```
+
+| Tuning | Purpose |
+|---|---|
+| Reserve | Default. Async uploads, Fine geometry, earlier pressure response and smaller allocation blocks. May affect streamed detail. |
+| Async | Test 13 Async policy with the new probes |
+| AsyncFine | Async plus Fine geometry and alias packing only |
+| Tight | Reserve with a 1,024 MiB category scaling input. Inspect texture loading. |
+| Ring12 | Reserve with a smaller concurrent mesh ring. Check batch counts and frame times. |
+| Shared | Reserve with limited small uploads moved to system RAM. Watch for PCIe stalls. |
+| Relief | Reserve requesting 1664×936 output for this launch. Check resolution and image quality. |
+| Trace | Reserve with GPU pass timing for a separate diagnostic run |
+
+## Optional manual scene scoring only
+
+For labeled scenes, launch with Run -ManualCapture and follow the manual procedure below. Skip this section for automatic runs.
+
+### Start PresentMon once per game launch
 
 Open a second Windows PowerShell window after loading into gameplay.
 
@@ -70,7 +97,7 @@ One beep means the sample started. Two higher tones mark completion. A low tone 
 
 The recorder registers only the four shortcuts during the capture and uses Windows performance counter ticks to match them to PresentMon 2.6. The ZIP includes continuous.csv and markers.csv. Empty or partial captures retain diagnostics. If a shortcut conflicts with another app, close it and retry. The separate -Scene Indoor, -Scene FreeRoam and -Scene Demanding commands remain available as a fallback on a fresh launch. The older -Route schedule only guesses the locations by elapsed time.
 
-## 4. Collect before the next launch
+### Collect before the next launch
 
 After the captures finish, exit the game and run the following, even after a crash.
 
@@ -79,25 +106,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Collect
 ```
 
 The Desktop Patrick-Test14-Results-*.zip contains the raw logs and per-scene results. Look in all-scenes.csv for the manually labeled summary. Upload the ZIP for analysis. If a capture failed, send the archive with the raw logs. A new launch archives the previous scene folders in the runtime.
-
-## 5. Compare against the control
-
-Repeat steps 2–4 with the following launch command. Reuse the same runtime.
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Run -Tuning Async
-```
-
-| Tuning | Purpose |
-|---|---|
-| Reserve | Default. Async uploads, Fine geometry, earlier pressure response and smaller allocation blocks. May affect streamed detail. |
-| Async | Test 13 Async policy with the new probes |
-| AsyncFine | Async plus Fine geometry and alias packing only |
-| Tight | Reserve with a 1,024 MiB category scaling input. Inspect texture loading. |
-| Ring12 | Reserve with a smaller concurrent mesh ring. Check batch counts and frame times. |
-| Shared | Reserve with limited small uploads moved to system RAM. Watch for PCIe stalls. |
-| Relief | Reserve requesting 1664×936 output for this launch. Check resolution and image quality. |
-| Trace | Reserve with GPU pass timing for a separate diagnostic run |
 
 For an optional local comparison, give the control ZIP first. Replace these two filenames with your actual captures.
 

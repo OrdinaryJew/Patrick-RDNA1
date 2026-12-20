@@ -45,6 +45,7 @@ function Measure-PatrickInterval($Name,$Records) {
     }
 }
 $clock = Join-Path $Output 'capture-clock.txt'
+$automatic = (Test-Path $clock) -and (Select-String -Path $clock -Quiet -Pattern '^Automatic=True$')
 $route = (Test-Path $clock) -and (Select-String -Path $clock -Quiet -Pattern '^Route=True$')
 $requested = if ($route) { 360 } else { 600 }
 $scene = ''
@@ -63,6 +64,7 @@ $windows = foreach ($group in ($primary | Group-Object { [math]::Floor(($_.Time-
     $w = Measure-PatrickInterval $segment $group.Group
     $w | Add-Member NoteProperty LabelSource $(if ($scene) {'Manual'} elseif ($route) {'Schedule'} else {'None'})
     $w | Add-Member NoteProperty StartSecond $sec
+    if ($automatic) { $w | Add-Member NoteProperty TraceOffsetMs ([math]::Round($start)) }
     $span = $group.Group[-1].Time-$group.Group[0].Time
     $w | Add-Member NoteProperty ObservedMs ([math]::Round($span,1))
     $w | Add-Member NoteProperty Complete ($seconds -ge ($sec+9.5) -and $span -ge 9500)
@@ -113,8 +115,13 @@ $summary | Format-Table -AutoSize | Out-Host
     "PrimaryChain=$($groups[0].Name)"
     "OtherRowsExcluded=$($frames.Count - $primary.Count)"
     "PresentSpanSeconds=$([math]::Round($seconds,3))"
-    "CaptureDurationValidated=$([math]::Abs($seconds-$requested) -le 1)"
     "AverageFPS=$($total.FPS)"
     "FramesWithin50msPercent=$($total.Within50msPercent)"
+    if ($automatic) {
+        'CaptureDurationValidated=Untimed'
+        'Result=SESSION_ONLY_REVIEW_GAPS_AND_CAPTURE_CLOCK'
+    } else {
+    "CaptureDurationValidated=$([math]::Abs($seconds-$requested) -le 1)"
     "Result=$(if ([math]::Abs($seconds-$requested) -le 1) {'FULL_SPAN_REVIEW_ROUTE'} else {'PARTIAL_OR_DIFFERENT_DURATION'})"
+    }
 ) | Add-Content -LiteralPath (Join-Path $Output 'capture-validation.txt') -Encoding UTF8

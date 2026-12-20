@@ -57,7 +57,15 @@ jobs:
           if ($cached -ne $pm -or !(Test-Path $zip)) { throw 'Cache miss' }
           try { & .\Get-Patrick-Test14.ps1 -Package Candidate -LocalFile "$base\vodka.exe"; throw 'Invalid ZIP accepted' }
           catch { if ($_.Exception.Message -notmatch 'SHA-256 mismatch') { throw } }
+          $desktop = [Environment]::GetFolderPath('Desktop','DoNotVerify')
+          New-Item -ItemType Directory -Force -Path $desktop | Out-Null
           & .\Test14.ps1 Run -GameExe "$base\vodka.exe"
+          $autoZip = Get-ChildItem $desktop -Filter 'Patrick-Test14-Results-*.zip' | Sort-Object Name | Select-Object -Last 1
+          Expand-Archive $autoZip.FullName "$env:RUNNER_TEMP\auto"
+          $clock = Get-Content "$env:RUNNER_TEMP\auto\capture-clock.txt"
+          if ($clock -notcontains 'Ready=True' -or $clock -notcontains 'ForcedStop=False' -or $clock -notcontains 'LauncherCompleted=True') { throw "Auto capture failed $clock" }
+          if (!(Test-Path "$env:RUNNER_TEMP\auto\capture-validation.txt")) { throw 'Missing diagnostic report' }
+          if (Get-Process -Name 'PresentMon-2.6.0-x64' -ErrorAction SilentlyContinue) { throw 'Recorder still running' }
           if ((Get-Content "$base\vodka.exe") -ne 'baseline') { throw 'Baseline changed' }
           if ((Get-Content "$env:LOCALAPPDATA\Patrick\Test14\current-runtime.txt") -ne $runtime) { throw 'Cache lost on relaunch' }
           & .\Test14.ps1 Warmup -MeshMode Standard -GameExe "$base\vodka.exe"

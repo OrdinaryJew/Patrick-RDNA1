@@ -47,7 +47,7 @@ jobs:
           & .\Stage-Patrick-Test14.ps1 -Zip $zip
           $runtime = Get-Content "$env:LOCALAPPDATA\Patrick\Test14\current-runtime.txt"
           $env:LARP_SHADOW_SLABS = '0'
-          & .\Test14.ps1 Run -GameExe "$base\vodka.exe"
+          & .\Test14.ps1 Run -ManualCapture -GameExe "$base\vodka.exe"
           if ($env:LARP_SHADOW_SLABS -ne '0') { throw 'Environment leaked' }
           if ((Get-Content "$base\vodka.exe") -ne 'baseline') { throw 'Changed baseline' }
           if (!(Test-Path "$runtime\logs\fixture.log")) { throw 'Wrong runtime' }
@@ -75,7 +75,7 @@ jobs:
           if (!(Select-String -Quiet -Path "$env:RUNNER_TEMP\check\capture-validation.txt" -Pattern 'MalformedProbes=1')) { throw 'Corrupt row not flagged' }
           $env:LARP_MESH_EMU_COMPACT='0'
           function Check-Profile([string]$profileName,[int]$wake,[int]$pack,[int]$opt,[int]$res,[int]$timing) {
-            & .\Test14.ps1 Run -GameExe "$base\vodka.exe" -Tuning $profileName
+            & .\Test14.ps1 Run -ManualCapture -GameExe "$base\vodka.exe" -Tuning $profileName
             $latest = Get-ChildItem "$runtime\logs\patrick-test14-profile-*.txt" | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
             $manifest = Get-Content $latest.FullName
             $fastValue = [int]($profileName -eq 'Recompute')
@@ -191,5 +191,5 @@ jobs:
           try { if ([PatrickSceneKeys]::Next() -ne -1) { throw 'Unexpected pending key' } }
           finally { [PatrickSceneKeys]::Close() }
           'changed' | Set-Content "$runtime\vodka.exe"
-          try { & .\Test14.ps1 Run -GameExe "$base\vodka.exe"; throw 'Accepted changed executable' }
+          try { & .\Test14.ps1 Run -ManualCapture -GameExe "$base\vodka.exe"; throw 'Accepted changed executable' }
           catch { if ($_.Exception.Message -notmatch 'hash mismatch') { throw } }

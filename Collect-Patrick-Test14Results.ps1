@@ -27,6 +27,10 @@ foreach($name in @('test14-runtime-build.txt','SOURCE-LEDGER.json','BUILD-ID.txt
 if ($SceneOutput) {
     Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $PresentMonCsv) 'capture-clock.txt') -Destination $folder -Force
 }
+if (!$SceneOutput -and (Test-Path "$folder\capture-clock.txt") -and
+    (Select-String -Quiet -Path "$folder\capture-clock.txt" -Pattern '^Automatic=True$')) {
+    Copy-Item -LiteralPath (Join-Path $RuntimeRoot 'presentmon-stderr.txt') -Destination $folder -ErrorAction SilentlyContinue
+}
 $captureReport = Join-Path $folder 'capture-validation.txt'
 if(-not (Test-Path -LiteralPath $PresentMonCsv -PathType Leaf)) {
  @('PresentMonCsv=missing', 'CaptureDurationValidated=false', 'Result=INCOMPLETE - no CSV supplied') | Set-Content -LiteralPath $captureReport -Encoding UTF8
@@ -50,6 +54,9 @@ if(-not (Test-Path -LiteralPath $PresentMonCsv -PathType Leaf)) {
  } catch {
     Add-Content -LiteralPath $captureReport -Value "Result=INCOMPLETE: $($_.Exception.Message)"
  }
+}
+if (!(Test-Path (Join-Path $folder 'frame-summary.csv'))) {
+    Write-Warning 'No usable frame summary. Saving available logs and raw data.'
 }
 if($GameplayVideo) {
  if(Test-Path -LiteralPath $GameplayVideo -PathType Leaf) { Copy-Item -LiteralPath $GameplayVideo -Destination $folder -Force }
@@ -321,6 +328,7 @@ $windows = Join-Path $folder 'frame-windows.csv'
 if (Test-Path $windows) {
     $combined = foreach ($w in (Import-Csv $windows)) {
         $startSec = [int]$w.StartSecond
+        if ($w.PSObject.Properties['TraceOffsetMs']) { $startSec += [double]$w.TraceOffsetMs / 1000.0 }
         $hits = @($probes | Where-Object { $null -ne $_.CaptureSecond -and $_.CaptureSecond -ge $startSec -and $_.CaptureSecond -lt ($startSec+10) })
         $worst = $hits | Sort-Object HeadroomMiB | Select-Object -First 1
         $stalls = @($hitches | Where-Object { $null -ne $_.CaptureSecond -and $_.CaptureSecond -ge $startSec -and $_.CaptureSecond -lt ($startSec+10) })

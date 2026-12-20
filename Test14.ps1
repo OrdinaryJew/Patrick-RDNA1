@@ -6,6 +6,7 @@ param(
     [string]$Zip,
     [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),
     [string]$PresentMon,
+    [switch]$ManualCapture,
     [switch]$Route,
     [switch]$Marked,
     [ValidateSet('Indoor','FreeRoam','Demanding')][string]$Scene,
@@ -107,6 +108,9 @@ if ($Action -eq 'Capture') {
 }
 if (-not (Test-Path -LiteralPath $GameExe -PathType Leaf)) { throw "Game missing: $GameExe. Use Run -GameExe with the correct path." }
 if (Get-Process -Name vodka -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $runtime 'vodka.exe') }) { throw 'Close the current game before relaunching.' }
+if ($Action -eq 'Run' -and !$ManualCapture -and (Get-Process -Name vodka -ErrorAction SilentlyContinue)) {
+    throw 'Close other vodka.exe instances before automatic capture.'
+}
 if (Test-Path $session) {
     Move-Item -LiteralPath $session -Destination (Join-Path $runtime ("Previous-" + [guid]::NewGuid().ToString('N')))
 }
@@ -115,4 +119,66 @@ if (Test-Path -LiteralPath $csv) {
 }
 if (Test-Path $clock) { Move-Item $clock (Join-Path $runtime ("Previous-" + [guid]::NewGuid().ToString('N') + ".txt")) }
 @("Tuning=$Tuning","MeshMode=$MeshMode","LaunchUTC=$([datetime]::UtcNow.ToString('o'))") | Set-Content $active
-& (Join-Path $PSScriptRoot 'Run-Patrick-Test14.ps1') -RuntimeRoot $runtime -GameExe $GameExe -MeshMode $MeshMode -Tuning $Tuning
+$launch = Join-Path $PSScriptRoot 'Run-Patrick-Test14.ps1'
+$params = @{RuntimeRoot=$runtime; GameExe=$GameExe; MeshMode=$MeshMode; Tuning=$Tuning}
+if ($Action -ne 'Run' -or $ManualCapture) {
+    & $launch @params
+    return
+}
+
+# Arm before the blocking launcher. Use a private ETW session so cleanup
+# cannot stop another application's capture.
+$trace = 'Patrick14-' + [guid]::NewGuid().ToString('N')
+$diag = Join-Path $runtime 'presentmon-stderr.txt'
+$pm = $null
+$ready = $false
+$finished = $false
+$forced = $false
+$PresentMon = & (Join-Path $PSScriptRoot 'Get-Patrick-Test14.ps1') -Package PresentMon -LocalFile $PresentMon
+@('Automatic=True','Route=False',"Session=$trace","CaptureStartUTC=$([datetime]::UtcNow.ToString('o'))") | Set-Content $clock
+try {
+    $pm = Start-Process -FilePath $PresentMon -ArgumentList @(
+        '--process_name','vodka.exe','--output_file',('"' + $csv + '"'),
+        '--session_name',$trace,'--no_console_stats','--terminate_on_proc_exit'
+    ) -NoNewWindow -PassThru -RedirectStandardError $diag
+    $timeout = [Diagnostics.Stopwatch]::StartNew()
+    while (!$pm.HasExited -and $timeout.Elapsed.TotalSeconds -lt 15) {
+        & "$env:SystemRoot\System32\logman.exe" query $trace -ets *> $null
+        if ($LASTEXITCODE -eq 0) {
+            Start-Sleep -Milliseconds 250
+            $ready = !$pm.HasExited
+            break
+        }
+        Start-Sleep -Milliseconds 150
+    }
+    if (!$ready) {
+        throw "PresentMon did not start. Check $diag and try running PowerShell as administrator."
+    }
+    Write-Host 'PresentMon ready. Play normally and exit the game to save results.' -ForegroundColor Green
+    $global:LASTEXITCODE = 0
+    & $launch @params
+    $finished = $true
+} finally {
+    # Also handle a launcher which returns with the staged child still running.
+    if ($ready) {
+        Get-Process -Name vodka -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq (Join-Path $runtime 'vodka.exe') } | Wait-Process -ErrorAction SilentlyContinue
+    }
+    if ($pm) {
+        if (!$pm.WaitForExit(3000)) {
+            # Launch failed before a target appeared, or no exit event arrived.
+            & $PresentMon --session_name $trace --terminate_existing_session | Out-Null
+            if (!$pm.WaitForExit(7000)) {
+                $forced = $true
+                $pm.Kill()
+            }
+        }
+        $pm.WaitForExit()
+        "PresentMonExit=$($pm.ExitCode)" | Add-Content $clock
+        if ($forced -or $pm.ExitCode -ne 0) { Write-Warning 'PresentMon stopped abnormally. Check the raw data.' }
+        $pm.Dispose()
+    }
+    @("CaptureEndUTC=$([datetime]::UtcNow.ToString('o'))","Ready=$ready","LauncherCompleted=$finished","ForcedStop=$forced") | Add-Content $clock
+    Write-Host 'Saving Test 14 results to the Desktop. Leave this window open until the ZIP is ready.'
+    & (Join-Path $PSScriptRoot 'Collect-Patrick-Test14Results.ps1') -RuntimeRoot $runtime -PresentMonCsv $csv
+}
