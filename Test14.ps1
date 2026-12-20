@@ -7,6 +7,7 @@ param(
     [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),
     [string]$PresentMon,
     [switch]$Route,
+    [switch]$Marked,
     [ValidateSet('Indoor','FreeRoam','Demanding')][string]$Scene,
     [ValidateRange(30,600)][int]$Seconds=120,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
@@ -49,6 +50,16 @@ $session = Join-Path $runtime 'SceneCaptures'
 if ($Action -eq 'Collect') {
     if (Test-Path $session) {
         $output = Join-Path ([Environment]::GetFolderPath('Desktop')) ("Patrick-Test14-Results-" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+        if (Test-Path (Join-Path $session 'markers.csv')) {
+            New-Item -ItemType Directory -Force $output | Out-Null
+            Copy-Item (Join-Path $session '*.csv') $output
+            & (Join-Path $PSScriptRoot 'Mark-Patrick-Test14.ps1') -Session $session -Split
+            if (!(Get-ChildItem $session -Directory)) {
+                Copy-Item (Join-Path $runtime 'logs') $output -Recurse -ErrorAction SilentlyContinue
+                Copy-Item $active $output -ErrorAction SilentlyContinue
+                Write-Warning 'No scored segments. Including available logs and marker history.'
+            }
+        }
         foreach ($part in (Get-ChildItem $session -Directory)) {
             $dest = Join-Path $output $part.Name
             & (Join-Path $PSScriptRoot 'Collect-Patrick-Test14Results.ps1') -RuntimeRoot $runtime -PresentMonCsv (Join-Path $part.FullName 'Patrick-Test14-PresentMon.csv') -SceneOutput $dest
@@ -67,6 +78,12 @@ if ($Action -eq 'Capture') {
     $game = @(Get-Process -Name vodka -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $runtime 'vodka.exe') })
     if ($game.Count -ne 1) { throw 'Start the staged game and enter the world before capturing.' }
     if (Test-Path -LiteralPath $csv) { throw 'A capture already exists. Collect it before starting another run.' }
+    if ($Marked) {
+        if ($Route -or $Scene -or (Test-Path $session)) { throw 'Use -Marked alone on a fresh Run.' }
+        & (Join-Path $PSScriptRoot 'Mark-Patrick-Test14.ps1') -Session $session -PresentMon $PresentMon -GameId $game[0].Id -Seconds $Seconds
+        return
+    }
+    if (Test-Path (Join-Path $session 'markers.csv')) { throw 'A marked run already exists. Collect before relaunching.' }
     $duration = if ($Route) { 360 } else { 600 }
     if ($Scene) {
         if ($Route) { throw 'Select one scene or the scheduled route.' }

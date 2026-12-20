@@ -5,6 +5,21 @@ Start with **Reserve**. Compare **Async** under the same conditions. These build
 [Windows candidate](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50634623527) · [Package identity](test14-artifact.json) · [Design, probes and repository review](docs/TEST-14-MEMORY.md)
 
 The Windows candidate reported 3,408 tests passed, zero failed and 79 ignored. All 292 packaged shader files match Test 13. The automatic download uses a GitHub Actions artifact scheduled to expire January 19, 2027. Keep the verified local package after installation.
+
+## Already using Test 14?
+
+Close the game, collect any outstanding captures, then run the following in PowerShell. The executable and shader pack are unchanged. Skip Warmup if Test 14 is already staged.
+
+```powershell
+Set-Location "$env:USERPROFILE\Documents\GitHub\Patrick-Test14"
+git switch patrick-test14
+if ($LASTEXITCODE) { throw 'Branch switch failed' }
+git pull --ff-only origin patrick-test14
+if ($LASTEXITCODE) { throw 'Update failed' }
+```
+
+Continue with step 2.
+
 ## 1. Install and warm up once
 
 Close the game and OBS. Leave Test 13 installed. In Windows PowerShell with Git installed, run the following.
@@ -33,22 +48,27 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Run
 
 Keep frame generation and recording off. Choose a repeatable save, weather, vehicle and route. Wait until the area is loaded.
 
-## 3. Label each scene yourself
+## 3. Start PresentMon once per game launch
 
-Open a second PowerShell window. Once indoors run the following and return to the game within eight seconds.
+Open a second Windows PowerShell window after loading into gameplay.
 
 ```powershell
 Set-Location "$env:USERPROFILE\Documents\GitHub\Patrick-Test14"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Capture -Scene Indoor
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Capture -Marked
 ```
 
-Stay indoors for two minutes. Wait until capture completes. Travel outside, finish loading and get ready for the same two-minute drive in each run. Start the next capture **only when you are actually in free roam**.
+Wait for Ready. Leave that window open and return to the game. Use the number row above the letters. Each segment lasts 120 seconds and starts immediately on the keypress.
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Test14.ps1 Capture -Scene FreeRoam
-```
+| Shortcut | Start when |
+|---|---|
+| Ctrl+Shift+1 | Inside the loaded interior |
+| Ctrl+Shift+2 | Outdoors and ready for your free-roam drive |
+| Ctrl+Shift+3 | In the demanding area |
+| Ctrl+Shift+0 | Cancel the active sample if interrupted, then start that scene again |
 
-Optionally repeat in the slowest area with -Scene Demanding. A duration of 30 to 600 seconds can be requested with -Seconds. Keep durations equal between profiles. Avoid maps, menus and loading screens during the measurements. PresentMon is fetched automatically. The old -Route option is a separate timed schedule. Do not combine it with manual segments.
+One beep means the sample started. Two higher tones mark completion. A low tone means cancellation or an unavailable selection. Console messages also show status. Wait for completion before leaving each scene. Travel and menus between samples stay in the raw CSV and are excluded from scores. Each scene can finish once per run. You can skip a scene. The capture ends on game exit or after 30 minutes. Leave the recorder open until it finishes. For a shorter test add -Seconds 60 to the capture command.
+
+The recorder registers only the four shortcuts during the capture and uses Windows performance counter ticks to match them to PresentMon 2.6. The ZIP includes continuous.csv and markers.csv. Empty or partial captures retain diagnostics. If a shortcut conflicts with another app, close it and retry. The separate -Scene Indoor, -Scene FreeRoam and -Scene Demanding commands remain available as a fallback on a fresh launch. The older -Route schedule only guesses the locations by elapsed time.
 
 ## 4. Collect before the next launch
 

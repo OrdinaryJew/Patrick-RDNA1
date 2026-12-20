@@ -159,6 +159,37 @@ jobs:
           $scores | Export-Csv -NoTypeInformation "$env:RUNNER_TEMP\regressed.csv"
           $check = @(& .\Compare-Patrick-Test14.ps1 -Baseline $last.FullName -Candidate "$env:RUNNER_TEMP\regressed.csv")
           if ($check.Count -ne 2 -or !$check[0].PerformanceWarning -or !$check[1].PerformanceWarning -or $null -ne $check[0].MeetsMemoryGoal) { throw 'Comparison did not flag regression or missing telemetry' }
+          # One recording, two full sections, one cancelled and one partial.
+          $session = Join-Path $runtime 'SceneCaptures'
+          Move-Item $session "$env:RUNNER_TEMP\separate"
+          New-Item -ItemType Directory $session | Out-Null
+          @('Event,Scene,StartQPC,Frequency,Seconds,StartUTC'
+            'Start,Indoor,100000000,10000000,30,2026-12-19T16:36:10Z'
+            'End,Indoor,100000000,10000000,30,2026-12-19T16:36:10Z'
+            'Start,FreeRoam,410000000,10000000,30,2026-12-19T16:36:41Z'
+            'Cancel,FreeRoam,410000000,10000000,30,2026-12-19T16:36:41Z'
+            'Start,FreeRoam,500000000,10000000,30,2026-12-19T16:36:50Z'
+            'End,FreeRoam,500000000,10000000,30,2026-12-19T16:36:50Z'
+            'Start,Demanding,850000000,10000000,30,2026-12-19T16:37:25Z'
+          ) | Set-Content "$session\markers.csv"
+          @('Application,ProcessID,SwapChainAddress,TimeInQPC,MsBetweenPresents,MsGPUBusy,MsInPresentAPI'
+            for ($i=0; $i -lt 95000; $i+=$gap) {
+              $gap = if ($i -lt 40000) { 40 } elseif ($i -lt 50000) { 10 } elseif ($i -lt 80000) { 100 } else { 50 }
+              "vodka.exe,7,0x1,$($i*10000),$gap,10,5"
+            }
+          ) | Set-Content "$session\continuous.csv"
+          & .\Test14.ps1 Collect
+          $last = Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter 'Patrick-Test14-Results-*.zip' | Sort-Object Name | Select-Object -Last 1
+          Expand-Archive $last.FullName "$env:RUNNER_TEMP\marked"
+          $sc = @(Import-Csv "$env:RUNNER_TEMP\marked\all-scenes.csv" | Sort-Object Scene)
+          if ($sc.Count -ne 3 -or $sc[0].Complete -ne 'False' -or $sc[1].AverageFPS -ne 10 -or $sc[2].AverageFPS -ne 25 -or $sc[1].Complete -ne 'True' -or $sc[2].MemorySamples -ne 60) { throw 'Marked split incorrect' }
+          if (!(Test-Path "$env:RUNNER_TEMP\marked\continuous.csv") -or !(Test-Path "$env:RUNNER_TEMP\marked\markers.csv")) { throw 'Missing original timeline' }
+          $markCode = Get-Content .\Mark-Patrick-Test14.ps1 -Raw
+          $cs = [regex]::Match($markCode,'(?s)using System;.*?\r?\n\}').Value
+          Add-Type -TypeDefinition $cs
+          if ([PatrickSceneKeys]::Register() -ne -1) { throw 'Hotkey registration failed' }
+          try { if ([PatrickSceneKeys]::Next() -ne -1) { throw 'Unexpected pending key' } }
+          finally { [PatrickSceneKeys]::Close() }
           'changed' | Set-Content "$runtime\vodka.exe"
           try { & .\Test14.ps1 Run -GameExe "$base\vodka.exe"; throw 'Accepted changed executable' }
           catch { if ($_.Exception.Message -notmatch 'hash mismatch') { throw } }
