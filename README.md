@@ -1,8 +1,8 @@
 # Patrick-RDNA1
 
-**[Test 14 setup and complete testing guide](README-TEST14.md)**
+**[Test 15 setup and testing guide](README-TEST15.md)**
 
-On `patrick-test14`, use [the eight benchmark commands](README-TEST14.md#3-run-one-profile-at-a-time) after warmup. PresentMon starts automatically and the launcher saves a Desktop ZIP on exit. See [results and recovery](README-TEST14.md#4-save-and-check-results) or [technical notes](docs/TEST-14-MEMORY.md).
+On `patrick-test15`, open **Play-Test15.cmd** once for warmup, then again for a measured Fit run. PresentMon records automatically. Exit the game to save the profile-labeled Desktop ZIP. [VRAM and lighting investigation](docs/TEST-15-MEMORY.md) · [Previous Test 14 instructions](README-TEST14.md)
 
 Patrick-RDNA1 is an experimental RDNA1-focused derivative built substantially on **VODKA NoMesh** (now continued as **Vodka Legacy**), which itself builds on **VODKA** and **LARP**. The NoMesh legacy-GPU compatibility work was created and is maintained by **cgz12345**. Patrick incorporates and packages this community work; it is not a from-scratch implementation of the compatibility runtime or mesh-shader emulation. It is not a from-scratch implementation of an Xbox Series compatibility layer. Most of the underlying runtime, graphics, shader-translation, and compatibility work was created by the upstream developers and contributors credited below.
 
@@ -118,7 +118,8 @@ The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/ac
 
 ## Current development status
 
-- [Test 14](README-TEST14.md) compares Reserve with the Async control on the same runtime. Gameplay validation is pending.
+- [Test 15](README-TEST15.md) targets memory headroom and mesh cost. Target-card results are pending.
+- [Test 14](README-TEST14.md) still exceeded the sampled local budget in all eight profiles.
 - [Test 9](README-TEST9.md) and [Test 8](README-TEST8.md) remain available for historical comparisons.
 - **Benchmark history:** [Tests 1–9 index](docs/benchmarks/README.md).
 
