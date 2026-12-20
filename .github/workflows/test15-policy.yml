@@ -19,7 +19,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $verify = Join-Path $env:RUNNER_TEMP "test15-policy"
           git worktree add --detach $verify 76a014c957c2174b02c546d2334a43ddb7659dd6
-          if ($LASTEXITCODE) { throw 'Test 13 base unavailable' }
+          if ($LASTEXITCODE) { throw 'Test 14 base unavailable' }
           Set-Location $verify
           git read-tree -u --reset $env:GITHUB_SHA
           if ($LASTEXITCODE) { throw 'Failed to stage candidate changes in the temporary checkout' }

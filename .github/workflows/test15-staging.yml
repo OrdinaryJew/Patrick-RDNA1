@@ -77,6 +77,7 @@ jobs:
           $env:LARP_MESH_EMU_COMPACT='0'
           $original = (Get-FileHash "$base\data\settings.ini").Hash
           $env:LARP_DRAW_SCALE = '1.25'
+          $env:LARP_DATA_DIR = 'prior-profile'
           foreach ($profileName in 'Fit','Quality','Control','StockLight','NoAmbient','Trace','Lean','Safe') {
             & .\Test15.ps1 Run -ManualCapture -GameExe "$base\vodka.exe" -Tuning $profileName
             $latest = Get-ChildItem "$runtime\logs\patrick-test15-profile-*.txt" | Sort-Object Name -Descending | Select-Object -First 1
@@ -85,13 +86,13 @@ jobs:
             $scale = switch ($profileName) { 'Lean' {'0.40'} 'Quality' {'0.80'} 'Control' {''} default {'0.60'} }
             $res = if ($profileName -in @('Quality','Control')) { '1664x936' } else { '1280x720' }
             $spill = if (!$fit) {128} elseif ($profileName -eq 'Lean') {512} else {384}
-            foreach ($flag in @("Tuning=$profileName","PATRICK_SHARED=$fit","PATRICK_SOFT_POOL=$fit","PATRICK_SPILL_MB=$spill","LARP_TEXTURE_DETAIL=$(if($profileName -eq 'Control'){1}else{2})","LARP_DRAW_SCALE=$scale","LARP_RESOLUTION=$res","LARP_MESH_PRUNE_OUTPUTS=$($fit*2)","LARP_CARD_TIMES=$([int]($profileName -eq 'Trace'))","LARP_AMBIENT=$(if($profileName -eq 'NoAmbient'){'0'})","LARP_PS_KEEP_WATERFALL=1","LARP_TEXTURE_ASYNC_UPLOAD=1","LARP_MESH_EMU_INDEXED=1","LARP_MESH_EMU_COMPACT=1","LARP_STREAM_TOTAL_CAP=0","PATRICK_RING12=0")) {
+            foreach ($flag in @("Tuning=$profileName","PATRICK_SHARED=$fit","PATRICK_SOFT_POOL=$fit","PATRICK_SPILL_MB=$spill","LARP_TEXTURE_DETAIL=$(if($profileName -eq 'Control'){1}else{2})","LARP_DRAW_SCALE=$scale","LARP_RESOLUTION=$res","LARP_MESH_PRUNE_OUTPUTS=$($fit*2)","LARP_CARD_TIMES=$([int]($profileName -eq 'Trace'))","LARP_AMBIENT=$(if($profileName -eq 'NoAmbient'){'0'})","LARP_PS_KEEP_WATERFALL=1","LARP_TEXTURE_ASYNC_UPLOAD=1","LARP_MESH_EMU_INDEXED=1","LARP_MESH_EMU_COMPACT=1","LARP_STREAM_TOTAL_CAP=0","PATRICK_RING12=0","LARP_DATA_DIR=$runtime\data","LARP_FRAME_GENERATION=off")) {
               if ($manifest -notcontains $flag) { throw "$profileName missing $flag" }
             }
             $effective = Get-ChildItem "$runtime\logs\effective-*.ini" | Sort-Object Name -Descending | Select-Object -First 1
             $low = @(Select-String -Path $effective.FullName -Pattern '= low$')
             if ($low.Count -ne $(if($fit -and $profileName -ne 'StockLight'){5}else{0})) { throw "Lighting overrides failed for $profileName" }
-            if ((Get-FileHash "$runtime\data\settings.ini").Hash -ne $original -or $env:LARP_DRAW_SCALE -ne '1.25') { throw 'Did not restore settings' }
+            if ((Get-FileHash "$runtime\data\settings.ini").Hash -ne $original -or $env:LARP_DRAW_SCALE -ne '1.25' -or $env:LARP_DATA_DIR -ne 'prior-profile') { throw 'Did not restore settings' }
           }
           if ($env:LARP_MESH_EMU_COMPACT -ne '0') { throw 'Mesh environment leaked' }
           @('2026-12-19T16:36:13.395093Z INFO P10V1|60|6900|6500|6455|5870|384|3900|3977|4|0|||2|103||40|44|0|0|541|0|90|16|14137|1815|149|816|0|0|0|0|Geometry:1146|END') | Set-Content -Encoding Unicode "$runtime\logs\larp-fixture.log"
@@ -198,6 +199,10 @@ jobs:
           if ([PatrickSceneKeys]::Register() -ne -1) { throw 'Hotkey registration failed' }
           try { if ([PatrickSceneKeys]::Next() -ne -1) { throw 'Unexpected pending key' } }
           finally { [PatrickSceneKeys]::Close() }
+          'param($Console,$ShadowMode,$GameExe) throw "fixture crash"' | Set-Content "$runtime\Launch-LARP-NoMesh.ps1"
+          try { & .\Test15.ps1 Run -ManualCapture -GameExe "$base\vodka.exe"; throw 'Missed launch failure' }
+          catch { if ($_.Exception.Message -notmatch 'fixture crash') { throw } }
+          if ((Get-FileHash "$runtime\data\settings.ini").Hash -ne $original -or $env:LARP_DATA_DIR -ne 'prior-profile') { throw 'Failed to restore after launcher error' }
           'changed' | Set-Content "$runtime\vodka.exe"
           try { & .\Test15.ps1 Run -ManualCapture -GameExe "$base\vodka.exe"; throw 'Accepted changed executable' }
           catch { if ($_.Exception.Message -notmatch 'hash mismatch') { throw } }

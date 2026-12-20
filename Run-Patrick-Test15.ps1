@@ -37,6 +37,12 @@ if (-not $manifestBuildId.Success -or $manifestBuildId.Groups[1].Value.Trim() -n
 $settingsRoot = Join-Path $RuntimeRoot 'data'
 $settings = Get-ChildItem -LiteralPath $settingsRoot -Filter 'settings.ini' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $settings) { throw 'settings.ini not found; no settings were changed.' }
+$backup = Join-Path $RuntimeRoot 'test15-settings-before.ini'
+if (Test-Path -LiteralPath $backup) {
+    Copy-Item -LiteralPath $settings.FullName -Destination (Join-Path $RuntimeRoot ("interrupted-" + [guid]::NewGuid().ToString('N') + ".ini"))
+    Copy-Item -LiteralPath $backup -Destination $settings.FullName -Force
+    Remove-Item -LiteralPath $backup
+}
 $textureLines = @(Get-Content $settings.FullName | Where-Object { $_ -match '^\s*texture_detail\s*=' })
 if ($textureLines.Count -ne 1 -or $textureLines[0] -notmatch '^\s*texture_detail\s*=\s*1 level down\s*$') {
     throw 'Test 15 requires the Test 6 baseline: exactly one texture_detail = 1 level down setting. No settings were changed.'
@@ -50,8 +56,16 @@ $lean = $Tuning -eq 'Lean'
 $safe = $Tuning -eq 'Safe'
 $fit = !$control -and !$safe
 $lowTargets = $fit -and $Tuning -ne 'StockLight'
-$reserve = $true
 $values = @{
+    LARP_DATA_DIR=$settingsRoot
+    LARP_CACHE_DIR=(Join-Path $RuntimeRoot 'cache')
+    LARP_HOME=$RuntimeRoot
+    LARP_GAME_DIR=$null
+    LARP_SHADER_REPLACE=(Join-Path $RuntimeRoot 'shader-replace')
+    LARP_FSR_PATH=$null
+    LARP_FRAME_GENERATION='off'
+    LARP_UPSCALER='fsr'
+    LARP_SKIP_SHADOW_MESH='0'
     PATRICK_RESERVE='1'
     PATRICK_TIGHT='0'
     PATRICK_SHARED=[string][int]$fit
@@ -82,7 +96,7 @@ $values = @{
     LARP_HITCH_MS='100'
     LARP_HAIR_TILE_SHADOWS='on'
     LARP_PS_KEEP_WATERFALL='1'
-    LARP_STREAM_PRESSURE_MARGIN_PCT=$(if ($reserve) {'13'} else {'9'})
+    LARP_STREAM_PRESSURE_MARGIN_PCT='13'
     LARP_MESH_EMU_INDEXED=$(if ($MeshMode -eq 'Indexed') {'1'} else {'0'})
     LARP_MESH_EMU_COMPACT=$(if ($MeshMode -eq 'Indexed') {'1'} else {'0'})
     LARP_MESH_EMU_BATCH='1'
@@ -90,7 +104,7 @@ $values = @{
     LARP_MESH_SCOPED_BARRIERS='1'
     LARP_PLACED_UNMAP_EVICT='1'
     LARP_COPY_SLAB_REUSE='1'
-    LARP_TEX_BLOCK_MB=$(if ($reserve) {'8'} else {'16'})
+    LARP_TEX_BLOCK_MB='8'
     LARP_COPY_SLAB='1'
     PATRICK_ADAPTIVE='1'
     PATRICK_COPY_REUSE='1'
@@ -155,6 +169,7 @@ try {
     Write-Host 'Patrick Test 15 - Vodka 0.8.0 development candidate' -ForegroundColor Cyan
     Write-Host "Test 15 $Tuning | output $($values.LARP_RESOLUTION) | texture drop $($values.LARP_TEXTURE_DETAIL) | draw scale $($values.LARP_DRAW_SCALE)"
     if ($Tuning -eq 'NoAmbient') { Write-Warning 'Lighting isolation only. Indirect light and reflection fallback disabled.' }
+    if ($lowTargets) { Write-Host 'Graphics overrides apply to this run. In-game settings changes will be reverted on exit.' }
     if ($fit) { Write-Host "Upload admission ceiling $($values.PATRICK_SPILL_MB) MiB. Full shadow mesh draws retained." }
     Write-Host "GPU timestamp timing: $(if($GpuTiming){'enabled (diagnostic overhead; use only for a separate timing run)'}else{'off for the primary performance run'})"
     Write-Host "Profile manifest: $manifest" -ForegroundColor Yellow
@@ -165,12 +180,6 @@ try {
     $exitCode=0
     # A launch-time edit of the isolated Test 15 settings copy. Restore
     # exact bytes even if the launcher throws. Keep the effective file.
-    $backup = Join-Path $RuntimeRoot 'test15-settings-before.ini'
-    if (Test-Path -LiteralPath $backup) {
-        Copy-Item -LiteralPath $settings.FullName -Destination (Join-Path $logDir "interrupted-$stamp.ini")
-        Copy-Item -LiteralPath $backup -Destination $settings.FullName -Force
-        Remove-Item -LiteralPath $backup
-    }
     try {
         if ($lowTargets) {
             $body = [IO.File]::ReadAllText($settings.FullName)
