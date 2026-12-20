@@ -1,15 +1,25 @@
 diff --git a/crates/larp-gpu/src/cardmem.rs b/crates/larp-gpu/src/cardmem.rs
-index f1aaff2..af37320 100644
+index f1aaff2..3aed5c1 100644
 --- a/crates/larp-gpu/src/cardmem.rs
 +++ b/crates/larp-gpu/src/cardmem.rs
-@@ -293,6 +293,14 @@ fn test10_probe(frame: u64, f: Figures, used: u64, budget: u64, level: u32, refu
+@@ -282,7 +282,8 @@ fn test10_probe(frame: u64, f: Figures, used: u64, budget: u64, level: u32, refu
+         u64::from(trim_idle())].map(|n| n.to_string()).join("|");
+     // The OS usage and allocator snapshots are asynchronous. Report both
+     // sides of the gap instead of treating a negative difference as zero usage.
+-    let tracked = a.total(crate::hostmem::Place::Card);
++    let mesh_bytes = crate::hostmem::mesh_bytes();
++    let tracked = a.total(crate::hostmem::Place::Card).saturating_add(mesh_bytes);
+     let tex = crate::texheap::block_usage();
+     let [medium, targets, small, large, huge] = tex.as_ref()
+         .map(|(_, pools)| pool_free_mb(*pools)).unwrap_or_default();
+@@ -293,6 +294,14 @@ fn test10_probe(frame: u64, f: Figures, used: u64, budget: u64, level: u32, refu
          u64::from(tex.is_some()), medium, targets, small, large, huge, crate::texheap::trimmed_kib(),
          valid, sparse_low, old, resting, pending, released, scratch, slots, flushes, draws,
          scoped, global, elided, crate::host::now_ms()].map(|n| n.to_string()).join("|");
 +    let mut report = crate::pager::retry_stats().to_vec();
 +    report.extend(crate::mesh_emu::mesh_demand());
 +    report.extend(crate::pieces::placement_sample());
-+    report.push(a.pools[crate::hostmem::Pool::MeshScratch as usize][crate::hostmem::Place::Card as usize] >> 10);
++    report.push(mesh_bytes >> 10);
 +    report.push(GROW_SKIPPED.load(Relaxed));
 +    report.push(crate::pager::space_refusals());
 +    let packet = report.iter().map(u64::to_string).collect::<Vec<_>>().join("|");
@@ -17,7 +27,7 @@ index f1aaff2..af37320 100644
      tracing::info!("P12V1|{frame}|{detail}|END");
      tracing::info!("P11V1|{frame}|{fields}|END");
      tracing::info!(
-@@ -1004,10 +1012,38 @@ pub fn texture_drop_status() -> String {
+@@ -1004,10 +1013,38 @@ pub fn texture_drop_status() -> String {
      }
  }
  
@@ -58,7 +68,7 @@ index f1aaff2..af37320 100644
      ok
  }
 diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index 0134cac..7fa0a5a 100644
+index 0134cac..dfe8c7c 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
 @@ -11062,6 +11062,9 @@ impl Host {
@@ -66,45 +76,64 @@ index 0134cac..7fa0a5a 100644
                  .ok()?;
          }
 +        if let Some(resource) = &buffer {
-+            crate::hostmem::committed(crate::hostmem::Pool::MeshScratch, &heap, resource);
++            crate::hostmem::mesh_buffer(resource, size);
 +        }
          buffer
      }
  
 diff --git a/crates/larp-gpu/src/hostmem.rs b/crates/larp-gpu/src/hostmem.rs
-index 8f1e6b1..5948b71 100644
+index 8f1e6b1..f4e3b15 100644
 --- a/crates/larp-gpu/src/hostmem.rs
 +++ b/crates/larp-gpu/src/hostmem.rs
-@@ -99,10 +99,12 @@ pub(crate) enum Pool {
-     /// (`crate::poolheap`); without sharing those copies are with the
-     /// texture objects and the title memory copies.
-     AliasPool,
-+    /// Committed scratch created outside the placed buffer allocator.
-+    MeshScratch,
+@@ -287,12 +287,28 @@ pub(crate) fn piece_back(pool: Pool, place: Place, bytes: u64) {
+ 
+ /// Counts `bytes` at `place` into `pool` until the host destroys `object`.
+ fn tag(object: &ID3D12Object, pool: Pool, place: Place, bytes: u64) {
+-    let tag = Box::into_raw(Box::new(Tag { methods: &METHODS, refs: AtomicU32::new(1), pool, place, bytes }));
++    tag_impl(object, pool, place, bytes, false);
++}
++
++// Mesh scratch has a separate lifetime counter and is included once in
++// the Test 13 local total. Do not alter the pool classes used by policy.
++static MESH: AtomicU64 = AtomicU64::new(0);
++
++pub(crate) fn mesh_bytes() -> u64 {
++    MESH.load(Ordering::Relaxed)
++}
++
++pub(crate) fn mesh_buffer(resource: &ID3D12Resource, size: u64) {
++    tag_impl(resource, Pool::Bind, Place::Card, size.max(1).next_multiple_of(64 << 10), true);
++}
++
++fn tag_impl(object: &ID3D12Object, pool: Pool, place: Place, bytes: u64, mesh: bool) {
++    let tag = Box::into_raw(Box::new(Tag { methods: &METHODS, refs: AtomicU32::new(1), pool, place, bytes, mesh }));
+     // SAFETY: a COM object of ours, its first field its method table; the
+     // `IUnknown` made here owns the reference it was made with.
+     let unknown = unsafe { IUnknown::from_raw(tag.cast()) };
+     // Counted first: the host may release the tag at once on a refusal.
+-    add(pool, place, bytes);
++    if mesh { MESH.fetch_add(bytes, Ordering::Relaxed); } else { add(pool, place, bytes); }
+     // SAFETY: a plain call on a live object; the host takes a reference of
+     // its own and releases it when it destroys the object.
+     if let Err(e) = unsafe { object.SetPrivateDataInterface(&KEY, &unknown) } {
+@@ -313,6 +329,7 @@ struct Tag {
+     pool: Pool,
+     place: Place,
+     bytes: u64,
++    mesh: bool,
  }
  
- /// Every pool, in [`Pool`]'s order.
--pub(crate) const POOLS: [Pool; 14] = [
-+pub(crate) const POOLS: [Pool; 15] = [
-     Pool::Streamed,
-     Pool::Textures,
-     Pool::Copies,
-@@ -117,6 +119,7 @@ pub(crate) const POOLS: [Pool; 14] = [
-     Pool::ReadBack,
-     Pool::Diagnostics,
-     Pool::AliasPool,
-+    Pool::MeshScratch,
- ];
- const N: usize = POOLS.len();
- 
-@@ -138,6 +141,7 @@ impl Pool {
-             Pool::ReadBack => "read-backs",
-             Pool::Diagnostics => "diagnostics",
-             Pool::AliasPool => "alias pool, shared",
-+            Pool::MeshScratch => "mesh scratch",
+ #[repr(C)]
+@@ -355,7 +372,8 @@ impl Tag {
+         if left == 0 {
+             // SAFETY: the last reference: made by `Box::into_raw` in `tag`.
+             let tag = unsafe { Box::from_raw(this.cast::<Tag>()) };
+-            sub(tag.pool as usize, tag.place as usize, tag.bytes);
++            if tag.mesh { MESH.fetch_sub(tag.bytes, Ordering::Relaxed); }
++            else { sub(tag.pool as usize, tag.place as usize, tag.bytes); }
          }
+         left
      }
- }
 diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
 index 1b94b9e..408ffe1 100644
 --- a/crates/larp-gpu/src/mesh_emu.rs
