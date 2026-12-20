@@ -1,0 +1,282 @@
+diff --git a/crates/larp-gpu/src/ambient.rs b/crates/larp-gpu/src/ambient.rs
+index 9ae4416..0724e81 100644
+--- a/crates/larp-gpu/src/ambient.rs
++++ b/crates/larp-gpu/src/ambient.rs
+@@ -497,8 +497,9 @@ RWStructuredBuffer<float4> points : register(u2);
+ #define SNAP_META (SHARES + 25 * CELLS)
+ #define HIST_META (SNAP_META + 6)
+ #define SNAP_DEPTH (HIST_META + 6)
+-#define HIST_DEPTH (SNAP_DEPTH + HX * HY)
+-#define TRACE (HIST_DEPTH + HX * HY)
++#define DEPTH_WORDS ((HX / 4) * HY)
++#define HIST_DEPTH (SNAP_DEPTH + DEPTH_WORDS)
++#define TRACE (HIST_DEPTH + DEPTH_WORDS)
+ #define MEAN_META (TRACE + TX * TY)
+ #define CLUSTERS (CELLS / 4)
+ #define CLUSTER_POS (MEAN_META + 4)
+@@ -804,7 +805,7 @@ void world_reflect(uint3 at:SV_DispatchThreadID) {
+ [RootSignature(RS)]
+ [numthreads(8, 8, 1)]
+ void snapshot(uint3 id : SV_DispatchThreadID) {
+-    if (id.x >= HX || id.y >= HY) return;
++    if (id.x >= HX / 4 || id.y >= HY) return;
+     if (id.x == 0 && id.y == 0) {
+         cells[SNAP_META] = float4(asfloat(frame_lo), asfloat(frame_hi), float(camera_valid), camera_near);
+         cells[SNAP_META + 1] = float4(camera_tan, camera_far, camera_aspect, 0);
+@@ -814,9 +815,15 @@ void snapshot(uint3 id : SV_DispatchThreadID) {
+         cells[SNAP_META + 5] = camera_at;
+     }
+     if (camera_valid == 0) return;
+-    int2 p = int2((float2(id.xy) + 0.5) / float2(HX, HY) * float2(width, height));
+-    float z = camera_seen(p).z;
+-    cells[SNAP_DEPTH + id.y * HX + id.x] = float4(z, 0, 0, 0);
++    // Each thread owns one complete float4. No read-modify-write race,
++    // and no change to the original sample locations or depth precision.
++    float4 depths;
++    [unroll] for (uint k = 0; k < 4; ++k) {
++        uint2 texel = uint2(id.x * 4 + k, id.y);
++        int2 p = int2((float2(texel) + 0.5) / float2(HX, HY) * float2(width, height));
++        depths[k] = camera_seen(p).z;
++    }
++    cells[SNAP_DEPTH + id.y * (HX / 4) + id.x] = depths;
+ }
+ #endif
+ 
+@@ -824,7 +831,7 @@ void snapshot(uint3 id : SV_DispatchThreadID) {
+ [RootSignature(RS)]
+ [numthreads(8, 8, 1)]
+ void link_history(uint3 id : SV_DispatchThreadID) {
+-    if (id.x >= HX || id.y >= HY) return;
++    if (id.x >= HX / 4 || id.y >= HY) return;
+     float4 saved = cells[SNAP_META];
+     float4 proj = cells[SNAP_META + 1];
+     bool valid = camera_valid != 0 && saved.z == 1.0 &&
+@@ -839,7 +846,7 @@ void link_history(uint3 id : SV_DispatchThreadID) {
+         cells[HIST_META] = float4(saved.xy, valid ? 1.0 : 0.0, saved.w);
+         for (uint i = 1; i < 6; ++i) cells[HIST_META + i] = cells[SNAP_META + i];
+     }
+-    if (valid) cells[HIST_DEPTH + id.y * HX + id.x] = cells[SNAP_DEPTH + id.y * HX + id.x];
++    if (valid) cells[HIST_DEPTH + id.y * (HX / 4) + id.x] = cells[SNAP_DEPTH + id.y * (HX / 4) + id.x];
+ }
+ #endif
+ 
+@@ -881,7 +888,7 @@ float4 trace_hit(float3 origin, float3 ray, float first,
+                                   -old.y / (old.z * old_projection.x)) * 0.5 + 0.5;
+             if (any(old_uv < 0.0) || any(old_uv >= 1.0)) return 0;
+             uint2 old_texel = min(uint2(old_uv * float2(HX, HY)), uint2(HX-1, HY-1));
+-            float old_z = cells[HIST_DEPTH + old_texel.y * HX + old_texel.x].x;
++            float old_z = cells[HIST_DEPTH + old_texel.y * (HX / 4) + old_texel.x / 4][old_texel.x & 3u];
+             if (!finite1(old_z) || old_z <= 0 || old_z >= 1000 ||
+                 abs(old_z - old.z) >= 0.05 + 0.035 * old.z) return 0;
+             uint2 cell = min(uint2(old_uv * float2(CX, CY)), uint2(CX-1, CY-1));
+@@ -1537,7 +1544,7 @@ const LEAST: usize = 13;
+ 
+ /// Bytes of the cells' buffer and of the points'.
+ const CELLS: u64 = 64 * 36;
+-const CELL_BYTES: u64 = (2 * CELLS + 1 + 25 * CELLS + 12 + 2 * 320 * 180 + 80 * 45 + 4 + 2 * (CELLS / 4) + 2 * CELLS + 1 + 12 + 2 * CELLS + 3 + 8 + 80 * 45 + 160 * 90) * 16;
++const CELL_BYTES: u64 = (2 * CELLS + 1 + 25 * CELLS + 12 + 2 * (320 / 4) * 180 + 80 * 45 + 4 + 2 * (CELLS / 4) + 2 * CELLS + 1 + 12 + 2 * CELLS + 3 + 8 + 80 * 45 + 160 * 90) * 16;
+ // Includes the readiness element at POINTS_READY in the shaders.
+ const POINT_BYTES: u64 = (160 * 90 * 3 + 1) * 16;
+ 
+@@ -1740,6 +1747,20 @@ fn make(device: &ID3D12Device, buffer: impl Fn(u64) -> Option<ID3D12Resource>) -
+ 
+ static PASS: OnceLock<Option<Pass>> = OnceLock::new();
+ 
++#[test]
++fn test15_light_history_layout() {
++    let mut visited = vec![false; 320 * 180];
++    for y in 0..180 {
++        for x in 0..320 {
++            let lane = 4 * (y * 80 + x / 4) + (x & 3);
++            assert_eq!(lane, y * 320 + x);
++            assert!(!std::mem::replace(&mut visited[lane], true));
++        }
++    }
++    assert!(visited.into_iter().all(|x| x));
++    assert_eq!(CELL_BYTES + POINT_BYTES, 2659488);
++}
++
+ fn build() -> Option<Pass> {
+     let host = host()?;
+     // Readiness starts at zero in fresh committed buffers.
+@@ -2335,7 +2356,7 @@ pub(crate) fn after(list: &HostList, role: Role, views: &Views) -> bool {
+                 if let Some(w) = &pass.world { run(&w.update, 1, 1, 1); }
+                 if let Some(h) = hybrid {
+                     if words[17] != 0 {
+-                        run(&h.link, 40, 23, 1);
++                        run(&h.link, 10, 23, 1);
+                     } else {
+                         run(&h.link, 1, 1, 1);
+                     }
+@@ -2359,7 +2380,7 @@ pub(crate) fn after(list: &HostList, role: Role, views: &Views) -> bool {
+                 run(perf.map_or(&pass.raise, |p| &p.raise), views.size[0].div_ceil(8), views.size[1].div_ceil(8), 1);
+                 if let Some(h) = hybrid {
+                     if words[17] != 0 {
+-                        run(&h.snapshot, 40, 23, 1);
++                        run(&h.snapshot, 10, 23, 1);
+                     } else {
+                         run(&h.snapshot, 1, 1, 1);
+                     }
+diff --git a/crates/larp-gpu/src/ownedslab.rs b/crates/larp-gpu/src/ownedslab.rs
+index fc6b5b9..c5fb77c 100644
+--- a/crates/larp-gpu/src/ownedslab.rs
++++ b/crates/larp-gpu/src/ownedslab.rs
+@@ -757,9 +757,37 @@ pub(crate) fn spill_stats() -> [u64; 2] {
+     [SHARED_ADMITTED.load(Relaxed) >> 10, SHARED_FAILED.load(Relaxed)]
+ }
+ 
++// The limit is cumulative. Never reclaim admission credits from a live
++// upload or migrate an existing resource between memory domains.
++fn spill_cap() -> u64 {
++    static CAP: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
++    *CAP.get_or_init(|| match std::env::var("PATRICK_SPILL_MB").as_deref() {
++        Ok("384") => 384 << 20,
++        Ok("512") => 512 << 20,
++        _ => 128 << 20,
++    })
++}
++
++fn admit_bounded(total: u64, size: u64, cap: u64) -> Option<u64> {
++    let max = if cap > 128 << 20 { ALIGN * 4 } else { ALIGN };
++    if size == 0 || size > max || size % ALIGN != 0 { return None; }
++    total.checked_add(size).filter(|&v| v <= cap)
++}
++
++#[test]
++fn test15_upload_limits() {
++    let cap = 384 << 20;
++    assert_eq!(admit_bounded(cap - 4 * ALIGN, 4 * ALIGN, cap), Some(cap));
++    for n in [0, ALIGN - 1, ALIGN + 1, ALIGN * 5] {
++        assert_eq!(admit_bounded(0, n, cap), None);
++    }
++    assert_eq!(admit_bounded(u64::MAX, ALIGN, cap), None);
++    assert_eq!(admit_bounded(cap, ALIGN, cap), None);
++}
++
++#[cfg(test)]
+ fn admit_upload(total: u64, size: u64) -> Option<u64> {
+-    if size != ALIGN { return None; }
+-    total.checked_add(size).filter(|&v| v <= 128 << 20)
++    admit_bounded(total, size, 128 << 20)
+ }
+ 
+ #[test]
+@@ -773,12 +801,13 @@ fn test14_shared_fallback_is_bounded() {
+ pub(crate) fn shared_upload(size: u64) -> Option<(ID3D12Resource, Placed)> {
+     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+     if !*ON.get_or_init(|| std::env::var_os("PATRICK_SHARED").is_some_and(|v| v == "1"))
+-        || size != ALIGN || crate::cardmem::shared_pressure() != 0
+-        || !crate::host::shadow_ram_ok() || SHARED_ADMITTED.load(Relaxed) >= 128 << 20
++        || admit_bounded(SHARED_ADMITTED.load(Relaxed), size, spill_cap()).is_none()
++        || crate::cardmem::shared_pressure() != 0
++        || !crate::host::shadow_ram_ok()
+         || !crate::host::available_physical_ram().is_some_and(|n| n >= 6 << 30)
+         || !crate::host::available_commit_headroom().is_some_and(|n| n >= 6 << 30)
+     { return None; }
+-    SHARED_ADMITTED.fetch_update(Relaxed, Relaxed, |v| admit_upload(v, size)).ok()?;
++    SHARED_ADMITTED.fetch_update(Relaxed, Relaxed, |v| admit_bounded(v, size, spill_cap())).ok()?;
+     let made = shadow_buffer(size, true);
+     if made.is_none() {
+         SHARED_ADMITTED.fetch_sub(size, Relaxed);
+diff --git a/crates/larp-gpu/src/pager.rs b/crates/larp-gpu/src/pager.rs
+index 2e69b90..26a82c4 100644
+--- a/crates/larp-gpu/src/pager.rs
++++ b/crates/larp-gpu/src/pager.rs
+@@ -905,6 +905,19 @@ impl Locked<'_> {
+         if self.used().checked_add(bytes).is_some_and(|used| used <= self.budget()) {
+             return true;
+         }
++        if SOFT_POOL.load(Relaxed) && LOWERED.load(Relaxed) == 0 {
++            let base = ELASTIC_BASE.load(Relaxed);
++            if self.budget() < base {
++                // Under the existing pager lock, restore native admission
++                // immediately, even if rendering is paused at a load screen.
++                self.set_budget(base);
++                RECOVERY.store(120, Relaxed);
++                RETURNS.fetch_add(1, Relaxed);
++                if self.used().checked_add(bytes).is_some_and(|n| n <= base) {
++                    return true;
++                }
++            }
++        }
+         if LOWERED.load(Relaxed) != 0 && self.lend(bytes) {
+             return true;
+         }
+@@ -2687,6 +2700,45 @@ fn elastic_arm(arena: u64) {
+     let own = unsafe { (title().budget as *const u64).read_volatile() };
+     ELASTIC_BASE.store(own, Relaxed);
+     ELASTIC_MOST.store(own.max(arena), Relaxed);
++    let enabled = std::env::var_os("PATRICK_SOFT_POOL").is_some_and(|v| v == "1")
++        && ASKED.load(Relaxed) == 0 && LOWERED.load(Relaxed) == 0
++        && (3072 << 20..=4608 << 20).contains(&own)
++        && larp_shader::emit::mesh_emulation();
++    SOFT_POOL.store(enabled, Relaxed);
++    RECOVERY.store(0, Relaxed);
++    RETURNS.store(0, Relaxed);
++}
++
++static SOFT_POOL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++static RECOVERY: AtomicU64 = AtomicU64::new(0);
++static RETURNS: AtomicU64 = AtomicU64::new(0);
++
++// Lower the fitting signal only into free space. Never evict existing
++// objects. Keep a burst allowance and give requests priority over fitting.
++fn fit_pool(base: u64, budget: u64, used: u64, card: u64, target: u64, recover: bool) -> u64 {
++    if budget > base || used > budget { return budget; }
++    if recover || target == 0 || card == 0 { return base; }
++    if card.saturating_add(192 << 20) < target {
++        return base.min(budget.saturating_add(32 << 20));
++    }
++    if card <= target { return budget; }
++    let floor = (2624u64 << 20).max(used.saturating_add(128 << 20).next_multiple_of(1 << 16));
++    budget.saturating_sub(16 << 20).max(floor).min(base)
++}
++
++#[test]
++fn test15_fit_is_bounded_and_reversible() {
++    let m = 1u64 << 20;
++    let base = 3977*m;
++    let mut b = base;
++    for _ in 0..120 { b = fit_pool(base,b,2000*m,6800*m,5700*m,false); }
++    assert_eq!(b,2624*m);
++    assert_eq!(fit_pool(base,b,2600*m,6800*m,5700*m,false),2728*m);
++    assert_eq!(fit_pool(base,b,2500*m,6800*m,5700*m,true),base);
++    assert_eq!(fit_pool(base,b,2500*m,5300*m,5700*m,false),b+32*m);
++    assert_eq!(fit_pool(base,b,2500*m,5650*m,5700*m,false),b);
++    assert_eq!(fit_pool(base,base,base,6800*m,5700*m,false),base);
++    assert_eq!(fit_pool(base,base+m,base,6800*m,5700*m,false),base+m);
+ }
+ 
+ /// The elastic budget's next value: `budget` now, `base` and `most` its
+@@ -2735,12 +2787,29 @@ pub(crate) fn elastic_tick(card: u64, room: u64, target: u64, refused: u64) -> O
+         ELASTIC_CALM_FRAMES.fetch_add(1, Relaxed) + 1
+     };
+     let most = ELASTIC_MOST.load(Relaxed);
+-    let next = |used, budget| elastic_next(budget, base, most, used, refused, calm, card, room, target);
++    let soft = SOFT_POOL.load(Relaxed);
++    if soft {
++        let _ = RECOVERY.fetch_update(Relaxed, Relaxed, |n| n.checked_sub(1));
++        if calm % 120 == 1 {
++            tracing::info!(restores = RETURNS.load(Relaxed), cooldown = RECOVERY.load(Relaxed), "Patrick 15 pool fitting");
++        }
++    }
++    let next = |used, budget| {
++        if soft && budget <= base && (budget < base || refused == 0) {
++            fit_pool(base, budget, used, card, target, refused > 0 || RECOVERY.load(Relaxed) != 0)
++        } else {
++            elastic_next(budget, base, most, used, refused, calm, card, room, target)
++        }
++    };
+     let (used, budget) = title_use();
+     if next(used, budget) == budget {
+         return None;
+     }
+-    apply_elastic_step(&Locked::take(), next)
++    let locked = Locked::take();
++    if soft && locked.streaming_pause() {
++        return apply_elastic_step(&locked, |_, b| b.max(base));
++    }
++    apply_elastic_step(&locked, next)
+ }
+ 
+ // The unlocked sample only avoids taking the lock on steady frames.
