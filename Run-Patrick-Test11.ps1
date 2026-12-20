@@ -1,4 +1,4 @@
-# Launch Patrick Test 11 with diagnostic telemetry only; no graphics settings are changed.
+# Launch Patrick Test 11 with GeometryFine rendering and selectable memory policies.
 [CmdletBinding()]
 param(
     [string]$RuntimeRoot = (Join-Path $env:LOCALAPPDATA 'Patrick\Runtimes\VodkaNoMesh'),
@@ -7,7 +7,7 @@ param(
     [ValidateRange(0,1048576)][int]$StreamBudget = 0,
     [ValidateRange(0,1048576)][int]$CardBudget = 0,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
-    [ValidateSet('Balanced','Control','NoPack','NoReuse')][string]$Tuning = 'Balanced',
+    [ValidateSet('Balanced','Control','NoPack','NoReuse','Blocks32')][string]$Tuning = 'Balanced',
     [switch]$GpuTiming
 )
 $ErrorActionPreference = 'Stop'
@@ -43,7 +43,7 @@ if ($textureLines.Count -ne 1 -or $textureLines[0] -notmatch '^\s*texture_detail
 }
 
 # Diagnostic toggles carried forward from the Test 6/7 profile and supported by the pinned runtime.
-$envNames = @('LARP_ALIAS_SHARE','LARP_HOST_RAM_FLOOR_MB','LARP_NOTE_BUFFERS','LARP_CARD_TIMES','LARP_HITCH_MS','LARP_GPU_TIMING','LARP_HAIR_TILE_SHADOWS','LARP_PS_KEEP_WATERFALL','LARP_STREAM_PRESSURE_MARGIN_PCT','LARP_MESH_EMU_INDEXED','LARP_MESH_FAST','LARP_STREAM_TOTAL_CAP','LARP_SHADOW_SLABS','LARP_COPY_SLAB_BUDGET','LARP_MESH_EMU_COMPACT','LARP_MESH_ROOT_DELTA','LARP_MESH_SCOPED_BARRIERS','LARP_MESH_EMU_BATCH','LARP_PLACED_UNMAP_EVICT','LARP_COPY_SLAB_REUSE','PATRICK_ADAPTIVE_V2','PATRICK_COPY_REUSE','PATRICK_BOUNDED','LARP_POOL_PACK','LARP_UHD_PACK','LARP_COPY_SLAB','PATRICK_ADAPTIVE','PATRICK_PROBES','LARP_GEOMETRY_CHUNK_MB','LARP_GEOMETRY_FULLEST_FIRST')
+$envNames = @('LARP_ALIAS_SHARE','LARP_HOST_RAM_FLOOR_MB','LARP_NOTE_BUFFERS','LARP_CARD_TIMES','LARP_HITCH_MS','LARP_GPU_TIMING','LARP_HAIR_TILE_SHADOWS','LARP_PS_KEEP_WATERFALL','LARP_STREAM_PRESSURE_MARGIN_PCT','LARP_MESH_EMU_INDEXED','LARP_MESH_FAST','LARP_STREAM_TOTAL_CAP','LARP_SHADOW_SLABS','LARP_COPY_SLAB_BUDGET','LARP_MESH_EMU_COMPACT','LARP_MESH_ROOT_DELTA','LARP_MESH_SCOPED_BARRIERS','LARP_MESH_EMU_BATCH','LARP_PLACED_UNMAP_EVICT','LARP_COPY_SLAB_REUSE','PATRICK_ADAPTIVE_V2','PATRICK_COPY_REUSE','PATRICK_BOUNDED','LARP_POOL_PACK','LARP_UHD_PACK','LARP_COPY_SLAB','LARP_TEX_BLOCK_MB','PATRICK_ADAPTIVE','PATRICK_PROBES','LARP_GEOMETRY_CHUNK_MB','LARP_GEOMETRY_FULLEST_FIRST')
 $values = @{
     LARP_ALIAS_SHARE='1'
     LARP_HOST_RAM_FLOOR_MB='768'
@@ -60,6 +60,7 @@ $values = @{
     LARP_MESH_SCOPED_BARRIERS='0'
     LARP_PLACED_UNMAP_EVICT='1'
     LARP_COPY_SLAB_REUSE='1'
+    LARP_TEX_BLOCK_MB=$(if ($Tuning -in @('Control','Blocks32')) {'32'} else {'16'})
     LARP_COPY_SLAB='1'
     PATRICK_ADAPTIVE='1'
     PATRICK_COPY_REUSE=$(if ($Tuning -in @('Control','NoReuse')) {'0'} else {'1'})

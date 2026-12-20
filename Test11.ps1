@@ -7,7 +7,7 @@ param(
     [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),
     [string]$PresentMon,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
-    [ValidateSet('Balanced','Control','NoPack','NoReuse')][string]$Tuning = 'Balanced'
+    [ValidateSet('Balanced','Control','NoPack','NoReuse','Blocks32')][string]$Tuning = 'Balanced'
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'

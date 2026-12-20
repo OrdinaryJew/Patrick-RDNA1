@@ -70,14 +70,20 @@ jobs:
           if ($mem.Scope -ne 'capture' -or $mem.Samples -ne 1 -or $mem.AtBudgetPct -ne 100) { throw 'VRAM summary failed' }
           if (!(Select-String -Quiet -Path "$env:RUNNER_TEMP\check\capture-validation.txt" -Pattern 'MalformedProbes=1')) { throw 'Corrupt row not flagged' }
           $env:LARP_MESH_EMU_COMPACT='0'
-          & .\Test11.ps1 Run -GameExe "$base\vodka.exe" -Tuning Control
+          function Check-Profile([string]$profileName,[int]$block,[int]$adaptive,[int]$pack,[int]$reuse) {
+            & .\Test11.ps1 Run -GameExe "$base\vodka.exe" -Tuning $profileName
+            $latest = Get-ChildItem "$runtime\logs\patrick-test11-profile-*.txt" | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+            $manifest = Get-Content $latest.FullName
+            foreach ($flag in @("Tuning=$profileName","LARP_TEX_BLOCK_MB=$block","PATRICK_ADAPTIVE_V2=$adaptive","PATRICK_COPY_REUSE=$reuse","PATRICK_BOUNDED=$pack","LARP_POOL_PACK=$pack","LARP_GEOMETRY_CHUNK_MB=1","PATRICK_ADAPTIVE=1","LARP_MESH_ROOT_DELTA=0")) {
+              if ($manifest -notcontains $flag) { throw "$profileName missing $flag" }
+            }
+          }
+          Check-Profile Balanced 16 1 1 1
+          Check-Profile Blocks32 32 1 1 1
+          Check-Profile NoReuse 16 1 1 0
+          Check-Profile NoPack 16 1 0 1
+          Check-Profile Control 32 0 0 0
           if ($env:LARP_MESH_EMU_COMPACT -ne '0') { throw 'Mesh environment leaked' }
-          if (!(Select-String -Quiet -Path "$runtime\logs\patrick-test11-profile-*.txt" -Pattern 'PATRICK_ADAPTIVE_V2=0')) { throw 'Control failed' }
-          & .\Test11.ps1 Run -GameExe "$base\vodka.exe" -Tuning NoPack
-          if (!(Select-String -Quiet -Path "$runtime\logs\patrick-test11-profile-*.txt" -Pattern 'LARP_POOL_PACK=0')) { throw 'NoPack profile failed' }
-          & .\Test11.ps1 Run -GameExe "$base\vodka.exe" -Tuning NoReuse
-          if (!(Select-String -Quiet -Path "$runtime\logs\patrick-test11-profile-*.txt" -Pattern 'PATRICK_COPY_REUSE=0')) { throw 'NoReuse profile failed' }
-          # Validate the clock boundaries and missing values independently of the wrapped partial capture.
           @('2026-12-19T16:36:13.395093Z INFO P10V1|60|6900|6500|6455|5870|384|3900|3977|4|0|||2|103||40|44|0|0|541|0|90|16|14137|1815|149|816|0|0|0|0|Geometry:1146|END') | Set-Content -Encoding Unicode "$runtime\logs\larp-fixture.log"
           @('CaptureStartUTC=2026-12-19T16:36:10Z','CaptureEndUTC=2026-12-19T16:46:10Z') | Set-Content "$runtime\capture-clock.txt"
           @('Application,ProcessID,SwapChainAddress,TimeInMs,MsBetweenPresents'
