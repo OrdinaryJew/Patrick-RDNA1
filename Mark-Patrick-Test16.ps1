@@ -166,13 +166,15 @@ try {
 } finally {
     [PatrickSceneKeys]::Close()
     if ($pm) {
+        $forced=$false
         if (!$pm.WaitForExit(3000)) {
             & $PresentMon --session_name $trace --terminate_existing_session | Out-Null
-            if (!$pm.WaitForExit(7000)) { $pm.Kill() }
+            if (!$pm.WaitForExit(7000)) { $forced=$true; $pm.Kill() }
         }
         $pm.WaitForExit()
         $exitCode=$pm.ExitCode
         $pm.Dispose()
-        if ($exitCode -ne 0) { Write-Warning "PresentMon exited with code $exitCode. Retaining data." }
+        @("PresentMonExit=$exitCode","ForcedStop=$forced","EndedUTC=$([datetime]::UtcNow.ToString('o'))") | Set-Content (Join-Path $Session 'capture-status.txt') -Encoding ASCII
+        if ($exitCode -ne 0 -or $forced) { Write-Warning "PresentMon exited with code $exitCode. Retaining data." }
     }
 }
