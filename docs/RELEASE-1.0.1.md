@@ -36,6 +36,8 @@ Local output: Patrick.exe, Patrick.exe.sha256 (maintainer integrity record), REL
 
 ## Automated package verification
 
+**Final launcher patch:** [Windows desktop package validation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50742435917) and [profile/source policy checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50742436032) passed at commit `a8e66b6756e712f84f7c0fd27f4b1b28bcc55c96`. Windows PowerShell parsing, log naming/collision fixtures, WPF compilation, the hidden shader worker success/error fixtures, pinned archive verification, publish, clean installation, second launch and final EXE checksum all passed. The [inherited strict CI](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50742435905) failed in the unbundled Victory GPU crate on 10 Clippy diagnostics; later workspace tests were skipped. The remaining release gate is the maintainer's real GPU/interactive smoke test of the final rebuilt launcher.
+
 The corrected [Windows package validation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50725840524) downloaded and verified both archives, compiled the active WPF project, published Patrick.exe, checked the clean install and second launch without game files, and verified the final EXE checksum. [Profile fixture checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50725166038) passed for all runtime profiles and persistent settings. The inherited, unbundled Victory workspace's strict CI reported further unrelated Clippy diagnostics (including raw pointer API and enum-size issues); it remains a separate outstanding maintenance task. Do not treat the desktop validation as actual GPU gameplay testing.
 
 ## Before publishing

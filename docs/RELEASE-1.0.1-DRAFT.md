@@ -40,7 +40,7 @@ Windows 11 x64, Direct3D 12-capable GPU, [AMD drivers](https://www.amd.com/en/su
 
 ## Known limitations
 
-Experimental release: 512 MiB headroom and demanding-scene FPS targets not consistently met; descriptor, ambient, indirect execution and ray-tracing capability warnings remain. Shader status is a preparation receipt, not exhaustive cache validation. Long soak and other GPU validation outstanding. Inherited Victory Clippy CI remains failing; the final launcher-only package must pass desktop validation before publication. No game assets included.
+Experimental release: 512 MiB headroom and demanding-scene FPS targets not consistently met; descriptor, ambient, indirect execution and ray-tracing capability warnings remain. Shader status is a preparation receipt, not exhaustive cache validation. Long soak and other GPU validation outstanding. Inherited Victory Clippy CI remains failing; [final desktop package validation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50742435917) and [profile/source policy checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50742436032) passed; final interactive shader and log-export smoke testing remains with the maintainer. No game assets included.
 
 ## Credits
 
