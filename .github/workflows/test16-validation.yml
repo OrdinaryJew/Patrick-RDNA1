@@ -1,10 +1,11 @@
 name: Test 16 launcher and source validation
 on:
   push:
-    branches: [patrick-test16]
+    branches: [patrick-test16, patrick-1.0.1-final, main]
     paths:
       - '*Test16*.ps1'
       - '.github/workflows/test16-validation.yml'
+      - 'launcher/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,9 +30,9 @@ jobs:
           'fixture' | Set-Content (Join-Path $root 'BUILD-ID.txt')
           @("ExeSHA256=$((Get-FileHash (Join-Path $root 'vodka.exe')).Hash)",'BuildId=fixture') | Set-Content (Join-Path $root 'test16-runtime-build.txt')
           @'
-          param($Console,$ShadowMode,$GameExe,$StreamBudget,$CardBudget)
+          param($Console,$ShadowMode,$GameExe,$StreamBudget,$CardBudget,$DisplayMode)
           $values = [ordered]@{}
-          foreach ($key in 'LARP_RESOLUTION','LARP_DRAW_SCALE','LARP_UPSCALER_SCALE','LARP_TEXTURE_DETAIL','LARP_AMBIENT','LARP_AMBIENT_SPECULAR','PATRICK_HEADROOM16','PATRICK_FINAL16','PATRICK_SHARED','PATRICK_SPILL_MB','PATRICK_SOFT_POOL') {
+          foreach ($key in 'LARP_DATA_DIR','LARP_CACHE_DIR','LARP_RESOLUTION','LARP_DRAW_SCALE','LARP_UPSCALER_SCALE','LARP_TEXTURE_DETAIL','LARP_AMBIENT','LARP_AMBIENT_SPECULAR','PATRICK_HEADROOM16','PATRICK_FINAL16','PATRICK_SHARED','PATRICK_SPILL_MB','PATRICK_SOFT_POOL') {
               $values[$key] = [Environment]::GetEnvironmentVariable($key,'Process')
           }
           $values | ConvertTo-Json | Set-Content (Join-Path $PSScriptRoot 'fixture-profile.json')
@@ -51,6 +52,17 @@ jobs:
               if ($env:PATRICK_FINAL16 -ne 'sentinel') { throw 'Final RC environment was not restored' }
               if ((Get-FileHash $settings).Hash -ne $original -or $env:LARP_DRAW_SCALE -ne '0.40') { throw 'Settings or environment were not restored' }
           }
+          # Exercise the desktop release's fresh and existing persistent settings.
+          $user = Join-Path $env:RUNNER_TEMP 'Patrick Desktop Fixture'
+          & .\Run-Patrick-Test16.ps1 -RuntimeRoot $root -Tuning Release -ReleaseUserDataRoot $user -DisplayMode borderless
+          $v = Get-Content (Join-Path $root 'fixture-profile.json') -Raw | ConvertFrom-Json
+          if ($v.LARP_RESOLUTION -ne '1664x936' -or $v.PATRICK_FINAL16 -ne '1' -or $v.LARP_DATA_DIR -ne (Join-Path $user 'data')) { throw 'Desktop release policy or persistent path mismatch' }
+          $profileFile = Join-Path $user 'data/settings.ini'
+          'texture_detail = default' | Set-Content $profileFile
+          $hash = (Get-FileHash $profileFile).Hash
+          & .\Run-Patrick-Test16.ps1 -RuntimeRoot $root -Tuning Performance -ReleaseUserDataRoot $user -DisplayMode windowed
+          $v = Get-Content (Join-Path $root 'fixture-profile.json') -Raw | ConvertFrom-Json
+          if ($v.LARP_RESOLUTION -ne '1280x720' -or $v.LARP_TEXTURE_DETAIL -ne '2' -or $v.PATRICK_FINAL16 -ne '0' -or (Get-FileHash $profileFile).Hash -ne $hash) { throw 'Desktop performance policy or saved settings mismatch' }
           # No game is launched: the fixture is deliberately marked stale.
           $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'patrick-local-fixture'
           New-Item -ItemType Directory -Force (Join-Path $env:LOCALAPPDATA 'Patrick/Test16') | Out-Null

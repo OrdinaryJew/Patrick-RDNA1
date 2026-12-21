@@ -3,7 +3,8 @@ param(
     [string]$RuntimeRoot='',
     [string]$PresentMonCsv=(Join-Path ([Environment]::GetFolderPath('Desktop')) 'Patrick-Test16-PresentMon.csv'),
     [string]$SceneOutput='',
-    [string]$GameplayVideo=''
+    [string]$GameplayVideo='',
+    [string]$ReleaseUserDataRoot
 )
 $ErrorActionPreference='Stop'
 if(-not $RuntimeRoot){
@@ -91,7 +92,8 @@ if($GameplayVideo) {
  if(Test-Path -LiteralPath $GameplayVideo -PathType Leaf) { Copy-Item -LiteralPath $GameplayVideo -Destination $folder -Force }
  else { Add-Content -LiteralPath $captureReport -Value "GameplayVideo=missing: $GameplayVideo" }
 } else { Add-Content -LiteralPath $captureReport -Value 'GameplayVideo=not supplied; upload matching video separately.' }
-$settings=Get-ChildItem (Join-Path $RuntimeRoot 'data') -Filter settings.ini -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+$settingsRoot = if ($ReleaseUserDataRoot) { Join-Path $ReleaseUserDataRoot 'data' } else { Join-Path $RuntimeRoot 'data' }
+$settings=Get-ChildItem $settingsRoot -Filter settings.ini -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
 if($settings){Copy-Item $settings.FullName (Join-Path $folder 'settings.ini') -Force}
 # Decode the versioned runtime line. Match by pool name, never by size order.
 $fields = ('Frame,LocalMiB,SystemBudgetMiB,BudgetMiB,TargetMiB,ExtraReserveMiB,PoolMiB,PoolBudgetMiB,Pressure,PoolRefusals,HeapMiB,TakenMiB,KeptMiB,FreeMiB,GeometryFreeMiB,SlabLiveMiB,SlabReservedMiB,GrowthRejectedMiB,CopyRejectedMiB,Paged,PagingFailed,ViewsWaited,QueueWaits,CompactMoves,CompactMovedMiB,CompactDropped,CompactNoRoom,KeptDroppedMiB,PastTarget,OwnHeap,SharedPressure' -split ',')

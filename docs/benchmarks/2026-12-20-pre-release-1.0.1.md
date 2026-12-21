@@ -51,3 +51,6 @@ RC2 strengthens bounded predicted reserve (1024 MiB, capped at one-sixth of budg
 Complete matched eight-minute opening, optional five-minute manual samples (Ctrl+Shift+1 start, Ctrl+Shift+0 cancel), 20–30 minute local-save soak, same visual settings, no fatal or visible regression. Goal: ≥21 gameplay FPS, ≥15 worst rolling 30s, ≥512 MiB minimum headroom and zero at/over-budget ticks. A documented experimental exception requires explicit review; stable publication is not automatic.
 
 See [benchmark index](README.md), [RC2 review](../TEST-16-RC2.md), [release packaging gate](../PRE-RELEASE-1.0.1.md), [Test 16 protocol](../../README-TEST16.md). Earlier individual reports preserve exact historical evidence and provenance.
+## RC2 completed hardware opening (final selection)
+
+22.53 opening FPS, 18.01 GPU-heavy, worst rolling 30 s 13.53 FPS, p95 72.21 ms, 45 >100 ms frames, minimum interval headroom −244 MiB, at/over budget ticks 5.83%, below 512 MiB 21.27%. 479.74s, 10,817 frames, 10,680 memory ticks and 476.37s coverage; zero runtime ERROR or panic/device-loss lines. Wrapper recovery supplied the complete telemetry after the initial raw-only archive. User approved shipping RC2 as experimental 1.0.1 despite missing the original performance/headroom gate. Soak and final desktop package gameplay remain unverified. See [release notes](../RELEASE-1.0.1.md).

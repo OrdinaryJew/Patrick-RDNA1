@@ -1,129 +1,118 @@
 using System;
 using System.IO;
 using System.IO.Compression;
-using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Collections.Generic;
 using System.Threading.Tasks;
+using System.Threading;
 
 namespace PatrickLauncher.Wpf;
 
 internal static class RuntimeInstaller
 {
     private const string ResourceName = "PatrickLauncher.Wpf.RuntimeBundle.zip";
-    private const string RuntimeVersion = "vodka-legacy-0.8.8-patrick-test-bundle-1";
+    private const string RuntimeHash = "9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7";
     private static readonly string InstallRoot = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Patrick");
-    internal static readonly string RuntimeRoot = Path.Combine(InstallRoot, "Runtimes", "VodkaNoMesh");
+    internal static readonly string RuntimeRoot = Path.Combine(InstallRoot, "Runtimes", "Patrick-1.0.1-5806dd79");
     internal static readonly string UserDataRoot = Path.Combine(InstallRoot, "UserData");
     internal static readonly string DataRoot = Path.Combine(UserDataRoot, "data");
-    internal static readonly string CacheRoot = Path.Combine(UserDataRoot, "cache");
-    internal static readonly string LogsRoot = Path.Combine(UserDataRoot, "logs");
-    private static readonly string VersionFile = Path.Combine(RuntimeRoot, ".patrick-runtime-version");
+    internal static readonly string CacheRoot = Path.Combine(UserDataRoot, "cache-1.0.1-5806dd79");
 
     internal static Task EnsureInstalledAsync() => Task.Run(EnsureInstalled);
+    private static string Hash(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    private static void ValidateRuntime(string root, Dictionary<string,string> expected)
+    {
+        foreach (string required in new[] { "vodka.exe", "SDL3.dll", "Launch-LARP-NoMesh.ps1", "Test16.ps1", "Run-Patrick-Test16.ps1", "test16-runtime-build.txt", ".patrick-test16-v080-candidate", "test16-artifact.json" })
+            if (!expected.ContainsKey(required)) throw new InvalidDataException("Missing runtime entry: " + required);
+        if (!string.Equals(expected["vodka.exe"], RuntimeHash, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Wrong runtime release identity.");
+        string prefix = Path.GetFullPath(root) + Path.DirectorySeparatorChar;
+        foreach (var file in expected)
+        {
+            if (Path.IsPathRooted(file.Key) || file.Key.Contains('\\'))
+                throw new InvalidDataException("Invalid runtime manifest path.");
+            string path = Path.GetFullPath(Path.Combine(root, file.Key));
+            if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !File.Exists(path)
+                || !string.Equals(Hash(path), file.Value, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Runtime checksum mismatch: " + file.Key);
+        }
+    }
 
     private static void EnsureInstalled()
     {
-        Directory.CreateDirectory(InstallRoot);
-        MigratePersistentData();
-        Directory.CreateDirectory(UserDataRoot);
-        if (IsCurrentAndHealthy()) return;
-
-        using Stream resource = Assembly.GetExecutingAssembly().GetManifestResourceStream(ResourceName)
-            ?? throw new InvalidOperationException("The bundled Vodka NoMesh runtime was not embedded in Patrick.exe. Rebuild using Build-Patrick.ps1.");
-
-        string work = Path.Combine(Path.GetTempPath(), "PatrickRuntime-" + Guid.NewGuid().ToString("N"));
-        string archivePath = Path.Combine(work, "runtime.zip");
-        string stage = Path.Combine(work, "stage");
-        Directory.CreateDirectory(stage);
+        using var mutex = new Mutex(false, @"Local\PatrickRuntime101");
+        bool taken = false;
         try
         {
-            using (var output = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                resource.CopyTo(output);
-            ZipFile.ExtractToDirectory(archivePath, stage, overwriteFiles: false);
-
-            string stagedRoot = Directory.Exists(Path.Combine(stage, "VodkaNoMesh"))
-                ? Path.Combine(stage, "VodkaNoMesh") : stage;
-            ValidateRuntime(stagedRoot);
-            Directory.CreateDirectory(RuntimeRoot);
-            CopyRuntime(stagedRoot, RuntimeRoot);
-            File.WriteAllText(VersionFile, RuntimeVersion);
-
-            if (!IsCurrentAndHealthy())
-                throw new InvalidDataException("Runtime installation completed, but required files failed validation.");
+            try { taken = mutex.WaitOne(TimeSpan.FromSeconds(90)); }
+            catch (AbandonedMutexException) { taken = true; }
+            if (!taken) throw new IOException("Another Patrick installation is active.");
+            Directory.CreateDirectory(Path.GetDirectoryName(RuntimeRoot)!);
+            using Stream resource = Assembly.GetExecutingAssembly().GetManifestResourceStream(ResourceName)
+                ?? throw new InvalidOperationException("Runtime bundle is absent. Use Build-Patrick.ps1.");
+            // Read the trusted embedded manifest even on subsequent starts, never trust an edited installed manifest.
+            using var archive = new ZipArchive(resource, ZipArchiveMode.Read, leaveOpen: false);
+            var entry = archive.GetEntry("bundle-files.json") ?? throw new InvalidDataException("Embedded manifest missing.");
+            Dictionary<string,string> expected;
+            using (var input = entry.Open())
+            using (var reader = new StreamReader(input))
+                expected = JsonSerializer.Deserialize<Dictionary<string,string>>(reader.ReadToEnd())
+                    ?? throw new InvalidDataException("Invalid embedded manifest.");
+            bool healthy = false;
+            try { ValidateRuntime(RuntimeRoot, expected); healthy = true; } catch (Exception ex) when (ex is IOException or InvalidDataException) { }
+            if (!healthy)
+            {
+                string stage = RuntimeRoot + ".stage-" + Guid.NewGuid().ToString("N");
+                string? previous = null;
+                try
+                {
+                    Directory.CreateDirectory(stage);
+                    archive.ExtractToDirectory(stage, overwriteFiles: false);
+                    ValidateRuntime(stage, expected);
+                    if (Directory.Exists(RuntimeRoot))
+                    {
+                        previous = RuntimeRoot + ".previous-" + Guid.NewGuid().ToString("N");
+                        Directory.Move(RuntimeRoot, previous);
+                    }
+                    try { Directory.Move(stage, RuntimeRoot); }
+                    catch
+                    {
+                        if (previous is not null && !Directory.Exists(RuntimeRoot)) Directory.Move(previous, RuntimeRoot);
+                        throw;
+                    }
+                }
+                finally { if (Directory.Exists(stage)) Directory.Delete(stage, recursive: true); }
+            }
+            MigratePersistentData();
+            Directory.CreateDirectory(CacheRoot);
         }
-        finally
-        {
-            try { Directory.Delete(work, recursive: true); } catch { }
-        }
-    }
-
-    private static bool IsCurrentAndHealthy()
-    {
-        try
-        {
-            return File.Exists(VersionFile) &&
-                string.Equals(File.ReadAllText(VersionFile).Trim(), RuntimeVersion, StringComparison.Ordinal) &&
-                File.Exists(Path.Combine(RuntimeRoot, "vodka.exe")) &&
-                File.Exists(Path.Combine(RuntimeRoot, "Launch-LARP-NoMesh.ps1")) &&
-                File.Exists(Path.Combine(RuntimeRoot, "SDL3.dll"));
-        }
-        catch { return false; }
-    }
-
-    private static void ValidateRuntime(string root)
-    {
-        string[] required = { "vodka.exe", "Launch-LARP-NoMesh.ps1", "SDL3.dll" };
-        string[] missing = required.Where(name => !File.Exists(Path.Combine(root, name))).ToArray();
-        if (missing.Length > 0)
-            throw new InvalidDataException("The bundled runtime is incomplete. Missing: " + string.Join(", ", missing));
+        finally { if (taken) mutex.ReleaseMutex(); }
     }
 
     private static void MigratePersistentData()
     {
-        // One-time, non-destructive migration from the old runtime-local save folder.
-        string oldData = Path.Combine(RuntimeRoot, "data");
-        if (Directory.Exists(oldData) && !Directory.Exists(DataRoot))
+        // Prior launcher user-data location is unchanged. Never overwrite data or package it.
+        string oldData = Path.Combine(InstallRoot, "Runtimes", "VodkaNoMesh", "data");
+        if (!Directory.Exists(DataRoot) && Directory.Exists(oldData))
         {
-            string backupRoot = Path.Combine(InstallRoot, "Backups", "Before-UserData-Migration-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-            CopyDirectory(oldData, backupRoot);
-            Directory.CreateDirectory(Path.GetDirectoryName(DataRoot)!);
-            CopyDirectory(oldData, DataRoot);
+            string temporary = DataRoot + ".migration-" + Guid.NewGuid().ToString("N");
+            Directory.CreateDirectory(temporary);
+            foreach (string file in Directory.EnumerateFiles(oldData, "*", SearchOption.AllDirectories))
+            {
+                string destination = Path.Combine(temporary, Path.GetRelativePath(oldData, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: false);
+            }
+            Directory.Move(temporary, DataRoot);
         }
         Directory.CreateDirectory(DataRoot);
-        Directory.CreateDirectory(CacheRoot);
-        Directory.CreateDirectory(LogsRoot);
-    }
-
-    private static void CopyDirectory(string source, string destination)
-    {
-        Directory.CreateDirectory(destination);
-        foreach (string directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
-            Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, directory)));
-        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
-        {
-            string target = Path.Combine(destination, Path.GetRelativePath(source, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            if (!File.Exists(target)) File.Copy(file, target, overwrite: false);
-        }
-    }
-
-    private static void CopyRuntime(string source, string destination)
-    {
-        string[] preserved = { "cache", "data", "logs" };
-        foreach (string dir in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
-        {
-            string relative = Path.GetRelativePath(source, dir);
-            if (relative.Split(Path.DirectorySeparatorChar).Any(p => preserved.Contains(p, StringComparer.OrdinalIgnoreCase))) continue;
-            Directory.CreateDirectory(Path.Combine(destination, relative));
-        }
-        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
-        {
-            string relative = Path.GetRelativePath(source, file);
-            if (relative.Split(Path.DirectorySeparatorChar).Any(p => preserved.Contains(p, StringComparer.OrdinalIgnoreCase))) continue;
-            string target = Path.Combine(destination, relative);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target, overwrite: true);
-        }
     }
 }

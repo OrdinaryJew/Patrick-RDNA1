@@ -12,12 +12,14 @@ public partial class App : Application
         try
         {
             await RuntimeInstaller.EnsureInstalledAsync();
+            if (Array.Exists(e.Args, arg => arg == "--verify-runtime")) { Shutdown(0); return; }
             var window = new MainWindow();
             MainWindow = window;
             window.Show();
         }
         catch (Exception ex)
         {
+            if (Array.Exists(e.Args, arg => arg == "--verify-runtime")) { Shutdown(1); return; }
             MessageBox.Show(
                 "Patrick could not prepare its bundled runtime.\n\n" + ex.Message,
                 "Patrick Startup Error",

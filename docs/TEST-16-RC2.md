@@ -36,3 +36,7 @@ Release has the lowest over-budget tick fraction and best tails, but doesn't mee
 - [ ] Complete the [desktop package checks](PRE-RELEASE-1.0.1.md).
 - [ ] Publish release only after explicit approval and record verified source/ZIP hashes.
 
+
+## Final decision
+
+RC2 opening completed: 22.53 FPS, 18.01 GPU-heavy, 13.53 worst 30s, −244 MiB minimum headroom, 5.83% at/over budget. Maintainer approved an experimental 1.0.1 release despite unmet performance/headroom thresholds. Stable quality claims and long-duration validation are not established. See [release checklist](RELEASE-1.0.1.md).

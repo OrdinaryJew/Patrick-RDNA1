@@ -15,12 +15,12 @@ namespace PatrickLauncher.Wpf;
 public partial class MainWindow : Window
 {
     private const string GameExecutableName = "game_scarlett_master.exe";
-    private const string VodkaScriptName = "Launch-LARP-NoMesh.ps1";
+    private const string VodkaScriptName = "Test16.ps1";
 
     private string selectedGameFolder = string.Empty;
     private Process? runtimeProcess;
     private bool menuOpen;
-    private bool loadingSettings;
+    private bool loadingSettings = true;
     private readonly string settingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "Patrick", "settings.json");
@@ -28,8 +28,9 @@ public partial class MainWindow : Window
     private sealed class PatrickSettings
     {
         public string ConsoleProfile { get; set; } = "Series S";
-        public string InternalResolution { get; set; } = "1664x936";
-        public string DisplayResolution { get; set; } = "1920x1080";
+        public bool Benchmark { get; set; } = false;
+        public string GameFolder { get; set; } = "";
+        public string DisplayResolution { get; set; } = "1664x936";
         public bool Borderless { get; set; } = true;
         public bool AutoCheckUpdates { get; set; } = true;
     }
@@ -46,7 +47,10 @@ public partial class MainWindow : Window
         MainContentHost.Margin = new Thickness(0, 0, 0, 0);
         UpdateSidebarNavigation();
         LoadSettings();
-        AutoDetectGameFolder();
+        if (Directory.Exists(settings.GameFolder) && File.Exists(Path.Combine(settings.GameFolder, GameExecutableName))) {
+            selectedGameFolder = settings.GameFolder;
+            GameFolderText.Text = selectedGameFolder;
+        } else AutoDetectGameFolder();
         ValidateGameFolder();
         HardwareInfoText.Text = GetHardwareSummary();
         AutoUpdateCheck.IsChecked = settings.AutoCheckUpdates;
@@ -79,7 +83,8 @@ public partial class MainWindow : Window
             "Series X", StringComparison.OrdinalIgnoreCase) || settings.ConsoleProfile.Equals(
             "series-x", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
 
-        SetComboByTag(DisplayResolutionCombo, NormalizeResolutionTag(settings.DisplayResolution), "1920x1080");
+        SetComboByTag(DisplayResolutionCombo, NormalizeResolutionTag(settings.DisplayResolution), "1664x936");
+        BenchmarkCheck.IsChecked = settings.Benchmark;
         BorderlessCheck.IsChecked = settings.Borderless;
         loadingSettings = false;
     }
@@ -91,46 +96,12 @@ public partial class MainWindow : Window
         {
             "1280x720" => "1280x720",
             "1664x936" => "1664x936",
-            "1920x1080" => "1920x1080",
-            "default" => "1920x1080",
-            "native" => "1920x1080",
+            "1920x1080" => "1664x936",
+            "default" => "1664x936",
+            "native" => "1664x936",
             "ultra quality" or "quality" or "balanced" or "performance" or "ultra performance" => "1664x936",
             _ => "1664x936"
         };
-    }
-
-    private static string GetNearestUpscalerPreset(string renderResolution, string outputResolution)
-    {
-        static double Width(string tag) => tag switch
-        {
-            "1280x720" => 1280,
-            "1664x936" => 1664,
-            "1920x1080" => 1920,
-            _ => 1664
-        };
-
-        double ratio = Math.Min(1.0, Width(renderResolution) / Width(outputResolution));
-        (string Name, double Scale)[] presets =
-        {
-            ("native", 1.0),
-            ("ultra quality", 0.77),
-            ("quality", 0.667),
-            ("balanced", 0.58),
-            ("performance", 0.5),
-            ("ultra performance", 0.333)
-        };
-        string best = "native";
-        double bestDifference = double.MaxValue;
-        foreach (var preset in presets)
-        {
-            double difference = Math.Abs(ratio - preset.Scale);
-            if (difference < bestDifference)
-            {
-                bestDifference = difference;
-                best = preset.Name;
-            }
-        }
-        return best;
     }
 
     private static void SetComboByTag(ComboBox combo, string value, string fallback)
@@ -164,9 +135,11 @@ public partial class MainWindow : Window
             return;
 
         settings.ConsoleProfile = ProfileCombo.SelectedIndex == 1 ? "Series X" : "Series S";
-        settings.DisplayResolution = (DisplayResolutionCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "1920x1080";
+        settings.DisplayResolution = (DisplayResolutionCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "1664x936";
         settings.Borderless = BorderlessCheck.IsChecked == true;
         settings.AutoCheckUpdates = AutoUpdateCheck.IsChecked == true;
+        settings.Benchmark = BenchmarkCheck.IsChecked == true;
+        settings.GameFolder = selectedGameFolder;
 
         try
         {
@@ -195,6 +168,7 @@ public partial class MainWindow : Window
         {
             selectedGameFolder = Path.GetFullPath(dialog.FolderName);
             GameFolderText.Text = selectedGameFolder;
+            SaveSettingsFromControls();
             ValidateGameFolder();
         }
     }
@@ -226,7 +200,7 @@ public partial class MainWindow : Window
         bool runtimeExists = !string.IsNullOrEmpty(FindVodkaScript()) &&
             File.Exists(Path.Combine(RuntimeInstaller.RuntimeRoot, "vodka.exe"));
 
-        LaunchButton.IsEnabled = gameExists && runtimeExists;
+        LaunchButton.IsEnabled = gameExists && runtimeExists && (runtimeProcess is null || runtimeProcess.HasExited);
 
         if (!folderSelected)
         {
@@ -295,39 +269,44 @@ public partial class MainWindow : Window
             startInfo.ArgumentList.Add("Bypass");
             startInfo.ArgumentList.Add("-File");
             startInfo.ArgumentList.Add(script);
+            startInfo.ArgumentList.Add("Run");
+            startInfo.ArgumentList.Add("-InstalledRuntime");
+            startInfo.ArgumentList.Add(RuntimeInstaller.RuntimeRoot);
+            startInfo.ArgumentList.Add("-ReleaseUserDataRoot");
+            startInfo.ArgumentList.Add(RuntimeInstaller.UserDataRoot);
+            startInfo.ArgumentList.Add("-Tuning");
+            startInfo.ArgumentList.Add(settings.DisplayResolution == "1280x720" ? "Performance" : "Release");
+            startInfo.ArgumentList.Add(settings.Benchmark ? "-SaveBenchmark" : "-ManualCapture");
             startInfo.ArgumentList.Add("-GameExe");
             startInfo.ArgumentList.Add(game);
             startInfo.ArgumentList.Add("-Console");
             startInfo.ArgumentList.Add(settings.ConsoleProfile == "Series X" ? "series-x" : "series-s");
-            startInfo.ArgumentList.Add("-Resolution");
-            startInfo.ArgumentList.Add(settings.DisplayResolution);
             startInfo.ArgumentList.Add("-DisplayMode");
             startInfo.ArgumentList.Add(settings.Borderless ? "borderless" : "windowed");
-            startInfo.Environment["LARP_DATA_DIR"] = RuntimeInstaller.DataRoot;
-            startInfo.Environment["LARP_CACHE_DIR"] = RuntimeInstaller.CacheRoot;
-            startInfo.Environment["LARP_UPSCALER_SCALE"] = GetNearestUpscalerPreset(
-                settings.InternalResolution, settings.DisplayResolution);
 
             runtimeProcess = Process.Start(startInfo)
                 ?? throw new InvalidOperationException("Windows could not start Vodka NoMesh.");
 
             LaunchButton.IsEnabled = false;
-            LaunchButton.Content = "VODKA STARTING";
-            GameStatus.Text = "STARTING VODKA NOMESH...";
+            LaunchButton.Content = "PATRICK STARTING";
+            GameStatus.Text = "STARTING PATRICK 1.0.1...";
             GameStatus.Foreground = Brushes.LightGreen;
 
-            runtimeProcess.EnableRaisingEvents = true;
-            runtimeProcess.Exited += (_, _) => Dispatcher.Invoke(() =>
+            var launched = runtimeProcess;
+            launched.Exited += (_, _) => Dispatcher.Invoke(() =>
             {
-                LaunchButton.Content = "â–¶    LAUNCH GAME";
+                LaunchButton.Content = "▶    LAUNCH GAME";
                 ValidateGameFolder();
+                if (launched.ExitCode != 0)
+                    MessageBox.Show("The runtime or benchmark exited with an error. Review the PowerShell console and runtime logs.", "Patrick", MessageBoxButton.OK, MessageBoxImage.Warning);
             });
+            launched.EnableRaisingEvents = true;
         }
         catch (Exception ex)
         {
             MessageBox.Show("Patrick could not start Vodka NoMesh.\n\n" + ex.Message,
                 "Patrick Launch Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            LaunchButton.Content = "â–¶    LAUNCH GAME";
+            LaunchButton.Content = "▶    LAUNCH GAME";
             ValidateGameFolder();
         }
     }
@@ -372,6 +351,7 @@ public partial class MainWindow : Window
             {
                 UpdateStatusText.Text = "Downloading update...";
                 CheckUpdatesButton.IsEnabled = false;
+                if (runtimeProcess is not null && !runtimeProcess.HasExited) { MessageBox.Show("Close the running session before updating Patrick."); return; }
                 await ReleaseUpdater.DownloadAndInstallAsync(release, Environment.ProcessId);
                 Application.Current.Shutdown();
             }

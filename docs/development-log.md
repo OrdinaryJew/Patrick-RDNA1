@@ -16,6 +16,10 @@ This log records development work and experiment outcomes that are supported by 
 - Do not force unsupported AMD capabilities, skip shaders, force memory placement, or trade away image quality without a separately controlled experiment.
 - Use reproducible routes, same-scene video, PresentMon and runtime telemetry. Record uncertainty rather than inventing missing data.
 
+## December 20, 2026 — RC2 final release selection
+
+Completed RC2 opening: 22.53 FPS, 18.01 GPU-heavy, 13.53 worst 30s, −244 MiB minimum headroom, 5.83% at/over budget. User approved experimental release with the documented unmet targets. Final desktop pipeline pins exactly RC2 and separates install/cache from previous versions. Source CI redundant closure fixed in the historical Victory workspace (no change to RC2 binary). See [release notes](RELEASE-1.0.1.md).
+
 ## December 20, 2026 — pre-release 1.0.1 integration
 
 | Test | Hypothesis / profiles | Observed results in profile order | Decision |

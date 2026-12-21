@@ -1,0 +1,93 @@
+name: Patrick 1.0.1 desktop package validation
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'launcher/**'
+      - 'Build-Patrick.ps1'
+      - '*Test16*.ps1'
+      - 'test16-artifact.json'
+      - '.github/workflows/patrick-release-1.0.1.yml'
+  push:
+    branches: [main, patrick-1.0.1-final]
+    paths:
+      - 'launcher/**'
+      - 'Build-Patrick.ps1'
+      - '*Test16*.ps1'
+      - 'test16-artifact.json'
+      - '.github/workflows/patrick-release-1.0.1.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: patrick-release-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Parse Windows PowerShell scripts
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem -File -Filter '*.ps1' | Where-Object Name -match 'Test16|Build-Patrick.ps1' | ForEach-Object {
+            $tokens=$null; $errors=$null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors)
+            if ($errors.Count) { throw ($_.Name + ': ' + ($errors -join '; ')) }
+          }
+      - name: Compile active WPF source
+        run: dotnet build launcher/PatrickLauncher.Wpf.csproj -c Release -r win-x64
+      - name: Publish pinned RC2 package
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pin = Get-Content .\test16-artifact.json -Raw | ConvertFrom-Json
+          $candidate = Join-Path $env:RUNNER_TEMP 'Patrick-Test16-Candidate.zip'
+          $dependency = Join-Path $env:RUNNER_TEMP 'Legacy-dependencies.zip'
+          # Authenticated raw archive download, no nightly.link retries in CI.
+          $info = New-Object System.Diagnostics.ProcessStartInfo
+          $info.FileName = (Get-Command gh.exe -CommandType Application).Source
+          $info.Arguments = "api repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($pin.artifact)/zip"
+          $info.UseShellExecute = $false
+          $info.RedirectStandardOutput = $true
+          $process = [System.Diagnostics.Process]::Start($info)
+          try {
+            $stream = [IO.File]::Create($candidate)
+            try { $process.StandardOutput.BaseStream.CopyTo($stream) } finally { $stream.Dispose() }
+            $process.WaitForExit()
+            if ($process.ExitCode -ne 0) { throw 'Candidate archive download failed.' }
+          } finally { $process.Dispose() }
+          Write-Host 'Verifying candidate archive'
+          if ((Get-FileHash $candidate).Hash -ne $pin.sha256) { throw 'Wrong candidate ZIP hash.' }
+          Write-Host 'Downloading clean dependency archive'
+          & curl.exe -q --fail --location --silent --show-error --connect-timeout 20 --max-time 180 --output $dependency 'https://github.com/cgz12345/vodka-legacy/releases/download/v0.8.8/vodka-nomesh-v0.8.8-win64.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'Clean dependency archive download failed.' }
+          .\Build-Patrick.ps1 -CandidateZip $candidate -DependencyZip $dependency -OutputDirectory "$env:RUNNER_TEMP\Patrick-101"
+      - name: Validate clean installation and second launch without game files
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "$env:RUNNER_TEMP\Patrick-101\Patrick.exe"
+          1..2 | ForEach-Object {
+            $p = Start-Process -FilePath $exe -ArgumentList '--verify-runtime' -PassThru
+            if (!$p.WaitForExit(120000)) { $p.Kill(); throw 'Runtime installation verification timed out.' }
+            if ($p.ExitCode -ne 0) { throw 'Packaged runtime installation failed.' }
+          }
+          $expected = (Get-Content "$exe.sha256" -Raw).Trim().Split(' ')[0]
+          if ((Get-FileHash $exe).Hash -ne $expected) { throw 'Final launcher checksum mismatch.' }
+      - name: Upload checksum and release test record (not a public release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Patrick-1.0.1-validation-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/Patrick-101/Patrick.exe.sha256
+            ${{ runner.temp }}/Patrick-101/RELEASE-1.0.1.md
+          if-no-files-found: error

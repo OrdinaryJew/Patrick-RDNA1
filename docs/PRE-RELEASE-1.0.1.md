@@ -33,3 +33,7 @@ Before final Patrick.exe testing:
 7. Review sanitized reports, licenses, policy and final release notes. Only then approve stable tag/release 1.0.1.
 
 No final desktop binary is claimed yet. Until the packaging work and real hardware review are complete, use the pinned Test 16 scripts for validation, not the legacy build.
+
+## Final selection (December 20)
+
+The maintainer selected RC2 despite residual VRAM pressure. The [release notes and build procedure](RELEASE-1.0.1.md) supersede the provisional packaging plan. The Windows workflow validates the active launcher and exact pinned bundle; desktop gameplay smoke testing and publishing remain manual.
