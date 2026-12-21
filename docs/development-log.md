@@ -40,9 +40,13 @@ Completed RC2 opening: 22.53 FPS, 18.01 GPU-heavy, 13.53 worst 30s, −244 MiB m
 | 14 | AsyncFine, Async, Relief, Reserve, Ring12, Shared, Tight, Trace | 17.74 / 17.86 / 19.90 / 18.68 / 16.74 / 17.65 / 17.71 / 17.43 FPS | Relief selected at 1664×936; all exceeded budget |
 | 15 | Lean, StockLight, NoAmbient, Fit | 23.69 / 22.71 / 22.75 FPS; Fit missing PresentMon | 720p demonstrates potential, ambient-off not a memory fix |
 | 16 RC1 | Release, Reserve, Control, Spill | 22.61 / 21.27 / 20.59 / 19.68 FPS; Release GPU-heavy 18.86 | Release best tails; budget gate not met |
-| 16 RC2 | Release, Reference; diagnostic Reserve, Spill, Control, Performance, Trace | Hardware validation pending | 1024 MiB bounded admission reserve; prepared for final review |
+| 16 RC2 | Release, Reference; diagnostic Reserve, Spill, Control, Performance, Trace | 22.53 opening FPS; 18.01 GPU-heavy; 13.53 worst 30s; −244 MiB minimum headroom | 1024 MiB bounded admission reserve; prepared for final review |
 
 *Wide was incomplete; Fit lacks PresentMon. The [full evidence report](benchmarks/2026-12-20-pre-release-1.0.1.md) distinguishes whole-capture FPS from trimmed and GPU-heavy windows, and preserves negative results. RC1 Release selected for RC2: 22.61 opening FPS, 18.86 GPU-heavy, 14.87 worst 30s, −276 MiB minimum headroom. Test 14 Relief retained 936p visual baseline; Test 15 720p showed performance potential but ambient changes did not resolve VRAM. RC2 uses a bounded 1024 MiB predicted reserve, earlier safe reclamation and slower recovery, with RC1 Reference available. Verified native build is not hardware validation. Auto opening and manual captures retained. Source integration into main is pre-release only; final launcher packaging and hardware gates remain open. See [release checklist](PRE-RELEASE-1.0.1.md).
+
+## December 20, 2026 — desktop validation and launcher polish
+
+The maintainer confirmed that the Patrick.exe package works with RC2. The subsequent launcher polish moves benchmark controls into Settings, restores the VODKA NoMesh label and removes the version from the window title. The runtime is unchanged; the revised launcher requires its own validation.
 
 ## Numbered experiment history (original entries)
 
