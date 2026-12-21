@@ -5,7 +5,7 @@ if exist "%LOCALAPPDATA%\Patrick\Test16\current-runtime.txt" goto run
 echo First launch prepares Test 16. Let shaders finish, visit the world, then exit.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Test16.ps1" Warmup
 if errorlevel 1 goto failed
-echo Warmup finished. Open Play-Test16.cmd again to record your local-save Release benchmark.
+echo Warmup finished. Open Play-Test16.cmd again to record the opening Release benchmark and optional manual segments.
 goto done
 :run
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Test16.ps1" Run -SaveBenchmark
