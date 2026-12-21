@@ -24,14 +24,24 @@ function Copy-TestSave([string]$Source,[string]$Destination) {
     Assert-PlainPath $Destination
     if (Test-Path -LiteralPath $Destination) { throw 'Test data destination already exists.' }
     $sourceTitle = Join-Path $Source 'data\7952987A'
+    Assert-PlainPath $sourceTitle
+    $sourceTitle = (Get-Item -LiteralPath $sourceTitle).FullName
     $storage = Join-Path $sourceTitle 'storage'
     $files = @(Get-PlainFiles $sourceTitle)
-    if (!($files | Where-Object { $_.FullName.StartsWith("$storage\",[StringComparison]::OrdinalIgnoreCase) -and $_.Length -gt 0 })) {
+    $slots = @(Get-PlainFiles $storage | Where-Object Length -gt 0)
+    if ($slots.Count -eq 0) {
         throw 'No Patrick 1.0.1 title storage found. Launch the installed release and verify your save first.'
     }
     $destTitle = Join-Path $Destination 'data\7952987A'
     foreach ($file in $files) {
-        $dest = Join-Path $destTitle $file.FullName.Substring($sourceTitle.Length+1)
+        $ancestor = $file.Directory
+        $rel = $file.Name
+        while ($ancestor -and $ancestor.Name -ne '7952987A') {
+            $rel = Join-Path $ancestor.Name $rel
+            $ancestor = $ancestor.Parent
+        }
+        if (!$ancestor) { throw 'Unexpected save tree' }
+        $dest = Join-Path $destTitle $rel
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
         [IO.File]::Copy($file.FullName,$dest,$false)
         if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $dest).Hash) {
