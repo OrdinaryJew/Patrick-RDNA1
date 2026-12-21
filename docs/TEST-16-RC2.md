@@ -1,6 +1,6 @@
 # Patrick — second release candidate (Test 16 RC2)
 
-Status: compiled and pinned; hardware validation pending. Do not merge or tag a stable release until reviewed.
+Status: compiled and pinned; hardware validation pending. Source integration into main is pre-release only. Do not publish or tag a stable release until the hardware and desktop packaging gates pass.
 
 ## Test 16 RC1 hardware evidence
 
@@ -25,13 +25,14 @@ Release has the lowest over-budget tick fraction and best tails, but doesn't mee
 - Include GPU-heavy and worst-30-second FPS in scene summaries, classify runtime warnings and persist capture exit status. Opening remains eight minutes; optional repeated five-minute manual captures.
 - Retain host DLL access policy and RT capability checks. Warn about descriptor capacity/null views, missing ambient views and dropped indirect commands. These are upstream compatibility constraints; do not silence them or run invalid work. Visual correctness needs hardware review.
 
-## Merge gate
+## Stable release gate
 
 - [x] Verified Windows candidate + tests; [build 50719144857](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50719144857), capture/launcher/source-policy checks passed, candidate archive and executable SHA-256 pinned in `test16-artifact.json`.
 - [ ] Complete matched Release opening; Reference if necessary.
 - [ ] Confirm 1664x936, no material missing textures/UI/lighting, no unexpected device loss.
 - [ ] 20–30 minute free-roam soak, GPU-heavy and VRAM measurements. Check memory pressure in demanding areas.
 - [ ] Meet 512 MiB minimum headroom, zero over-budget ticks, 21+ gameplay FPS and 15+ worst rolling 30s or explicitly approve a documented experimental-release exception.
-- [ ] Review draft PR into main, preserve upstream attribution and asset policy. No proprietary files, user logs, private paths or saves in Git.
+- [ ] Review source integration into main as pre-release, preserve upstream attribution and asset policy. No proprietary files, user logs, private paths or saves in Git.
+- [ ] Complete the [desktop package checks](PRE-RELEASE-1.0.1.md).
 - [ ] Publish release only after explicit approval and record verified source/ZIP hashes.
 
