@@ -249,3 +249,7 @@ Use this template for future tests:
 
 Historical test scripts, reports and manifests are preserved in the [pre-cleanup snapshot](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/bb30773a75d2e58b27e1bee67272665a5fea2a49). The current release scripts and pinned candidate remain active. The historical snapshot is provenance only; it is not needed to read the results above. This file is the sole maintained development log; append new experiments here using the template above. Keep raw captures outside Git and retain only sanitized metrics, source pins, decisions and evidence references. Use short-lived test branches and merge validated changes into main.
 
+
+### Retired legacy packaging and Test 6 utilities
+
+Removed the superseded bootstrapper, its workflow, old VodkaNoMesh packaging/update utilities, and Test 6 build/settings/restore/diagnostic scripts from the active tree. The current release builder, pinned Test 16 source reproduction and benchmark scripts remain. Historical files are recoverable from the [prior snapshot](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/0dee98a170c5e0ada6540fe8202a3c1bc65cf867).
