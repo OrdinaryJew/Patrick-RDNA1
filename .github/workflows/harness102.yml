@@ -1,0 +1,31 @@
+name: Patrick 1.0.2 Windows harness
+on:
+  push:
+    branches: [prerelease-1.0.2]
+    paths: ['**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Windows PowerShell 5.1 fixtures
+        shell: powershell
+        run: |
+          Get-ChildItem -Recurse -Filter '*.ps1' -File | ForEach-Object {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors)
+            if ($errors.Count) { throw "$($_.Name) $errors" }
+          }
+          & .\dev\test1\Verify.ps1
+      - name: Check active launcher and shader worker
+        run: |
+          dotnet build launcher/PatrickLauncher.Wpf.csproj -c Release -r win-x64
+          if ($LASTEXITCODE) { throw 'Launcher build failed' }
+          dotnet run --project launcher/validation/ShaderWorkerSmoke.csproj -c Release

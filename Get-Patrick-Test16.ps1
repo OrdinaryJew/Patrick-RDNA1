@@ -2,6 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][ValidateSet('Candidate','PresentMon')][string]$Package,
+    [string]$PackageDirectory,
     [string]$LocalFile
 )
 Set-StrictMode -Version Latest
@@ -34,7 +35,7 @@ if ($LocalFile) {
     if (-not (Test-PatrickPackage $LocalFile)) { throw "Invalid $Package file or SHA-256 mismatch: $LocalFile" }
     return (Get-Item -LiteralPath $LocalFile).FullName
 }
-$cache = Join-Path $env:LOCALAPPDATA 'Patrick\Test16\packages'
+$cache = if ($PackageDirectory) { $PackageDirectory } else { Join-Path $env:LOCALAPPDATA 'Patrick\Test16\packages' }
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 $dest = Join-Path $cache $name
 if (Test-PatrickPackage $dest) { return $dest }

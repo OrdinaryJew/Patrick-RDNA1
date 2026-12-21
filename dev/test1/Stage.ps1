@@ -1,0 +1,78 @@
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Runtime,
+      [Parameter(Mandatory)][string]$Installed,
+      [Parameter(Mandatory)][string]$Packages,
+      [Parameter(Mandatory)]$Pin,
+      [string]$CandidateZip)
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\Storage.ps1"
+if ($Pin.sha256 -notmatch '^[a-f0-9]{64}$' -or $Pin.commit -notmatch '^[a-f0-9]{40}$' -or "$($Pin.artifact)" -notmatch '^\d+$') {
+    throw 'Invalid candidate identity.'
+}
+function Confirm-Archive([string]$Path) {
+    return (Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-FileHash -LiteralPath $Path).Hash -eq $Pin.sha256
+}
+$name = "Patrick-102-T1-$($Pin.commit).zip"
+if (!$CandidateZip) {
+    $CandidateZip = Join-Path $Packages $name
+    if (!(Confirm-Archive $CandidateZip)) {
+        $local = Join-Path $env:USERPROFILE "Downloads\$name"
+        if (Confirm-Archive $local) {
+            $CandidateZip = $local
+        } else {
+            $url = "https://nightly.link/OrdinaryJew/Patrick-RDNA1/actions/artifacts/$($Pin.artifact).zip"
+            $temp = Join-Path $Packages "$([guid]::NewGuid()).partial"
+            try {
+                & "$env:SystemRoot\System32\curl.exe" -q --fail --location --proto '=https' --proto-redir '=https' --max-time 240 --retry 1 --output $temp $url
+                if ($LASTEXITCODE -or !(Confirm-Archive $temp)) {
+                    throw "Download $name from https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/$($Pin.run) and use -CandidateZip with the ZIP path."
+                }
+                Move-Item -LiteralPath $temp -Destination $CandidateZip -Force
+            } finally {
+                if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp }
+            }
+        }
+    }
+}
+if (!(Confirm-Archive $CandidateZip)) { throw 'Candidate ZIP checksum mismatch.' }
+Assert-PlainPath $Runtime
+if (Test-Path -LiteralPath $Runtime) { throw 'Runtime destination must be fresh.' }
+$baseExe = Join-Path $Installed 'vodka.exe'
+if ((Get-FileHash -LiteralPath $baseExe).Hash -ne '9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7') {
+    throw 'Launch Patrick 1.0.1 first to restore its clean installation.'
+}
+$entries = Get-Content -LiteralPath (Join-Path $Installed 'bundle-files.json') -Raw | ConvertFrom-Json
+$staged = Join-Path (Split-Path $Runtime -Parent) 'payload'
+Expand-Archive -LiteralPath $CandidateZip -DestinationPath $staged
+$target = Join-Path $staged 'vodka-candidate-test16\target'
+$report = Join-Path $staged 'test16-build-only-result.txt'
+$metadata = @{}
+foreach ($line in (Get-Content -LiteralPath $report)) {
+    if ($line -match '^(\w+)=(.+)$') { $metadata[$Matches[1]] = $Matches[2].Trim() }
+}
+$exe = Join-Path $target 'release\vodka.exe'
+if ($metadata.PatrickCommit -ne $Pin.commit -or $metadata.Tests -notlike 'passed*' -or
+    $metadata.ExeSHA256 -ne (Get-FileHash -LiteralPath $exe).Hash -or
+    $metadata.ExeSHA256 -ne $Pin.exe_sha256 -or !$metadata.BuildId) { throw 'Build identity or native tests invalid.' }
+[void][IO.Directory]::CreateDirectory($Runtime)
+foreach ($entry in $entries.PSObject.Properties) {
+    $rel = $entry.Name
+    if ($rel -notmatch '^(launch-larp-nomesh\.ps1|(?:[a-z0-9_.-]+/)*[a-z0-9_.-]+\.dll)$' -or
+        $rel -match '(^|/)\.\.?/' -or $rel -like 'shader-replace/*') { continue }
+    $src = Join-Path $Installed $rel
+    $dest = Join-Path $Runtime $rel
+    Assert-PlainPath $src
+    if ((Get-FileHash -LiteralPath $src).Hash -ne $entry.Value) { throw "Damaged launcher dependency: $rel" }
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
+    [IO.File]::Copy($src,$dest,$false)
+}
+foreach ($dep in 'Launch-LARP-NoMesh.ps1','SDL3.dll') {
+    if (!(Test-Path -LiteralPath (Join-Path $Runtime $dep))) { throw "Missing $dep" }
+}
+Move-Item -LiteralPath $exe -Destination (Join-Path $Runtime 'vodka.exe')
+Move-Item -LiteralPath (Join-Path $target 'shader-replace') -Destination $Runtime
+Copy-Item -LiteralPath $report -Destination (Join-Path $Runtime 'test16-runtime-build.txt')
+Copy-Item -LiteralPath (Join-Path $staged 'candidate-test16.json') -Destination (Join-Path $Runtime 'SOURCE-LEDGER.json')
+Set-Content (Join-Path $Runtime 'BUILD-ID.txt') $metadata.BuildId -Encoding Ascii
+Set-Content (Join-Path $Runtime 'VERSION.txt') 'patrick-1.0.2-test1' -Encoding Ascii
+Set-Content (Join-Path $Runtime '.patrick-test16-v080-candidate') 'supported' -Encoding Ascii

@@ -1,0 +1,72 @@
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Run,[Parameter(Mandatory)][string]$Output)
+$ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path "$PSScriptRoot\..\..").Path
+$runtime = Join-Path $Run 'Runtime'
+$session = Join-Path $Run 'Capture'
+if ((Test-Path -LiteralPath $Output) -or (Test-Path -LiteralPath "$Output.zip")) { throw 'Use a fresh report name.' }
+[void][IO.Directory]::CreateDirectory($Output)
+$status = Join-Path $Output 'status.txt'
+try {
+    foreach ($name in 'active-profile.txt','BUILD-ID.txt','test16-runtime-build.txt') {
+        Copy-Item -LiteralPath (Join-Path $runtime $name) -Destination $Output
+    }
+    foreach ($name in 'continuous.csv','events.csv','markers.csv','opening-anchor.csv','presentmon-stderr.txt','capture-status.txt') {
+        $file = Join-Path $session $name
+        if (Test-Path -LiteralPath $file) { Copy-Item -LiteralPath $file -Destination $Output }
+    }
+    if (Test-Path "$runtime\logs") {
+        Get-ChildItem -LiteralPath "$runtime\logs" -File | Where-Object {
+            $_.Name -match '^(native(\.cpu|\.phases)?\.csv|larp-.*\.log|patrick-.*\.txt)$'
+        } | Copy-Item -Destination $Output
+    }
+    if (!(Test-Path "$Output\native.csv")) { Add-Content $status 'INCOMPLETE: native probes missing' }
+    if (!(Test-Path "$Output\continuous.csv")) { Add-Content $status 'INCOMPLETE: no PresentMon CSV' }
+    if ((Get-Content "$Output\active-profile.txt") -contains 'ProfileGpu=True' -and !(Test-Path "$Output\native.phases.csv")) {
+        Add-Content $status 'INCOMPLETE: GPU timestamp results missing'
+    }
+    if ((Test-Path "$Output\events.csv") -and (Test-Path "$Output\native.csv")) {
+        $events = @(Import-Csv "$Output\events.csv")
+        if ($events.Count) {
+            $frames = @(Import-Csv "$Output\native.csv")
+            $results = foreach ($event in $events) {
+                $time = [DateTimeOffset]::Parse($event.UTC).ToUnixTimeMilliseconds()
+                $near = @($frames | Where-Object { [math]::Abs([long]$_.utc_ms - $time) -le 2000 })
+                $row = [ordered]@{Event=$event.Event; UTC=$event.UTC; Frames=$near.Count}
+                if ($near.Count -ge 2) {
+                    $row.SpanMs = [long]$near[-1].utc_ms - [long]$near[0].utc_ms
+                    $row.WorstMs = ( ($near | ForEach-Object { [double]$_.frame_us }) | Measure-Object -Maximum ).Maximum / 1000
+                    foreach ($key in $near[0].PSObject.Properties.Name) {
+                        if ($key -like '*_total') { $row[$key.Replace('_total','_delta')] = [long]$near[-1].$key - [long]$near[0].$key }
+                    }
+                }
+                [pscustomobject]$row
+            }
+            $results | Sort-Object Frames -Descending | Export-Csv "$Output\event-windows.csv" -NoTypeInformation
+        }
+    }
+    if (Test-Path "$Output\continuous.csv") {
+        & "$repo\Mark-Patrick-Test16.ps1" -Session $session -Split
+        foreach ($part in (Get-ChildItem -LiteralPath $session -Directory | Where-Object Name -match '^(Opening|Manual\d+)-\d+$')) {
+            $csv = Join-Path $part.FullName 'Patrick-Test16-PresentMon.csv'
+            if (!(Test-Path $csv)) { continue }
+            $dest = Join-Path $Run ("Analysis-" + [guid]::NewGuid().ToString('N'))
+            & "$repo\Collect-Patrick-Test16Results.ps1" -RuntimeRoot $runtime -PresentMonCsv $csv -SceneOutput $dest -ReleaseUserDataRoot "$Run\UserData"
+            $segment = Join-Path $Output $part.Name
+            [void][IO.Directory]::CreateDirectory($segment)
+            Get-ChildItem $dest -File | Where-Object {
+                $_.Name -match '^(capture-.*\.txt|.*-summary\.csv|.*-windows\.csv|per-second\.csv|hitches\.csv|vram-probes\.csv|gpu-samples\.csv)$'
+            } | Copy-Item -Destination $segment
+        }
+    }
+    $summaries = @(Get-ChildItem $Output -Recurse -Filter scene-summary.csv)
+    if (!$summaries.Count) { Add-Content $status 'INCOMPLETE: no scored segments' }
+    else { Add-Content $status 'Review each segment duration. Opening means first 480 seconds, including initial loading.' }
+} catch {
+    Add-Content $status "INCOMPLETE: $($_.Exception.Message)"
+    throw
+} finally {
+    Compress-Archive -Path (Join-Path $Output '*') -DestinationPath "$Output.zip"
+    Write-Host "Report: $Output.zip"
+    if (Test-Path $status) { Get-Content $status | Write-Host }
+}

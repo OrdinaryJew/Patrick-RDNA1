@@ -8,6 +8,10 @@ param(
     [ValidateRange(0,1048576)][int]$CardBudget = 0,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
     [ValidateSet('Release','Reference','Reserve','Spill','Control','Performance','Trace')][string]$Tuning = 'Release',
+    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth')]
+    [string]$Trial,
+    [string]$TestCache,
+    [switch]$ProfileGpu,
     [switch]$GpuTiming,
     [switch]$PrepareShaders,
     [string]$ReleaseUserDataRoot,
@@ -39,6 +43,10 @@ if (-not $manifestBuildId.Success -or $manifestBuildId.Groups[1].Value.Trim() -n
 
 $settingsRoot = if ($ReleaseUserDataRoot) { Join-Path $ReleaseUserDataRoot 'data' } else { Join-Path $RuntimeRoot 'data' }
 $cacheRoot = if ($ReleaseUserDataRoot) { Join-Path $ReleaseUserDataRoot 'cache-1.0.1-5806dd79' } else { Join-Path $RuntimeRoot 'cache' }
+if ($Trial) {
+    if (!$TestCache -or !$ReleaseUserDataRoot -or $Tuning -ne 'Release') { throw 'Trial requires isolated data, cache and Release tuning.' }
+    $cacheRoot = $TestCache
+}
 if ($ReleaseUserDataRoot) { New-Item -ItemType Directory -Force $settingsRoot,$cacheRoot | Out-Null }
 $settings = Get-ChildItem -LiteralPath $settingsRoot -Filter 'settings.ini' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $settings -and !$ReleaseUserDataRoot) { throw 'settings.ini not found; no settings were changed.' }
@@ -130,6 +138,22 @@ $values = @{
     LARP_SHADOW_SLABS='1'
     LARP_COPY_SLAB_BUDGET='1'
 }
+if ($Trial) {
+    # Identical Release settings except for one selected experiment.
+    $values.PATRICK_TRIAL = $Trial
+    $values.LARP_CARD_TIMES = [string][int]$ProfileGpu.IsPresent
+    $values.LARP_BENCH_CPU = '1'
+    $values.LARP_BENCH_CSV = Join-Path $RuntimeRoot 'logs\native.csv'
+    $values.LARP_AIM_VIGNETTE = $null
+    $values.LARP_DEPTH_OF_FIELD = $null
+    if ($Trial -eq 'Scale') { $values.LARP_RESOLUTION = '1280x720' }
+    if ($Trial -eq 'Focus') { $values.LARP_AIM_VIGNETTE = '0' }
+    if ($Trial -eq 'Depth') { $values.LARP_DEPTH_OF_FIELD = '0' }
+    if ($PrepareShaders) {
+        $values.LARP_BENCH_CPU = $null
+        $values.LARP_BENCH_CSV = $null
+    }
+}
 $envNames = @($values.Keys | Sort-Object) + @('LARP_GPU_TIMING')
 $old = @{}
 foreach ($name in $envNames) { $old[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }
@@ -159,7 +183,7 @@ try {
     if ($null -eq $cpu) { $cpu = [pscustomobject]@{Name='unavailable'} }
     if ($null -eq $computer) { $computer = [pscustomobject]@{TotalPhysicalMemory='unavailable'} }
     @(
-        'Patrick Test 16 - render correctness and VRAM diagnostic profile'
+        "Patrick runtime profile / $Trial"
         "StartedLocal=$((Get-Date).ToString('o'))"
         "RuntimeSHA256=$((Get-FileHash $exe -Algorithm SHA256).Hash)"
         "RuntimeBytes=$((Get-Item $exe).Length)"
@@ -182,8 +206,8 @@ try {
     ) + @($envNames | ForEach-Object { "$_=$([Environment]::GetEnvironmentVariable($_,'Process'))" }) |
         Set-Content -LiteralPath $manifest -Encoding UTF8
 
-    Write-Host 'Patrick Test 16 - Vodka 0.8.0 development candidate' -ForegroundColor Cyan
-    Write-Host "Test 16 $Tuning | output $($values.LARP_RESOLUTION) | texture drop $($values.LARP_TEXTURE_DETAIL) | draw scale $($values.LARP_DRAW_SCALE)"
+    if ($Trial) { Write-Host "1.0.2 Test 1 / $Trial / GPU zones: $ProfileGpu" -ForegroundColor Cyan }
+    Write-Host "Patrick $Tuning | output $($values.LARP_RESOLUTION) | texture drop $($values.LARP_TEXTURE_DETAIL) | draw scale $($values.LARP_DRAW_SCALE)"
     if ($Tuning -eq 'Reference') { Write-Host 'Reference: original Test 16 Release memory policy.' }
     if ($lowTargets) { Write-Host 'Graphics overrides apply to this run. In-game settings changes will be reverted on exit.' }
     if ($fit) { Write-Host "Upload admission ceiling $($values.PATRICK_SPILL_MB) MiB. Full shadow mesh draws retained." }

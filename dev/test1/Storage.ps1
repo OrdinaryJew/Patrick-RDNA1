@@ -1,0 +1,74 @@
+# Shared by Test 1 launch, cache maintenance and the Windows fixture.
+function Assert-PlainPath([string]$Path) {
+    $item = [IO.Path]::GetFullPath($Path)
+    while ($item) {
+        if (Test-Path -LiteralPath $item) {
+            if ((Get-Item -LiteralPath $item -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "Refusing redirected path: $item"
+            }
+        }
+        $item = [IO.Path]::GetDirectoryName($item)
+    }
+}
+
+function Get-PlainFiles([string]$Path) {
+    Assert-PlainPath $Path
+    foreach ($item in (Get-ChildItem -LiteralPath $Path -Force -ErrorAction Stop)) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Link refused: $($item.FullName)" }
+        if ($item.PSIsContainer) { Get-PlainFiles $item.FullName }
+        else { $item }
+    }
+}
+
+function Copy-TestSave([string]$Source,[string]$Destination) {
+    Assert-PlainPath $Destination
+    if (Test-Path -LiteralPath $Destination) { throw 'Test data destination already exists.' }
+    $sourceTitle = Join-Path $Source 'data\7952987A'
+    $storage = Join-Path $sourceTitle 'storage'
+    $files = @(Get-PlainFiles $sourceTitle)
+    if (!($files | Where-Object { $_.FullName.StartsWith("$storage\",[StringComparison]::OrdinalIgnoreCase) -and $_.Length -gt 0 })) {
+        throw 'No Patrick 1.0.1 title storage found. Launch the installed release and verify your save first.'
+    }
+    $destTitle = Join-Path $Destination 'data\7952987A'
+    foreach ($file in $files) {
+        $dest = Join-Path $destTitle $file.FullName.Substring($sourceTitle.Length+1)
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
+        [IO.File]::Copy($file.FullName,$dest,$false)
+        if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $dest).Hash) {
+            throw 'Save changed during copy. Close Patrick and retry.'
+        }
+    }
+}
+
+function Get-TestCacheRoot {
+    $root = Join-Path $env:LOCALAPPDATA 'Patrick\Prerelease-1.0.2\Test1\Caches'
+    Assert-PlainPath $root
+    return $root
+}
+
+function Get-TestCaches {
+    $root = Get-TestCacheRoot
+    if (!(Test-Path -LiteralPath $root)) { return }
+    foreach ($dir in (Get-ChildItem -LiteralPath $root -Directory -Force)) {
+        if ($dir.Name -notmatch '^(Packages|[a-f0-9]{12}-(Baseline|Scale|Light|Mesh|Shadow|Focus|Depth))$') { continue }
+        $stamp = Join-Path $dir.FullName '.patrick-cache'
+        Assert-PlainPath $stamp
+        if (!(Test-Path -LiteralPath $stamp -PathType Leaf) -or [IO.File]::ReadAllText($stamp) -cne "Patrick-102-T1/$($dir.Name)") { continue }
+        $files = @(Get-PlainFiles $dir.FullName)
+        $bytes = ($files | Measure-Object -Property Length -Sum).Sum
+        [pscustomobject]@{ Path=$dir.FullName; Files=$files.Count-1; MiB=[math]::Round($bytes/1MB,2) }
+    }
+}
+
+function New-TestCache([string]$Name) {
+    $dir = Join-Path (Get-TestCacheRoot) $Name
+    Assert-PlainPath $dir
+    $stamp = Join-Path $dir '.patrick-cache'
+    Assert-PlainPath $stamp
+    if (!(Test-Path -LiteralPath $dir)) {
+        [void][IO.Directory]::CreateDirectory($dir)
+        [IO.File]::WriteAllText($stamp,"Patrick-102-T1/$Name")
+    }
+    if ([IO.File]::ReadAllText($stamp) -cne "Patrick-102-T1/$Name") { throw 'Unrecognized cache directory' }
+    return $dir
+}

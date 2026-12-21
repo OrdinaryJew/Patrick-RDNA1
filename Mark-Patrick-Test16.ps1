@@ -1,6 +1,7 @@
 # One PresentMon process, exact QPC boundaries, and hotkeys scoped to this capture.
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$Session,
+param([switch]$EventKeys,
+      [Parameter(Mandatory=$true)][string]$Session,
     [string]$PresentMon, [int]$GameId, [int]$Seconds=300, [switch]$Split, [switch]$Prearm)
 $ErrorActionPreference='Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
@@ -80,8 +81,8 @@ public static class PatrickSceneKeys {
     static extern bool UnregisterHotKey(IntPtr w, int id);
     [DllImport("user32.dll", EntryPoint="PeekMessageW")]
     static extern bool PeekMessage(out Msg msg, IntPtr w, uint lo, uint hi, uint remove);
-    public static int Register() {
-        for (int k=0;k<=1;k++) {
+    public static int Register(int last) {
+        for (int k=0;k<=last;k++) {
             if (!RegisterHotKey(IntPtr.Zero, 1400+k, 0x4006, (uint)(0x30+k))) {
                 for (int j=0;j<k;j++) UnregisterHotKey(IntPtr.Zero,1400+j);
                 return k;
@@ -94,8 +95,8 @@ public static class PatrickSceneKeys {
         if (!PeekMessage(out msg,IntPtr.Zero,0x312,0x312,1)) return -1;
         return (int)msg.key.ToUInt32()-1400;
     }
-    public static void Close() {
-        for (int k=0;k<=1;k++) UnregisterHotKey(IntPtr.Zero,1400+k);
+    public static void Close(int last) {
+        for (int k=0;k<=last;k++) UnregisterHotKey(IntPtr.Zero,1400+k);
     }
 }
 '@
@@ -103,7 +104,8 @@ public static class PatrickSceneKeys {
 function Play-PatrickTone([int]$Pitch) {
     try { [Console]::Beep($Pitch,150) } catch { }
 }
-$conflict = [PatrickSceneKeys]::Register()
+$lastKey = if ($EventKeys) { 4 } else { 1 }
+$conflict = [PatrickSceneKeys]::Register($lastKey)
 if ($conflict -ge 0) { throw "Ctrl+Shift+$conflict is unavailable. Close the conflicting app and retry." }
 $pm = $null
 $trace = 'Patrick16-' + [guid]::NewGuid().ToString('N')
@@ -127,6 +129,10 @@ try {
     }
     if ($pm.HasExited -or $LASTEXITCODE -ne 0) { throw 'PresentMon failed to arm; check presentmon-stderr.txt.' }
     if ($Prearm) { Set-Content $readyFile 'Ready' -Encoding ASCII }
+    if ($EventKeys) {
+        'Event,QPC,UTC' | Set-Content (Join-Path $Session 'events.csv') -Encoding ASCII
+        Write-Host 'Ctrl+Shift+2 Focus / 3 Lighting / 4 Shadow. Press once per glitch.'
+    }
     $record = $null
     $serial = 0
     if ($Prearm) { Write-Host 'Opening: first 8 minutes of presents will be scored automatically.' }
@@ -142,6 +148,13 @@ try {
             Play-PatrickTone 1400
         }
         $key = [PatrickSceneKeys]::Next()
+        if ($EventKeys -and $key -ge 2 -and $key -le 4) {
+            $label = @('Focus','Lighting','Shadow')[$key - 2]
+            $qpc = [Diagnostics.Stopwatch]::GetTimestamp()
+            Add-Content (Join-Path $Session 'events.csv') "$label,$qpc,$([datetime]::UtcNow.ToString('o'))" -Encoding ASCII
+            Play-PatrickTone 900
+            continue
+        }
         if ($key -lt 0 -or $key -gt 1) { Start-Sleep -Milliseconds 40; continue }
         if ($key -eq 0 -and $record) {
             Add-Content -Path $marks -Value "Cancel,$record" -Encoding ASCII
@@ -164,7 +177,7 @@ try {
     }
     if ($record) { Write-Warning 'Capture ended during a sample. Collect retains partial data, not a complete score.' }
 } finally {
-    [PatrickSceneKeys]::Close()
+    [PatrickSceneKeys]::Close($lastKey)
     if ($pm) {
         $forced=$false
         if (!$pm.WaitForExit(3000)) {
