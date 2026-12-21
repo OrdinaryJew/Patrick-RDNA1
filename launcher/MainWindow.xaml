@@ -198,12 +198,12 @@
                     <Button Content="☰" Width="62" FontSize="25" Foreground="White"
                             Background="Transparent" BorderThickness="0" Cursor="Hand"
                             Click="MenuButton_Click"/>
-                    <Button x:Name="CheckUpdatesButton" Content="CHECK RELEASES" Margin="8,0,8,0"
-                            Padding="12,7" FontSize="10" FontWeight="Bold" Foreground="White"
+                    <Button x:Name="CheckUpdatesButton" Content="Check for updates" Margin="8,0,8,0"
+                            Padding="14,8" FontSize="12" FontWeight="SemiBold" Style="{StaticResource NeonButton}" Foreground="White"
                             Background="#462354" BorderBrush="#A65BCB" BorderThickness="1"
                             Cursor="Hand" Click="CheckUpdates_Click"/>
-                    <CheckBox x:Name="AutoUpdateCheck" Content="Auto-check" Foreground="#E9D8F5"
-                              FontSize="11" VerticalAlignment="Center" Checked="Settings_CheckChanged"
+                    <CheckBox x:Name="AutoUpdateCheck" Content="Check automatically" Foreground="#E9D8F5"
+                              FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center" Checked="Settings_CheckChanged"
                               Unchecked="Settings_CheckChanged" ToolTip="Automatically check GitHub when Patrick starts. Updates still require your approval."/>
                 </StackPanel>
 
@@ -502,10 +502,11 @@
                                            VerticalAlignment="Center"
                                            Margin="16,0,0,0"/>
                             </DockPanel>
+                            <CheckBox x:Name="BenchmarkCheck" Content="Record performance benchmark" ToolTip="Automatic 8-minute opening; Ctrl+Shift+1 starts 5 minutes; Ctrl+Shift+0 cancels." Foreground="White" Margin="0,14,0,0" Click="Settings_CheckChanged"/>
                         </StackPanel>
                     </Border>
 
-                    <Border Background="#241632" BorderBrush="#63367D" BorderThickness="1" CornerRadius="12" Padding="20" Margin="0,0,0,12"><StackPanel><TextBlock Text="DIAGNOSTICS" FontSize="17" FontWeight="SemiBold" Foreground="#FF4FA9" Margin="0,0,0,12"/><CheckBox x:Name="BenchmarkCheck" Content="Record performance benchmark" ToolTip="Automatic 8-minute opening; Ctrl+Shift+1 starts 5 minutes; Ctrl+Shift+0 cancels." Foreground="White" Margin="0,14,0,0" Click="Settings_CheckChanged"/></StackPanel></Border>
+                    
                     <!-- HARDWARE INFORMATION IS READ-ONLY, NOT A SETTING -->
                     <Border Background="#1B1128"
                             BorderBrush="#513365"
@@ -594,6 +595,8 @@
                                 Text="VODKA NoMesh"
                                 FontSize="13"
                                 Foreground="White"/>
+                            <TextBlock Text="RUNTIME" Foreground="#FF4FA9" FontWeight="Bold" Margin="0,20,0,6"/>
+                            <TextBlock Text="Patrick 1.0.1" Foreground="White" FontSize="13"/>
 
                         </StackPanel>
                     </Border>
@@ -681,6 +684,7 @@
                             Style="{StaticResource NavButton}" Height="44"
                             HorizontalContentAlignment="Stretch" Click="AboutButton_Click"/>
                 </StackPanel>
+                <Button Content="GitHub ↗" Style="{StaticResource NavButton}" VerticalAlignment="Bottom" Margin="8,0,8,12" Click="GitHub_Click" ToolTip="Open Patrick on GitHub"/>
             </Grid>
         </Border>
     </Grid>
