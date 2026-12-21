@@ -14,7 +14,7 @@ param(
     [ValidateSet('Indoor','FreeRoam','Demanding')][string]$Scene,
     [ValidateRange(30,600)][int]$Seconds=300,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
-    [ValidateSet('Release','Reserve','Spill','Control','Performance','Trace')][string]$Tuning = 'Release'
+    [ValidateSet('Release','Reference','Reserve','Spill','Control','Performance','Trace')][string]$Tuning = 'Release'
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -22,9 +22,10 @@ $global:LASTEXITCODE = 0
 $homeDir = Join-Path $env:LOCALAPPDATA 'Patrick\Test16'
 $pointer = Join-Path $homeDir 'current-runtime.txt'
 if ($Action -eq 'Warmup') {
+    if (Get-Process -Name vodka -ErrorAction SilentlyContinue) { throw 'Close all runtime instances before updating.' }
     $Zip = & (Join-Path $PSScriptRoot 'Get-Patrick-Test16.ps1') -Package Candidate -LocalFile $Zip
     $stageArgs = @{ Zip = $Zip }
-    foreach ($version in @(15,14,13,12,11,10,9,8)) {
+    foreach ($version in @(16,15,14,13,12,11,10,9,8)) {
         $prior = Join-Path $env:LOCALAPPDATA "Patrick\Test$version\current-runtime.txt"
         if (!(Test-Path -LiteralPath $prior -PathType Leaf)) { continue }
         $old = (Get-Content -LiteralPath $prior -Raw).Trim()
@@ -42,6 +43,19 @@ if ($Action -eq 'Warmup') {
 if (-not (Test-Path -LiteralPath $pointer -PathType Leaf)) { throw 'Run Warmup first to stage Test 16.' }
 $runtime = (Get-Content -LiteralPath $pointer -Raw).Trim()
 if (-not (Test-Path -LiteralPath (Join-Path $runtime '.patrick-test16-v080-candidate'))) { throw 'Staged Test 16 runtime is missing.' }
+if ($Action -in @('Run','Warmup')) {
+    $recordPath = Join-Path $PSScriptRoot 'test16-artifact.json'
+    $buildPath = Join-Path $runtime 'test16-runtime-build.txt'
+    if (!(Test-Path $recordPath) -or !(Test-Path $buildPath)) { throw 'No verified candidate installed. Run Warmup after the new package is pinned.' }
+    $record = Get-Content $recordPath -Raw | ConvertFrom-Json
+    $manifest = Get-Content $buildPath -Raw
+    $expectedPatch = (Get-FileHash (Join-Path $PSScriptRoot 'tools\patches\test16-release-headroom.txt') -Algorithm SHA256).Hash
+    if ($manifest -notmatch "(?im)^ReleasePatchSHA256=$expectedPatch\s*$" -or
+        $manifest -notmatch "(?im)^ExeSHA256=$($record.exe_sha256)\s*$") {
+        throw 'Staged runtime is older than the pinned release candidate. Run Test16.ps1 Warmup to stage the new ZIP; the previous runtime is preserved.'
+    }
+}
+
 $modeFile = Join-Path $runtime 'mesh-mode.txt'
 if ((Test-Path -LiteralPath $modeFile) -and !$PSBoundParameters.ContainsKey('MeshMode')) { $MeshMode = (Get-Content -LiteralPath $modeFile -Raw).Trim() }
 $clock = Join-Path $runtime 'capture-clock.txt'
@@ -59,6 +73,7 @@ if ($Action -eq 'Collect') {
             New-Item -ItemType Directory -Force $output | Out-Null
             Copy-Item (Join-Path $session '*.csv') $output
             Copy-Item (Join-Path $session 'presentmon-stderr.txt') $output -ErrorAction SilentlyContinue
+            Copy-Item (Join-Path $session 'capture-status.txt') $output -ErrorAction SilentlyContinue
             & (Join-Path $PSScriptRoot 'Mark-Patrick-Test16.ps1') -Session $session -Split
             if (!(Get-ChildItem $session -Directory)) {
                 Copy-Item (Join-Path $runtime 'logs') $output -Recurse -ErrorAction SilentlyContinue
