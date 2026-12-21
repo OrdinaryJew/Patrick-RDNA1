@@ -32,7 +32,7 @@ Set-Location $repo
 
 Warmup stages a new isolated runtime, preferring the latest Test 15 data and saves, then older runtimes. If the desired save is in a different installed runtime, use `Test16.ps1 Warmup -BaselineRuntime "C:\path\to\runtime"`. Original runtime data is not modified. Verify your selected save in the newly staged copy. If you have a candidate ZIP, keep it zipped in Downloads or use Warmup -Zip with its full path; SHA-256 is checked. GitHub-authenticated download is supported when nightly.link is unavailable.
 
-## Benchmark from the local save
+## Opening benchmark and optional manual segments
 
 After warmup, run:
 
@@ -40,8 +40,13 @@ After warmup, run:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Test16.ps1 Run -Tuning Release -SaveBenchmark
 ```
 
-A second console starts PresentMon automatically for the staged process. Load the same local save and navigate to the desired test location. Press Ctrl+Shift+1 for Indoor, Ctrl+Shift+2 for FreeRoam, Ctrl+Shift+3 for Demanding, Ctrl+Shift+0 to cancel the current segment. Each segment lasts 120 seconds, beginning at the hotkey; the helper emits tones. No scoring of loading/menu time before the hotkey. Use the same save/location/route for each profile, with OBS off. Exit normally; the launcher collects the raw PresentMon CSV, marker boundaries, per-scene summaries, and current-run telemetry into a Desktop ZIP. If the helper is still running when the main launcher exits, wait for its console to close then use Collect. A partial or missing segment is not a pass. For unrestricted session capture omit -SaveBenchmark.
+PresentMon arms before the runtime launches. The first 480 seconds from the first game present are automatically scored as Opening, including the normal opening sequence. Play through the same opening scenes as previous tests; no hotkey is required. The eight-minute window includes any menus/loading pauses after the first present.
 
-Test Control, Release, Reserve and Spill first. Trace is diagnostic only; Performance is optional. Use -Seconds to adjust the per-scene duration (30–600), keeping it consistent. Save differences between runs can affect results; reload the same local save before each benchmark.
+- Ctrl+Shift+1 starts a five-minute manual sample (Manual01, Manual02, etc.). Repeat after the previous sample finishes. The helper beeps at the start and end.
+- Ctrl+Shift+0 cancels only the active manual sample. The opening benchmark is unaffected. Cancelled sample numbers are not reused.
+- Manual samples can overlap the opening benchmark; they are independently scored. For a clean separate scene, wait until the first eight minutes have elapsed and navigate to the scene of interest.
+- To benchmark a local save, load it and use the same manual shortcut. Such a run's Opening segment is not comparable to an opening-sequence run; tell us which run and which manual scene number you tested.
+
+Exit normally; the launcher collects raw PresentMon data, segment boundaries, per-scene FPS and memory telemetry into one Desktop ZIP. If the helper has not closed, wait, then use Collect. Partial samples are not complete scores. Test Control, Release, Reserve and Spill first. Trace is diagnostic only; Performance is optional. Run automatically enables this capture mode, and -SaveBenchmark remains an alias for compatibility. Use -ManualCapture to disable automatic collection. Keep OBS off; match the opening route and manual routes across profiles. The default manual duration is 300 seconds; -Seconds changes only that duration, not Opening.
 
 **Release gate:** inspect complete matched segments, confirm lighting and textures, and complete at least one 20–30 minute soak. Do not publish as stable until hardware testing passes.
