@@ -19,7 +19,8 @@ RX 5500 XT 8 GB, Ryzen 5 3600, 32 GB DDR4; Release preset, 1664 × 936. Whole ca
 
 | Metric | Opening sequence | Restored-save free roam |
 |---|---:|---:|
-| Average FPS | 22.53 | 19.80 |
+| Gameplay proxy (minutes 4–8) | 18.51 | 14.60 |
+| Whole capture FPS (includes low-activity startup) | 22.53 | 19.80 |
 | GPU-heavy FPS | 18.01 | 14.52 |
 | Worst 30s FPS | 13.53 | 13.03 |
 | P95 frame time | 72.21 ms | 82.62 ms |
@@ -27,7 +28,7 @@ RX 5500 XT 8 GB, Ryzen 5 3600, 32 GB DDR4; Release preset, 1664 × 936. Whole ca
 | At/over budget | 5.83% | 0% |
 | Below 512 MiB headroom | 21.27% | 6.41% |
 
-Both captures approximately eight minutes, no runtime errors or device loss recorded. Free roam is a different workload, not a direct A/B comparison. Demanding free-roam performance remains around 14–16 FPS in this capture.
+Both captures approximately eight minutes, no runtime errors or device loss recorded. Free roam is a different workload, not a direct A/B comparison. Sustained free-roam minute averages range from 13.59 to 15.60 FPS. The first three minutes contain low GPU activity and inflate the whole-capture average. Use 14.60 FPS as the representative sustained free-roam proxy, not 19.80 FPS. Scene boundaries are inferred from telemetry, not independently video-verified.
 
 ## Requirements
 
