@@ -1,5 +1,7 @@
 # Development Log
 
+Terminology: the initial 1.0.1 candidate was historically called Release Candidate 1 (RC1); the final 1.0.1 runtime was Release Candidate 2 (RC2). Historical artifact identifiers retain these abbreviations.
+
 This log records development work and experiment outcomes that are supported by repository history, user-provided test results, and benchmark reports. It distinguishes source changes, automated validation, installation, gameplay, and measured results. A planned experiment is not a completed test; a successful build is not a gameplay pass.
 
 ## Reference hardware
@@ -14,9 +16,9 @@ RX 5500 XT 8 GB, Ryzen 5 3600, 32 GB DDR4, AMD driver 32.0.21045.35002, Series S
 - Do not force unsupported AMD capabilities, skip shaders, force memory placement, or trade away image quality without a separately controlled experiment.
 - Use reproducible routes, same-scene video, PresentMon and runtime telemetry. Record uncertainty rather than inventing missing data.
 
-## December 20, 2026 — RC2 final release selection
+## December 20, 2026 — final 1.0.1 runtime final release selection
 
-Completed RC2 opening: 22.53 FPS, 18.01 GPU-heavy, 13.53 worst 30s, −244 MiB minimum headroom, 5.83% at/over budget. User approved experimental release with the documented unmet targets. Final desktop pipeline pins exactly RC2 and separates install/cache from previous versions. Source CI redundant closure fixed in the historical Victory workspace (no change to RC2 binary). See [release notes](RELEASE-1.0.1.md).
+Completed final 1.0.1 runtime opening: 22.53 FPS, 18.01 GPU-heavy, 13.53 worst 30s, −244 MiB minimum headroom, 5.83% at/over budget. User approved experimental release with the documented unmet targets. Final desktop pipeline pins exactly final 1.0.1 runtime and separates install/cache from previous versions. Source CI redundant closure fixed in the historical Victory workspace (no change to final 1.0.1 runtime binary). See [release notes](RELEASE-1.0.1.md).
 
 ## December 20, 2026 — pre-release 1.0.1 integration
 
@@ -37,14 +39,14 @@ Completed RC2 opening: 22.53 FPS, 18.01 GPU-heavy, 13.53 worst 30s, −244 MiB m
 | 13 | Async, Core, Fine, Speed | 16.09 / 15.70 / 16.21 / 16.55 FPS | Incremental, memory still unresolved |
 | 14 | AsyncFine, Async, Relief, Reserve, Ring12, Shared, Tight, Trace | 17.74 / 17.86 / 19.90 / 18.68 / 16.74 / 17.65 / 17.71 / 17.43 FPS | Relief selected at 1664×936; all exceeded budget |
 | 15 | Lean, StockLight, NoAmbient, Fit | 23.69 / 22.71 / 22.75 FPS; Fit missing PresentMon | 720p demonstrates potential, ambient-off not a memory fix |
-| 16 RC1 | Release, Reserve, Control, Spill | 22.61 / 21.27 / 20.59 / 19.68 FPS; Release GPU-heavy 18.86 | Release best tails; budget gate not met |
-| 16 RC2 | Release, Reference; diagnostic Reserve, Spill, Control, Performance, Trace | 22.53 opening FPS; 18.01 GPU-heavy; 13.53 worst 30s; −244 MiB minimum headroom | 1024 MiB bounded admission reserve; prepared for final review |
+| 16 initial 1.0.1 candidate | Release, Reserve, Control, Spill | 22.61 / 21.27 / 20.59 / 19.68 FPS; Release GPU-heavy 18.86 | Release best tails; budget gate not met |
+| 16 final 1.0.1 runtime | Release, Reference; diagnostic Reserve, Spill, Control, Performance, Trace | 22.53 opening FPS; 18.01 GPU-heavy; 13.53 worst 30s; −244 MiB minimum headroom | 1024 MiB bounded admission reserve; prepared for final review |
 
 *Wide was incomplete; Fit lacks PresentMon. Tests 1–3 use sampled session-watch FPS; later tests use whole-capture PresentMon averages. These are not equivalent to steady gameplay.
 
 ## December 20, 2026 — desktop validation and launcher polish
 
-The maintainer confirmed that the Patrick.exe package works with RC2. The subsequent launcher polish moves benchmark controls into Settings, restores the VODKA NoMesh label and removes the version from the window title. The runtime is unchanged; the revised launcher requires its own validation.
+The maintainer confirmed that the Patrick.exe package works with final 1.0.1 runtime. The subsequent launcher polish moves benchmark controls into Settings, restores the VODKA NoMesh label and removes the version from the window title. The runtime is unchanged; the revised launcher requires its own validation.
 
 ## Numbered experiment history (original entries)
 
@@ -120,9 +122,9 @@ The maintainer confirmed that the Patrick.exe package works with RC2. The subseq
 - Test 9 captures: 6,080 frames at 13.05 FPS (p95 139.76 ms), 6,829 at 16.56 (p95 91.64 ms). Tests 10–13 studied smaller geometry chunks, packing, upload scheduling, copy reuse and residency. Results varied and do not justify claiming broad gains from individual changes.
 - Test 14 Relief: 19.90 whole capture at 936p; after omitting first 120 s and last 5 s, 18.26 FPS and worst 30 s 13.23 FPS. Minimum interval headroom −493 MiB. All eight profiles went over budget. Trace instrumentation adds overhead.
 - Test 15: 720p whole captures were faster, but adjusted (first 120 s and last 5 s omitted) Lean 21.84, StockLight 21.05, NoAmbient 20.71 FPS; worst interval headroom respectively −145, −91, −295 MiB. Fit lacked PresentMon. Disabling ambient did not improve headroom relative to StockLight. The packed history payload change saves only ~1.32 MiB before allocation alignment; do not equate this with total VRAM. 
-- Test 16 restored 1664×936, full shadow meshes, original draw/internal scaler and one-level detail. New source changes target safe admission/reclamation, not forced live resource eviction. RC1 results are below.
+- Test 16 restored 1664×936, full shadow meshes, original draw/internal scaler and one-level detail. New source changes target safe admission/reclamation, not forced live resource eviction. initial 1.0.1 candidate results are below.
 
-## Test 16 RC1 — completed opening segments
+## Test 16 initial 1.0.1 candidate — completed opening segments
 
 | Profile | Whole opening FPS | GPU-heavy FPS | Worst 30s FPS | P95 ms | >100ms frames | Minimum headroom MiB | At/over budget ticks | Below 512 MiB ticks |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -133,14 +135,14 @@ The maintainer confirmed that the Patrick.exe package works with RC2. The subseq
 
 All four approximately 480 s, exit 0, no reported fatal/device-loss error. Sequence timing differs. GPU-heavy uses 10-second bins where GPU-busy time exceeds 80% of frame intervals, diagnostic only; worst 30s uses rolling presents; headroom uses interval lows against dynamic DXGI budget.
 
-RC2 strengthens bounded predicted reserve (1024 MiB, capped at one-sixth of budget), earlier fence/reference-safe retirement and slower recovery. Reference retains RC1 policy. Shared-upload ceiling remains 768 MiB. Candidate Windows build and source validation passed; subsequently hardware-tested as described below. Candidate source 5806dd798f8cc609c9e94d33e8e1f4915ab72b12; ZIP SHA256 a5c5665233fb49a3deed5a77829f92e45afcac100e505082fed4a37586682169; runtime exe SHA256 9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7.
+final 1.0.1 runtime strengthens bounded predicted reserve (1024 MiB, capped at one-sixth of budget), earlier fence/reference-safe retirement and slower recovery. Reference retains initial 1.0.1 candidate policy. Shared-upload ceiling remains 768 MiB. Candidate Windows build and source validation passed; subsequently hardware-tested as described below. Candidate source 5806dd798f8cc609c9e94d33e8e1f4915ab72b12; ZIP SHA256 a5c5665233fb49a3deed5a77829f92e45afcac100e505082fed4a37586682169; runtime exe SHA256 9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7.
 
 
 ## Additional historical measurements
 
 Test 2 shared GPU memory approximately 1,912 MiB. Test 3 hitch sample: 133.1 ms frame interval, 61.8 ms present. Test 4 P99 117.92 ms. Test 5 median 52.49 ms, P99 99.58 ms. Test 6 run 2: 7,965 frames, excluding first minute approximately 15.6 FPS, median rate 16.8 FPS, P95 99.6 ms, P99 119.0 ms. Test 7 shared memory approximately 1,894 MiB. Test 8 automated build: 3,384 passed, 0 failed, 79 ignored; shader verification passed; 16 codegen units, LTO disabled. Test 8 is historical only.
 
-## RC2 final hardware evidence
+## final 1.0.1 runtime final hardware evidence
 
 479.74 s, 10,817 frames, 10,680 memory samples, 476.37 s memory coverage; 22.53 FPS overall, 18.01 GPU-heavy, 13.53 worst 30 s, p95 72.21 ms, 45 frames above 100 ms, minimum headroom −244 MiB, 5.83% at/over budget, 21.27% below 512 MiB. No runtime ERROR, panic or device-loss lines. Experimental release exception approved; 20–30 minute soak and final official benchmark pending.
 
