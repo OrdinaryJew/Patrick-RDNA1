@@ -13,7 +13,7 @@ function Read-PatrickSceneFile([string]$Path) {
         $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Path).Path)
         try {
             $entry = $archive.GetEntry('all-scenes.csv')
-            if (!$entry) { throw 'Only Test 16 manual scene packages contain all-scenes.csv.' }
+            if (!$entry) { throw 'Only Test 16 segmented capture packages contain all-scenes.csv.' }
             $reader = [IO.StreamReader]::new($entry.Open())
             try { $reader.ReadToEnd() | ConvertFrom-Csv } finally { $reader.Dispose() }
         } finally { $archive.Dispose() }
@@ -21,7 +21,7 @@ function Read-PatrickSceneFile([string]$Path) {
 }
 $control = @(Read-PatrickSceneFile $Baseline)
 $test = @(Read-PatrickSceneFile $Candidate)
-foreach ($name in 'Indoor','FreeRoam','Demanding') {
+foreach ($name in (@('Opening','Indoor','FreeRoam','Demanding') + @(@($control.Scene) + @($test.Scene) | Where-Object { $_ -match '^Manual[0-9]+$' } | Sort-Object -Unique))) {
     $a = @($control | Where-Object Scene -eq $name)
     $b = @($test | Where-Object Scene -eq $name)
     if (!$a.Count -and !$b.Count) { continue }
