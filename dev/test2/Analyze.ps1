@@ -2,6 +2,28 @@
 param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference = 'Stop'
 $status = Join-Path $Output 'status.txt'
+# Save the observed sizes separately from the requested output. The launch
+# log can contain ANSI color and line wrapping across the resolution string.
+$profile = Get-Content "$Output/active-profile.txt" -Raw | ConvertFrom-StringData
+$expected = switch ($profile.Trial) {
+    'Reference' { '1664x936' }
+    'FullHD' { '1920x1080' }
+    default { '1600x900' }
+}
+$render = $display = 'unknown'
+$log = Get-ChildItem -Path $Output -File -Filter 'larp-*.log' | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+if ($log) {
+    $startup = ((Get-Content -LiteralPath $log.FullName -TotalCount 5000) -join ' ') -replace '\x1b\[[0-9;]*m',''
+    if ($startup -match 'renders\s+at\s+(\d+x\d+)\s+of\s+a\s+(\d+x\d+)\s+output') {
+        $render = $Matches[1]
+        $display = $Matches[2]
+    } elseif ($startup -match "title's output size this run:\s+(\d+x\d+)") {
+        $display = $Matches[1]
+    }
+}
+[pscustomobject]@{Trial=$profile.Trial;Scene=$profile.Scene;Requested=$expected;Internal=$render;Output=$display;Matched=($expected -eq $display)} |
+    Export-Csv "$Output/resolution.csv" -NoTypeInformation
+if ($display -ne $expected) { Add-Content $status "CHECK SIZE: expected $expected, observed $display" }
 $memory = @()
 if (Test-Path "$Output/process-memory.csv") { $memory = @(Import-Csv "$Output/process-memory.csv") }
 if (!$memory.Count) { Add-Content $status 'No process memory samples. RAM is unknown.' }
