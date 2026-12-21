@@ -31,7 +31,7 @@ internal static class RuntimeInstaller
     private static void ValidateRuntime(string root, Dictionary<string,string> expected)
     {
         foreach (string required in new[] { "vodka.exe", "SDL3.dll", "Launch-LARP-NoMesh.ps1", "Test16.ps1", "Run-Patrick-Test16.ps1", "test16-runtime-build.txt", ".patrick-test16-v080-candidate", "test16-artifact.json" })
-            if (!expected.ContainsKey(required)) throw new InvalidDataException("Missing runtime entry: " + required);
+            if (!expected.ContainsKey(required)) throw new InvalidDataException("Missing runtime entry: " + required + "; manifest entries: " + string.Join(", ", System.Linq.Enumerable.Take(expected.Keys, 10)));
         if (!string.Equals(expected["vodka.exe"], RuntimeHash, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Wrong runtime release identity.");
         string prefix = Path.GetFullPath(root) + Path.DirectorySeparatorChar;
@@ -64,8 +64,8 @@ internal static class RuntimeInstaller
             Dictionary<string,string> expected;
             using (var input = entry.Open())
             using (var reader = new StreamReader(input))
-                expected = JsonSerializer.Deserialize<Dictionary<string,string>>(reader.ReadToEnd())
-                    ?? throw new InvalidDataException("Invalid embedded manifest.");
+                expected = new Dictionary<string,string>(JsonSerializer.Deserialize<Dictionary<string,string>>(reader.ReadToEnd())
+                    ?? throw new InvalidDataException("Invalid embedded manifest."), StringComparer.OrdinalIgnoreCase);
             bool healthy = false;
             try { ValidateRuntime(RuntimeRoot, expected); healthy = true; } catch (Exception ex) when (ex is IOException or InvalidDataException) { }
             if (!healthy)
