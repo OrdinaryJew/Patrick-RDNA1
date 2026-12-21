@@ -214,12 +214,12 @@ public partial class MainWindow : Window
         }
         else if (!runtimeExists)
         {
-            GameStatus.Text = "VODKA NOMESH RUNTIME NOT INSTALLED";
+            GameStatus.Text = "PATRICK 1.0.1 RUNTIME NOT INSTALLED";
             GameStatus.Foreground = Brushes.OrangeRed;
         }
         else
         {
-            GameStatus.Text = "GAME FILES DETECTED  |  VODKA NOMESH READY";
+            GameStatus.Text = "GAME FILES DETECTED  |  PATRICK 1.0.1 READY";
             GameStatus.Foreground = Brushes.LightGreen;
         }
     }
@@ -242,7 +242,7 @@ public partial class MainWindow : Window
         if (string.IsNullOrEmpty(script))
         {
             MessageBox.Show(
-                "Vodka NoMesh runtime was not found.\n\nExpected location:\n" +
+                "Patrick 1.0.1 runtime was not found.\n\nExpected location:\n" +
                 Path.Combine(RuntimeInstaller.RuntimeRoot, VodkaScriptName),
                 "Patrick Launcher", MessageBoxButton.OK, MessageBoxImage.Warning);
             ValidateGameFolder();
@@ -253,7 +253,7 @@ public partial class MainWindow : Window
         {
             if (runtimeProcess is not null && !runtimeProcess.HasExited)
             {
-                MessageBox.Show("Vodka NoMesh is already running.",
+                MessageBox.Show("Patrick 1.0.1 is already running.",
                     "Patrick Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
@@ -285,7 +285,7 @@ public partial class MainWindow : Window
             startInfo.ArgumentList.Add(settings.Borderless ? "borderless" : "windowed");
 
             runtimeProcess = Process.Start(startInfo)
-                ?? throw new InvalidOperationException("Windows could not start Vodka NoMesh.");
+                ?? throw new InvalidOperationException("Windows could not start Patrick 1.0.1.");
 
             LaunchButton.IsEnabled = false;
             LaunchButton.Content = "PATRICK STARTING";
@@ -304,7 +304,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Patrick could not start Vodka NoMesh.\n\n" + ex.Message,
+            MessageBox.Show("Patrick could not start Patrick 1.0.1.\n\n" + ex.Message,
                 "Patrick Launch Error", MessageBoxButton.OK, MessageBoxImage.Error);
             LaunchButton.Content = "▶    LAUNCH GAME";
             ValidateGameFolder();
@@ -480,6 +480,12 @@ public partial class MainWindow : Window
         double targetWidth = menuOpen ? 176 : 0;
         AnimateSidebar(targetWidth, 190);
         AnimateContentMargin(targetWidth, 190);
+    }
+
+    private void GitHub_Click(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo("https://github.com/OrdinaryJew/Patrick-RDNA1") { UseShellExecute = true }); }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "Patrick", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     private void HomeButton_Click(object sender, RoutedEventArgs e) => ShowPage(HomePage);
