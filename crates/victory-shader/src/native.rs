@@ -556,7 +556,7 @@ fn programs(fssm: &[u8]) -> Result<Vec<NativeProgram>, ShaderError> {
             .as_chunks::<{ ENTRY_SIZE as usize }>()
             .0
             .iter()
-            .map(|e| used_entry(e))
+            .map(used_entry)
             .collect();
         // The record is in bounds, so its end is too.
         let stage_data = &payload[(start + RECORD_SIZE) as usize..];
