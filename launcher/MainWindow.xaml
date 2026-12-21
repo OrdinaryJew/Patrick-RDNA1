@@ -198,26 +198,16 @@
                     <Button Content="☰" Width="62" FontSize="25" Foreground="White"
                             Background="Transparent" BorderThickness="0" Cursor="Hand"
                             Click="MenuButton_Click"/>
-                    <Button x:Name="CheckUpdatesButton" Content="Check for updates" Margin="8,0,8,0"
-                            Padding="14,8" FontSize="12" FontWeight="SemiBold" Style="{StaticResource NeonButton}" Foreground="White"
+                    <Button x:Name="CheckUpdatesButton" Content="Update" Margin="4,0,4,0"
+                            Padding="12,6" FontSize="12" FontWeight="SemiBold" Style="{StaticResource NeonButton}" Foreground="White"
                             Background="#462354" BorderBrush="#A65BCB" BorderThickness="1"
                             Cursor="Hand" Click="CheckUpdates_Click"/>
-                    <CheckBox x:Name="AutoUpdateCheck" Content="Check automatically" Foreground="#E9D8F5"
+                    <CheckBox x:Name="AutoUpdateCheck" Content="Auto" Foreground="#E9D8F5"
                               FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center" Checked="Settings_CheckChanged"
                               Unchecked="Settings_CheckChanged" ToolTip="Automatically check GitHub when Patrick starts. Updates still require your approval."/>
                 </StackPanel>
 
-                <TextBlock Text="PATRICK"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center"
-                           FontSize="30"
-                           FontWeight="ExtraBold"
-                           Foreground="#FF4FA9"
-                           IsHitTestVisible="False">
-                    <TextBlock.Effect>
-                        <DropShadowEffect Color="#FF36B5" BlurRadius="16" ShadowDepth="0" Opacity="0.20"/>
-                    </TextBlock.Effect>
-                </TextBlock>
+                
 
                 <TextBlock x:Name="UpdateStatusText" Grid.Column="2" Text="" Visibility="Collapsed"/>
 
@@ -526,6 +516,7 @@
                                        TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
+                    <Border Background="#241632" BorderBrush="#63367D" BorderThickness="1" CornerRadius="12" Padding="20" Margin="0,12,0,0"><StackPanel><TextBlock Text="SHADER PREPARATION" FontSize="17" FontWeight="SemiBold" Foreground="#FF4FA9"/><TextBlock x:Name="ShaderStatus" Text="Preparation not verified" Foreground="#BBA9CB" Margin="0,8,0,12"/><Button x:Name="PreloadShadersButton" Content="Preload shaders" Style="{StaticResource NeonButton}" HorizontalAlignment="Left" Click="PreloadShaders_Click"/></StackPanel></Border>
                 </StackPanel>
             </ScrollViewer>
 
@@ -684,7 +675,7 @@
                             Style="{StaticResource NavButton}" Height="44"
                             HorizontalContentAlignment="Stretch" Click="AboutButton_Click"/>
                 </StackPanel>
-                <Button Content="GitHub ↗" Style="{StaticResource NavButton}" VerticalAlignment="Bottom" Margin="8,0,8,12" Click="GitHub_Click" ToolTip="Open Patrick on GitHub"/>
+                <Button Style="{StaticResource NavButton}" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,12" Padding="12" Click="GitHub_Click" ToolTip="Open Patrick on GitHub" AutomationProperties.Name="GitHub"><Viewbox Width="24" Height="24"><Path Fill="White" Data="M12 0 C5.37 0 0 5.37 0 12 C0 17.3 3.44 21.8 8.21 23.39 C8.81 23.5 9.03 23.13 9.03 22.81 L9.03 20.58 C5.69 21.3 4.99 19.16 4.99 19.16 C4.44 17.77 3.65 17.4 3.65 17.4 C2.56 16.65 3.73 16.67 3.73 16.67 C4.93 16.75 5.56 17.9 5.56 17.9 C6.63 19.73 8.37 19.2 9.05 18.9 C9.16 18.12 9.47 17.59 9.81 17.29 C7.14 16.99 4.33 15.95 4.33 11.36 C4.33 10.05 4.8 8.98 5.57 8.14 C5.45 7.84 5.03 6.62 5.69 4.97 C5.69 4.97 6.7 4.65 8.99 6.2 C9.95 5.93 10.98 5.8 12 5.8 C13.02 5.8 14.05 5.93 15.01 6.2 C17.3 4.65 18.31 4.97 18.31 4.97 C18.97 6.62 18.55 7.84 18.43 8.14 C19.2 8.98 19.67 10.05 19.67 11.36 C19.67 15.96 16.86 16.98 14.18 17.28 C14.61 17.65 15 18.38 15 19.5 L15 22.81 C15 23.13 15.22 23.51 15.82 23.39 C20.59 21.8 24 17.3 24 12 C24 5.37 18.63 0 12 0 Z"/></Viewbox></Button>
             </Grid>
         </Border>
     </Grid>
