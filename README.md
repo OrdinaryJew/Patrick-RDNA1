@@ -4,11 +4,11 @@
 
 **[Current validation instructions](README-TEST16.md)** · [Full benchmark history](docs/benchmarks/2026-12-20-pre-release-1.0.1.md) · [Release gate](docs/PRE-RELEASE-1.0.1.md) · [RC2 review](docs/TEST-16-RC2.md)
 
-Test 16 returns to the Test 14 Relief resolution (1664 × 936), keeping the original visual baseline and improving memory admission policy. RC1 Release reached 22.61 FPS across the opening, 18.86 GPU-heavy FPS, and 14.87 FPS in its worst 30 seconds. It still exceeded its dynamic VRAM budget. RC2 completed the opening at 22.53 FPS with improved budget-pressure frequency (5.83% versus 9.12% in RC1). The maintainer selected it for **experimental release 1.0.1**, despite remaining memory and frame-pacing limitations. [Build Patrick.exe and publish checklist](docs/RELEASE-1.0.1.md). The desktop package still requires its own smoke test; no release is published automatically.
+Test 16 returns to the Test 14 Relief resolution (1664 × 936), keeping the original visual baseline and improving memory admission policy. RC1 Release reached 22.61 FPS across the opening, 18.86 GPU-heavy FPS, and 14.87 FPS in its worst 30 seconds. It still exceeded its dynamic VRAM budget. RC2 completed the opening at 22.53 FPS with improved budget-pressure frequency (5.83% versus 9.12% in RC1). The maintainer selected it for **experimental release 1.0.1**, despite remaining memory and frame-pacing limitations. [Build Patrick.exe and publish checklist](docs/RELEASE-1.0.1.md). The maintainer confirmed gameplay through the RC2 desktop package. Subsequent launcher changes require a fresh smoke test; no release is published automatically.
 
 Patrick-RDNA1 is an experimental RDNA1-focused derivative built substantially on **VODKA NoMesh** (now continued as **Vodka Legacy**), which itself builds on **VODKA** and **LARP**. The NoMesh legacy-GPU compatibility work was created and is maintained by **cgz12345**. Patrick incorporates and packages this community work; it is not a from-scratch implementation of the compatibility runtime or mesh-shader emulation. It is not a from-scratch implementation of an Xbox Series compatibility layer. Most of the underlying runtime, graphics, shader-translation, and compatibility work was created by the upstream developers and contributors credited below.
 
-The project builds on that foundation with the goal of improving compatibility and rendering correctness on AMD RDNA1 hardware. Our aim is to understand, preserve, test, and improve what these developers have already made—not to claim their work as our own. Where code or techniques have been adapted through an intermediate fork, that lineage is identified in the credits.
+Our long-term goal is Xbox Series X-equivalent visual quality on AMD RDNA1 hardware, improving rendering correctness, performance and memory efficiency without unnecessary visual compromises. Release 1.0.1 does not yet achieve that goal. Our aim is to understand, preserve, test, and improve what these developers have already made—not to claim their work as our own. Where code or techniques have been adapted through an intermediate fork, that lineage is identified in the credits.
 
 This project sits in a lineage that includes [VIctory](https://github.com/Marvisak/VIctory), the original Xbox Series compatibility layer; [LARP](https://github.com/larpcity/larp), a community continuation of that work; and [VODKA](https://github.com/skuza-oss/vodka), a performance-focused LARP fork.
 
@@ -28,6 +28,13 @@ This project would not exist without the work of the developers and contributors
 The project names above link to their respective repositories. Please visit those repositories to see their full contributor histories, releases, issue discussions, licenses, and original work. Credit is due to the upstream maintainers and to the many individual contributors whose code, testing, debugging, and documentation made these projects possible.
 
 Patrick-RDNA1's own work is the Patrick launcher, packaging/bootstrapper, integration, and any separately identified modifications and RDNA1 testing performed in this repository. The underlying VODKA NoMesh/Vodka Legacy compatibility implementation and its upstream foundations remain the work of their respective authors and contributors. We will continue to distinguish inherited work from our own modifications as the project develops.
+
+## Requirements before downloading
+
+- Windows 11 x64, current [AMD graphics drivers](https://www.amd.com/en/support/download/drivers.html), and a Direct3D 12-capable GPU.
+- Tested reference hardware: RX 5500 XT 8 GB and 32 GB system RAM. These are not validated minimum requirements.
+- Install the [Microsoft Visual C++ x64 redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe). The packaged launcher is self-contained; source builds require the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and [Git](https://git-scm.com/download/win).
+- Supply your own legally obtained game files and sufficient SSD space for generated caches. No game files are distributed.
 
 ## Project focus
 
@@ -138,7 +145,7 @@ The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/ac
 | 14 | AsyncFine, Async, Relief, Reserve, Ring12, Shared, Tight, Trace | 17.74 / 17.86 / 19.90 / 18.68 / 16.74 / 17.65 / 17.71 / 17.43 FPS | Relief selected at 1664×936; all exceeded budget |
 | 15 | Lean, StockLight, NoAmbient, Fit | 23.69 / 22.71 / 22.75 FPS; Fit missing PresentMon | 720p demonstrates potential, ambient-off not a memory fix |
 | 16 RC1 | Release, Reserve, Control, Spill | 22.61 / 21.27 / 20.59 / 19.68 FPS; Release GPU-heavy 18.86 | Release best tails; budget gate not met |
-| 16 RC2 | Release, Reference; diagnostic Reserve, Spill, Control, Performance, Trace | Hardware validation pending | 1024 MiB bounded admission reserve; prepared for final review |
+| 16 RC2 | Release, Reference; diagnostic Reserve, Spill, Control, Performance, Trace | 22.53 opening FPS; 18.01 GPU-heavy; 13.53 worst 30s; −244 MiB minimum headroom | 1024 MiB bounded admission reserve; prepared for final review |
 
 *Wide incomplete. Whole-capture FPS includes opening/menu time; it is not steady gameplay. Tests 1–3 are session-watch samples. See the [detailed report](docs/benchmarks/2026-12-20-pre-release-1.0.1.md) for memory/headroom, tail metrics, exact evidence limitations and decisions. The early build reports remain available in the [benchmark index](docs/benchmarks/README.md).
 
