@@ -2,7 +2,7 @@ name: Patrick 1.0.2 Windows harness
 on:
   push:
     branches: [prerelease-1.0.2]
-    paths: ['**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
+    paths: ['dev/test1/runtime.patch', '**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,3 +29,24 @@ jobs:
           dotnet build launcher/PatrickLauncher.Wpf.csproj -c Release -r win-x64
           if ($LASTEXITCODE) { throw 'Launcher build failed' }
           dotnet run --project launcher/validation/ShaderWorkerSmoke.csproj -c Release
+  shaders:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: 5806dd798f8cc609c9e94d33e8e1f4915ab72b12
+          path: recipe
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: cgz12345/vodka-legacy
+          ref: 5df866d324069c4991508f8d14d1492eebae852e
+          path: legacy
+          persist-credentials: false
+      - name: Compile the experimental mesh and lighting passes
+        shell: pwsh
+        run: ./dev/test1/CheckShaders.ps1 -Recipe "$PWD/recipe" -Legacy "$PWD/legacy"

@@ -1,0 +1,47 @@
+# Reconstruct only the two affected files. No game or graphics device is needed.
+param([string]$Recipe,[string]$Legacy)
+$ErrorActionPreference = 'Stop'
+$target = Join-Path $env:RUNNER_TEMP 'PatrickHlsl'
+New-Item -ItemType Directory $target | Out-Null
+$fxc = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe' |
+    Sort-Object FullName -Descending | Select-Object -First 1
+if (!$fxc) { throw 'Windows SDK fxc.exe missing' }
+$packed = [IO.MemoryStream]::new()
+Get-ChildItem "$Legacy\tools\vodka080_candidate\legacy-overlay.patch.gz.*" | Sort-Object Name | ForEach-Object {
+    $bytes = [IO.File]::ReadAllBytes($_.FullName)
+    $packed.Write($bytes,0,$bytes.Length)
+}
+$packed.Position = 0
+$reader = [IO.Compression.GZipStream]::new($packed,[IO.Compression.CompressionMode]::Decompress)
+$overlay = Join-Path $target 'overlay.patch'
+$stream = [IO.File]::Create($overlay)
+try { $reader.CopyTo($stream) } finally { $stream.Dispose(); $reader.Dispose(); $packed.Dispose() }
+$patches = @($overlay,"$Recipe\tools\patches\test8-visual-quality.patch","$Recipe\tools\patches\test8-repair.patch")
+foreach ($n in 9..16) {
+    $file = @(Get-ChildItem "$Recipe\tools\patches\test$n-*.txt")
+    if ($file.Count -ne 1) { throw "Missing patch $n" }
+    $patches += $file[0].FullName
+}
+$patches += "$PSScriptRoot\runtime.patch"
+foreach ($patch in $patches) {
+    git -C $target apply --whitespace=nowarn --include=crates/larp-gpu/src/ambient.rs --include=crates/larp-gpu/src/mesh_emu.rs $patch
+    if ($LASTEXITCODE) { throw "Shader reconstruction failed: $patch" }
+}
+function Test-Shader([string]$File,[string]$Constant,[string]$Entry,[string]$Defines) {
+    $source = [IO.File]::ReadAllText("$target\crates\larp-gpu\src\$File.rs")
+    $match = [regex]::Match($source,'(?s)const '+$Constant+': &str = r#"(.*?)"#;')
+    if (!$match.Success) { throw "Missing source: $Constant" }
+    $hlsl = "$target\$Entry.hlsl"
+    [IO.File]::WriteAllText($hlsl,$Defines + [Environment]::NewLine + $match.Groups[1].Value)
+    & $fxc.FullName /nologo /T cs_5_1 /E $Entry /Fo "$target\$Entry.cso" $hlsl
+    if ($LASTEXITCODE) { throw "Shader failed: $Entry" }
+}
+Test-Shader mesh_emu ORDERED_INDEX_SOURCE main '#define PATRICK_MESH 1'
+$light = @'
+#define PATRICK_LIGHT 1
+#define KEEP
+#define FLOOR 0.55
+#define HOLD 0.45
+'@
+Test-Shader ambient SOURCE mean $light
+Test-Shader ambient SOURCE keep $light
