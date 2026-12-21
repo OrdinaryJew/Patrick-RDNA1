@@ -16,7 +16,7 @@ RX 5500 XT 8 GB, Ryzen 5 3600, 32 GB DDR4, AMD driver 32.0.21045.35002, Series S
 - Do not force unsupported AMD capabilities, skip shaders, force memory placement, or trade away image quality without a separately controlled experiment.
 - Use reproducible routes, same-scene video, PresentMon and runtime telemetry. Record uncertainty rather than inventing missing data.
 
-## December 20, 2026 — final 1.0.1 runtime final release selection
+## December 20, 2026 — Patrick 1.0.1 runtime selection
 
 Completed final 1.0.1 runtime opening: 22.53 FPS, 18.01 GPU-heavy, 13.53 worst 30s, −244 MiB minimum headroom, 5.83% at/over budget. User approved experimental release with the documented unmet targets. Final desktop pipeline pins exactly final 1.0.1 runtime and separates install/cache from previous versions. Source CI redundant closure fixed in the historical Victory workspace (no change to final 1.0.1 runtime binary). See [release notes](RELEASE-1.0.1.md).
 
@@ -48,7 +48,7 @@ Completed final 1.0.1 runtime opening: 22.53 FPS, 18.01 GPU-heavy, 13.53 worst 3
 
 The maintainer confirmed that the Patrick.exe package works with final 1.0.1 runtime. The subsequent launcher polish moves benchmark controls into Settings, restores the VODKA NoMesh label and removes the version from the window title. The runtime is unchanged; the revised launcher requires its own validation.
 
-## Numbered experiment history (original entries)
+## Numbered experiment history and implementation details
 
 ### Tests 1–2 — streaming budget investigation
 
@@ -110,6 +110,76 @@ The maintainer confirmed that the Patrick.exe package works with final 1.0.1 run
 - LumeGX remains a separate reference branch and is deliberately not mixed into this runtime.
 - Historical plan; subsequent Windows build and partial GPU capture completed. Visual corrections retained.
 
+### Test 9 — indexed mesh unpack and screen-probe optimizations
+
+**Implementation.** Continued Test 8's visual corrections while investigating screen-space probes, memory-pressure behavior and the mesh-emulation cost. Compared a Standard path against an Indexed path using ordered indexed unpack and compaction; the goal was real frame intervals at or below 50 ms through the outdoor transition, not generated-frame FPS.
+
+**Build evidence.** The pinned Windows candidate recorded 3,391 passing tests, 79 ignored and zero failures; its package and executable identities were pinned. This is source/build validation, not proof of gameplay correctness.
+
+**Hardware evidence.** Standard: 6,080 presents, **13.05 FPS**, P95 frame interval **139.76 ms**. Indexed: 6,829 presents, **16.56 FPS**, P95 **91.64 ms**. Different sequence timing and continuing memory pressure prevent a general same-scene gain claim.
+
+**Decision.** Indexed/compact was promising enough to carry into Test 10; investigate sustained GPU cost, VRAM residency and visual correctness further.
+
+### Test 10 — adaptive residency and fine-grained geometry
+
+**Implementation.** Built on Test 9 Indexed + Compact. Introduced an adaptive memory-pressure policy and tested finer geometry allocations. The profiles were **Adaptive**, **GeometryFine**, **Control**, with additional MeshDelta and Standard diagnostic switches. Control approximated the earlier memory policy on the new executable and telemetry.
+
+**Build evidence.** Windows candidate: 3,396 passing tests, zero failures, 79 ignored. The executable and four patch digests matched the build report; 292 shader-pack files matched the Test 9 candidate byte for byte. Those checks do not establish identical rendering.
+
+**Hardware results (whole capture, profile order).** Adaptive **16.40 FPS**, GeometryFine **16.44 FPS**, Control **15.12 FPS**. The two adaptive variants were close; no large FPS gain was established.
+
+**Decision.** Retain GeometryFine for the next allocator experiments, without asserting that smaller geometry blocks independently solved the memory issue.
+
+### Test 11 — bounded allocation, reuse, packing and block size
+
+**Implementation.** Kept Test 10 GeometryFine rendering and investigated VRAM allocation/reclamation: responsive headroom, earlier idle cleanup, small-copy reuse, alias packing and **16 MiB texture blocks**. Compared **Balanced**, **Control**, **Blocks32**, **NoPack**, and **NoReuse**. Control restored prior cleanup/packing/block policy; the variants isolated 32 MiB blocks, original alias layout and old copy routing.
+
+**Build evidence.** The Windows candidate recorded 3,398 passing tests, zero failures, 79 ignored. All 292 shader files matched Test 10, and executable/patch hashes were checked.
+
+**Hardware results (whole capture).** Balanced **16.46 FPS**; Control **16.77 FPS**; Blocks32 **15.96 FPS**; NoPack **15.55 FPS**; NoReuse **16.27 FPS**. Balanced did not outperform Control in this capture. Block size, packing and reuse interact with scene and memory pressure.
+
+**Decision.** No decisive packing-only or allocation-only win; proceed to isolate upload and synchronization paths rather than treating the combined policy as a proven FPS improvement.
+
+### Test 12 — upload scheduling, mesh scratch and GPU synchronization
+
+**Implementation.** Evaluated **Combined** (memory changes, smaller scratch allocation, binding reuse, scoped barriers and reduced timing overhead) against **Control** (Test 11-style policy), **Memory** (memory changes without the newer synchronization path), **Speed** (binding/barrier/timing changes with prior memory policy), **Trace** (extra GPU timing), **Wide** (earlier 16-slot scratch pool) and **Async** (private texture-upload path). One additional Combined repeat measured run variability.
+
+**Build evidence.** Windows candidate: 3,401 tests passed, zero failures, 79 ignored; the 292 packaged shader files matched Test 11. The archive and executable were hash-checked.
+
+**Hardware results (whole capture in the recorded order).** Async **15.18 FPS**; Combined **14.92 FPS**; Combined repeat **15.88 FPS**; Control **16.16 FPS**; Memory **15.22 FPS**; Speed **16.38 FPS**; Trace **15.47 FPS**; Wide **18.18 FPS**. **Wide was incomplete**, so 18.18 FPS is not a comparable win. Trace adds measurement overhead.
+
+**Decision.** No reliable overall gain from Combined. Keep potentially useful upload/synchronization paths as separately controlled candidates; do not promote Wide's interrupted capture.
+
+### Test 13 — geometry placement, responsive waits and memory cleanup
+
+**Implementation.** **Core** combined responsive retry/wake behavior, bounded geometry placement, streamlined binding checks, pressure-sensitive cache cleanup and 16 target-adapter scratch slots. **Speed** used prior pager waits and geometry-placement behavior. Diagnostic variants included **NoWake**, **FirstFit**, **Async**, **Fine**, **Trace** and **Recompute** (alternate indexed-vertex work; visual-correctness risk).
+
+**Build evidence.** The candidate passed 3,404 tests, zero failed, 79 ignored. All 292 shader files matched Test 12, and seven patch digests plus the executable/archive identities were checked.
+
+**Hardware results (whole capture).** Async **16.09 FPS**; Core **15.70 FPS**; Fine **16.21 FPS**; Speed **16.55 FPS**. These small differences do not establish a reliable win for any single modification, especially without strict scene matching.
+
+**Decision.** Carry forward fine-grained residency/geometry ideas for memory testing, while preserving correct rendering; avoid promoting the experimental Recompute path without gameplay validation.
+
+### Test 14 — earlier residency pressure and quality-preserving relief
+
+**Implementation.** Tested **AsyncFine**, **Async**, **Relief**, **Reserve**, **Ring12**, **Shared**, **Tight** and **Trace**. Reserve moved memory-pressure response earlier; AsyncFine combined asynchronous uploads with finer geometry and alias packing; Ring12 reduced mesh concurrency; Shared explored bounded host-memory uploads; Tight changed a streaming-category input. **Relief** requested **1664 × 936** while retaining full shadow meshes, FSR and one-level texture reduction. Trace added GPU timing and was diagnostic only.
+
+**Build evidence.** Windows candidate: 3,408 passing tests, zero failed, 79 ignored; 292 packaged shaders matched Test 13. Automated staging and capture validation used mock/synthetic inputs, not hardware gameplay.
+
+**Hardware results (whole captures, in profile order).** AsyncFine **17.74 FPS**; Async **17.86 FPS**; Relief **19.90 FPS**; Reserve **18.68 FPS**; Ring12 **16.74 FPS**; Shared **17.65 FPS**; Tight **17.71 FPS**; Trace **17.43 FPS**. For Relief, the adjusted capture (first 120 seconds and final 5 seconds excluded) was **18.26 FPS**, worst rolling 30 seconds **13.23 FPS**, minimum sampled headroom **−493 MiB**.
+
+**Decision.** Select Relief as the **936p image-quality comparison** for Test 16. **Every Test 14 profile exceeded the local DXGI budget** at some sampled point, so the 512 MiB headroom goal remained unmet; Trace's added overhead precludes ranking it as an ordinary performance run.
+
+### Test 15 — 720p performance tradeoffs and ambient-memory test
+
+**Implementation.** Investigated a **1280 × 720** Fit path with FSR, reduced draw/internal scales, two-level texture reduction and adjusted lighting targets. **StockLight** restored original staged shadow/reflection/volumetric settings; **Lean** further reduced internal/draw scale and allowed bounded shared uploads; **NoAmbient** disabled both ambient fallbacks for diagnosis. Optional Quality, Safe, Control and Trace profiles were not all validly captured. These tests deliberately traded detail for GPU/memory cost and were **not** quality-equivalent to the 936p baseline.
+
+**Build evidence.** The Windows package validated 292 shader files, including 210 DXIL containers, with zero selected Rust-test failures and 79 ignored tests. This did not prove image quality.
+
+**Hardware results (whole opening captures).** Lean **23.69 FPS**; StockLight **22.71 FPS**; NoAmbient **22.75 FPS**. **Fit lacked a usable PresentMon capture**, so no measured Fit FPS is reported. Adjusted FPS, excluding first 120 seconds and final 5 seconds: Lean **21.84**, StockLight **21.05**, NoAmbient **20.71**. Minimum sampled interval headroom respectively **−145**, **−91**, **−295 MiB**.
+
+**Decision.** A lower-resolution/quality path demonstrated frame-rate potential, but did **not** establish a true VRAM fix. Disabling ambient shading did not improve memory headroom compared with StockLight and risked missing lighting/reflections. The separately packed ambient-history payload saved only about **1.32 MiB before allocation alignment**, not hundreds of MiB of total VRAM. Return to **1664 × 936** and quality-preserving memory management in Test 16.
+
 ## Repository / process improvements
 
 - Maintain this single development log and use the release runtime as the comparison baseline.
@@ -122,9 +192,9 @@ The maintainer confirmed that the Patrick.exe package works with final 1.0.1 run
 - Test 9 captures: 6,080 frames at 13.05 FPS (p95 139.76 ms), 6,829 at 16.56 (p95 91.64 ms). Tests 10–13 studied smaller geometry chunks, packing, upload scheduling, copy reuse and residency. Results varied and do not justify claiming broad gains from individual changes.
 - Test 14 Relief: 19.90 whole capture at 936p; after omitting first 120 s and last 5 s, 18.26 FPS and worst 30 s 13.23 FPS. Minimum interval headroom −493 MiB. All eight profiles went over budget. Trace instrumentation adds overhead.
 - Test 15: 720p whole captures were faster, but adjusted (first 120 s and last 5 s omitted) Lean 21.84, StockLight 21.05, NoAmbient 20.71 FPS; worst interval headroom respectively −145, −91, −295 MiB. Fit lacked PresentMon. Disabling ambient did not improve headroom relative to StockLight. The packed history payload change saves only ~1.32 MiB before allocation alignment; do not equate this with total VRAM. 
-- Test 16 restored 1664×936, full shadow meshes, original draw/internal scaler and one-level detail. New source changes target safe admission/reclamation, not forced live resource eviction. initial 1.0.1 candidate results are below.
+- Test 16 restored 1664×936, full shadow meshes, original draw/internal scaler and one-level detail. New source changes target safe admission/reclamation, not forced live resource eviction. The initial 1.0.1 candidate results are below.
 
-## Test 16 initial 1.0.1 candidate — completed opening segments
+## Test 16 — initial 1.0.1 candidate opening captures
 
 | Profile | Whole opening FPS | GPU-heavy FPS | Worst 30s FPS | P95 ms | >100ms frames | Minimum headroom MiB | At/over budget ticks | Below 512 MiB ticks |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -142,7 +212,7 @@ final 1.0.1 runtime strengthens bounded predicted reserve (1024 MiB, capped at o
 
 Test 2 shared GPU memory approximately 1,912 MiB. Test 3 hitch sample: 133.1 ms frame interval, 61.8 ms present. Test 4 P99 117.92 ms. Test 5 median 52.49 ms, P99 99.58 ms. Test 6 run 2: 7,965 frames, excluding first minute approximately 15.6 FPS, median rate 16.8 FPS, P95 99.6 ms, P99 119.0 ms. Test 7 shared memory approximately 1,894 MiB. Test 8 automated build: 3,384 passed, 0 failed, 79 ignored; shader verification passed; 16 codegen units, LTO disabled. Test 8 is historical only.
 
-## final 1.0.1 runtime final hardware evidence
+## Patrick 1.0.1 — final runtime hardware evidence
 
 479.74 s, 10,817 frames, 10,680 memory samples, 476.37 s memory coverage; 22.53 FPS overall, 18.01 GPU-heavy, 13.53 worst 30 s, p95 72.21 ms, 45 frames above 100 ms, minimum headroom −244 MiB, 5.83% at/over budget, 21.27% below 512 MiB. No runtime ERROR, panic or device-loss lines. Experimental release exception approved; 20–30 minute soak and final official benchmark pending.
 
