@@ -7,3 +7,13 @@ Test 16 changes only generic runtime resource policy. New headroom controller be
 Repository discovery searched vodka legacy, LARP, RDNA1, NoMesh, Victory and compatibility terms. Results were subject to GitHub search indexing and limits. VRAM-oriented commit search across the relevant returned repository names identified repeated Legacy fixes and divergent runtime families. The existing pinned baseline already contains the relevant small texture blocks and geometry/category pressure work; do not merge unrelated runtime/mesh approaches wholesale. The release-headroom patch is original code based on the existing Patrick controllers, with bounded regression tests.
 
 No actual Radeon hardware test has been performed by CI. Release target is a measured goal, not a guaranteed result. 
+
+## Repository review (December 20)
+
+Eight search terms returned 460 distinct repository names. 301 relevant-name results were grouped for VRAM, residency, heap and mesh searches, yielding 48 VRAM commit matches and 77 further matches (51 distinct SHAs for the latter searches). Results include many duplicate forks; this is discovery, not a claim to have audited every repository or file. Representative reviewed findings:
+
+- [BVRMods/vodka-vr 7132b81](https://github.com/BVRMods/vodka-vr/commit/7132b81e64c2f1914ce386bae637ecc73dd39663) proposes isolated geometry heaps, shorter sparse unmap under pressure and elastic shrinking. The reconstructed baseline already contains CardGeometryTiles and the pressure idle timeout; wholesale reapplication would conflict.
+- [cgz12345/vodka-legacy 57bbba9](https://github.com/cgz12345/vodka-legacy/commit/57bbba918805dec2c06d9f6023f12f9ce8352db7) describes finer heap blocks for small adapters; Test 15 already requests 8 MiB texture blocks. Further heap fragmentation changes require measured evidence.
+- BVRMods recent descriptor/heap contention work and Strix GPU-upload/adaptive-polling changes are follow-up investigation material; the different runtime branches and resource lifetime assumptions make direct integration inappropriate for the final candidate without equivalent tests.
+
+The new patch was generated against cardmem.rs at the Test 14 postimage and ownedslab.rs at the exact Test 15 postimage, verified by Git blob hashes. The patch passes local whitespace checks; the build reconstructs pinned sources and applies each patch with forward/reverse checks. Save capture tests use synthetic CSV data, not proprietary game data.
