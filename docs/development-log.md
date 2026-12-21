@@ -253,3 +253,22 @@ Historical test scripts, reports and manifests are preserved in the [pre-cleanup
 ### Retired legacy packaging and Test 6 utilities
 
 Removed the superseded bootstrapper, its workflow, old VodkaNoMesh packaging/update utilities, and Test 6 build/settings/restore/diagnostic scripts from the active tree. The current release builder, pinned Test 16 source reproduction and benchmark scripts remain. Historical files are recoverable from the [prior snapshot](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/0dee98a170c5e0ada6540fe8202a3c1bc65cf867).
+
+## December 21, 2026 — Patrick 1.0.1 final launcher and restored-save benchmark
+
+Maintainer reports successful final executable build and launcher functionality, including restored save. Release profile, Indexed mesh, 1664 × 936; pinned runtime build report executable SHA-256 9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7. The automatic segment is named Opening by the recorder, but the maintainer drove from a restored save; classify it as free roam, not a matched opening sequence.
+
+| Metric | Prior opening | Restored-save free roam |
+|---|---:|---:|
+| Duration (s) | 479.74 | 479.49 |
+| Presents | 10817 | 9493 |
+| Average FPS | 22.53 | 19.80 |
+| GPU-heavy FPS | 18.01 | 14.52 |
+| Worst rolling 30s FPS | 13.53 | 13.03 |
+| P95 frame interval (ms) | 72.21 | 82.62 |
+| Frames >100 ms | 45 | 30 |
+| Minimum interval headroom (MiB) | -244 | 334 |
+| At/over budget (%) | 5.83 | 0 |
+| Below 512 MiB (%) | 21.27 | 6.41 |
+
+Free roam: 9,420 memory samples, 476.38 s coverage, peak local usage 5,628 MiB. Coarser probe summary reports 457 MiB minimum; use the more conservative interval minimum of 334 MiB. Minutes 4–8 average 13.59, 15.15, 13.98, 15.60, 14.68 FPS; first minutes have low GPU activity. No runtime errors, panic/device loss or host policy refusals; descriptor, ambient, indirect execution, ray-tracing capability and hitch warnings remain. PresentMon emitted a non-elevated privilege warning but captured one primary swapchain with validated full span. No video supplied. Routes differ and are not an A/B comparison. The 512 MiB target and demanding-scene FPS target remain unmet; long soak and other hardware validation outstanding. Maintainer approved experimental release, not stable quality parity. Latest general CI has inherited Victory Clippy failures; fresh desktop package CI not independently confirmed.
