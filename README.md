@@ -4,7 +4,7 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## Patrick 1.0.1
 
-The selected final 1.0.1 runtime runtime achieved 22.53 FPS across the eight-minute opening at 1664 × 936 on an RX 5500 XT. GPU-heavy FPS was 18.01; minimum sampled VRAM headroom was −244 MiB. These are experimental results, not a general gameplay guarantee. The final release benchmark is pending.
+Patrick 1.0.1 measured 18.51 FPS in the later opening-sequence window and 14.60 FPS in the sustained restored-save free-roam window (minutes 4–8, 1664 × 936, RX 5500 XT). These are gameplay proxies, not a general performance guarantee. See the development log for complete capture and memory metrics.
 
 [Releases](https://github.com/OrdinaryJew/Patrick-RDNA1/releases) · [Build and release instructions](docs/RELEASE-1.0.1.md)
 
