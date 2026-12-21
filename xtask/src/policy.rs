@@ -195,7 +195,19 @@ pub fn check(path: &str, content: &[u8]) -> Vec<String> {
     }
     let name = path.rsplit('/').next().unwrap_or(path);
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
-    let allowed = ALLOWED_NAMES.contains(&name)
+    // Allow authored Windows launcher source and text patch inputs only in their own directories.
+    let launcher_source = path.starts_with("launcher/")
+        && ext.as_deref().is_some_and(|e| matches!(e, "cs" | "xaml" | "csproj"));
+    let source_patch = path.starts_with("tools/patches/") && ext.as_deref() == Some("patch");
+    // The two existing Patrick project logos are not title assets. No other image path is allowed.
+    if matches!(path, "launcher/Patrick-Logo.png" | "launcher/Patrick-Logo.ico") {
+        let signature: &[u8] = if path.ends_with(".png") { b"\x89PNG\r\n\x1a\n" } else { b"\0\0\x01\0" };
+        if content.len() > MAX_FILE_SIZE || !content.starts_with(signature) {
+            problems.push("invalid existing Patrick branding file".to_owned());
+        }
+        return problems;
+    }
+    let allowed = launcher_source || source_patch || ALLOWED_NAMES.contains(&name)
         || ext
             .as_deref()
             .is_some_and(|e| ALLOWED_EXTENSIONS.contains(&e));
@@ -262,6 +274,17 @@ mod tests {
         assert!(check("crates/x/src/lib.rs", b"fn main() {}\n").is_empty());
         assert!(check(".gitignore", b"/target/\n").is_empty());
         assert!(check(".githooks/pre-commit", b"#!/bin/sh\n").is_empty());
+    }
+
+    #[test]
+    fn launcher_source_still_checks_content() {
+        assert!(check("launcher/MainWindow.xaml.cs", b"class Window {}\n").is_empty());
+        assert!(check("launcher/PatrickLauncher.Wpf.csproj", b"<Project />\n").is_empty());
+        assert!(check("tools/patches/test.patch", b"diff --git a b\n").is_empty());
+        assert!(!check("outside.cs", b"class Window {}\n").is_empty());
+        assert!(!check("launcher/fake.cs", b"MZ\0").is_empty());
+        assert!(!check("launcher/other.png", b"\x89PNG").is_empty());
+        assert!(!check("launcher/Patrick-Logo.png", b"MZ\0").is_empty());
     }
 
     #[test]
