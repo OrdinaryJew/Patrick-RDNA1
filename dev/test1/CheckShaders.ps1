@@ -23,6 +23,7 @@ foreach ($n in 9..16) {
     $patches += $file[0].FullName
 }
 $patches += "$PSScriptRoot\runtime.patch"
+$patches += "$PSScriptRoot/../test2/runtime.patch"
 foreach ($patch in $patches) {
     git -C $target apply --whitespace=nowarn --include=crates/larp-gpu/src/ambient.rs --include=crates/larp-gpu/src/mesh_emu.rs $patch
     if ($LASTEXITCODE) { throw "Shader reconstruction failed: $patch" }
@@ -45,3 +46,8 @@ $light = @'
 '@
 Test-Shader ambient SOURCE mean $light
 Test-Shader ambient SOURCE keep $light
+
+Test-Shader mesh_emu ORDERED_INDEX_SOURCE main "#define PATRICK_MESH 1`n#define PATRICK_THROUGHPUT 1"
+$room = $light.Replace('PATRICK_LIGHT','PATRICK_ROOM')
+Test-Shader ambient SOURCE mean $room
+Test-Shader ambient SOURCE raise ($room.Replace('#define KEEP','#define RAISE'))

@@ -1,8 +1,8 @@
-name: Patrick 1.0.2 Test 1 native build
+name: Patrick 1.0.2 Test 2 native build
 on:
   push:
     branches: [prerelease-1.0.2]
-    paths: ['dev/test1/runtime.patch', 'dev/test1/Build.ps1', '.github/workflows/native102.yml']
+    paths: ['dev/test2/runtime.patch', 'dev/test1/runtime.patch', 'dev/test1/Build.ps1', '.github/workflows/native102.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -51,10 +51,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Apply Test 1 to the verified 1.0.1 source
+      - name: Apply Test 2 to the verified 1.0.1 source
         shell: pwsh
         run: |
-          ./dev/test1/Build.ps1 -Recipe "$PWD/recipe" -SourceRoot "$env:RUNNER_TEMP/Patrick-Vodka-Test16" -Phase "${{ matrix.phase }}"
+          ./dev/test1/Build.ps1 -Test2 -Recipe "$PWD/recipe" -SourceRoot "$env:RUNNER_TEMP/Patrick-Vodka-Test16" -Phase "${{ matrix.phase }}"
 
       - name: Require passing tests before publishing the candidate
         if: matrix.phase == 'Release'
@@ -78,7 +78,7 @@ jobs:
         if: matrix.phase == 'Release'
         uses: actions/upload-artifact@v4
         with:
-          name: Patrick-102-T1-${{ github.sha }}
+          name: Patrick-102-T2-${{ github.sha }}
           path: |
             ${{ runner.temp }}/Patrick-Vodka-Test16/vodka-candidate-test16/target/release/vodka.exe
             ${{ runner.temp }}/Patrick-Vodka-Test16/vodka-candidate-test16/target/shader-replace/
