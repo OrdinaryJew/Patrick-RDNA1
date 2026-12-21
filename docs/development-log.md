@@ -2,7 +2,7 @@
 
 ## December 19, 2026 — Test 8 rebuild
 
-The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50506043140) passed on December 19, 2026. The logs recorded 3,384 passes, 0 failures and 79 ignored tests. Shader verification passed. This optimized build uses 16 code generation units and disables link-time optimization. RX 5500 XT gameplay, FPS and VRAM results remain pending.
+The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50506043140) passed on December 19, 2026. The logs recorded 3,384 passes, 0 failures and 79 ignored tests. Shader verification passed. This optimized build uses 16 code generation units and disables link-time optimization. Later RX 5500 XT capture: 12.31 FPS overall and 7.28 FPS at seconds 240–420; see Test 9.
 
 The renamed branch is `patrick-test8`. [Testing instructions](../README-TEST8.md) cover isolated staging, warm-up, capture and collection.
 
@@ -16,7 +16,31 @@ This log records development work and experiment outcomes that are supported by 
 - Do not force unsupported AMD capabilities, skip shaders, force memory placement, or trade away image quality without a separately controlled experiment.
 - Use reproducible routes, same-scene video, PresentMon and runtime telemetry. Record uncertainty rather than inventing missing data.
 
-## Numbered experiment history
+## December 20, 2026 — pre-release 1.0.1 integration
+
+| Test | Hypothesis / profiles | Observed results in profile order | Decision |
+|---|---|---|---|
+| 1 | Automatic budgets | 18.8 peak sampled minute → 8.4 late; 7,321 / 6,636 MiB | Late memory pressure; baseline |
+| 2 | 2,200 MiB streaming target | 17.3 peak sampled → 7.2 late; 7,420 / 6,622 MiB | Category target is not a total VRAM cap |
+| 3 | 5,600 MiB card policy | 7.4–21.9 sampled; 7,408 / 6,611 MiB | Reclamation not a hard cap; pacing investigation |
+| 4 | PresentMon baseline | 16.26 FPS; p95 95.26 ms; median GPU busy 61.29 ms | GPU execution workload implicated |
+| 5 | Frame timing + memory | 18.36 FPS; late 11.9–15.2; 7,161 / 6,630 MiB | FSR / two-level texture reduction confound |
+| 6 | Distance-aware pressure | ~16.6 FPS (run 2); late 11–13; peak ~7,271 MiB | One-level texture baseline retained |
+| 7 | Allocator/residency PR #971 | No reliable FPS aggregate; ~7,284 / 6,638 MiB | Visual regression, rejected |
+| 8 | Visual corrections | 12.31 FPS (443 s); 7.28 FPS in seconds 240–420 | Keep visual baseline; investigate GPU cost |
+| 9 | Screen probes, memory, indexed mesh | Standard 13.05; Indexed 16.56 FPS | Indexed path promising; late pressure persists |
+| 10 | Adaptive, GeometryFine, Control | 16.40 / 16.44 / 15.12 FPS | Retain geometry fine |
+| 11 | Balanced, Control, Blocks32, NoPack, NoReuse | 16.46 / 16.77 / 15.96 / 15.55 / 16.27 FPS | No decisive packing-only gain |
+| 12 | Async, Combined, repeat, Control, Memory, Speed, Trace, Wide | 15.18 / 14.92 / 15.88 / 16.16 / 15.22 / 16.38 / 15.47 / 18.18 FPS* | Wide incomplete; not a winner |
+| 13 | Async, Core, Fine, Speed | 16.09 / 15.70 / 16.21 / 16.55 FPS | Incremental, memory still unresolved |
+| 14 | AsyncFine, Async, Relief, Reserve, Ring12, Shared, Tight, Trace | 17.74 / 17.86 / 19.90 / 18.68 / 16.74 / 17.65 / 17.71 / 17.43 FPS | Relief selected at 1664×936; all exceeded budget |
+| 15 | Lean, StockLight, NoAmbient, Fit | 23.69 / 22.71 / 22.75 FPS; Fit missing PresentMon | 720p demonstrates potential, ambient-off not a memory fix |
+| 16 RC1 | Release, Reserve, Control, Spill | 22.61 / 21.27 / 20.59 / 19.68 FPS; Release GPU-heavy 18.86 | Release best tails; budget gate not met |
+| 16 RC2 | Release, Reference; diagnostic Reserve, Spill, Control, Performance, Trace | Hardware validation pending | 1024 MiB bounded admission reserve; prepared for final review |
+
+*Wide was incomplete; Fit lacks PresentMon. The [full evidence report](benchmarks/2026-12-20-pre-release-1.0.1.md) distinguishes whole-capture FPS from trimmed and GPU-heavy windows, and preserves negative results. RC1 Release selected for RC2: 22.61 opening FPS, 18.86 GPU-heavy, 14.87 worst 30s, −276 MiB minimum headroom. Test 14 Relief retained 936p visual baseline; Test 15 720p showed performance potential but ambient changes did not resolve VRAM. RC2 uses a bounded 1024 MiB predicted reserve, earlier safe reclamation and slower recovery, with RC1 Reference available. Verified native build is not hardware validation. Auto opening and manual captures retained. Source integration into main is pre-release only; final launcher packaging and hardware gates remain open. See [release checklist](PRE-RELEASE-1.0.1.md).
+
+## Numbered experiment history (original entries)
 
 ### Tests 1–2 — streaming budget investigation
 
@@ -76,7 +100,7 @@ See [Test 8 pending report](benchmarks/2026-12-19-test-8-pending.md) and [techni
 - Consolidated canonical branch: `patrick-test8`, based on Test 6.
 - Candidate pins Vodka Legacy development source and upstream Vodka 0.8.0, with selected visual-correctness fixes.
 - LumeGX remains a separate reference branch and is deliberately not mixed into this runtime.
-- At the time of this entry the user is building Test 8. No build success or gameplay result is claimed.
+- Historical plan; subsequent Windows build and partial GPU capture completed. Visual corrections retained.
 
 ## Repository / process improvements
 
