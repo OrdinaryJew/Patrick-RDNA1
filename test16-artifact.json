@@ -1,8 +1,9 @@
 {
-  "commit": "aa59fd0c4ce15934fba78a7c27cea09f0ed12e6d",
-  "run": 50708001222,
-  "artifact": 17399865397,
-  "sha256": "039a6cd69c70d8eea9be847aa501be5f78fb4c9663460d11b63c2416d440b43d",
-  "exe_sha256": "76431f6a852aa4182a9e881132089f83f418b98fdfdfa8f1f751fd0340880e81",
-  "expires_at": "2027-01-20T01:37:17Z"
+  "commit": "5806dd798f8cc609c9e94d33e8e1f4915ab72b12",
+  "run": 50719144857,
+  "artifact": 17403299689,
+  "sha256": "a5c5665233fb49a3deed5a77829f92e45afcac100e505082fed4a37586682169",
+  "exe_sha256": "9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7",
+  "expires_at": "2027-01-20T03:18:08Z",
+  "candidate": "RC2"
 }
