@@ -22,7 +22,16 @@ This index is the authoritative map of the numbered hardware experiments. Each t
 | 6 | Early distance-aware streaming pressure; higher-quality baseline | Build/tests/install passed; gameplay baseline, not a durable VRAM fix | [Test 6](2026-12-19-test-6-baseline-for-test-8.md) |
 | 7 | Heap sizing / compaction / residency candidate | Build/install passed; user reported no meaningful improvement and substantial visual regression | [Test 7](2026-12-19-test-7-memory-residency.md) |
 | 8 | Vodka Legacy 0.8.0 + selected visual fixes | 12.31 FPS, partial capture | [Test 8](2026-12-19-test-8-pending.md) |
-| 9 | Screen probes and VRAM | Hardware benchmark pending | [Test 9](../TEST-9-PERFORMANCE.md) |
+| 9 | Screen probes and VRAM | 13.05 / 16.56 FPS | [Test 9](../TEST-9-PERFORMANCE.md) |
+| 10 | Adaptive policy / geometry fine | GeometryFine retained | [Test 10](../TEST-10-PERFORMANCE.md) |
+| 11 | Packing and reuse | No decisive single-variable gain | [Test 11](../TEST-11-PERFORMANCE.md) |
+| 12 | Async and residency | Wide incomplete | [Test 12](../TEST-12-PERFORMANCE.md) |
+| 13 | Stream scheduling | Incremental performance | [Test 13](../TEST-13-PERFORMANCE.md) |
+| 14 | Memory headroom and mesh work | Relief selected; all over budget | [Test 14](../TEST-14-MEMORY.md) |
+| 15 | 720p, ambient and quality isolation | Faster; memory unresolved | [Test 15](../TEST-15-MEMORY.md) |
+| 16 | 936p release memory policy | RC1 Release selected; RC2 validation pending | [Test 16](../TEST-16-RC2.md) |
+
+[Pre-release 1.0.1 comprehensive benchmark report](2026-12-20-pre-release-1.0.1.md) includes every recoverable numbered test and profile, measured FPS, available memory statistics, and evidence caveats.
 
 ## Supporting investigations
 
