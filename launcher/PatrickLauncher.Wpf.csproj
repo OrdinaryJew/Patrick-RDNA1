@@ -2,8 +2,8 @@
   <PropertyGroup>
     <AssemblyName>Patrick</AssemblyName>
     <ApplicationIcon>Patrick-Logo.ico</ApplicationIcon>
-    <Version>0.1.0</Version>
-    <InformationalVersion>0.1.0</InformationalVersion>
+    <Version>1.0.1</Version>
+    <InformationalVersion>1.0.1</InformationalVersion>
     <RootNamespace>PatrickLauncher.Wpf</RootNamespace>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -34,6 +34,6 @@
   </ItemGroup>
   <Target Name="RequireRuntimeBundleForPublish" BeforeTargets="PrepareForPublish">
     <Error Condition="'$(RuntimeBundlePath)' == '' or !Exists('$(RuntimeBundlePath)')"
-           Text="RuntimeBundlePath is missing. Run Build-Patrick.ps1 so the Vodka NoMesh runtime is embedded." />
+           Text="RuntimeBundlePath is missing. Run Build-Patrick.ps1 so the verified Test 16 RC2 runtime is embedded." />
   </Target>
 </Project>
