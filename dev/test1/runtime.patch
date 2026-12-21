@@ -1,0 +1,317 @@
+diff --git a/crates/larp-gpu/src/ambient.rs b/crates/larp-gpu/src/ambient.rs
+index 0724e81..95761b2 100644
+--- a/crates/larp-gpu/src/ambient.rs
++++ b/crates/larp-gpu/src/ambient.rs
+@@ -998,6 +998,23 @@ void mean(uint tid : SV_GroupIndex) {
+         bool cut = camera_valid != 0 && meta.z == 1.0 && !same &&
+             (!adjacent || length(cells[MEAN_META + 1].xyz - camera_at.xyz) >= 15.0);
+         float rate = HOLD > 0.0 && dot(now, LUMA) < dot(was.rgb, LUMA) ? follow * 0.25 : follow;
++#ifdef PATRICK_LIGHT
++        // Don't let a single invalid probe poison subsequent camera views.
++        bool usable = was.a > 0.0 && finite4(was);
++        if (!finite3(now)) now = usable ? was.rgb : float3(0, 0, 0);
++        float facing = dot(cells[MEAN_META + 3].xyz, camera_forward.xyz);
++        uint age = time_ms - asuint(meta.w);
++        if (no_ray != 0 && camera_valid != 0 && meta.z == 1.0 && !same) {
++            // Reset on a cut. Dampen screen-coverage changes on ordinary turns
++            // using a time-based response instead of a fixed per-frame gain.
++            cut = cut || !finite1(facing) || facing < 0.5 || age > 500u;
++            float turn = saturate((1.0 - facing) * 80.0);
++            float response = 1.0 - exp2(-float(min(age, 500u)) / 130.0);
++            rate = lerp(rate, min(rate, response), turn);
++        }
++        cut = cut || !usable;
++        if (cut) was = float4(now, 1.0);
++#endif
+         cells[CELLS] = float4(was.a > 0.0 && !cut ? lerp(was.rgb, now, rate) : now, 1.0);
+         if (cut) points[POINTS_READY] = 0;
+         if (camera_valid == 0 || no_ray == 0) cells[MEAN_META + 3] = 0.0;
+@@ -1637,9 +1654,10 @@ fn turn_hold_enabled() -> bool {
+ fn make(device: &ID3D12Device, buffer: impl Fn(u64) -> Option<ID3D12Resource>) -> windows::core::Result<Pass> {
+     let mut root: Option<ID3D12RootSignature> = None;
+     let turn_hold_def = if turn_hold_enabled() { "#define TURN_HOLD\n" } else { "" };
++    let stable = if crate::benchmark::experiment("Light") { "#define PATRICK_LIGHT 1\n" } else { "" };
+     let mut pipeline = |part: &str, entry| -> windows::core::Result<ID3D12PipelineState> {
+         let code = crate::host::compile(
+-            &format!("#define {part}\n{turn_hold_def}#define HOLD {:?}\n#define FLOOR {:?}\n{SOURCE}", hold(), floor_level()),
++            &format!("#define {part}\n{stable}{turn_hold_def}#define HOLD {:?}\n#define FLOOR {:?}\n{SOURCE}", hold(), floor_level()),
+             entry,
+             s!("cs_5_1"),
+         )?;
+@@ -2313,6 +2331,7 @@ pub(crate) fn after(list: &HostList, role: Role, views: &Views) -> bool {
+             None
+         };
+         camera_words(&mut words, views.depth_size, crate::frame::current(), camera);
++        if words[17] == 0 { crate::benchmark::probe(10, 1); }
+         if role == Role::Resolve {
+             static CAMERA_SAID: std::sync::Once = std::sync::Once::new();
+             if words[14] != 0 && words[17] != 0 {
+diff --git a/crates/larp-gpu/src/benchmark.rs b/crates/larp-gpu/src/benchmark.rs
+index e7d9583..e111fa1 100644
+--- a/crates/larp-gpu/src/benchmark.rs
++++ b/crates/larp-gpu/src/benchmark.rs
+@@ -4,6 +4,20 @@ use std::sync::{Mutex, OnceLock};
+ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+ use std::time::{Duration, Instant};
+ 
++// Cumulative, cross-thread diagnostics. No GPU readback or locks on draw paths.
++static PROBES: [AtomicU64; 12] = [const { AtomicU64::new(0) }; 12];
++
++pub(crate) fn probe(slot: usize, count: u64) {
++    if capture_requested() {
++        PROBES[slot].fetch_add(count, Relaxed);
++    }
++}
++
++pub(crate) fn experiment(name: &str) -> bool {
++    static MODE: OnceLock<String> = OnceLock::new();
++    MODE.get_or_init(|| std::env::var("PATRICK_TRIAL").unwrap_or_default()) == name
++}
++
+ struct Capture {
+     file: BufWriter<std::fs::File>,
+     phase_path: std::path::PathBuf,
+@@ -212,6 +226,9 @@ pub(crate) fn mesh_scoped_barrier() {
+ }
+ 
+ pub(crate) fn mesh_pruned_draw() { if capture_requested() { MESH_PRUNED.fetch_add(1, Relaxed); } }
++pub(crate) fn mesh_indexed_batch(count: u64) {
++    if capture_requested() { MESH_INDEXED.fetch_add(count, Relaxed); }
++}
+ pub(crate) fn mesh_indexed_draw() { if capture_requested() { MESH_INDEXED.fetch_add(1, Relaxed); } }
+ pub(crate) fn mesh_fused_draw() { if capture_requested() { MESH_FUSED.fetch_add(1, Relaxed); } }
+ 
+@@ -225,7 +242,7 @@ fn capture() -> Option<&'static Mutex<Capture>> {
+                 return None;
+             }
+         });
+-        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us").and_then(|_| file.flush()).is_err() {
++        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total").and_then(|_| file.flush()).is_err() {
+             tracing::warn!(?path, "benchmark CSV header could not be written");
+             return None;
+         }
+@@ -276,6 +293,12 @@ pub(crate) fn record(
+         } else {
+             write!(c.file, ",,,,,,,,,,")?;
+         }
++        let utc = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
++        write!(c.file, ",{utc}")?;
++        for counter in &PROBES {
++            write!(c.file, ",{}", counter.load(Relaxed))?;
++        }
+         writeln!(c.file)
+     })();
+     if written.and_then(|_| if sample { c.file.flush() } else { Ok(()) }).is_err() {
+diff --git a/crates/larp-gpu/src/descriptor/host.rs b/crates/larp-gpu/src/descriptor/host.rs
+index 41ad087..5096740 100644
+--- a/crates/larp-gpu/src/descriptor/host.rs
++++ b/crates/larp-gpu/src/descriptor/host.rs
+@@ -4500,6 +4500,7 @@ fn buffer_srv_on(
+     let raw = buffer.Flags.0 & D3D12_BUFFER_SRV_FLAG_RAW.0 != 0;
+     if !buffer_view_ok(desc.Format, first, count, stride, raw, width, false) {
+         REFUSED_VIEWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++        crate::benchmark::probe(7, 1);
+         let why = refusal(desc.Format, first, count, raw, unit, width);
+         left_null(why, false, address, len, element, first);
+         null_buffer(why);
+@@ -4628,6 +4629,7 @@ fn buffer_uav_inner(
+     }
+     if !buffer_view_ok(desc.Format, first, count, stride, raw, width, true) {
+         REFUSED_VIEWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++        crate::benchmark::probe(7, 1);
+         let why = refusal(desc.Format, first, count, raw, unit, width);
+         left_null(why, true, address, len, element, first);
+         null_buffer(why);
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 0015997..ff2d837 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -9080,6 +9080,15 @@ impl State {
+             return;
+         }
+         let recorded = self.ambient(list, p, role);
++        use crate::ambient::Role as AmbientRole;
++        let channel = match role {
++            AmbientRole::Resolve => 1,
++            AmbientRole::Radiance => 2,
++            AmbientRole::Air => 3,
++            AmbientRole::Alpha => 4,
++            AmbientRole::Miss => 5,
++        };
++        crate::benchmark::probe(if recorded { 0 } else { channel }, 1);
+         crate::ambient::note_diffuse(role, recorded);
+         if recorded {
+             list.note_gpu_work();
+@@ -10112,6 +10121,14 @@ impl State {
+             };
+             let p = self.quad_pipeline(p);
+             if p.mesh_emu.is_some() {
++                // Keep depth-only square draws. Isolate OM changes and root
++                // replay in the shadow trial without dropping any cascades.
++                let depth_pass = self.depth_handle != 0
++                    && self.target_handles.iter().all(|&t| t == 0)
++                    && self.viewports.first().is_some_and(|v| v.Width > 0.0 && v.Width == v.Height);
++                if depth_pass { crate::benchmark::probe(6, 1); }
++                let isolate = depth_pass && crate::benchmark::experiment("Shadow");
++                if isolate { list.flush_mesh_emu(); }
+                 if self.is_shadow_mesh_pass() {
+                     crate::mesh_emu::STAT_SHADOW_SKIP.fetch_add(1, Ordering::Relaxed);
+                     return;
+@@ -10119,6 +10136,7 @@ impl State {
+                 list.note_gpu_work();
+                 list.bump_indirect_epoch();
+                 let ran = self.dispatch_mesh_emulated(list, p, x);
++                if isolate { list.flush_mesh_emu(); }
+                 self.queried(list, ran);
+                 return;
+             }
+@@ -15267,15 +15285,25 @@ impl State {
+         if kind == MESH && p.mesh_emu.is_some() {
+             let p = self.quad_pipeline(p);
+             if p.mesh_emu.is_some() {
++                // Keep depth-only square draws. Isolate OM changes and root
++                // replay in the shadow trial without dropping any cascades.
++                let depth_pass = self.depth_handle != 0
++                    && self.target_handles.iter().all(|&t| t == 0)
++                    && self.viewports.first().is_some_and(|v| v.Width > 0.0 && v.Width == v.Height);
++                if depth_pass { crate::benchmark::probe(6, 1); }
++                let isolate = depth_pass && crate::benchmark::experiment("Shadow");
++                if isolate { list.flush_mesh_emu(); }
+                 if self.is_shadow_mesh_pass() {
+                     crate::mesh_emu::STAT_SHADOW_SKIP.fetch_add(1, Ordering::Relaxed);
+                     return true;
+                 }
+                 list.note_gpu_work();
+                 list.bump_indirect_epoch();
+-                return self.execute_indirect_mesh_emulated(
++                let ran = self.execute_indirect_mesh_emulated(
+                     list, p, stride, max, args, arguments, counter.map(|(s, at)| (Arc::clone(s), at)),
+                 );
++                if isolate { list.flush_mesh_emu(); }
++                return ran;
+             }
+         }
+         if len < u64::from(stride) * u64::from(max) {
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index c3d253b..cafc93e 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -782,6 +782,10 @@ pub(crate) fn flush_batch(
+     let single_pass = delta && crate::cardmem::efficient();
+     let mut prep_root_elided = 0u64;
+     let mut extra_root_elided = 0u64;
++    let optimize = crate::benchmark::experiment("Mesh");
++    let mut indexed_count = 0u64;
++    crate::benchmark::probe(8, 1);
++    crate::benchmark::probe(9, items.len() as u64);
+     let (legacy_available, ordered_available) = index_paths(
+         bufs.prep_compact.is_some(), bufs.compact.is_some(), bufs.ordered_index.is_some());
+     let (output, indirect_source, ordered_mask, compact, indirect) =
+@@ -1184,6 +1188,14 @@ pub(crate) fn flush_batch(
+             if let Some(label) = item.profile_label.as_ref() {
+                 crate::cardzones::mark(list, (pso_raw as u64) ^ 0xc2389c65d8a8d800, || std::borrow::Cow::Owned(format!("mesh raster: {label}")));
+             }
++            // A PSO switch does not invalidate the graphics root signature.
++            // Require the identical root, the same mesh output parameter
++            // and exact stage equality before reusing across a PSO switch.
++            let reuse = optimize && cur_gfx_root == root_raw && cur_gfx_pso != pso_raw
++                && item.pre_om.is_empty()
++                && prev_gfx.is_some_and(|p| p.gfx_srv_param == item.gfx_srv_param
++                    && same_gfx_bindings(&p.gfx_bindings, &item.gfx_bindings));
++            if reuse { crate::benchmark::probe(11, 1); }
+             let same_pipeline = cur_gfx_root == root_raw && cur_gfx_pso == pso_raw;
+             if cur_gfx_root != root_raw {
+                 l.SetGraphicsRootSignature(&item.gfx_root);
+@@ -1194,7 +1206,7 @@ pub(crate) fn flush_batch(
+                 cur_gfx_pso = pso_raw;
+             }
+             let stages = item.gfx_bindings.as_slice();
+-            let same = !single_pass && same_pipeline && prev_gfx.is_some_and(|p| same_gfx_bindings(&p.gfx_bindings, &item.gfx_bindings));
++            let same = reuse || !single_pass && same_pipeline && prev_gfx.is_some_and(|p| same_gfx_bindings(&p.gfx_bindings, &item.gfx_bindings));
+             let previous = prev_gfx.filter(|p| same_pipeline && (delta || same) && p.gfx_bindings.as_slice().len() == stages.len())
+                 .map(|p| p.gfx_bindings.as_slice());
+             for (index, stage) in stages.iter().enumerate().filter(|_| !same) {
+@@ -1223,7 +1235,14 @@ pub(crate) fn flush_batch(
+                 continue;
+             }
+             if indexed_draw(item) {
+-                if ordered(item) { STAT_INDEXED_UNPACK.fetch_add(1, Ordering::Relaxed); crate::benchmark::mesh_indexed_draw(); }
++                if ordered(item) {
++                    if optimize {
++                        indexed_count += 1;
++                    } else {
++                        STAT_INDEXED_UNPACK.fetch_add(1, Ordering::Relaxed);
++                        crate::benchmark::mesh_indexed_draw();
++                    }
++                }
+                 note_dred(list, || {
+                     format!(
+                         "mesh_emu draw compact slot={} out={:#x} comp={:#x} {}",
+@@ -1291,6 +1310,10 @@ pub(crate) fn flush_batch(
+     if !tail_om.is_empty() {
+         apply_om(list, tail_om);
+     }
++    if indexed_count != 0 {
++        STAT_INDEXED_UNPACK.fetch_add(indexed_count, Ordering::Relaxed);
++        crate::benchmark::mesh_indexed_batch(indexed_count);
++    }
+     if prep_root_elided != 0 {
+         T12[4].fetch_add(prep_root_elided, Ordering::Relaxed);
+         STAT_PREP_ROOT_ELIDED.fetch_add(prep_root_elided, Ordering::Relaxed);
+@@ -1678,8 +1701,20 @@ void main(uint3 gtid : SV_DispatchThreadID) {
+         }
+     }
+     if (tri >= total_prims || tri >= limit / 3u) return;
++#ifdef PATRICK_MESH
++    // Uniform branch per dispatch. Avoid integer division on power-of-two layouts.
++    uint g, p;
++    [branch] if (max_primitives != 0u && (max_primitives & (max_primitives - 1u)) == 0u) {
++        g = tri >> firstbitlow(max_primitives);
++        p = tri & (max_primitives - 1u);
++    } else {
++        g = tri / max_primitives;
++        p = tri - g * max_primitives;
++    }
++#else
+     uint g = tri / max_primitives;
+     uint p = tri - g * max_primitives;
++#endif
+     uint packed = mesh_out.Load(g * group_bytes + p * 4u);
+     uint3 idx = uint3(packed, packed >> 10u, packed >> 20u) & 511u;
+     uint3 result = uint3(0u, 0u, 0u);
+@@ -1698,6 +1733,20 @@ void main(uint3 gtid : SV_DispatchThreadID) {
+ }
+ "#;
+ 
++#[test]
++fn patrick_mesh_coordinates_preserve_order() {
++    for n in 1..=512u32 {
++        for tri in [0, 1, n - 1, n, n + 1, 12345, u32::MAX] {
++            let pair = if n.is_power_of_two() {
++                (tri >> n.trailing_zeros(), tri & (n - 1))
++            } else {
++                (tri / n, tri - (tri / n) * n)
++            };
++            assert_eq!(pair, (tri / n, tri % n));
++        }
++    }
++}
++
+ fn mesh_memory_limit(dedicated: u64, budget: u64) -> u64 {
+     match (dedicated, budget) {
+         (0, b) => b,
+@@ -1863,7 +1912,12 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+         pipeline
+     } else { None };
+     let ordered_index = if want_index && prep_compact.is_some() {
+-        let pipeline = create_compact_pipeline(&h.device, ORDERED_INDEX_SOURCE, 7);
++        let source = if crate::benchmark::experiment("Mesh") {
++            format!("#define PATRICK_MESH 1\n{ORDERED_INDEX_SOURCE}")
++        } else {
++            ORDERED_INDEX_SOURCE.to_owned()
++        };
++        let pipeline = create_compact_pipeline(&h.device, &source, 7);
+         if pipeline.is_none() {
+             tracing::warn!("ordered mesh index compute pipeline unavailable; using baseline");
+         }

@@ -1,0 +1,39 @@
+# Run in a clean Windows build environment with the 1.0.1 recipe checked out separately.
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Recipe,
+      [Parameter(Mandatory)][string]$SourceRoot,
+      [ValidateSet('Tests','Release','All')][string]$Phase='All')
+$ErrorActionPreference = 'Stop'
+$pin = '5806dd798f8cc609c9e94d33e8e1f4915ab72b12'
+if ((git -C $Recipe rev-parse HEAD) -ne $pin -or $LASTEXITCODE) { throw 'Incorrect recipe revision' }
+if (git -C $Recipe status --porcelain --untracked-files=no) { throw 'Modified build recipe' }
+$base = Join-Path $Recipe 'Build-Patrick-Test16.ps1'
+$patch = (Resolve-Path (Join-Path $PSScriptRoot 'runtime.patch')).Path
+$body = [IO.File]::ReadAllText($base)
+$boundary = '# All Rust changes are checked in as unified diffs against the pinned candidate.'
+if ($body.Split([string[]]@($boundary),[StringSplitOptions]::None).Count -ne 2) { throw 'Recipe boundary changed' }
+$hook = @'
+$trialPatch = $env:PATRICK_PATCH
+foreach ($args102 in @('--check','--verbose','--reverse')) {
+    $options = @('-C',$SourceRoot,'apply',$destination,'--whitespace=error-all',$args102)
+    if ($args102 -eq '--reverse') { $options += '--check' }
+    Invoke-Checked git ($options + $trialPatch)
+}
+if (!(Select-String -LiteralPath (Join-Path $Candidate 'crates/larp-gpu/src/benchmark.rs') -SimpleMatch 'ambient_ok_total' -Quiet)) { throw 'Probe patch missing' }
+'@
+$runner = Join-Path $Recipe 'Patrick102.generated.ps1'
+if (Test-Path $runner) { throw 'Use a fresh recipe checkout' }
+$old = $env:PATRICK_PATCH
+try {
+    $env:PATRICK_PATCH = $patch
+    [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
+    & $runner -SourceRoot $SourceRoot -Phase $Phase
+    if ($Phase -ne 'Tests') {
+        $report = Join-Path $SourceRoot 'test16-build-only-result.txt'
+        Add-Content $report "PatrickPatch=$((Get-FileHash $patch).Hash)"
+        Add-Content $report "PatrickCommit=$env:GITHUB_SHA"
+    }
+} finally {
+    $env:PATRICK_PATCH = $old
+    Remove-Item -LiteralPath $runner -ErrorAction SilentlyContinue
+}
