@@ -25,6 +25,30 @@ if(Test-Path $logs){Get-ChildItem -LiteralPath $logs -Force | Copy-Item -Destina
 Get-ChildItem -LiteralPath $RuntimeRoot -Filter '*.log' -File | ForEach-Object {
  Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $folder ('runtime-' + $_.Name))
 }
+# Keep compatibility warnings visible and separately count potential fatal errors.
+# Count timestamped diagnostic lines, not incidental mentions in info messages.
+$warningCounts = [ordered]@{DescriptorCapacity=0;InvalidBufferView=0;RayTracingCapability=0;AmbientViewValidation=0;IndirectExecution=0;FrameHitch=0;HostPolicyRefusal=0;OtherWarning=0;Error=0;PanicOrDeviceLoss=0}
+foreach ($log in (Get-ChildItem -LiteralPath $folder -Filter 'larp-*.log' -File)) {
+    $plain = (Get-Content -LiteralPath $log.FullName -Raw) -replace '\x1b\[[0-9;]*m',''
+    $lines = ($plain -replace '\r?\n(?!\d{4}-\d\d-\d\dT)',' ') -split '\r?\n'
+    foreach ($line in $lines) {
+        if ($line -match '\b(?:panicked at|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|device lost)\b') { $warningCounts.PanicOrDeviceLoss++ }
+        if ($line -match '^\d{4}-\d\d-\d\dT\S+\s+ERROR\s') { $warningCounts.Error++; continue }
+        if ($line -notmatch '^\d{4}-\d\d-\d\dT\S+\s+WARN\s') { continue }
+        $key = switch -Regex ($line) {
+            'descriptor capacity|host view heap: title slots' { 'DescriptorCapacity'; break }
+            'unordered buffer view:|buffer view: not on' { 'InvalidBufferView'; break }
+            'host ray tracing:' { 'RayTracingCapability'; break }
+            'ambient: required render views' { 'AmbientViewValidation'; break }
+            'indirect execution: dropped' { 'IndirectExecution'; break }
+            'hitch: frame interval exceeded' { 'FrameHitch'; break }
+            'outside the host policy' { 'HostPolicyRefusal'; break }
+            default { 'OtherWarning' }
+        }
+        $warningCounts[$key]++
+    }
+}
+[pscustomobject]$warningCounts | Export-Csv -NoTypeInformation -Encoding UTF8 (Join-Path $folder 'runtime-warning-summary.csv')
 foreach($name in @('test16-runtime-build.txt','SOURCE-LEDGER.json','BUILD-ID.txt','VERSION.txt','mesh-mode.txt','capture-clock.txt','active-profile.txt')){
  $p=Join-Path $RuntimeRoot $name
  if(Test-Path $p){Copy-Item $p $folder -Force}
