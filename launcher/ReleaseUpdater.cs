@@ -91,7 +91,7 @@ internal static class ReleaseUpdater
             string checksumText = await Http.GetStringAsync(release.ChecksumUri);
             expectedHash = checksumText.Trim().Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)[0];
         }
-        if (string.IsNullOrWhiteSpace(expectedHash) || expectedHash.Length != 64)
+        if (string.IsNullOrWhiteSpace(expectedHash) || expectedHash.Length != 64 || !System.Text.RegularExpressions.Regex.IsMatch(expectedHash, "^[0-9a-fA-F]{64}$"))
             throw new InvalidDataException("This release does not provide a usable SHA-256 checksum. The installed application was not changed.");
         using (var sha = SHA256.Create())
         using (var stream = File.OpenRead(downloadPath))
@@ -111,9 +111,9 @@ $target = '{EscapePs(exePath)}'
 $backup = '{EscapePs(backupPath)}'
 $work = '{EscapePs(work)}'
 try {{
-  try {{ Wait-Process -Id $parent -Timeout 90 -ErrorAction Stop }} catch {{}}
+  if (Get-Process -Id $parent -ErrorAction SilentlyContinue) {{ Wait-Process -Id $parent -Timeout 90 -ErrorAction Stop }}
   if (!(Test-Path -LiteralPath $source)) {{ throw 'Downloaded EXE is missing.' }}
-  if (Test-Path -LiteralPath $backup) {{ Remove-Item -LiteralPath $backup -Force }}
+  if (Test-Path -LiteralPath $backup) {{ Move-Item -LiteralPath $backup -Destination ($backup + '.' + [guid]::NewGuid().ToString('N')) }}
   if (Test-Path -LiteralPath $target) {{ Move-Item -LiteralPath $target -Destination $backup -Force }}
   try {{ Move-Item -LiteralPath $source -Destination $target -Force }} catch {{
     if (Test-Path -LiteralPath $backup) {{ Move-Item -LiteralPath $backup -Destination $target -Force }}
@@ -121,7 +121,7 @@ try {{
   }}
   Start-Process -FilePath $target
   Start-Sleep -Seconds 2
-  if (Test-Path -LiteralPath $backup) {{ Remove-Item -LiteralPath $backup -Force }}
+  # Preserve the previous EXE for manual rollback.
 }} catch {{
   Add-Type -AssemblyName PresentationFramework
   [System.Windows.MessageBox]::Show('Patrick update failed. Your previous EXE will be restored if possible.' + [Environment]::NewLine + $_.Exception.Message, 'Patrick Updater') | Out-Null
