@@ -54,6 +54,30 @@ try {
             }
             Write-Warning "Download unavailable or SHA-256 mismatch; trying another source if available."
         }
+        # gh may already be authenticated on the machine (or via a CI token).
+        # Copy the raw response as bytes: Windows PowerShell 5.1 text redirection corrupts ZIPs.
+        if (!$downloaded -and $Package -eq 'Candidate') {
+            $gh = Get-Command gh.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($gh) {
+                if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
+                Write-Host 'Trying the authenticated GitHub Actions artifact download.'
+                $info = New-Object System.Diagnostics.ProcessStartInfo
+                $info.FileName = $gh.Source
+                $info.Arguments = "api repos/OrdinaryJew/Patrick-RDNA1/actions/artifacts/$($record.artifact)/zip"
+                $info.UseShellExecute = $false
+                $info.RedirectStandardOutput = $true
+                $process = [System.Diagnostics.Process]::Start($info)
+                try {
+                    $stream = [System.IO.File]::Create($temp)
+                    try { $process.StandardOutput.BaseStream.CopyTo($stream) }
+                    finally { $stream.Dispose() }
+                    $process.WaitForExit()
+                    $downloaded = $process.ExitCode -eq 0 -and (Test-PatrickPackage $temp)
+                } finally {
+                    $process.Dispose()
+                }
+            }
+        }
         if (!$downloaded) {
             if ($Package -eq 'Candidate') {
                 throw "Could not fetch a verified $name. Sign into GitHub and download https://github.com/OrdinaryJew/Patrick-RDNA1/actions/artifacts/$($record.artifact) into Downloads, or pass its path with Warmup -Zip. Existing runtimes were left intact."
