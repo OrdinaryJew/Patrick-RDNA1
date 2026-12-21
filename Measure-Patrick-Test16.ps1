@@ -51,7 +51,7 @@ $requested = if ($route) { 360 } else { 600 }
 $scene = ''
 if (Test-Path $clock) {
     foreach ($item in (Get-Content $clock)) {
-        if ($item -match '^Scene=(Indoor|FreeRoam|Demanding)$') { $scene = $Matches[1] }
+        if ($item -match '^Scene=(Opening|Manual[0-9]+|Indoor|FreeRoam|Demanding)$') { $scene = $Matches[1] }
         if ($item -match '^RequestedSeconds=(\d+)$') { $requested = [int]$Matches[1] }
     }
 }
@@ -99,7 +99,7 @@ if ($scene) {
         P95ms=$total.P95ms
         Over100ms=$total.Over100ms
         GpuBusyPct=$total.GpuBusyPct
-        Average20=$(if ($covered -and $scene -ne 'Demanding') { $total.FPS -ge 20 })
+        Average20=$(if ($covered -and $scene -in @('Indoor','FreeRoam')) { $total.FPS -ge 20 })
         Peak25=$(if ($covered -and $scene -eq 'Indoor') { $peak -ge 25 })
     }
     $score | Export-Csv -NoTypeInformation -Encoding UTF8 (Join-Path $Output 'scene-summary.csv')
