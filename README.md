@@ -1,8 +1,8 @@
 # Patrick-RDNA1
 
-**[Test 16 release-candidate testing guide](README-TEST16.md)**
+**[Test 16 RC2 — second release validation guide](README-TEST16.md)**
 
-On `patrick-test16`, warm up once, then run the Release profile with local-save marked capture. Compare Control, Reserve and Spill at 1664 × 936. [Test 16 engineering notes](docs/TEST-16-RELEASE.md) · [Test 15 reference](README-TEST15.md)
+On `patrick-test16`, stage the newly pinned RC2 candidate, warm up, then run Release at 1664 × 936. Automatic eight-minute opening benchmark, optional five-minute captures. Reference retains the tested RC1 memory policy. [RC2 hardware review and merge gate](docs/TEST-16-RC2.md) · [Engineering notes](docs/TEST-16-RELEASE.md) · [Test 15 reference](README-TEST15.md). No stable release is implied until hardware validation passes.
 
 Patrick-RDNA1 is an experimental RDNA1-focused derivative built substantially on **VODKA NoMesh** (now continued as **Vodka Legacy**), which itself builds on **VODKA** and **LARP**. The NoMesh legacy-GPU compatibility work was created and is maintained by **cgz12345**. Patrick incorporates and packages this community work; it is not a from-scratch implementation of the compatibility runtime or mesh-shader emulation. It is not a from-scratch implementation of an Xbox Series compatibility layer. Most of the underlying runtime, graphics, shader-translation, and compatibility work was created by the upstream developers and contributors credited below.
 
