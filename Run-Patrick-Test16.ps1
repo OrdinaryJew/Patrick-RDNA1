@@ -9,6 +9,7 @@ param(
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
     [ValidateSet('Release','Reference','Reserve','Spill','Control','Performance','Trace')][string]$Tuning = 'Release',
     [switch]$GpuTiming,
+    [switch]$PrepareShaders,
     [string]$ReleaseUserDataRoot,
     [ValidateSet('borderless','windowed')][string]$DisplayMode
 )
@@ -139,6 +140,12 @@ try {
         } else {
             [Environment]::SetEnvironmentVariable($name,$values[$name],'Process')
         }
+    }
+    if ($PrepareShaders) {
+        if (!$GameExe -or !(Test-Path -LiteralPath $GameExe -PathType Leaf)) { throw 'Select a valid game executable first.' }
+        & $exe prepare-shaders (Split-Path -Parent $GameExe)
+        if ($LASTEXITCODE -ne 0) { throw "Shader preparation failed: $LASTEXITCODE" }
+        return
     }
     $logDir = Join-Path $RuntimeRoot 'logs'
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
