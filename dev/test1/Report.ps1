@@ -11,13 +11,13 @@ try {
     foreach ($name in 'active-profile.txt','BUILD-ID.txt','test16-runtime-build.txt') {
         Copy-Item -LiteralPath (Join-Path $runtime $name) -Destination $Output
     }
-    foreach ($name in 'continuous.csv','events.csv','markers.csv','opening-anchor.csv','presentmon-stderr.txt','capture-status.txt') {
+    foreach ($name in 'continuous.csv','process-memory.csv','events.csv','markers.csv','opening-anchor.csv','presentmon-stderr.txt','capture-status.txt') {
         $file = Join-Path $session $name
         if (Test-Path -LiteralPath $file) { Copy-Item -LiteralPath $file -Destination $Output }
     }
     if (Test-Path "$runtime\logs") {
         Get-ChildItem -LiteralPath "$runtime\logs" -File | Where-Object {
-            $_.Name -match '^(native(\.cpu|\.phases)?\.csv|larp-.*\.log|patrick-.*\.txt)$'
+            $_.Name -match '^(native(\.cpu|\.bindings|\.phases)?\.csv|larp-.*\.log|patrick-.*\.txt)$'
         } | Copy-Item -Destination $Output
     }
     if (!(Test-Path "$Output\native.csv")) { Add-Content $status 'INCOMPLETE: native probes missing' }
@@ -59,6 +59,9 @@ try {
             } | Copy-Item -Destination $segment
         }
     }
+    if ((Get-Content "$Output\active-profile.txt") -contains 'Generation=2') {
+        & "$PSScriptRoot\..\test2\Analyze.ps1" -Output $Output
+    }
     $summaries = @(Get-ChildItem $Output -Recurse -Filter scene-summary.csv)
     if (!$summaries.Count) { Add-Content $status 'INCOMPLETE: no scored segments' }
     else { Add-Content $status 'Review each segment duration. Opening means first 480 seconds, including initial loading.' }
@@ -66,7 +69,19 @@ try {
     Add-Content $status "INCOMPLETE: $($_.Exception.Message)"
     throw
 } finally {
-    Compress-Archive -Path (Join-Path $Output '*') -DestinationPath "$Output.zip"
+    # Publish one complete archive, including both raw counters and segments.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $partial = "$Output.$([guid]::NewGuid().ToString('N')).partial"
+    try {
+        [IO.Compression.ZipFile]::CreateFromDirectory($Output,$partial)
+        $archive = [IO.Compression.ZipFile]::OpenRead($partial)
+        try {
+            if ($archive.Entries.Count -ne @(Get-ChildItem $Output -File -Recurse -Force).Count) { throw 'Report archive incomplete' }
+        } finally { $archive.Dispose() }
+        [IO.File]::Move($partial,"$Output.zip")
+    } finally {
+        if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial }
+    }
     Write-Host "Report: $Output.zip"
     if (Test-Path $status) { Get-Content $status | Write-Host }
 }

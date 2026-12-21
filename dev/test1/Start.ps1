@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth')]
+    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD')]
     [string]$Trial = 'Baseline',
     [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),
     [ValidateSet('Driving','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene = 'Driving',
@@ -10,12 +10,13 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Storage.ps1"
-$Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth") | Where-Object { $_ -eq $Trial }
+$Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') | Where-Object { $_ -eq $Trial }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
-$pin = Get-Content "$PSScriptRoot\build.json" -Raw | ConvertFrom-Json
+$generation = if ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
+$pin = Get-Content "$repo\dev\test$generation\build.json" -Raw | ConvertFrom-Json
 $patrick = Join-Path $env:LOCALAPPDATA 'Patrick'
 $installed = Join-Path $patrick 'Runtimes\Patrick-1.0.1-5806dd79'
-$home102 = Join-Path $patrick 'Prerelease-1.0.2\Test1'
+$home102 = Join-Path $patrick "Prerelease-1.0.2\Test$generation"
 if (!(Test-Path -LiteralPath $GameExe -PathType Leaf)) { throw "Select your game with -GameExe. Missing $GameExe" }
 $GameExe = (Get-Item -LiteralPath $GameExe).FullName
 if (Get-Process vodka,Patrick -ErrorAction SilentlyContinue) { throw 'Close Patrick and the game before copying your save.' }
@@ -24,14 +25,14 @@ $run = Join-Path $home102 "Runs\$stamp"
 $runtime = Join-Path $run 'Runtime'
 $data = Join-Path $run 'UserData'
 $session = Join-Path $run 'Capture'
-$output = Join-Path ([Environment]::GetFolderPath('Desktop')) "Patrick 1.0.2 T1 - $Trial - $Scene - $stamp"
+$output = Join-Path ([Environment]::GetFolderPath('Desktop')) "Patrick 1.0.2 T$generation - $Trial - $Scene - $stamp"
 $lock = [Threading.Mutex]::new($false,'Local\Patrick102Test1')
 try {
     try { $taken = $lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $taken = $true }
-    if (!$taken) { throw 'Another Test 1 operation is active.' }
+    if (!$taken) { throw 'Another Patrick operation is active.' }
     Assert-PlainPath $run
-    $packages = New-TestCache 'Packages'
-    $cache = New-TestCache "$($pin.commit.Substring(0,12))-$Trial"
+    $packages = New-TestCache 'Packages' -Generation $generation
+    $cache = New-TestCache "$($pin.commit.Substring(0,12))-$Trial" -Generation $generation
     Copy-TestSave (Join-Path $patrick 'UserData') $data
     & "$PSScriptRoot\Stage.ps1" -Runtime $runtime -Installed $installed -Packages $packages -Pin $pin -CandidateZip $CandidateZip
     $launch = @{
@@ -46,10 +47,11 @@ try {
     }
     $pm = & "$repo\Get-Patrick-Test16.ps1" -Package PresentMon -PackageDirectory $packages
     $global:LASTEXITCODE = 0
-    $note = @("Tuning=$Trial","Trial=$Trial","Scene=$Scene","ProfileGpu=$ProfileGpu","Native=$($pin.commit)","LauncherSave=isolated-copy")
+    $note = @("Generation=$generation","Tuning=$Trial","Trial=$Trial","Scene=$Scene","ProfileGpu=$ProfileGpu","Native=$($pin.commit)","LauncherSave=isolated-copy")
     $note | Set-Content "$runtime\active-profile.txt"
     $arguments = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $repo + '\Mark-Patrick-Test16.ps1"'),
         '-Session',('"' + $session + '"'),'-PresentMon',('"' + $pm + '"'),'-Seconds','300','-Prearm','-EventKeys')
+    if ($generation -eq 2) { $arguments += '-SampleRam' }
     $worker = Start-Process powershell.exe -ArgumentList $arguments -PassThru
     try {
         $timer = [Diagnostics.Stopwatch]::StartNew()

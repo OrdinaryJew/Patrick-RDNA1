@@ -50,36 +50,36 @@ function Copy-TestSave([string]$Source,[string]$Destination) {
     }
 }
 
-function Get-TestCacheRoot {
-    $root = Join-Path $env:LOCALAPPDATA 'Patrick\Prerelease-1.0.2\Test1\Caches'
+function Get-TestCacheRoot([ValidateSet(1,2)][int]$Generation=1) {
+    $root = Join-Path $env:LOCALAPPDATA "Patrick\Prerelease-1.0.2\Test$Generation\Caches"
     Assert-PlainPath $root
     return $root
 }
 
-function Get-TestCaches {
-    $root = Get-TestCacheRoot
+function Get-TestCaches([ValidateSet(1,2)][int]$Generation=1) {
+    $root = Get-TestCacheRoot $Generation
     if (!(Test-Path -LiteralPath $root)) { return }
     foreach ($dir in (Get-ChildItem -LiteralPath $root -Directory -Force)) {
-        if ($dir.Name -notmatch '^(Packages|[a-f0-9]{12}-(Baseline|Scale|Light|Mesh|Shadow|Focus|Depth))$') { continue }
+        if ($dir.Name -notmatch '^(Packages|[a-f0-9]{12}-(Baseline|Scale|Light|Mesh|Shadow|Focus|Depth|Control|Reference|Throughput|Room|Atlas|Trace|FullHD))$') { continue }
         $stamp = Join-Path $dir.FullName '.patrick-cache'
         Assert-PlainPath $stamp
-        if (!(Test-Path -LiteralPath $stamp -PathType Leaf) -or [IO.File]::ReadAllText($stamp) -cne "Patrick-102-T1/$($dir.Name)") { continue }
+        if (!(Test-Path -LiteralPath $stamp -PathType Leaf) -or [IO.File]::ReadAllText($stamp) -cne "Patrick-102-T$Generation/$($dir.Name)") { continue }
         $files = @(Get-PlainFiles $dir.FullName)
         $bytes = ($files | Measure-Object -Property Length -Sum).Sum
         [pscustomobject]@{ Path=$dir.FullName; Files=$files.Count-1; MiB=[math]::Round($bytes/1MB,2) }
     }
 }
 
-function New-TestCache([string]$Name) {
-    $dir = Join-Path (Get-TestCacheRoot) $Name
+function New-TestCache([string]$Name,[ValidateSet(1,2)][int]$Generation=1) {
+    $dir = Join-Path (Get-TestCacheRoot $Generation) $Name
     Assert-PlainPath $dir
     $stamp = Join-Path $dir '.patrick-cache'
     Assert-PlainPath $stamp
     if (!(Test-Path -LiteralPath $dir)) {
         [void][IO.Directory]::CreateDirectory($dir)
-        [IO.File]::WriteAllText($stamp,"Patrick-102-T1/$Name")
+        [IO.File]::WriteAllText($stamp,"Patrick-102-T$Generation/$Name")
     }
-    if ([IO.File]::ReadAllText($stamp) -cne "Patrick-102-T1/$Name") { throw 'Unrecognized cache directory' }
+    if ([IO.File]::ReadAllText($stamp) -cne "Patrick-102-T$Generation/$Name") { throw 'Unrecognized cache directory' }
     return $dir
 }
 

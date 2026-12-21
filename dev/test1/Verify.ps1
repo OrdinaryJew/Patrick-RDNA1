@@ -13,6 +13,7 @@ try {
     Copy-TestSave "$root\original" "$root\UserData"
     Set-Content "$root\UserData\data\7952987A\storage\slot" 'changed'
     if ((Get-Content "$save\slot") -ne 'keep') { throw 'Save isolation failed' }
+    $two = New-TestCache '0123456789ab-Throughput' -Generation 2
     $cache = New-TestCache '0123456789ab-Baseline'
     Set-Content "$cache\generated.bin" 'cache'
     $unknown = Join-Path (Get-TestCacheRoot) 'ff0000000000-Light'
@@ -21,6 +22,9 @@ try {
     if (!(Test-Path "$cache\generated.bin")) { throw 'Preview deleted content' }
     & "$PSScriptRoot\Clear-Caches.ps1" -Delete -Confirm:$false
     if ((Test-Path $cache) -or !(Test-Path $unknown) -or !(Test-Path "$save\slot")) { throw 'Cache scope failed' }
+    if (!(Test-Path $two)) { throw 'Test 1 cleanup crossed generation' }
+    & "$PSScriptRoot\..\test2\Clear-Caches.ps1" -Delete -Confirm:$false
+    if (Test-Path $two) { throw 'Test 2 cleanup failed' }
     $oldRuntime = "$root\Patrick\Test15\0123456789abcdef0123456789abcdef\runtime"
     [void][IO.Directory]::CreateDirectory("$oldRuntime\cache")
     'supported' | Set-Content "$oldRuntime\.patrick-test15-v080-candidate" -Encoding Ascii
@@ -35,15 +39,15 @@ try {
     'mock' | Set-Content "$runtime\vodka.exe"
     'supported' | Set-Content "$runtime\.patrick-test16-v080-candidate"
     'fixture' | Set-Content "$runtime\BUILD-ID.txt"
-    'Tuning=Baseline' | Set-Content "$runtime\active-profile.txt"
+    @('Generation=2','Tuning=Control') | Set-Content "$runtime\active-profile.txt"
     @("ExeSHA256=$((Get-FileHash "$runtime\vodka.exe").Hash)",'BuildId=fixture') | Set-Content "$runtime\test16-runtime-build.txt"
     @'
 param($Console,$ShadowMode,$GameExe,$StreamBudget,$CardBudget,$DisplayMode)
 @($env:PATRICK_TRIAL,$env:LARP_RESOLUTION,$env:LARP_TEXTURE_DETAIL,$env:LARP_CACHE_DIR,$env:LARP_DATA_DIR,$env:LARP_CARD_TIMES,$env:PATRICK_FINAL16) | Set-Content "$PSScriptRoot\probe.txt"
 '@ | Set-Content "$runtime\Launch-LARP-NoMesh.ps1"
-    foreach ($mode in 'Baseline','Scale','Light','Mesh','Shadow','Focus','Depth') {
+    foreach ($mode in 'Baseline','Scale','Light','Mesh','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD') {
         & "$repo\Run-Patrick-Test16.ps1" -RuntimeRoot $runtime -ReleaseUserDataRoot "$root\UserData" -Trial $mode -TestCache $cache -ProfileGpu
-        $res = if ($mode -eq 'Scale') { '1280x720' } else { '1664x936' }
+        $res = if ($mode -eq 'FullHD') { '1920x1080' } elseif ($mode -in 'Control','Throughput','Room','Atlas','Trace') { '1600x900' } elseif ($mode -eq 'Scale') { '1280x720' } else { '1664x936' }
         if (((Get-Content "$runtime\probe.txt") -join '|') -ne "$mode|$res|1|$cache|$root\UserData\data|1|1") { throw "Wrong environment $mode" }
         if ($env:PATRICK_TRIAL) { throw 'Trial leaked' }
     }
@@ -59,12 +63,16 @@ param($Console,$ShadowMode,$GameExe,$StreamBudget,$CardBudget,$DisplayMode)
     'Application,ProcessID,SwapChainAddress,TimeInQPC,MsBetweenPresents,MsGPUBusy,TimeInMs' | Set-Content "$session\continuous.csv"
     1..250 | ForEach-Object { "vodka.exe,1,2,$($_*50),50,46,$($_*50)" } | Add-Content "$session\continuous.csv"
     @('2026-12-21T09:00:00Z WARN fixture: outside the ', 'host policy') | Set-Content "$runtime\logs\larp-fixture.log"
+    @('utc_ms,pid,working_set_bytes,private_bytes','600,1,3145728,4194304') | Set-Content "$session\process-memory.csv"
+    @('utc_ms,stage,hash,viewport_w,viewport_h,views','-4000,pixel,abc,100,50,s','1050,pixel,def,100,50,u') | Set-Content "$runtime\logs\native.bindings.csv"
     & "$PSScriptRoot\Report.ps1" -Run $root -Output "$root\Export"
     if (!(Test-Path "$root\Export.zip") -or (Test-Path "$root\Export\Manual02-200") -or
         !(Test-Path "$root\Export\Manual01-100\scene-summary.csv") -or
         !(Test-Path "$root\Export\Opening-50\scene-summary.csv") -or
         (Import-Csv "$root\Export\event-windows.csv").view_refused_delta -ne 2) { throw 'Capture regression' }
     if ((Import-Csv "$root\Export\Manual01-100\runtime-warning-summary.csv").HostPolicyRefusal -ne 1) { throw 'Wrapped warning lost' }
+    if ((Import-Csv "$root\Export\Manual01-100\native-summary.csv").PeakWorkingSetMiB -ne '3') { throw 'Bad RAM summary' }
+    if ((Import-Csv "$root\Export\marker-bindings.csv").Shader -ne 'def') { throw 'Bad marker trace' }
     if (Get-ChildItem "$root\Export" -Recurse -Filter slot) { throw 'Save in export' }
 } finally {
     $env:LOCALAPPDATA = $original

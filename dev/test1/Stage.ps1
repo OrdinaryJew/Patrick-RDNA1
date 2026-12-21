@@ -12,7 +12,8 @@ if ($Pin.sha256 -notmatch '^[a-f0-9]{64}$' -or $Pin.commit -notmatch '^[a-f0-9]{
 function Confirm-Archive([string]$Path) {
     return (Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-FileHash -LiteralPath $Path).Hash -eq $Pin.sha256
 }
-$name = "Patrick-102-T1-$($Pin.commit).zip"
+$generation = if ($Pin.generation -eq 2) { 2 } else { 1 }
+$name = "Patrick-102-T$generation-$($Pin.commit).zip"
 if (!$CandidateZip) {
     $CandidateZip = Join-Path $Packages $name
     if (!(Confirm-Archive $CandidateZip)) {
@@ -50,6 +51,9 @@ $metadata = @{}
 foreach ($line in (Get-Content -LiteralPath $report)) {
     if ($line -match '^(\w+)=(.+)$') { $metadata[$Matches[1]] = $Matches[2].Trim() }
 }
+if ($generation -eq 2 -and $metadata.PatrickTest2Patch -ne (Get-FileHash "$PSScriptRoot\..\test2\runtime.patch").Hash) {
+    throw 'Test 2 source patch differs from the pinned Windows build. Update the branch.'
+}
 $exe = Join-Path $target 'release\vodka.exe'
 if ($metadata.PatrickCommit -ne $Pin.commit -or $metadata.Tests -notlike 'passed*' -or
     $metadata.ExeSHA256 -ne (Get-FileHash -LiteralPath $exe).Hash -or
@@ -74,5 +78,5 @@ Move-Item -LiteralPath (Join-Path $target 'shader-replace') -Destination $Runtim
 Copy-Item -LiteralPath $report -Destination (Join-Path $Runtime 'test16-runtime-build.txt')
 Copy-Item -LiteralPath (Join-Path $staged 'candidate-test16.json') -Destination (Join-Path $Runtime 'SOURCE-LEDGER.json')
 Set-Content (Join-Path $Runtime 'BUILD-ID.txt') $metadata.BuildId -Encoding Ascii
-Set-Content (Join-Path $Runtime 'VERSION.txt') 'patrick-1.0.2-test1' -Encoding Ascii
+Set-Content (Join-Path $Runtime 'VERSION.txt') "patrick-1.0.2-test$generation" -Encoding Ascii
 Set-Content (Join-Path $Runtime '.patrick-test16-v080-candidate') 'supported' -Encoding Ascii

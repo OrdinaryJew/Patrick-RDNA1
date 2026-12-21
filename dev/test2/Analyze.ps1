@@ -1,0 +1,82 @@
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Output)
+$ErrorActionPreference = 'Stop'
+$status = Join-Path $Output 'status.txt'
+$memory = @()
+if (Test-Path "$Output/process-memory.csv") { $memory = @(Import-Csv "$Output/process-memory.csv") }
+if (!$memory.Count) { Add-Content $status 'No process memory samples. RAM is unknown.' }
+$frames = @()
+if (Test-Path "$Output/native.csv") { $frames = @(Import-Csv "$Output/native.csv") }
+foreach ($segment in (Get-ChildItem $Output -Directory)) {
+    $clockFile = Join-Path $segment.FullName 'capture-clock.txt'
+    if (!(Test-Path $clockFile)) { continue }
+    $clock = ConvertFrom-StringData (Get-Content $clockFile -Raw)
+    $start = [DateTimeOffset]::Parse($clock.CaptureStartUTC).ToUnixTimeMilliseconds()
+    $end = [DateTimeOffset]::Parse($clock.CaptureEndUTC).ToUnixTimeMilliseconds()
+    $range = { [long]$_.utc_ms -ge $start -and [long]$_.utc_ms -lt $end }
+    $ram = @($memory | Where-Object $range)
+    $native = @($frames | Where-Object $range)
+    $row = [ordered]@{Scene=$clock.Scene; ProcessSamples=$ram.Count; NativeSamples=$native.Count}
+    if ($ram.Count) {
+        $row.PeakWorkingSetMiB = [math]::Round(($ram | Measure-Object working_set_bytes -Maximum).Maximum / 1MB,1)
+        $row.PeakPrivateMiB = [math]::Round(($ram | Measure-Object private_bytes -Maximum).Maximum / 1MB,1)
+    }
+    if ($native.Count -ge 2) {
+        $row.NativeSpanMs = [long]$native[-1].utc_ms - [long]$native[0].utc_ms
+        foreach ($key in $native[0].PSObject.Properties.Name) {
+            if ($key -like '*_total') { $row[$key.Replace('_total','_delta')] = [long]$native[-1].$key - [long]$native[0].$key }
+        }
+        if ($row.native_present_ok_delta -gt 0) {
+            foreach ($name in 'mesh_batches','mesh_items','mesh_scoped_barriers','mesh_root_reuse','mesh_compute_reuse','depth_boundaries','dropped_draws') {
+                if ($row.Contains($name+'_delta')) {
+                    $row[$name+'_per_frame'] = [math]::Round($row[$name+'_delta'] / $row.native_present_ok_delta,3)
+                }
+            }
+        }
+    }
+    [pscustomobject]$row | Export-Csv (Join-Path $segment.FullName 'native-summary.csv') -NoTypeInformation
+}
+$trace = Join-Path $Output 'native.bindings.csv'
+if (!(Test-Path $trace)) {
+    if ((Get-Content "$Output/active-profile.txt") -contains 'Trial=Trace') { Add-Content $status 'INCOMPLETE: missing binding trace' }
+    return
+}
+$events = @(Import-Csv "$Output/events.csv")
+if (!$events.Count) { Add-Content $status 'No markers. Review the raw trace by UTC.'; return }
+# Stream once. Keep one count per shader/viewport/descriptor signature per
+# observed row, never interpret the deduplicated counts as draw frequencies.
+$windows = foreach ($e in $events) {
+    [pscustomobject]@{Event=$e.Event;UTC=$e.UTC;At=[datetimeoffset]::Parse($e.UTC).ToUnixTimeMilliseconds();Keys=@{};Before=0;During=0}
+}
+$count = 0
+$last = 0L
+foreach ($line in [IO.File]::ReadLines($trace)) {
+    if ($line.StartsWith('utc_ms,')) { continue }
+    $i = $line.IndexOf(',')
+    if ($i -le 0) { continue }
+    $ms = [long]$line.Substring(0,$i)
+    $last = [math]::Max($ms,$last)
+    $count++
+    foreach ($w in $windows) {
+        $dt = $ms - $w.At
+        if ($dt -ge -6000 -and $dt -lt -3500) { $index = 0; $w.Before++ }
+        elseif ($dt -ge -1500 -and $dt -lt 1000) { $index = 1; $w.During++ }
+        else { continue }
+        $key = $line.Substring($i+1)
+        if (!$w.Keys.ContainsKey($key)) { $w.Keys[$key] = @(0,0) }
+        $w.Keys[$key][$index]++
+    }
+}
+if ($count -ge 300000) { Add-Content $status "Trace limit reached at UTC ms $last. Later events may be missing." }
+$summary = foreach ($w in $windows) {
+    if (!$w.Before -or !$w.During) { Add-Content $status "Insufficient trace around $($w.UTC)"; continue }
+    foreach ($key in $w.Keys.Keys) {
+        $v = $w.Keys[$key]
+        if (!$v[1]) { continue }
+        $s = $key.Split(',')
+        [pscustomobject]@{Event=$w.Event;UTC=$w.UTC;Stage=$s[0];Shader=$s[1];Viewport="$($s[2])x$($s[3])";Views=$s[4];Before=$v[0];Near=$v[1];NewNearMarker=($v[0] -eq 0)}
+    }
+}
+if ($summary) {
+    $summary | Sort-Object NewNearMarker,Near -Descending | Export-Csv "$Output/marker-bindings.csv" -NoTypeInformation
+}

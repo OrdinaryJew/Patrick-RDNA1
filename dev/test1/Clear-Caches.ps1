@@ -1,13 +1,13 @@
 [CmdletBinding(SupportsShouldProcess,ConfirmImpact='High')]
-param([switch]$Delete,[switch]$IncludeLegacy)
+param([ValidateSet(1,2)][int]$Generation=1,[switch]$Delete,[switch]$IncludeLegacy)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Storage.ps1"
 $lock = [Threading.Mutex]::new($false,'Local\Patrick102Test1')
 try {
     try { $taken = $lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $taken = $true }
-    if (!$taken) { throw 'Test 1 is running.' }
+    if (!$taken) { throw 'Patrick is running.' }
     function Get-SelectedCaches {
-        Get-TestCaches
+        Get-TestCaches $Generation
         if ($IncludeLegacy) { Get-LegacyCaches }
     }
     $entries = @(Get-SelectedCaches)

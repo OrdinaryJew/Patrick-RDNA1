@@ -1,6 +1,6 @@
 # One PresentMon process, exact QPC boundaries, and hotkeys scoped to this capture.
 [CmdletBinding()]
-param([switch]$EventKeys,
+param([switch]$SampleRam,[switch]$EventKeys,
       [Parameter(Mandatory=$true)][string]$Session,
     [string]$PresentMon, [int]$GameId, [int]$Seconds=300, [switch]$Split, [switch]$Prearm)
 $ErrorActionPreference='Stop'
@@ -138,7 +138,26 @@ try {
     if ($Prearm) { Write-Host 'Opening: first 8 minutes of presents will be scored automatically.' }
     Write-Host "Ctrl+Shift+1 starts a $Seconds-second manual segment. Ctrl+Shift+0 cancels only the active manual segment."
     Write-Host 'Repeat the start shortcut for additional segments. Exit the game to save.'
+    $nextRam = 0L
+    if ($SampleRam) {
+        $ramFile = Join-Path $Session 'process-memory.csv'
+        $gamePath = Join-Path (Split-Path $Session -Parent) 'Runtime\vodka.exe'
+        'utc_ms,pid,working_set_bytes,private_bytes' | Set-Content $ramFile -Encoding ASCII
+    }
     while (!$pm.HasExited -and !(Test-Path $stopFile)) {
+        if ($SampleRam -and [Diagnostics.Stopwatch]::GetTimestamp() -ge $nextRam) {
+            $nextRam = [Diagnostics.Stopwatch]::GetTimestamp() + $freq
+            try {
+                foreach ($proc in [Diagnostics.Process]::GetProcessesByName('vodka')) {
+                    try {
+                        if ($proc.MainModule.FileName -eq $gamePath) {
+                            $stampMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                            Add-Content $ramFile "$stampMs,$($proc.Id),$($proc.WorkingSet64),$($proc.PrivateMemorySize64)" -Encoding ASCII
+                        }
+                    } finally { $proc.Dispose() }
+                }
+            } catch { Write-Verbose "Skipped process memory sample: $_" }
+        }
         $now = [Diagnostics.Stopwatch]::GetTimestamp()
         if ($record -and $now -ge $deadline) {
             Add-Content -Path $marks -Value "End,$record" -Encoding ASCII

@@ -8,7 +8,7 @@ param(
     [ValidateRange(0,1048576)][int]$CardBudget = 0,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
     [ValidateSet('Release','Reference','Reserve','Spill','Control','Performance','Trace')][string]$Tuning = 'Release',
-    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth')]
+    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD')]
     [string]$Trial,
     [string]$TestCache,
     [switch]$ProfileGpu,
@@ -146,6 +146,8 @@ if ($Trial) {
     $values.LARP_BENCH_CSV = Join-Path $RuntimeRoot 'logs\native.csv'
     $values.LARP_AIM_VIGNETTE = $null
     $values.LARP_DEPTH_OF_FIELD = $null
+    if ($Trial -in 'Control','Throughput','Room','Atlas','Trace') { $values.LARP_RESOLUTION = '1600x900' }
+    if ($Trial -eq 'FullHD') { $values.LARP_RESOLUTION = '1920x1080' }
     if ($Trial -eq 'Scale') { $values.LARP_RESOLUTION = '1280x720' }
     if ($Trial -eq 'Focus') { $values.LARP_AIM_VIGNETTE = 'off' }
     if ($Trial -eq 'Depth') { $values.LARP_DEPTH_OF_FIELD = 'off' }
@@ -206,7 +208,7 @@ try {
     ) + @($envNames | ForEach-Object { "$_=$([Environment]::GetEnvironmentVariable($_,'Process'))" }) |
         Set-Content -LiteralPath $manifest -Encoding UTF8
 
-    if ($Trial) { Write-Host "1.0.2 Test 1 / $Trial / GPU zones: $ProfileGpu" -ForegroundColor Cyan }
+    if ($Trial) { Write-Host "1.0.2 / $Trial / GPU zones: $ProfileGpu" -ForegroundColor Cyan }
     Write-Host "Patrick $Tuning | output $($values.LARP_RESOLUTION) | texture drop $($values.LARP_TEXTURE_DETAIL) | draw scale $($values.LARP_DRAW_SCALE)"
     if ($Tuning -eq 'Reference') { Write-Host 'Reference: original Test 16 Release memory policy.' }
     if ($lowTargets) { Write-Host 'Graphics overrides apply to this run. In-game settings changes will be reverted on exit.' }
