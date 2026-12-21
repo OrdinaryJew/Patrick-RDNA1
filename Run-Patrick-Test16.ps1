@@ -8,7 +8,9 @@ param(
     [ValidateRange(0,1048576)][int]$CardBudget = 0,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
     [ValidateSet('Release','Reference','Reserve','Spill','Control','Performance','Trace')][string]$Tuning = 'Release',
-    [switch]$GpuTiming
+    [switch]$GpuTiming,
+    [string]$ReleaseUserDataRoot,
+    [ValidateSet('borderless','windowed')][string]$DisplayMode
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -34,18 +36,22 @@ if ($actualHash -ne $expectedHash) { throw "Installed runtime hash mismatch. Exp
 $manifestBuildId = [regex]::Match($manifestText, '(?m)^BuildId=(.+)\s*$')
 if (-not $manifestBuildId.Success -or $manifestBuildId.Groups[1].Value.Trim() -ne (Get-Content -LiteralPath $buildIdFile -Raw).Trim()) { throw 'BUILD-ID.txt does not match the build manifest. Refusing to launch.' }
 
-$settingsRoot = Join-Path $RuntimeRoot 'data'
+$settingsRoot = if ($ReleaseUserDataRoot) { Join-Path $ReleaseUserDataRoot 'data' } else { Join-Path $RuntimeRoot 'data' }
+$cacheRoot = if ($ReleaseUserDataRoot) { Join-Path $ReleaseUserDataRoot 'cache-1.0.1-5806dd79' } else { Join-Path $RuntimeRoot 'cache' }
+if ($ReleaseUserDataRoot) { New-Item -ItemType Directory -Force $settingsRoot,$cacheRoot | Out-Null }
 $settings = Get-ChildItem -LiteralPath $settingsRoot -Filter 'settings.ini' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not $settings) { throw 'settings.ini not found; no settings were changed.' }
+if (-not $settings -and !$ReleaseUserDataRoot) { throw 'settings.ini not found; no settings were changed.' }
 $backup = Join-Path $RuntimeRoot 'test16-settings-before.ini'
-if (Test-Path -LiteralPath $backup) {
+if ($settings -and (Test-Path -LiteralPath $backup)) {
     Copy-Item -LiteralPath $settings.FullName -Destination (Join-Path $RuntimeRoot ("interrupted-" + [guid]::NewGuid().ToString('N') + ".ini"))
     Copy-Item -LiteralPath $backup -Destination $settings.FullName -Force
     Remove-Item -LiteralPath $backup
 }
+if (!$ReleaseUserDataRoot) {
 $textureLines = @(Get-Content $settings.FullName | Where-Object { $_ -match '^\s*texture_detail\s*=' })
 if ($textureLines.Count -ne 1 -or $textureLines[0] -notmatch '^\s*texture_detail\s*=\s*1 level down\s*$') {
     throw 'Test 16 requires the Test 6 baseline: exactly one texture_detail = 1 level down setting. No settings were changed.'
+}
 }
 
 # Diagnostic toggles carried forward from the Test 6/7 profile and supported by the pinned runtime.
@@ -58,7 +64,7 @@ $fit = !$control
 $lowTargets = $false
 $values = @{
     LARP_DATA_DIR=$settingsRoot
-    LARP_CACHE_DIR=(Join-Path $RuntimeRoot 'cache')
+    LARP_CACHE_DIR=$cacheRoot
     LARP_HOME=$RuntimeRoot
     LARP_GAME_DIR=$null
     LARP_SHADER_REPLACE=(Join-Path $RuntimeRoot 'shader-replace')
@@ -162,8 +168,8 @@ try {
         "CardBudgetMiB=$(if($CardBudget){$CardBudget}else{'automatic'})"
         'ShadowMode=0'
         'LARP_PS_KEEP_WATERFALL=1 (RDNA1 pixel-shader waterfall preservation; included in shader-cache switch fingerprint)'
-        "SettingsPath=$($settings.FullName)"
-        "SettingsSHA256=$((Get-FileHash $settings.FullName -Algorithm SHA256).Hash)"
+        "SettingsPath=$(if($settings){$settings.FullName}else{'first launch; no existing settings'})"
+        "SettingsSHA256=$(if($settings){(Get-FileHash $settings.FullName -Algorithm SHA256).Hash}else{'unavailable'})"
         'Environment:'
     ) + @($envNames | ForEach-Object { "$_=$([Environment]::GetEnvironmentVariable($_,'Process'))" }) |
         Set-Content -LiteralPath $manifest -Encoding UTF8
@@ -177,6 +183,7 @@ try {
     Write-Host "Profile manifest: $manifest" -ForegroundColor Yellow
     $launchArgs = @{ Console=$Console; ShadowMode='0' }
     if ($GameExe) { $launchArgs.GameExe=$GameExe }
+    if ($DisplayMode) { $launchArgs.DisplayMode=$DisplayMode }
     if ($StreamBudget) { $launchArgs.StreamBudget=$StreamBudget }
     if ($CardBudget) { $launchArgs.CardBudget=$CardBudget }
     $exitCode=0
@@ -200,7 +207,7 @@ try {
             }
             Add-Content $manifest "LowTargets=$($changed -join ',')"
         }
-        Copy-Item -LiteralPath $settings.FullName -Destination (Join-Path $logDir "effective-$stamp.ini")
+        if ($settings) { Copy-Item -LiteralPath $settings.FullName -Destination (Join-Path $logDir "effective-$stamp.ini") }
         & $launcher @launchArgs
         if ($null -ne $LASTEXITCODE) { $exitCode=$LASTEXITCODE }
     } finally {
