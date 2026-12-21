@@ -1,7 +1,7 @@
 <Window x:Class="PatrickLauncher.Wpf.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Patrick 1.0.1"
+        Title="Patrick"
         Icon="/Patrick-Logo.ico"
         Width="1240"
         Height="740"
@@ -11,7 +11,7 @@
         MaxHeight="740"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
-        Background="#10091C">
+        Background="#10091C" FontFamily="Segoe UI">
 
     <Window.Resources>
 
@@ -215,7 +215,7 @@
                            Foreground="#FF4FA9"
                            IsHitTestVisible="False">
                     <TextBlock.Effect>
-                        <DropShadowEffect Color="#FF36B5" BlurRadius="16" ShadowDepth="0" Opacity="0.55"/>
+                        <DropShadowEffect Color="#FF36B5" BlurRadius="16" ShadowDepth="0" Opacity="0.20"/>
                     </TextBlock.Effect>
                 </TextBlock>
 
@@ -260,8 +260,8 @@
                                 HorizontalAlignment="Center"
                                 Margin="0,5,0,16">
                         <Image Source="/Patrick-Logo.png"
-                               Height="235"
-                               Width="235"
+                               Height="200"
+                               Width="200"
                                Stretch="Uniform"
                                HorizontalAlignment="Center"
                                RenderOptions.BitmapScalingMode="HighQuality">
@@ -269,7 +269,7 @@
                                 <DropShadowEffect Color="#D52CFF"
                                                   BlurRadius="28"
                                                   ShadowDepth="0"
-                                                  Opacity="0.42"/>
+                                                  Opacity="0.18"/>
                             </Image.Effect>
                         </Image>
                     </StackPanel>
@@ -336,7 +336,7 @@
 
                             </Grid>
 
-                            <CheckBox x:Name="BenchmarkCheck" Content="Record performance benchmark" ToolTip="Automatic 8-minute opening; Ctrl+Shift+1 starts 5 minutes; Ctrl+Shift+0 cancels." Foreground="White" Margin="0,14,0,0" Click="Settings_CheckChanged"/>
+                            
 
                             <Button x:Name="LaunchButton"
                                     Content="▶    LAUNCH GAME"
@@ -505,6 +505,7 @@
                         </StackPanel>
                     </Border>
 
+                    <Border Background="#241632" BorderBrush="#63367D" BorderThickness="1" CornerRadius="12" Padding="20" Margin="0,0,0,12"><StackPanel><TextBlock Text="DIAGNOSTICS" FontSize="17" FontWeight="SemiBold" Foreground="#FF4FA9" Margin="0,0,0,12"/><CheckBox x:Name="BenchmarkCheck" Content="Record performance benchmark" ToolTip="Automatic 8-minute opening; Ctrl+Shift+1 starts 5 minutes; Ctrl+Shift+0 cancels." Foreground="White" Margin="0,14,0,0" Click="Settings_CheckChanged"/></StackPanel></Border>
                     <!-- HARDWARE INFORMATION IS READ-ONLY, NOT A SETTING -->
                     <Border Background="#1B1128"
                             BorderBrush="#513365"
@@ -590,7 +591,7 @@
                                        Margin="0,0,0,6"/>
 
                             <TextBlock
-                                Text="Test 16 RC2 — Patrick 1.0.1"
+                                Text="VODKA NoMesh"
                                 FontSize="13"
                                 Foreground="White"/>
 
