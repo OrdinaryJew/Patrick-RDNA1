@@ -1,0 +1,51 @@
+name: Patrick Test 16 capture validation
+on:
+  push:
+    branches: [patrick-test16]
+    paths:
+      - '*Test16*.ps1'
+      - '.github/workflows/patrick-test16-capture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Parse scripts and exercise opening/manual segmentation
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in Get-ChildItem -File -Filter '*Test16*.ps1') {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count) { throw "$($file.Name): $($errors -join '; ')" }
+          }
+          $session=Join-Path $env:RUNNER_TEMP 'patrick-capture-fixture'
+          New-Item -ItemType Directory -Path $session | Out-Null
+          @('QPC,Frequency,UTC','100000,1000,2026-01-01T00:00:00Z') | Set-Content (Join-Path $session 'opening-anchor.csv')
+          @('Event,Scene,StartQPC,Frequency,Seconds,StartUTC',
+            'Start,Manual01,700000,1000,300,2026-01-01T00:10:00Z',
+            'End,Manual01,700000,1000,300,2026-01-01T00:10:00Z',
+            'Start,Manual02,1010000,1000,300,2026-01-01T00:15:10Z',
+            'Cancel,Manual02,1010000,1000,300,2026-01-01T00:15:10Z',
+            'Start,Manual03,1020000,1000,300,2026-01-01T00:15:20Z') | Set-Content (Join-Path $session 'markers.csv')
+          $rows=for($q=101000;$q -le 1025000;$q+=500){
+            [pscustomobject]@{Application='vodka.exe';ProcessID=123;SwapChainAddress='0x1';TimeInQPC=$q;MsBetweenPresents=500}
+          }
+          $rows | Export-Csv -NoTypeInformation (Join-Path $session 'continuous.csv')
+          & .\Mark-Patrick-Test16.ps1 -Session $session -Split
+          $parts=@(Get-ChildItem $session -Directory)
+          if ($parts.Count -ne 3) { throw "Expected opening and two noncancelled manual segments; found $($parts.Name)" }
+          foreach ($expected in @(@('Opening-101000',500,479500,480),@('Manual01-700000',500,299500,300),@('Manual03-1020000',500,5000,300))) {
+            $part=Join-Path $session $expected[0]
+            $frames=@(Import-Csv (Join-Path $part 'Patrick-Test16-PresentMon.csv'))
+            if ([double]$frames[0].TimeInMs -ne $expected[1] -or [double]$frames[-1].TimeInMs -ne $expected[2]) { throw "Wrong boundaries for $part" }
+            if (!(Select-String -Quiet -Path (Join-Path $part 'capture-clock.txt') -Pattern "^RequestedSeconds=$($expected[3])$")) { throw "Wrong duration for $part" }
+            & .\Measure-Patrick-Test16.ps1 -Csv (Join-Path $part 'Patrick-Test16-PresentMon.csv') -Output $part
+            $score=Import-Csv (Join-Path $part 'scene-summary.csv')
+            if (($expected[0] -like 'Manual03-*' -and $score.Complete -ne 'False') -or ($expected[0] -notlike 'Manual03-*' -and $score.Complete -ne 'True')) { throw "Wrong completeness for $part" }
+          }
+          & .\Mark-Patrick-Test16.ps1 -Session $session -Split
+          if (@(Get-ChildItem $session -Directory).Count -ne 3) { throw 'Recollection produced stale segments' }
