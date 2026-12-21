@@ -1,0 +1,28 @@
+name: Test 10 source policy
+on:
+  workflow_dispatch:
+  push:
+    branches: [patrick-test10]
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check all files introduced or changed since the Test 9 baseline
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $verify = Join-Path $env:RUNNER_TEMP "test10-policy"
+          git worktree add --detach $verify 270d65fe1c91bf73c5ceb8b44b4b24fff236ac69
+          if ($LASTEXITCODE) { throw 'Test 9 base unavailable' }
+          Set-Location $verify
+          git read-tree -u --reset $env:GITHUB_SHA
+          if ($LASTEXITCODE) { throw 'Failed to stage candidate changes in the temporary checkout' }
+          git diff --cached --stat
+          cargo xtask policy --staged
+          if ($LASTEXITCODE) { throw 'Source checks failed' }

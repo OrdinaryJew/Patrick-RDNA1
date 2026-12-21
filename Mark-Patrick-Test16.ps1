@@ -1,0 +1,180 @@
+# One PresentMon process, exact QPC boundaries, and hotkeys scoped to this capture.
+[CmdletBinding()]
+param([Parameter(Mandatory=$true)][string]$Session,
+    [string]$PresentMon, [int]$GameId, [int]$Seconds=300, [switch]$Split, [switch]$Prearm)
+$ErrorActionPreference='Stop'
+$inv = [Globalization.CultureInfo]::InvariantCulture
+$raw = Join-Path $Session 'continuous.csv'
+$marks = Join-Path $Session 'markers.csv'
+$freq = [Diagnostics.Stopwatch]::Frequency
+$anchor = Join-Path $Session 'opening-anchor.csv'
+$readyFile = Join-Path $Session 'capture-ready.txt'
+$stopFile = Join-Path $Session 'capture-stop.txt'
+if ($Split) {
+    if (!(Test-Path $raw) -or !(Test-Path $marks)) { Write-Warning 'No marked data. Keeping raw logs.'; return }
+    $events = @(Import-Csv $marks)
+    $frames = @(Import-Csv $raw)
+    if (!$frames.Count -or !$frames[0].PSObject.Properties['TimeInQPC']) { Write-Warning 'Missing PresentMon TimeInQPC. Keeping raw logs.'; return }
+    # Anchor the opening benchmark to the first game present, not launcher/menu waiting
+    # before any frame exists. QPC and UTC use the same clock anchor as manual markers.
+    if (Test-Path $anchor) {
+        $a = Import-Csv $anchor | Select-Object -First 1
+        $first = $frames | Where-Object { $_.Application -eq 'vodka.exe' -and $_.TimeInQPC -match '^\d+$' } |
+            Sort-Object { [long]$_.TimeInQPC } | Select-Object -First 1
+        if ($first) {
+            $q = [long]$first.TimeInQPC
+            $utc = [datetimeoffset]::Parse($a.UTC,$inv).AddSeconds(($q-[long]$a.QPC)/[double]$a.Frequency)
+            $events = @([pscustomobject]@{Event='Start';Scene='Opening';StartQPC=$q;Frequency=$a.Frequency;Seconds=480;StartUTC=$utc.ToString('o')}) + $events
+        }
+    }
+    # Re-collection must not leave stale exported segments.
+    foreach ($old in (Get-ChildItem -LiteralPath $Session -Directory | Where-Object Name -match '^(Opening|Manual[0-9]+|Indoor|FreeRoam|Demanding)-[0-9]+$')) {
+        Remove-Item -LiteralPath $old.FullName -Recurse -Force
+    }
+    foreach ($m in $events) {
+        if ($m.Event -ne 'Start' -or $m.Scene -notmatch '^(Opening|Manual[0-9]+|Indoor|FreeRoam|Demanding)$') { continue }
+        if ($events | Where-Object { $_.Event -eq 'Cancel' -and $_.StartQPC -eq $m.StartQPC }) { continue }
+        $hz = [long]$m.Frequency
+        $start = [long]$m.StartQPC
+        $stop = $start + $hz * [long]$m.Seconds
+        $begin = [datetimeoffset]::Parse($m.StartUTC,$inv)
+        $part = Join-Path $Session ("{0}-{1}" -f $m.Scene,$start)
+        New-Item -ItemType Directory -Force -Path $part | Out-Null
+        @("CaptureStartUTC=$($begin.ToString('o'))","CaptureEndUTC=$($begin.AddSeconds([int]$m.Seconds).ToString('o'))",
+          "RequestedSeconds=$($m.Seconds)","Scene=$($m.Scene)",'Route=False','Marked=True') | Set-Content (Join-Path $part 'capture-clock.txt')
+        $slice = foreach ($row in $frames) {
+            $q = 0L
+            if (![long]::TryParse($row.TimeInQPC,[ref]$q) -or $q -lt $start -or $q -ge $stop) { continue }
+            $ms = 1000.0*($q-$start)/$hz
+            $dt = 0.0
+            # Reject intervals straddling a transition even if their end is inside.
+            if (![double]::TryParse($row.MsBetweenPresents,[Globalization.NumberStyles]::Float,$inv,[ref]$dt) -or $dt -le 0 -or $dt -gt $ms) { continue }
+            $row | Add-Member NoteProperty TimeInMs ($ms.ToString('F6',$inv)) -Force -PassThru
+        }
+        if ($slice) {
+            $slice | Export-Csv -NoTypeInformation -Encoding UTF8 (Join-Path $part 'Patrick-Test16-PresentMon.csv')
+        } else { Write-Warning "No valid frames for $($m.Scene)." }
+    }
+    return
+}
+
+if (!$PresentMon -or (!$GameId -and !$Prearm)) { throw 'Launch with Test16.ps1 Capture -Marked.' }
+if (!( 'PatrickSceneKeys' -as [type])) {
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class PatrickSceneKeys {
+    [StructLayout(LayoutKind.Sequential)]
+    struct Msg {
+        public IntPtr hwnd;
+        public uint message;
+        public UIntPtr key;
+        public IntPtr data;
+        public uint time;
+        public int x, y;
+        public uint reserved;
+    }
+    [DllImport("user32.dll", SetLastError=true)]
+    static extern bool RegisterHotKey(IntPtr w, int id, uint modifiers, uint vk);
+    [DllImport("user32.dll")]
+    static extern bool UnregisterHotKey(IntPtr w, int id);
+    [DllImport("user32.dll", EntryPoint="PeekMessageW")]
+    static extern bool PeekMessage(out Msg msg, IntPtr w, uint lo, uint hi, uint remove);
+    public static int Register() {
+        for (int k=0;k<=1;k++) {
+            if (!RegisterHotKey(IntPtr.Zero, 1400+k, 0x4006, (uint)(0x30+k))) {
+                for (int j=0;j<k;j++) UnregisterHotKey(IntPtr.Zero,1400+j);
+                return k;
+            }
+        }
+        return -1;
+    }
+    public static int Next() {
+        Msg msg;
+        if (!PeekMessage(out msg,IntPtr.Zero,0x312,0x312,1)) return -1;
+        return (int)msg.key.ToUInt32()-1400;
+    }
+    public static void Close() {
+        for (int k=0;k<=1;k++) UnregisterHotKey(IntPtr.Zero,1400+k);
+    }
+}
+'@
+}
+function Play-PatrickTone([int]$Pitch) {
+    try { [Console]::Beep($Pitch,150) } catch { }
+}
+$conflict = [PatrickSceneKeys]::Register()
+if ($conflict -ge 0) { throw "Ctrl+Shift+$conflict is unavailable. Close the conflicting app and retry." }
+$pm = $null
+$trace = 'Patrick16-' + [guid]::NewGuid().ToString('N')
+try {
+    New-Item -Path $Session -ItemType Directory -ErrorAction Stop | Out-Null
+    'Event,Scene,StartQPC,Frequency,Seconds,StartUTC' | Set-Content $marks -Encoding ASCII
+    $target = if ($Prearm) { @('--process_name','vodka.exe') } else { @('--process_id',[string]$GameId) }
+    if ($Prearm) {
+        $qpc = [Diagnostics.Stopwatch]::GetTimestamp()
+        $utc = [datetime]::UtcNow.ToString('o')
+        @('QPC,Frequency,UTC',"$qpc,$freq,$utc") | Set-Content $anchor -Encoding ASCII
+    }
+    $pm = Start-Process -FilePath $PresentMon -ArgumentList ($target + @('--output_file',('"' + $raw + '"'),
+        '--qpc_time','--no_console_stats','--terminate_on_proc_exit',
+        '--session_name',$trace)) -NoNewWindow -PassThru -RedirectStandardError (Join-Path $Session 'presentmon-stderr.txt')
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while (!$pm.HasExited -and $timer.Elapsed.TotalSeconds -lt 15) {
+        & "$env:SystemRoot\System32\logman.exe" query $trace -ets *> $null
+        if ($LASTEXITCODE -eq 0) { break }
+        Start-Sleep -Milliseconds 150
+    }
+    if ($pm.HasExited -or $LASTEXITCODE -ne 0) { throw 'PresentMon failed to arm; check presentmon-stderr.txt.' }
+    if ($Prearm) { Set-Content $readyFile 'Ready' -Encoding ASCII }
+    $record = $null
+    $serial = 0
+    if ($Prearm) { Write-Host 'Opening: first 8 minutes of presents will be scored automatically.' }
+    Write-Host "Ctrl+Shift+1 starts a $Seconds-second manual segment. Ctrl+Shift+0 cancels only the active manual segment."
+    Write-Host 'Repeat the start shortcut for additional segments. Exit the game to save.'
+    while (!$pm.HasExited -and !(Test-Path $stopFile)) {
+        $now = [Diagnostics.Stopwatch]::GetTimestamp()
+        if ($record -and $now -ge $deadline) {
+            Add-Content -Path $marks -Value "End,$record" -Encoding ASCII
+            $record=$null
+            Write-Host "Finished $name"
+            Play-PatrickTone 1100
+            Play-PatrickTone 1400
+        }
+        $key = [PatrickSceneKeys]::Next()
+        if ($key -lt 0 -or $key -gt 1) { Start-Sleep -Milliseconds 40; continue }
+        if ($key -eq 0 -and $record) {
+            Add-Content -Path $marks -Value "Cancel,$record" -Encoding ASCII
+            $record=$null
+            Write-Host 'Manual segment cancelled. Opening benchmark is unaffected.'
+            Play-PatrickTone 350
+        } elseif ($key -eq 0 -or $record) {
+            Play-PatrickTone 240
+        } else {
+            $serial++
+            $name='Manual{0:D2}' -f $serial
+            $start=[Diagnostics.Stopwatch]::GetTimestamp()
+            $utc=[datetime]::UtcNow.ToString('o')
+            $deadline=$start+$freq*$Seconds
+            $record="$name,$start,$freq,$Seconds,$utc"
+            Add-Content -Path $marks -Value "Start,$record" -Encoding ASCII
+            Write-Host "Measuring $name for $Seconds seconds"
+            Play-PatrickTone 850
+        }
+    }
+    if ($record) { Write-Warning 'Capture ended during a sample. Collect retains partial data, not a complete score.' }
+} finally {
+    [PatrickSceneKeys]::Close()
+    if ($pm) {
+        $forced=$false
+        if (!$pm.WaitForExit(3000)) {
+            & $PresentMon --session_name $trace --terminate_existing_session | Out-Null
+            if (!$pm.WaitForExit(7000)) { $forced=$true; $pm.Kill() }
+        }
+        $pm.WaitForExit()
+        $exitCode=$pm.ExitCode
+        $pm.Dispose()
+        @("PresentMonExit=$exitCode","ForcedStop=$forced","EndedUTC=$([datetime]::UtcNow.ToString('o'))") | Set-Content (Join-Path $Session 'capture-status.txt') -Encoding ASCII
+        if ($exitCode -ne 0 -or $forced) { Write-Warning "PresentMon exited with code $exitCode. Retaining data." }
+    }
+}

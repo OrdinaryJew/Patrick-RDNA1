@@ -1,0 +1,9 @@
+{
+  "commit": "5806dd798f8cc609c9e94d33e8e1f4915ab72b12",
+  "run": 50719144857,
+  "artifact": 17403299689,
+  "sha256": "a5c5665233fb49a3deed5a77829f92e45afcac100e505082fed4a37586682169",
+  "exe_sha256": "9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7",
+  "expires_at": "2027-01-20T03:18:08Z",
+  "candidate": "RC2"
+}

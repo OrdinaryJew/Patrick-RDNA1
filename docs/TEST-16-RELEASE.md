@@ -1,0 +1,19 @@
+# Test 16 engineering decision log
+
+Test 15 at 720p: adjusted FPS Lean 21.84, StockLight 21.05, NoAmbient 20.71; worst interval headroom -145, -91, -295 MiB. Test 14 Relief at 936p: 18.26 FPS, -493 MiB. The original Fit capture lacked PresentMon, so it is not a valid FPS baseline. NoAmbient did not demonstrate memory savings. At StockLight's worst sampled instant: geometry 1200 MiB, streamed 1142, alias pools 1007, textures 909, copies 514, accounting gap ~849 MiB; categories are not necessarily disjoint, and untracked memory is not automatically reclaimable.
+
+Test 16 changes only generic runtime resource policy. New headroom controller begins requesting admission reserve at a predicted 768 MiB below budget, caps it to the lesser of 768 MiB and 1/8 of budget, and restores capacity after sustained recovery. The existing pressure-safe slab sweep is armed earlier; only unreferenced storage is retired. This does not force eviction of live allocations. The optional shared-upload experiment raises cumulative admission ceiling to 768 MiB and per-allocation ceiling from 256 to 512 KiB, while retaining shared-pressure and 6 GiB RAM/commit guards. It may increase PCIe traffic, and savings are not guaranteed. The 1024 MiB ceiling is available in source but not selected by any candidate profile. Keep both independently switchable; no new shader changes, asset files, or quality overrides in the 936p profiles.
+
+Repository discovery searched vodka legacy, LARP, RDNA1, NoMesh, Victory and compatibility terms. Results were subject to GitHub search indexing and limits. VRAM-oriented commit search across the relevant returned repository names identified repeated Legacy fixes and divergent runtime families. The existing pinned baseline already contains the relevant small texture blocks and geometry/category pressure work; do not merge unrelated runtime/mesh approaches wholesale. The release-headroom patch is original code based on the existing Patrick controllers, with bounded regression tests.
+
+No actual Radeon hardware test has been performed by CI. Release target is a measured goal, not a guaranteed result. 
+
+## Repository review (December 20)
+
+Eight search terms returned 460 distinct repository names. 301 relevant-name results were grouped for VRAM, residency, heap and mesh searches, yielding 48 VRAM commit matches and 77 further matches (51 distinct SHAs for the latter searches). Results include many duplicate forks; this is discovery, not a claim to have audited every repository or file. Representative reviewed findings:
+
+- [BVRMods/vodka-vr 7132b81](https://github.com/BVRMods/vodka-vr/commit/7132b81e64c2f1914ce386bae637ecc73dd39663) proposes isolated geometry heaps, shorter sparse unmap under pressure and elastic shrinking. The reconstructed baseline already contains CardGeometryTiles and the pressure idle timeout; wholesale reapplication would conflict.
+- [cgz12345/vodka-legacy 57bbba9](https://github.com/cgz12345/vodka-legacy/commit/57bbba918805dec2c06d9f6023f12f9ce8352db7) describes finer heap blocks for small adapters; Test 15 already requests 8 MiB texture blocks. Further heap fragmentation changes require measured evidence.
+- BVRMods recent descriptor/heap contention work and Strix GPU-upload/adaptive-polling changes are follow-up investigation material; the different runtime branches and resource lifetime assumptions make direct integration inappropriate for the final candidate without equivalent tests.
+
+The new patch was generated against cardmem.rs at the Test 14 postimage and ownedslab.rs at the exact Test 15 postimage, verified by Git blob hashes. The patch passes local whitespace checks; the build reconstructs pinned sources and applies each patch with forward/reverse checks. Save capture tests use synthetic CSV data, not proprietary game data.

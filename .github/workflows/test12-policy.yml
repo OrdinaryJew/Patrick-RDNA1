@@ -1,0 +1,28 @@
+name: Test 12 source policy
+on:
+  workflow_dispatch:
+  push:
+    branches: [patrick-test12]
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check all files introduced or changed since the Test 11 baseline
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $verify = Join-Path $env:RUNNER_TEMP "test12-policy"
+          git worktree add --detach $verify 96495b583a8532b7e52cf4bf5278cf24786233b5
+          if ($LASTEXITCODE) { throw 'Test 11 base unavailable' }
+          Set-Location $verify
+          git read-tree -u --reset $env:GITHUB_SHA
+          if ($LASTEXITCODE) { throw 'Failed to stage candidate changes in the temporary checkout' }
+          git diff --cached --stat
+          cargo xtask policy --staged
+          if ($LASTEXITCODE) { throw 'Source checks failed' }

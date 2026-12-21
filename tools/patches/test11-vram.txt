@@ -1,0 +1,292 @@
+diff --git a/crates/larp-gpu/src/cardmem.rs b/crates/larp-gpu/src/cardmem.rs
+index e7ddc6b..be68f5d 100644
+--- a/crates/larp-gpu/src/cardmem.rs
++++ b/crates/larp-gpu/src/cardmem.rs
+@@ -136,6 +136,73 @@ pub(crate) fn test10_reclaiming() -> bool {
+     T10_EXTRA.load(Relaxed) != 0
+ }
+ 
++static SHARED_USED: AtomicU64 = AtomicU64::new(0);
++static SHARED_BUDGET: AtomicU64 = AtomicU64::new(0);
++
++fn adaptive_v2() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("PATRICK_ADAPTIVE_V2").is_some_and(|v| v == "1"))
++}
++
++pub(crate) fn trim_idle() -> bool {
++    adaptive_v2() && T10_EXTRA.load(Relaxed) >= 192 << 20
++}
++
++// MiB. Follow actual headroom, independent of our own reserve. A budget cut
++// looks like an allocation burst. Require sustained room before relaxing.
++#[derive(Default)]
++struct Headroom {
++    previous: Option<i64>,
++    burst: u64,
++    reserve: u64,
++    stable: u16,
++}
++
++impl Headroom {
++    fn step(&mut self, sample: Option<Figures>) -> u64 {
++        let Some(f) = sample.filter(|x| (4 << 30..=8 << 30).contains(&x.budget)) else {
++            *self = Self::default();
++            return 0;
++        };
++        let room = (f.budget >> 20) as i64 - (f.used >> 20) as i64;
++        let loss = (self.previous.replace(room).unwrap_or(room) - room).clamp(0, 192) as u64;
++        self.burst = (self.burst * 7 / 8).max(loss);
++        let predicted = room - self.burst as i64;
++        let desired = (288 - predicted).clamp(0, 384) as u64;
++        if desired > self.reserve {
++            self.reserve = desired.min(self.reserve + if predicted < 0 { 128 } else { 32 });
++            self.stable = 0;
++        } else if desired + 32 <= self.reserve || (desired == 0 && room >= 320) {
++            self.stable += 1;
++            if self.stable >= 30 {
++                self.reserve = self.reserve.saturating_sub(64).max(desired);
++                self.stable = 0;
++            }
++        } else {
++            self.stable = 0;
++        }
++        self.reserve = self.reserve.min(f.budget >> 24);
++        self.reserve << 20
++    }
++}
++
++#[test]
++fn test11_burst_recovery_and_invalid_sample() {
++    let mut h = Headroom::default();
++    let sample = |used: u64| Some(Figures { used: used << 20, budget: 6400 << 20, system: 6800 << 20 });
++    assert_eq!(h.step(sample(6000)), 0);
++    assert_eq!(h.step(sample(6180)), 32 << 20);
++    for _ in 0..4 { h.step(sample(6600)); }
++    assert_eq!(h.step(sample(6600)), 384 << 20);
++    for _ in 0..29 { h.step(sample(6000)); }
++    assert_eq!(h.reserve, 384);
++    for _ in 0..190 { h.step(sample(6000)); }
++    assert_eq!(h.reserve, 0);
++    assert!(h.step(sample(6700)) > 0);
++    assert_eq!(h.step(None), 0);
++    assert_eq!(h.previous, None);
++}
++
+ fn test10_probes() -> bool {
+     static ON: OnceLock<bool> = OnceLock::new();
+     *ON.get_or_init(|| std::env::var_os("PATRICK_PROBES").is_some_and(|v| v == "1"))
+@@ -201,6 +268,14 @@ fn test10_probe(frame: u64, f: Figures, used: u64, budget: u64, level: u32, refu
+     let [moves, moved, drops, no_room] = crate::mips::compacted();
+     let [_, _, geometry_free] = crate::heaps::card_free_mb();
+     let (live, reserved) = crate::ownedslab::stats();
++    let [placed, heaps_made, refused] = crate::copyheaps::counts();
++    let [fresh, recycled, missed] = crate::ownedslab::small_totals();
++    let [card, owned, uploaded, retired] = crate::shadow::copy_sample();
++    let fields = [SHARED_USED.load(Relaxed) >> 20, SHARED_BUDGET.load(Relaxed) >> 20,
++        card >> 10, owned >> 10, uploaded >> 10, retired >> 10, fresh >> 10, recycled >> 10,
++        missed >> 10, placed, heaps_made, refused, crate::poolheap::pack_saved() >> 10,
++        u64::from(trim_idle())].map(|n| n.to_string()).join("|");
++    tracing::info!("P11V1|{frame}|{fields}|END");
+     tracing::info!(
+         "P10V1|{frame}|{}|{}|{}|{}|{}|{}|{}|{level}|{refusals}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{paged}|{failed}|{views}|{waits}|{moves}|{}|{drops}|{no_room}|{}|{}|{}|{}|{pools}|END",
+         f.used >> 20, f.system >> 20, f.budget >> 20, f.target() >> 20,
+@@ -509,6 +584,8 @@ fn shared_level(previous: u64, budget: u64, used: u64) -> u64 {
+ }
+ 
+ pub(crate) fn peer_shared_sample(budget: u64, used: u64) {
++    SHARED_USED.store(used, Relaxed);
++    SHARED_BUDGET.store(budget, Relaxed);
+     let old = PEER_SHARED_LEVEL.load(Relaxed);
+     let next = shared_level(old, budget, used);
+     if old != next && PEER_SHARED_LEVEL.compare_exchange(old, next, Relaxed, Relaxed).is_ok() {
+@@ -690,7 +767,12 @@ pub(crate) fn pressure_tick(frame: u64) {
+     let margin_pct = stream_margin_pct();
+     static SCENE: Mutex<SceneReserve> = Mutex::new(SceneReserve { hot: 0, cool: 0, extra: 0 });
+     if test10_adaptive() {
+-        let extra = SCENE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).step(card);
++        static HEADROOM: std::sync::LazyLock<Mutex<Headroom>> = std::sync::LazyLock::new(Mutex::default);
++        let extra = if adaptive_v2() {
++            HEADROOM.lock().unwrap_or_else(std::sync::PoisonError::into_inner).step(card)
++        } else {
++            SCENE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).step(card)
++        };
+         T10_EXTRA.store(extra, Relaxed);
+     }
+     let paging = paging_stall(card);
+diff --git a/crates/larp-gpu/src/heaps.rs b/crates/larp-gpu/src/heaps.rs
+index 9932388..9223a9b 100644
+--- a/crates/larp-gpu/src/heaps.rs
++++ b/crates/larp-gpu/src/heaps.rs
+@@ -755,7 +755,8 @@ fn card_spare_idle_ms(f: crate::cardmem::Figures, tight: bool) -> Option<u64> {
+     if f.budget != 0 && f.used > f.budget {
+         Some(OVER_BUDGET_IDLE_MS)
+     } else if tight && f.budget != 0 && f.used >= f.target() {
+-        Some(if crate::cardmem::test10_reclaiming() { 2_000 } else { SPARE_IDLE_MS })
++        Some(if crate::cardmem::trim_idle() { 1_000 }
++            else if crate::cardmem::test10_reclaiming() { 2_000 } else { SPARE_IDLE_MS })
+     } else {
+         None
+     }
+diff --git a/crates/larp-gpu/src/ownedslab.rs b/crates/larp-gpu/src/ownedslab.rs
+index 5fda741..d105e1f 100644
+--- a/crates/larp-gpu/src/ownedslab.rs
++++ b/crates/larp-gpu/src/ownedslab.rs
+@@ -615,11 +615,34 @@ fn place_owned<H: Clone>(
+     allocate(slabs, size, kind, allow, make)
+ }
+ 
++static SMALL: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
++
++pub(crate) fn small_totals() -> [u64; 3] {
++    std::array::from_fn(|i| SMALL[i].load(Relaxed))
++}
++
++pub(crate) fn small_copy(size: u64, uploaded: bool) -> Option<(ID3D12Resource, Placed)> {
++    static ON: OnceLock<bool> = OnceLock::new();
++    if size == 0 || size > crate::copyheaps::MOST
++        || !*ON.get_or_init(|| std::env::var_os("PATRICK_COPY_REUSE").is_some_and(|v| v == "1"))
++        || !enabled() || !shadow_slabs_enabled() || !reuse_enabled() {
++        return None;
++    }
++    let pool = if uploaded { PoolKind::Uploaded } else { PoolKind::Owned };
++    let result = reuse_with_capacity(size, pool, true);
++    if result.is_none() { SMALL[2].fetch_add(size, Relaxed); }
++    result
++}
++
+ fn reuse_buffer(size: u64, pool: PoolKind) -> Option<(ID3D12Resource, Placed)> {
++    reuse_with_capacity(size, pool, false)
++}
++
++fn reuse_with_capacity(size: u64, pool: PoolKind, small: bool) -> Option<(ID3D12Resource, Placed)> {
+     let host = crate::host::host()?;
+     let tight = crate::cardmem::tight_budget();
+     let slot = REUSE_SLABS.allocate(
+-        pool, size, reuse_capacity(tight), !matches!(ZERO_SOURCE.get(), Some(None)),
++        pool, size, if small { 1 << 20 } else { reuse_capacity(tight) }, !matches!(ZERO_SOURCE.get(), Some(None)),
+         |cap| growth_allowed(budget_gate_enabled(), cap, crate::cardmem::may_grow),
+         |cap| make(false, cap),
+     )?;
+@@ -639,6 +662,7 @@ fn reuse_buffer(size: u64, pool: PoolKind) -> Option<(ID3D12Resource, Placed)> {
+         tracing::warn!(%error, "copy slab tag refused, retiring slot permanently");
+         return None;
+     }
++    if small { SMALL[usize::from(needs_zero)].fetch_add(size, Relaxed); }
+     // Clear only the resource width. Padding to the next slot is inaccessible.
+     queue_zero(&PENDING_ZEROS, &ZEROS_WAITING, needs_zero, &buffer, size);
+     crate::host::note_buffer("unordered access", &buffer, size);
+diff --git a/crates/larp-gpu/src/poolheap.rs b/crates/larp-gpu/src/poolheap.rs
+index f2c2a58..21cb831 100644
+--- a/crates/larp-gpu/src/poolheap.rs
++++ b/crates/larp-gpu/src/poolheap.rs
+@@ -1358,17 +1358,37 @@ fn placed_heap_bytes(ones: &[Packed], placed: &[Vec<(u64, u64, usize)>]) -> u64
+ }
+ 
+ fn bounded_candidate_bytes(ones: &[Packed], heaps_n: usize, allow: impl Fn(usize, usize) -> u64) -> u64 {
++    placed_heap_bytes(ones, &bounded_layout(ones, heaps_n, allow).1)
++}
++
++static PACK_SAVED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
++pub(crate) fn pack_saved() -> u64 {
++    PACK_SAVED.load(std::sync::atomic::Ordering::Relaxed)
++}
++
++#[test]
++fn test11_bounded_offsets() {
++    let ones = [0, 1, 2].map(|address| Packed { address, heap: 0, size: 64, alignment: 16 });
++    let (offsets, heaps) = bounded_layout(&ones, 1, |i, j| if i == 1 && j == 0 { 32 } else { 0 });
++    assert_eq!(offsets, vec![0, 32, 96]);
++    assert_eq!(heaps[0].len(), 3);
++}
++
++fn bounded_layout(ones: &[Packed], heaps_n: usize, allow: impl Fn(usize, usize) -> u64) -> (Vec<u64>, Heaps) {
+     let mut order: Vec<usize> = (0..ones.len()).filter(|&i| ones[i].size > 0).collect();
+     order.sort_by_key(|&i| (std::cmp::Reverse(ones[i].size), ones[i].address));
+-    let mut placed: Vec<Vec<(u64, u64, usize)>> = vec![Vec::new(); heaps_n];
++    let mut offsets = vec![0; ones.len()];
++    let mut placed: Heaps = vec![Vec::new(); heaps_n];
+     for i in order {
+         let one = &ones[i];
+         let there = &mut placed[one.heap];
+         let constraints: Vec<_> = there.iter().map(|&(from, to, j)| (from, to, allow(i, j))).collect();
+         let at = first_bounded_offset(one.size, one.alignment, &constraints);
++        offsets[i] = at;
+         there.push((at, at + one.size, i));
+     }
+-    placed_heap_bytes(ones, &placed)
++    (offsets, placed)
+ }
+ 
+ /// The offsets of `ones` in `heaps_n` heaps, and each heap's members (from,
+@@ -1501,6 +1521,9 @@ fn multi_order_pack(
+         }
+         trials.push((run(&order, false), "alignment/sharing"));
+     }
++    if std::env::var_os("PATRICK_BOUNDED").is_some_and(|v| v == "1") {
++        trials.push((bounded_layout(ones, heaps_n, |i, j| if shares[i][j] { allow(i, j) } else { 0 }), "bounded"));
++    }
+     let before = heaps_bytes(ones, &fallback.1);
+     let mut best = fallback;
+     let mut best_total = before;
+@@ -1518,6 +1541,7 @@ fn multi_order_pack(
+             }
+         }
+     }
++    PACK_SAVED.fetch_add(before - best_total, std::sync::atomic::Ordering::Relaxed);
+     tracing::info!(members = n, before, best_total, saved = before - best_total, order = kind, "alias pool packing");
+     best
+ }
+diff --git a/crates/larp-gpu/src/shadow.rs b/crates/larp-gpu/src/shadow.rs
+index 9d68e19..d0805f1 100644
+--- a/crates/larp-gpu/src/shadow.rs
++++ b/crates/larp-gpu/src/shadow.rs
+@@ -2226,6 +2226,10 @@ fn piece_at(start: usize, len: usize, piece: usize) -> (usize, usize) {
+ 
+ /// Copies of windows outside buffers let go since the start, and their
+ /// bytes.
++pub(crate) fn copy_sample() -> [u64; 4] {
++    [&CARD_BYTES[0], &OWNED_LIVE[1], &UPLOADED_LIVE[1], &LET_GO[1]].map(|x| x.load(Ordering::Relaxed))
++}
++
+ static LET_GO: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+ 
+ /// For the memory line: the windows let go since the start and their
+@@ -2297,6 +2301,7 @@ pub(crate) fn let_go_idle() {
+     // Sample once outside both window locks. Recheck the same timeout
+     // under the write lock, including the window's current backing.
+     let card_limit = card_window_limit(crate::cardmem::figures());
++    let card_limit = if crate::cardmem::trim_idle() { card_limit.min(1_000) } else { card_limit };
+     let old_enough = |s: &Shadow, idle_ms: u64| {
+         let limit = if s.mapped || s.card.is_some() { idle_ms.min(card_limit) } else { idle_ms };
+         // A window of memory the GPU owns holds its bytes alone: kept.
+@@ -2875,6 +2880,10 @@ impl Shadow {
+             // Keep alias placements ahead of ownedslab and committed buffers.
+             let mut slab = None;
+             let pooled = pooled.or_else(|| {
++                if let Some((buffer, placed)) = crate::ownedslab::small_copy(size, false) {
++                    slab = Some(placed);
++                    return Some(buffer);
++                }
+                 if let Some(buffer) = crate::copyheaps::buffer(size, |heap, offset| host()?.owned_title_buffer(size, Some((heap, offset)))) {
+                     return Some(buffer);
+                 }
+@@ -3101,13 +3110,15 @@ impl Shadow {
+             };
+             let (buffer, object_direct, slab) = match direct {
+                 Some((buffer, map)) => (buffer, Some(Box::new(objdirect::Direct::new(map))), None),
+-                None => match crate::copyheaps::buffer(size, |heap, offset| host()?.uav_buffer_from(heap, offset, size)) {
++                None => if let Some((buffer, placed)) = crate::ownedslab::small_copy(size, true) {
++                    (buffer, None, Some(placed))
++                } else { match crate::copyheaps::buffer(size, |heap, offset| host()?.uav_buffer_from(heap, offset, size)) {
+                     Some(buffer) => { crate::host::note_buffer("unordered access", &buffer, size); (buffer, None, None) },
+                     None => match crate::ownedslab::shadow_buffer(size, false) {
+                     Some((buffer, placed)) => (buffer, None, Some(placed)),
+                     None => (host()?.uav_buffer(crate::hostmem::Pool::Copies, size)?, None, None),
+                     },
+-                },
++                } },
+             };
+             crate::host::name(&buffer, || format!("buffer object {start:#x}+{len:#x}, uploaded"));
+             // SAFETY: a live buffer.

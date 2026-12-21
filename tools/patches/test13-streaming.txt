@@ -1,0 +1,549 @@
+diff --git a/crates/larp-gpu/src/cardmem.rs b/crates/larp-gpu/src/cardmem.rs
+index f1aaff2..3aed5c1 100644
+--- a/crates/larp-gpu/src/cardmem.rs
++++ b/crates/larp-gpu/src/cardmem.rs
+@@ -282,7 +282,8 @@ fn test10_probe(frame: u64, f: Figures, used: u64, budget: u64, level: u32, refu
+         u64::from(trim_idle())].map(|n| n.to_string()).join("|");
+     // The OS usage and allocator snapshots are asynchronous. Report both
+     // sides of the gap instead of treating a negative difference as zero usage.
+-    let tracked = a.total(crate::hostmem::Place::Card);
++    let mesh_bytes = crate::hostmem::mesh_bytes();
++    let tracked = a.total(crate::hostmem::Place::Card).saturating_add(mesh_bytes);
+     let tex = crate::texheap::block_usage();
+     let [medium, targets, small, large, huge] = tex.as_ref()
+         .map(|(_, pools)| pool_free_mb(*pools)).unwrap_or_default();
+@@ -293,6 +294,14 @@ fn test10_probe(frame: u64, f: Figures, used: u64, budget: u64, level: u32, refu
+         u64::from(tex.is_some()), medium, targets, small, large, huge, crate::texheap::trimmed_kib(),
+         valid, sparse_low, old, resting, pending, released, scratch, slots, flushes, draws,
+         scoped, global, elided, crate::host::now_ms()].map(|n| n.to_string()).join("|");
++    let mut report = crate::pager::retry_stats().to_vec();
++    report.extend(crate::mesh_emu::mesh_demand());
++    report.extend(crate::pieces::placement_sample());
++    report.push(mesh_bytes >> 10);
++    report.push(GROW_SKIPPED.load(Relaxed));
++    report.push(crate::pager::space_refusals());
++    let packet = report.iter().map(u64::to_string).collect::<Vec<_>>().join("|");
++    tracing::info!("P13V1|{frame}|{packet}|END");
+     tracing::info!("P12V1|{frame}|{detail}|END");
+     tracing::info!("P11V1|{frame}|{fields}|END");
+     tracing::info!(
+@@ -1004,10 +1013,38 @@ pub fn texture_drop_status() -> String {
+     }
+ }
+ 
++static GROW_SKIPPED: AtomicU64 = AtomicU64::new(0);
++
++pub(crate) fn efficient() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("PATRICK_EFFICIENT").is_some_and(|v| v == "1"))
++}
++
++#[test]
++fn test13_early_reject_only_when_growth_cannot_fit() {
++    for used in [0, 99, 100, u64::MAX] {
++        for bytes in [0, 1, 101, u64::MAX] {
++            if !fits_growth(100, used, 0, 0, 0, bytes) {
++                for extra in [0, 1, 20, u64::MAX] {
++                    assert!(!fits_growth(100, used, 0, extra, extra, bytes));
++                }
++            }
++        }
++    }
++}
++
+ /// Price both texture and DEFAULT copy heap growth since the DXGI sample.
+ /// Published and in-flight slab capacity are counted once in reserved().
+ pub(crate) fn may_grow(bytes: u64) -> bool {
+-    let ok = may_grow_after(look(), crate::texheap::bytes().map(|[heaps, _]| heaps), crate::ownedslab::reserved(), bytes);
++    let l = look();
++    // Negative decisions are exact: growth since the sample cannot be
++    // negative. Avoid querying the texture allocator on this hot path.
++    let ok = if efficient() && !may_grow_after(l, None, 0, bytes) {
++        GROW_SKIPPED.fetch_add(1, Relaxed);
++        false
++    } else {
++        may_grow_after(l, crate::texheap::bytes().map(|[heaps, _]| heaps), crate::ownedslab::reserved(), bytes)
++    };
+     if !ok && test10_probes() { T10_REJECT.fetch_add(bytes, Relaxed); }
+     ok
+ }
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index 0134cac..dfe8c7c 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -11062,6 +11062,9 @@ impl Host {
+                 )
+                 .ok()?;
+         }
++        if let Some(resource) = &buffer {
++            crate::hostmem::mesh_buffer(resource, size);
++        }
+         buffer
+     }
+ 
+diff --git a/crates/larp-gpu/src/hostmem.rs b/crates/larp-gpu/src/hostmem.rs
+index 8f1e6b1..f4e3b15 100644
+--- a/crates/larp-gpu/src/hostmem.rs
++++ b/crates/larp-gpu/src/hostmem.rs
+@@ -287,12 +287,28 @@ pub(crate) fn piece_back(pool: Pool, place: Place, bytes: u64) {
+ 
+ /// Counts `bytes` at `place` into `pool` until the host destroys `object`.
+ fn tag(object: &ID3D12Object, pool: Pool, place: Place, bytes: u64) {
+-    let tag = Box::into_raw(Box::new(Tag { methods: &METHODS, refs: AtomicU32::new(1), pool, place, bytes }));
++    tag_impl(object, pool, place, bytes, false);
++}
++
++// Mesh scratch has a separate lifetime counter and is included once in
++// the Test 13 local total. Do not alter the pool classes used by policy.
++static MESH: AtomicU64 = AtomicU64::new(0);
++
++pub(crate) fn mesh_bytes() -> u64 {
++    MESH.load(Ordering::Relaxed)
++}
++
++pub(crate) fn mesh_buffer(resource: &ID3D12Resource, size: u64) {
++    tag_impl(resource, Pool::Bind, Place::Card, size.max(1).next_multiple_of(64 << 10), true);
++}
++
++fn tag_impl(object: &ID3D12Object, pool: Pool, place: Place, bytes: u64, mesh: bool) {
++    let tag = Box::into_raw(Box::new(Tag { methods: &METHODS, refs: AtomicU32::new(1), pool, place, bytes, mesh }));
+     // SAFETY: a COM object of ours, its first field its method table; the
+     // `IUnknown` made here owns the reference it was made with.
+     let unknown = unsafe { IUnknown::from_raw(tag.cast()) };
+     // Counted first: the host may release the tag at once on a refusal.
+-    add(pool, place, bytes);
++    if mesh { MESH.fetch_add(bytes, Ordering::Relaxed); } else { add(pool, place, bytes); }
+     // SAFETY: a plain call on a live object; the host takes a reference of
+     // its own and releases it when it destroys the object.
+     if let Err(e) = unsafe { object.SetPrivateDataInterface(&KEY, &unknown) } {
+@@ -313,6 +329,7 @@ struct Tag {
+     pool: Pool,
+     place: Place,
+     bytes: u64,
++    mesh: bool,
+ }
+ 
+ #[repr(C)]
+@@ -355,7 +372,8 @@ impl Tag {
+         if left == 0 {
+             // SAFETY: the last reference: made by `Box::into_raw` in `tag`.
+             let tag = unsafe { Box::from_raw(this.cast::<Tag>()) };
+-            sub(tag.pool as usize, tag.place as usize, tag.bytes);
++            if tag.mesh { MESH.fetch_sub(tag.bytes, Ordering::Relaxed); }
++            else { sub(tag.pool as usize, tag.place as usize, tag.bytes); }
+         }
+         left
+     }
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 1b94b9e..408ffe1 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -28,6 +28,31 @@ pub(crate) static STAT_DIRECT_VERTS: AtomicU64 = AtomicU64::new(0);
+ pub(crate) static STAT_FAST_DIRECT: AtomicU64 = AtomicU64::new(0);
+ pub(crate) static STAT_FAST_INDIRECT: AtomicU64 = AtomicU64::new(0);
+ // Separate monotonic counters so the optional 5s report cannot reset a sample.
++// Sample batch demand without a GPU readback. Indirect caps are bounds,
++// not counts, and cannot justify clipping indirect work.
++static DEMAND: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
++pub(crate) fn mesh_demand() -> [u64; 6] {
++    std::array::from_fn(|i| DEMAND[i].load(Ordering::Relaxed))
++}
++
++fn record_demand(items: &[PendingMeshDraw]) {
++    let mut totals = [0u64; 6];
++    for item in items {
++        let indirect = item.direct_groups == 0;
++        let groups = if indirect { item.cap } else { item.direct_groups };
++        let bytes = u64::from(groups) * u64::from(item.group_bytes);
++        let kind = usize::from(indirect);
++        totals[kind] += 1;
++        totals[2 + kind] = totals[2 + kind].max(bytes);
++        totals[4] += u64::from(bytes > 4 << 20);
++        totals[5] += u64::from(bytes > 6 << 20);
++    }
++    for (i, v) in totals.into_iter().enumerate() {
++        if i == 2 || i == 3 { DEMAND[i].fetch_max(v, Ordering::Relaxed); }
++        else if v != 0 { DEMAND[i].fetch_add(v, Ordering::Relaxed); }
++    }
++}
++
+ static T12: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+ pub(crate) fn test12_mesh() -> [u64; 7] {
+     let (scratch, slots) = BUFFERS.get().and_then(Option::as_ref).map_or((0, 0), |b| {
+@@ -735,7 +760,9 @@ pub(crate) fn flush_batch(
+         apply_om(list, tail_om);
+         return;
+     }
+-    T12[0].fetch_add(1, Ordering::Relaxed);
++    if T12[0].fetch_add(1, Ordering::Relaxed) % 257 == 0 {
++        record_demand(items);
++    }
+     T12[1].fetch_add(items.len() as u64, Ordering::Relaxed);
+     STAT_FLUSHES.fetch_add(1, Ordering::Relaxed);
+     STAT_FLUSH_ITEMS.fetch_add(items.len() as u64, Ordering::Relaxed);
+@@ -744,6 +771,9 @@ pub(crate) fn flush_batch(
+     };
+     let l = &list.list;
+     let delta = root_delta_enabled();
++    // With delta writes the existing per-parameter comparisons already
++    // skip unchanged bindings. Avoid a preliminary full-slice walk.
++    let single_pass = delta && crate::cardmem::efficient();
+     let mut prep_root_elided = 0u64;
+     let mut extra_root_elided = 0u64;
+     let (legacy_available, ordered_available) = index_paths(
+@@ -959,7 +989,7 @@ pub(crate) fn flush_batch(
+                 l.SetPipelineState(&item.cs_pso);
+                 cur_cs_pso = pso_raw;
+             }
+-            let same = same_pipeline && prev_cs.is_some_and(|p| same_stage_bindings(&p.cs_binding, &item.cs_binding));
++            let same = !single_pass && same_pipeline && prev_cs.is_some_and(|p| same_stage_bindings(&p.cs_binding, &item.cs_binding));
+             let previous = prev_cs.filter(|_| same_pipeline && (delta || same)).map(|p| &p.cs_binding);
+             if !same && let Some((param, vals)) = &item.cs_binding.user_data
+                 && !previous.is_some_and(|p| same_user_data(p, &item.cs_binding))
+@@ -1158,7 +1188,7 @@ pub(crate) fn flush_batch(
+                 cur_gfx_pso = pso_raw;
+             }
+             let stages = item.gfx_bindings.as_slice();
+-            let same = same_pipeline && prev_gfx.is_some_and(|p| same_gfx_bindings(&p.gfx_bindings, &item.gfx_bindings));
++            let same = !single_pass && same_pipeline && prev_gfx.is_some_and(|p| same_gfx_bindings(&p.gfx_bindings, &item.gfx_bindings));
+             let previous = prev_gfx.filter(|p| same_pipeline && (delta || same) && p.gfx_bindings.as_slice().len() == stages.len())
+                 .map(|p| p.gfx_bindings.as_slice());
+             for (index, stage) in stages.iter().enumerate().filter(|_| !same) {
+diff --git a/crates/larp-gpu/src/mips.rs b/crates/larp-gpu/src/mips.rs
+index 4106a98..d3f7d43 100644
+--- a/crates/larp-gpu/src/mips.rs
++++ b/crates/larp-gpu/src/mips.rs
+@@ -2799,7 +2799,7 @@ impl Store {
+         let cap = kept_cap();
+         let normal = scene_kept_limit(f.target(), cap, crate::cardmem::test10_reclaiming());
+         self.limit = inactive_limit(normal, f.budget.saturating_sub(f.used),
+-            cap.is_none() && f.budget != 0 && crate::cardmem::resident_v3());
++            cap.is_none() && f.budget != 0 && (crate::cardmem::resident_v3() || crate::cardmem::efficient()));
+         self.trim_to_limit(frame);
+         let going: u64 = self.going.iter().map(|g| g.2).sum();
+         let asked = f.used.saturating_add(f.reserve()).saturating_sub(f.target());
+diff --git a/crates/larp-gpu/src/pager.rs b/crates/larp-gpu/src/pager.rs
+index 1a61f98..e3cf50f 100644
+--- a/crates/larp-gpu/src/pager.rs
++++ b/crates/larp-gpu/src/pager.rs
+@@ -880,6 +880,7 @@ impl Locked<'_> {
+         if LOWERED.load(Relaxed) != 0 && self.lend(bytes) {
+             return true;
+         }
++        RETRY[14].fetch_max(self.used().saturating_add(bytes).saturating_sub(self.budget()) >> 10, Relaxed);
+         self.starve();
+         add(REFUSED_BUDGET, 1);
+         refused_for_budget();
+@@ -1765,6 +1766,7 @@ impl State {
+             }
+         }
+         if !t.allows(PAGE as u64) {
++            RETRY[8].fetch_add(1, Relaxed);
+             return Err(TakeError::Budget);
+         }
+         let page = self.take_pages(0, 1, attempt)?;
+@@ -1911,9 +1913,7 @@ impl FreedSlots {
+ /// title's pager lock (`larpcity/larp#3746`).
+ struct FreeSignal<const N: usize> {
+     generations: [AtomicU64; N],
+-    #[cfg(test)]
+     waiters: [AtomicUsize; N],
+-    #[cfg(test)]
+     wait: (Mutex<u64>, Condvar),
+ }
+ 
+@@ -1921,9 +1921,7 @@ impl<const N: usize> FreeSignal<N> {
+     const fn new() -> Self {
+         Self {
+             generations: [const { AtomicU64::new(0) }; N],
+-            #[cfg(test)]
+             waiters: [const { AtomicUsize::new(0) }; N],
+-            #[cfg(test)]
+             wait: (Mutex::new(0), Condvar::new()),
+         }
+     }
+@@ -1940,7 +1938,6 @@ impl<const N: usize> FreeSignal<N> {
+         for g in &self.generations[..limit] {
+             g.fetch_add(1, Ordering::SeqCst);
+         }
+-        #[cfg(test)]
+         if self.waiters[..limit].iter().any(|w| w.load(Ordering::SeqCst) != 0) {
+             let mut guard = self.wait.0.lock().unwrap_or_else(|e| e.into_inner());
+             *guard = self.epoch(limit - 1);
+@@ -1948,7 +1945,6 @@ impl<const N: usize> FreeSignal<N> {
+         }
+     }
+ 
+-    #[cfg(test)]
+     fn wait_timeout_with_hook(
+         &self,
+         idx: usize,
+@@ -2017,7 +2013,6 @@ impl RefusalKind {
+         }
+     }
+ 
+-    #[cfg(test)]
+     fn wait_timeout_with_hook(self, epoch: u64, backoff: Duration, on_enter_wait: impl FnOnce()) {
+         match self {
+             Self::Budget => BUDGET_FREE.wait_timeout_with_hook(0, epoch, backoff, on_enter_wait),
+@@ -2083,10 +2078,8 @@ fn reset_refusal_spin() {
+     }
+ }
+ 
+-#[cfg(test)]
+ struct WaiterGuard<'a>(&'a AtomicUsize);
+ 
+-#[cfg(test)]
+ impl<'a> WaiterGuard<'a> {
+     fn enter(waiters: &'a AtomicUsize) -> Self {
+         waiters.fetch_add(1, Ordering::SeqCst);
+@@ -2094,7 +2087,6 @@ impl<'a> WaiterGuard<'a> {
+     }
+ }
+ 
+-#[cfg(test)]
+ impl Drop for WaiterGuard<'_> {
+     fn drop(&mut self) {
+         self.0.fetch_sub(1, Ordering::Release);
+@@ -2136,13 +2128,63 @@ fn backoff_refusal_with(kind: RefusalKind, backoff: Duration) {
+     backoff_refusal_with_hook(kind, backoff, || {});
+ }
+ 
++static RETRY: [AtomicU64; 15] = [const { AtomicU64::new(0) }; 15];
++pub(crate) fn retry_stats() -> [u64; 15] {
++    std::array::from_fn(|i| RETRY[i].load(Relaxed))
++}
++
++fn responsive_wait() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("PATRICK_WAKE").is_some_and(|v| v == "1"))
++}
++
++fn retry_policy(streak: u32, enabled: bool) -> RefusalBackoff {
++    if !enabled { return refusal_backoff(streak); }
++    match streak {
++        0..=4 => RefusalBackoff::Spin,
++        5..=12 => RefusalBackoff::Yield,
++        _ => RefusalBackoff::Sleep(Duration::from_millis(1)),
++    }
++}
++
++#[test]
++fn test13_retry_is_bounded_and_reversible() {
++    assert_eq!(retry_policy(4, true), RefusalBackoff::Spin);
++    assert_eq!(retry_policy(12, true), RefusalBackoff::Yield);
++    assert_eq!(retry_policy(13, true), RefusalBackoff::Sleep(Duration::from_millis(1)));
++    for n in [0, 5, 13, 16, 64, 65, u32::MAX] {
++        assert_eq!(retry_policy(n, false), refusal_backoff(n));
++    }
++}
++
+ /// Keep the short burst and yield from RussianSanta12's larpcity/larp#6659.
+ /// Sleep only on sustained pressure, after releasing both locks.
+ fn backoff_refusal(kind: RefusalKind) {
+-    match refusal_backoff(note_refusal(kind, kind.epoch())) {
++    let epoch = kind.epoch();
++    let streak = note_refusal(kind, epoch);
++    let index = match kind {
++        RefusalKind::Budget => 0, RefusalKind::CpuSlots(_) => 1, RefusalKind::GpuSlots(_) => 2,
++    };
++    RETRY[index].fetch_add(1, Relaxed);
++    if streak > 1 { RETRY[3].fetch_add(1, Relaxed); }
++    RETRY[4].fetch_max(u64::from(streak), Relaxed);
++    let adaptive = responsive_wait();
++    match retry_policy(streak, adaptive) {
+         RefusalBackoff::Spin => {}
+         RefusalBackoff::Yield => std::thread::yield_now(),
+-        RefusalBackoff::Sleep(delay) => std::thread::sleep(delay),
++        RefusalBackoff::Sleep(delay) => {
++            let start = std::time::Instant::now();
++            if adaptive {
++                // Recheck the matching generation under the signal mutex.
++                // Never hold a pager or allocator lock across this wait.
++                kind.wait_timeout_with_hook(epoch, delay, || {});
++            } else {
++                std::thread::sleep(delay);
++            }
++            RETRY[5].fetch_add(1, Relaxed);
++            RETRY[6].fetch_add(start.elapsed().as_micros() as u64, Relaxed);
++            if kind.epoch() != epoch { RETRY[7].fetch_add(1, Relaxed); }
++        }
+     }
+ }
+ 
+@@ -2204,7 +2246,10 @@ pub unsafe fn alloc_map(map: *mut u8) -> bool {
+                 reset_refusal_spin();
+                 return true;
+             }
+-            Handed::ReclaimAndRetry => continue,
++            Handed::ReclaimAndRetry => {
++                RETRY[13].fetch_add(1, Relaxed);
++                continue;
++            }
+             Handed::Refused(kind) => {
+                 backoff_refusal(kind);
+                 return false;
+@@ -2258,6 +2303,9 @@ unsafe fn alloc_map_locked_inner(t: &Locked, st: &mut State, map: *mut u8, allow
+         return Handed::Refused(RefusalKind::Budget);
+     };
+     if !t.allows(blocks) {
++        RETRY[9].fetch_add(1, Relaxed);
++        RETRY[10].fetch_add(blocks >> 10, Relaxed);
++        RETRY[11].fetch_max(blocks >> 10, Relaxed);
+         return Handed::Refused(RefusalKind::Budget);
+     }
+     t.set_used(t.used() + blocks);
+@@ -2286,6 +2334,7 @@ unsafe fn alloc_map_locked_inner(t: &Locked, st: &mut State, map: *mut u8, allow
+         done += 1;
+     }
+     if let Some(error) = failure {
++        RETRY[12].fetch_add(done as u64, Relaxed);
+         let refusal_kind = RefusalKind::for_failed_chunk(size(done), done >= virtuals);
+         for i in (0..done).rev() {
+             let s = size(i);
+@@ -2553,6 +2602,10 @@ fn title_use() -> (u64, u64) {
+     unsafe { ((t.used as *const u64).read_volatile(), (t.budget as *const u64).read_volatile()) }
+ }
+ 
++pub(crate) fn space_refusals() -> u64 {
++    REFUSED_FOR_SPACE.load(Relaxed)
++}
++
+ pub(crate) fn total_refusals() -> u64 {
+     REFUSED_FOR_BUDGET.load(Relaxed).saturating_add(REFUSED_FOR_SPACE.load(Relaxed))
+ }
+diff --git a/crates/larp-gpu/src/pieces.rs b/crates/larp-gpu/src/pieces.rs
+index ff40a7e..7073091 100644
+--- a/crates/larp-gpu/src/pieces.rs
++++ b/crates/larp-gpu/src/pieces.rs
+@@ -474,17 +474,30 @@ pub(crate) fn test12_sample() -> [u64; 6] {
+     let Some(s) = lock.as_ref() else { return missing };
+     if s.resting.len() > 8192 { return missing; }
+     let frame = crate::frame::current() as u64;
+-    let (mut low, mut old) = (0u64, 0u64);
+-    for b in s.buffers.values().filter(|b| b.sparse.is_some()) {
++    let (mut low, mut old, mut cold, mut observed) = (0u64, 0u64, 0u64, 0u64);
++    for (&slot, b) in s.buffers.iter().filter(|(_, b)| b.sparse.is_some()) {
+         if let Some(space) = &b.space {
+-            for (&used, &since) in space.chunk_used.iter().zip(&space.occupied_since) {
++            for (idx, (&used, &since)) in space.chunk_used.iter().zip(&space.occupied_since).enumerate() {
+                 if used == 0 { continue; }
+                 let unit_count = u64::from(used);
+                 if used <= space.chunk_units / 4 { low += u64::from(space.chunk_units) - unit_count; }
+-                if frame.saturating_sub(since) >= 300 { old += unit_count; }
++                if frame.saturating_sub(since) >= 300 {
++                    old += unit_count;
++                    let bytes = u64::from(space.chunk_units) * UNIT;
++                    let base = slot_address(slot) + bytes * idx as u64;
++                    let last = (0..bytes.div_ceil(512 << 10)).map(|i|
++                        SEEN[(((base >> 19) + i) as usize) & 32767].load(Relaxed)).max().unwrap_or(0);
++                    if last != 0 && last >= since {
++                        observed += unit_count;
++                        if frame.saturating_sub(last) >= 180 { cold += unit_count; }
++                    }
++                }
+             }
+         }
+     }
++    SAMPLE_FRAME.store(frame, Relaxed);
++    COLD.store(cold * UNIT >> 10, Relaxed);
++    OBSERVED.store(observed * UNIT >> 10, Relaxed);
+     let resting: u64 = s.resting.iter().map(|(_, r)| match r {
+         Rest::Units(_, _, n, _) => u64::from(*n) * UNIT,
+         Rest::Own(_) => 0,
+@@ -696,8 +709,12 @@ impl State {
+             pick_place(spaces, n, crate::host::now_ms())
+         } else {
+             spaces.find_map(|(slot, s)| {
+-                let (&first, _) = s.free.iter().find(|&(_, &len)| len >= n)?;
+-                Some((slot, first))
++                let mut runs = s.free.iter();
++                let (&first, &len) = runs.find(|&(_, &len)| len >= n)?;
++                if n == 0 || n > s.chunk_units || !local_pack() { return Some((slot, first)); }
++                let candidate = local_fit(s, first, len, n, runs.take(8).map(|(&a, &b)| (a, b)));
++                if candidate != first { REDIRECTS.fetch_add(1, Relaxed); }
++                Some((slot, candidate))
+             })
+         };
+         let (slot, first) = match found {
+@@ -852,6 +869,55 @@ fn take_range(free: &mut BTreeMap<u32, u32>, at: u32, n: u32) {
+     }
+ }
+ 
++static REDIRECTS: AtomicU64 = AtomicU64::new(0);
++static COLD: AtomicU64 = AtomicU64::new(0);
++static OBSERVED: AtomicU64 = AtomicU64::new(0);
++static SAMPLE_FRAME: AtomicU64 = AtomicU64::new(0);
++// Approximate CPU lookup age at 512 KiB granularity. Collisions can
++// hide inactivity. Never use this observation to free or move a live piece.
++static SEEN: [AtomicU64; 32768] = [const { AtomicU64::new(0) }; 32768];
++
++pub(crate) fn placement_sample() -> [u64; 3] {
++    [REDIRECTS.load(Relaxed), COLD.load(Relaxed), OBSERVED.load(Relaxed)]
++}
++
++fn local_pack() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("PATRICK_LOCAL_PACK").is_some_and(|v| v == "1"))
++}
++
++fn local_fit(s: &Space, first: u32, len: u32, n: u32, runs: impl Iterator<Item=(u32,u32)>) -> u32 {
++    let chunk = s.chunk_units;
++    let occupied = |a: u32| s.chunk_used[(a / chunk) as usize] != 0;
++    let fits = |a: u32| occupied(a) && n <= chunk - a % chunk;
++    if fits(first) { return first; }
++    // Inspect only edges of free spans. Interior chunks must be empty.
++    // Never search another buffer or extend the first-fit high water mark
++    // into an empty chunk. Fall back to the original run without retrying.
++    for (a, available) in std::iter::once((first, len)).chain(runs) {
++        if available < n { continue; }
++        if fits(a) { return a; }
++        let tail = a + available - n;
++        if fits(tail) { return tail; }
++    }
++    first
++}
++
++#[test]
++fn test13_pack_uses_live_edge_or_original() {
++    let mut s = Space::new(1 << 20);
++    let n = s.chunk_units;
++    assert_eq!(local_fit(&s, 0, n, 4, std::iter::empty()), 0);
++    s.take(n + 12, 1);
++    let a = local_fit(&s, 0, n + 12, 4, std::iter::empty());
++    assert_eq!(a, n + 8);
++    s.take(a, 4);
++    assert_eq!(s.chunk_used[1], 5);
++    s.release(a, 4, 1);
++    assert_eq!(s.chunk_used[1], 1);
++    assert_eq!(local_fit(&s, 0, n + 12, 16, std::iter::empty()), 0);
++}
++
+ fn first_fit_in_chunk(free: &BTreeMap<u32, u32>, (start, end): (u32, u32), n: u32) -> Option<u32> {
+     if end.saturating_sub(start) < n {
+         return None;
+@@ -1742,6 +1808,11 @@ pub(crate) fn answer(address: u64) -> Option<Arc<Shadow>> {
+         return None;
+     }
+     let shadow = SHADOWS.read().unwrap_or_else(|e| e.into_inner()).get(slot_of(address) as usize)?.clone();
++    let stamp = SAMPLE_FRAME.load(Relaxed);
++    if stamp != 0 && shadow.is_some() {
++        let seen = &SEEN[((address >> 19) as usize) & 32767];
++        if seen.load(Relaxed) != stamp { seen.fetch_max(stamp, Relaxed); }
++    }
+     #[cfg(feature = "diagnostics")]
+     {
+         ANSWERED.note(std::panic::Location::caller(), 1);
+diff --git a/crates/larp-gpu/src/sparse.rs b/crates/larp-gpu/src/sparse.rs
+index 146e8e2..41bd924 100644
+--- a/crates/larp-gpu/src/sparse.rs
++++ b/crates/larp-gpu/src/sparse.rs
+@@ -83,7 +83,7 @@ fn idle_timeout_for(level: u32, over_budget: impl FnOnce() -> bool) -> u64 {
+ }
+ 
+ fn rapid_release() -> bool {
+-    crate::cardmem::resident_v3() && crate::cardmem::trim_idle()
++    (crate::cardmem::resident_v3() || crate::cardmem::efficient()) && crate::cardmem::trim_idle()
+ }
+ 
+ fn idle_timeout_us() -> u64 {

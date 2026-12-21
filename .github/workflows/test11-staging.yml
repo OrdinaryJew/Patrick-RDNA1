@@ -1,0 +1,101 @@
+name: Test 11 staging and logs
+on:
+  workflow_dispatch:
+  push:
+    branches: [patrick-test11]
+    paths:
+      - 'test11-artifact.json'
+      - '*Test11*.ps1'
+      - '.github/workflows/test11-staging.yml'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test Windows PowerShell staging and collection with a mock launcher
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'mock profile'
+          $base = Join-Path $env:LOCALAPPDATA 'Patrick\Runtimes\VodkaNoMesh'
+          $pkg = Join-Path $env:RUNNER_TEMP 'mock package'
+          $target = Join-Path $pkg 'vodka-candidate-test11\target'
+          $zip = Join-Path $env:RUNNER_TEMP 'mock.zip'
+          New-Item -ItemType Directory -Force -Path "$base\data","$target\release","$target\shader-replace",([Environment]::GetFolderPath('Desktop')) | Out-Null
+          'texture_detail = 1 level down' | Set-Content "$base\data\settings.ini"
+          'fixture' | Set-Content "$base\SDL3.dll"
+          'baseline' | Set-Content "$base\vodka.exe"
+          'param($Console,$ShadowMode,$GameExe) if ($env:LARP_SHADOW_SLABS -ne "1" -or $env:LARP_COPY_SLAB_BUDGET -ne "1" -or $env:LARP_STREAM_PRESSURE_MARGIN_PCT -ne "9") { throw "Profile mismatch" }; Set-Content "$PSScriptRoot\logs\fixture.log" "ok"' | Set-Content "$base\Launch-LARP-NoMesh.ps1"
+          'candidate' | Set-Content "$target\release\vodka.exe"
+          'shader' | Set-Content "$target\shader-replace\fixture.bin"
+          '{}' | Set-Content "$pkg\candidate-test11.json"
+          @(
+            'BuildId=7fc1ea06e380-20261219153946'
+            "ExeSHA256=$((Get-FileHash "$target\release\vodka.exe").Hash)"
+            "VisualPatchSHA256=$((Get-FileHash tools\patches\test8-visual-quality.patch).Hash)"
+            "PerformancePatchSHA256=$((Get-FileHash tools\patches\test9-performance.txt).Hash)"
+            "VramPatchSHA256=$((Get-FileHash tools\patches\test11-vram.txt).Hash)"
+            "ScenePatchSHA256=$((Get-FileHash tools\patches\test10-scene.txt).Hash)"
+            "RepairPatchSHA256=$((Get-FileHash tools\patches\test8-repair.patch).Hash)"
+          ) | Set-Content "$pkg\test11-build-only-result.txt"
+          Compress-Archive "$pkg\*" $zip
+          & .\Stage-Patrick-Test11.ps1 -Zip $zip
+          $runtime = Get-Content "$env:LOCALAPPDATA\Patrick\Test11\current-runtime.txt"
+          $env:LARP_SHADOW_SLABS = '0'
+          & .\Test11.ps1 Run -GameExe "$base\vodka.exe"
+          if ($env:LARP_SHADOW_SLABS -ne '0') { throw 'Environment leaked' }
+          if ((Get-Content "$base\vodka.exe") -ne 'baseline') { throw 'Changed baseline' }
+          if (!(Test-Path "$runtime\logs\fixture.log")) { throw 'Wrong runtime' }
+          @('2026-12-19T16:36:11.395093Z INFO card memory summary pools=AliasPool',' 1397 card_mb=7170 budget_mb=6349 budget_samples=900 at_budget_samples=900','2026-12-19T16:36:12.395093Z INFO the card''s time by what ran graphics queue 135.14 ms compute 39f0e9aeb156a61c direct dispatch 48.66 (1.0)') | Set-Content -Encoding Unicode "$runtime\logs\larp-fixture.log"
+          @('2026-12-19T16:36:13.395050Z INFO P10G1|60|3072|4096|6144|1|4|END','2026-12-19T16:36:13.395060Z INFO P11V1|60|255|15000|1024|4096|8192|122|34|56|78|100|11|12|34567|1|END','2026-12-19T16:36:13.395093Z INFO P10V1|60|6900|6500|6455|5870|384|3900|3977|4|0|1360|1286|2|103|6|40|44|0|0|541|0|90|16|14137|1815|149|816|0|0|0|0|AliasPool:1397,Strea','med:1302,Geometry:1146,Copies:716,Extra:12|END','2026-12-19T16:36:15Z INFO P10V1|120|1|END') | Add-Content -Encoding Unicode "$runtime\logs\larp-fixture.log"
+          @('CaptureStartUTC=2026-12-19T16:36:10Z','CaptureEndUTC=2026-12-19T16:36:20Z') | Set-Content "$runtime\capture-clock.txt"
+          & .\Test11.ps1 Collect
+          @('Application,ProcessID,SwapChainAddress,TimeInMs,MsBetweenPresents','vodka.exe,7,0x1,50,50','vodka.exe,7,0x1,100,50','vodka.exe,7,0x1,150,50','other.exe,9,0x2,200,100') | Set-Content "$runtime\Patrick-Test11-PresentMon.csv"
+          & .\Test11.ps1 Collect
+          $results = Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter 'Patrick-Test11-Results-*.zip' | Sort-Object Name
+          if ($results.Count -ne 2) { throw 'Expected two archives' }
+          Expand-Archive $results[1].FullName "$env:RUNNER_TEMP\check"
+          foreach ($file in 'fixture.log','Patrick-Test11-PresentMon.csv','settings.ini','test11-runtime-build.txt','capture-validation.txt') {
+            if (!(Test-Path "$env:RUNNER_TEMP\check\$file")) { throw "Missing $file" }
+          }
+          $frames = Import-Csv "$env:RUNNER_TEMP\check\frame-summary.csv"
+          if ($frames[0].FPS -ne '20' -or $frames[0].Frames -ne '3' -or $frames[0].P95ms -ne '50') { throw 'Frame analysis failed' }
+          $samples = Import-Csv "$env:RUNNER_TEMP\check\gpu-samples.csv"
+          if ($samples[0].LocalMiB -ne '7170' -or $samples[1].ProbeMs -ne '48.66') { throw 'GPU analysis failed' }
+          if (!(Select-String -Quiet -Path "$env:RUNNER_TEMP\check\capture-validation.txt" -Pattern 'PARTIAL_OR_DIFFERENT_DURATION')) { throw 'Partial capture not flagged' }
+          $probe = Import-Csv "$env:RUNNER_TEMP\check\vram-probes.csv"
+          $mem = Import-Csv "$env:RUNNER_TEMP\check\vram-summary.csv"
+          if ($probe.RecycledTotalKiB -ne 56 -or $probe.NonLocalMiB -ne 255 -or $probe.PackSavedTotalKiB -ne 34567 -or $probe.FastTrim -ne 1 -or $probe.ChunkSlackKiB -ne 1024 -or $probe.SparseHeldKiB -ne 6144 -or $probe.StreamedMiB -ne 1302 -or $probe.GeometryMiB -ne 1146 -or $probe.OtherMiB -ne 12 -or $probe.CompactNoRoom -ne 816 -or $probe.HeadroomMiB -ne -445) { throw 'Probe decode failed' }
+          if ($mem.Scope -ne 'capture' -or $mem.Samples -ne 1 -or $mem.AtBudgetPct -ne 100) { throw 'VRAM summary failed' }
+          if (!(Select-String -Quiet -Path "$env:RUNNER_TEMP\check\capture-validation.txt" -Pattern 'MalformedProbes=1')) { throw 'Corrupt row not flagged' }
+          $env:LARP_MESH_EMU_COMPACT='0'
+          function Check-Profile([string]$profileName,[int]$block,[int]$adaptive,[int]$pack,[int]$reuse) {
+            & .\Test11.ps1 Run -GameExe "$base\vodka.exe" -Tuning $profileName
+            $latest = Get-ChildItem "$runtime\logs\patrick-test11-profile-*.txt" | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+            $manifest = Get-Content $latest.FullName
+            foreach ($flag in @("Tuning=$profileName","LARP_TEX_BLOCK_MB=$block","PATRICK_ADAPTIVE_V2=$adaptive","PATRICK_COPY_REUSE=$reuse","PATRICK_BOUNDED=$pack","LARP_POOL_PACK=$pack","LARP_GEOMETRY_CHUNK_MB=1","PATRICK_ADAPTIVE=1","LARP_MESH_ROOT_DELTA=0")) {
+              if ($manifest -notcontains $flag) { throw "$profileName missing $flag" }
+            }
+          }
+          Check-Profile Balanced 16 1 1 1
+          Check-Profile Blocks32 32 1 1 1
+          Check-Profile NoReuse 16 1 1 0
+          Check-Profile NoPack 16 1 0 1
+          Check-Profile Control 32 0 0 0
+          if ($env:LARP_MESH_EMU_COMPACT -ne '0') { throw 'Mesh environment leaked' }
+          @('2026-12-19T16:36:13.395093Z INFO P10V1|60|6900|6500|6455|5870|384|3900|3977|4|0|||2|103||40|44|0|0|541|0|90|16|14137|1815|149|816|0|0|0|0|Geometry:1146|END') | Set-Content -Encoding Unicode "$runtime\logs\larp-fixture.log"
+          @('CaptureStartUTC=2026-12-19T16:36:10Z','CaptureEndUTC=2026-12-19T16:46:10Z') | Set-Content "$runtime\capture-clock.txt"
+          @('Application,ProcessID,SwapChainAddress,TimeInMs,MsBetweenPresents'
+            foreach ($i in 0..11999) { "vodka.exe,7,0x1,$($i*50),50" }
+          ) | Set-Content "$runtime\Patrick-Test11-PresentMon.csv"
+          & .\Test11.ps1 Collect
+          $latest = Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter 'Patrick-Test11-Results-*.zip' | Sort-Object Name | Select-Object -Last 1
+          Expand-Archive $latest.FullName "$env:RUNNER_TEMP\full"
+          $row = Import-Csv "$env:RUNNER_TEMP\full\vram-probes.csv"
+          if ($row.RecycledTotalKiB -ne '' -or $row.GeometryMiB -ne 1146 -or $row.GeometryFreeMiB -ne '' -or $row.HeapMiB -ne '' -or $row.ChunkSlackKiB -ne '') { throw 'Missing heap counters decoded incorrectly' }
+          if (!(Select-String -Quiet -Path "$env:RUNNER_TEMP\full\capture-validation.txt" -Pattern 'FULL_SPAN_REVIEW_ROUTE')) { throw '600 second span not recognized' }
+          'changed' | Set-Content "$runtime\vodka.exe"
+          try { & .\Test11.ps1 Run -GameExe "$base\vodka.exe"; throw 'Accepted changed executable' }
+          catch { if ($_.Exception.Message -notmatch 'hash mismatch') { throw } }

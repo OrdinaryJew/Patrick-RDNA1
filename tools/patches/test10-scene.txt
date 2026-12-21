@@ -1,0 +1,421 @@
+diff --git a/crates/larp-gpu/src/cardmem.rs b/crates/larp-gpu/src/cardmem.rs
+index ba7da8a..e7ddc6b 100644
+--- a/crates/larp-gpu/src/cardmem.rs
++++ b/crates/larp-gpu/src/cardmem.rs
+@@ -121,12 +121,105 @@ pub(crate) struct Figures {
+     pub(crate) used: u64,
+ }
+ 
++// Test 10. Only planning changes. Never inflate DXGI headroom, change the
++// native loading pool, or reclaim resources outside normal retirement.
++static T10_EXTRA: AtomicU64 = AtomicU64::new(0);
++static T10_REJECT: AtomicU64 = AtomicU64::new(0);
++static T10_COPY: AtomicU64 = AtomicU64::new(0);
++
++pub(crate) fn test10_adaptive() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("PATRICK_ADAPTIVE").is_some_and(|v| v == "1"))
++}
++
++pub(crate) fn test10_reclaiming() -> bool {
++    T10_EXTRA.load(Relaxed) != 0
++}
++
++fn test10_probes() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("PATRICK_PROBES").is_some_and(|v| v == "1"))
++}
++
++#[derive(Default)]
++struct SceneReserve {
++    hot: u16,
++    cool: u16,
++    extra: u64,
++}
++
++impl SceneReserve {
++    fn step(&mut self, sample: Option<Figures>) -> u64 {
++        let Some(f) = sample.filter(|x| (4 << 30..=8 << 30).contains(&x.budget)) else {
++            *self = Self::default();
++            return 0;
++        };
++        // Respond to sustained growth, not a single allocation or a frame
++        // whose pressure was caused solely by our own lower target.
++        let pct = f.used.saturating_mul(100) / f.budget;
++        self.hot = if pct >= 90 { self.hot.saturating_add(1) } else { 0 };
++        self.cool = if pct < 85 { self.cool + 1 } else { 0 };
++        if self.hot >= 8 {
++            self.extra = self.extra.max(if pct >= 97 { 384 << 20 } else { 192 << 20 });
++        } else if self.cool >= 120 {
++            self.extra = self.extra.saturating_sub(192 << 20);
++            self.cool = 0;
++        }
++        self.extra.min(f.budget / 16)
++    }
++}
++
++#[test]
++fn test10_sustained_growth_slow_release_and_budget_reset() {
++    let mut r = SceneReserve::default();
++    let sample = |used: u64| Some(Figures { used: used << 20, budget: 6400 << 20, system: 6800 << 20 });
++    for _ in 0..7 { assert_eq!(r.step(sample(6500)), 0); }
++    assert_eq!(r.step(sample(6000)), 192 << 20);
++    assert_eq!(r.step(sample(6400)), 384 << 20);
++    for _ in 0..119 { assert_eq!(r.step(sample(5100)), 384 << 20); }
++    assert_eq!(r.step(sample(5100)), 192 << 20);
++    assert_eq!(r.step(None), 0);
++    assert_eq!(r.step(Some(Figures { used: 1, budget: 0, system: 0 })), 0);
++    for _ in 0..10 { assert_eq!(r.step(Some(Figures { used: 12 << 30, budget: 11 << 30, system: 11 << 30 })), 0); }
++}
++
++// Called after releasing PRESSURE. Use existing accounting, no GPU query or fence.
++// Pool list is keyed because the largest pools change order and zero entries disappear.
++fn test10_probe(frame: u64, f: Figures, used: u64, budget: u64, level: u32, refusals: u64) {
++    if let Some([occupied, covered, buffers, resting]) = crate::pieces::test10_geometry() {
++        let held = crate::sparse::held(crate::sparse::Class::Geometry);
++        tracing::info!("P10G1|{frame}|{}|{}|{}|{buffers}|{resting}|END",
++            occupied >> 10, covered >> 10, held >> 10);
++    }
++    let a = crate::hostmem::now();
++    let pools = a.largest(crate::hostmem::Place::Card).iter()
++        .map(|(pool, bytes)| format!("{pool:?}:{}", bytes >> 20))
++        .collect::<Vec<_>>().join(",");
++    let [heaps, taken] = crate::texheap::bytes()
++        .map(|values| values.map(|n| (n >> 20).to_string())).unwrap_or_default();
++    let [paged, failed, views, waits] = crate::residency::async_counts();
++    let [moves, moved, drops, no_room] = crate::mips::compacted();
++    let [_, _, geometry_free] = crate::heaps::card_free_mb();
++    let (live, reserved) = crate::ownedslab::stats();
++    tracing::info!(
++        "P10V1|{frame}|{}|{}|{}|{}|{}|{}|{}|{level}|{refusals}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{paged}|{failed}|{views}|{waits}|{moves}|{}|{drops}|{no_room}|{}|{}|{}|{}|{pools}|END",
++        f.used >> 20, f.system >> 20, f.budget >> 20, f.target() >> 20,
++        T10_EXTRA.load(Relaxed) >> 20, used >> 20, budget >> 20,
++        heaps, taken, crate::mips::kept_bytes() >> 20,
++        a.free[crate::hostmem::Place::Card as usize] >> 20, geometry_free.map(|n| n.to_string()).unwrap_or_default(),
++        live >> 20, reserved >> 20, T10_REJECT.load(Relaxed) >> 20, T10_COPY.load(Relaxed) >> 20,
++        moved >> 20, COUNT[KEPT_DROPPED_BYTES].load(Relaxed) >> 20,
++        COUNT[PAST_TARGET].load(Relaxed), COUNT[OWN_HEAP].load(Relaxed), shared_pressure()
++    );
++}
++
+ impl Figures {
+     /// What the layer aims to stay under: the budget less a thirty-second
+     /// of it, at least [`MARGIN_LEAST`].
+     /// (LarpCity PR #5691.)
+     pub(crate) fn target(&self) -> u64 {
+         self.budget.saturating_sub((self.budget / 32).max(MARGIN_LEAST))
++            .saturating_sub(T10_EXTRA.load(Relaxed).min(self.budget / 16))
+     }
+ 
+     /// Respect a lower launch budget. A zero DXGI budget gives no usable limit.
+@@ -381,6 +474,7 @@ fn credit_texture_heap_room(f: Figures, pct: u64, nomesh: bool) -> bool {
+ }
+ 
+ fn stream_target(f: Figures, pct: u64) -> u64 {
++    let pct = if pct > 0 && test10_reclaiming() { pct.saturating_add(3) } else { pct };
+     let margin = (u128::from(f.budget) * u128::from(pct.min(20)) / 100) as u64;
+     f.target().min(f.budget.saturating_sub(margin))
+ }
+@@ -594,6 +688,11 @@ pub(crate) fn pressure_tick(frame: u64) {
+     let refused = delta.budget.saturating_add(delta.space);
+     let card = pressure_figures(card);
+     let margin_pct = stream_margin_pct();
++    static SCENE: Mutex<SceneReserve> = Mutex::new(SceneReserve { hot: 0, cool: 0, extra: 0 });
++    if test10_adaptive() {
++        let extra = SCENE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).step(card);
++        T10_EXTRA.store(extra, Relaxed);
++    }
+     let paging = paging_stall(card);
+     let stalled = paging && margin_pct != 0 && larp_shader::emit::mesh_emulation();
+     let card_floor = card.map(|f| card_pressure_limit(f, margin_pct).max(if stalled { CARD_OVER_MOST } else { 0 }));
+@@ -627,9 +726,13 @@ pub(crate) fn pressure_tick(frame: u64) {
+     if let Some(f) = card {
+         window.world.sample(f, p.level);
+     }
+-    if let Some((f, interval)) = window.observe(frame, card, refused) {
+-        let level = p.level;
+-        drop(g);
++    let report = window.observe(frame, card, refused);
++    let level = p.level;
++    drop(g);
++    if test10_probes() && frame % 60 == 0 {
++        if let Some(f) = card { test10_probe(frame, f, used, budget, level, budget_total); }
++    }
++    if let Some((f, interval)) = report {
+         interval.world.publish();
+         summary(level, used, budget, refused, f, interval);
+     }
+@@ -803,7 +906,9 @@ pub fn texture_drop_status() -> String {
+ /// Price both texture and DEFAULT copy heap growth since the DXGI sample.
+ /// Published and in-flight slab capacity are counted once in reserved().
+ pub(crate) fn may_grow(bytes: u64) -> bool {
+-    may_grow_after(look(), crate::texheap::bytes().map(|[heaps, _]| heaps), crate::ownedslab::reserved(), bytes)
++    let ok = may_grow_after(look(), crate::texheap::bytes().map(|[heaps, _]| heaps), crate::ownedslab::reserved(), bytes);
++    if !ok && test10_probes() { T10_REJECT.fetch_add(bytes, Relaxed); }
++    ok
+ }
+ 
+ fn may_grow_after(l: Look, heaps: Option<u64>, slabs: u64, bytes: u64) -> bool {
+@@ -829,6 +934,7 @@ pub(crate) fn may_place(bytes: u64) -> bool {
+     refresh_look(&mut look);
+     let Some(f) = look.figures else { return true };
+     if bytes > look.room(f) {
++        if test10_probes() { T10_COPY.fetch_add(bytes, Relaxed); }
+         return false;
+     }
+     look.placed += bytes;
+@@ -864,6 +970,9 @@ impl Look {
+         });
+         let upscaler = upscaler_on() || (*RESERVE != Some(0) && crate::xefg::presents());
+         let cap = copy_placement_cap(f.budget, upscaler, *RESERVE);
++        let cap = if RESERVE.is_none() {
++            cap.saturating_sub(T10_EXTRA.load(Relaxed) / 2).max(f.budget / 2)
++        } else { cap };
+         let slabs = crate::ownedslab::reserved().saturating_sub(self.slabs);
+         cap.saturating_sub(f.used).saturating_sub(self.placed).saturating_sub(slabs)
+     }
+diff --git a/crates/larp-gpu/src/heaps.rs b/crates/larp-gpu/src/heaps.rs
+index 8814595..9932388 100644
+--- a/crates/larp-gpu/src/heaps.rs
++++ b/crates/larp-gpu/src/heaps.rs
+@@ -755,7 +755,7 @@ fn card_spare_idle_ms(f: crate::cardmem::Figures, tight: bool) -> Option<u64> {
+     if f.budget != 0 && f.used > f.budget {
+         Some(OVER_BUDGET_IDLE_MS)
+     } else if tight && f.budget != 0 && f.used >= f.target() {
+-        Some(SPARE_IDLE_MS)
++        Some(if crate::cardmem::test10_reclaiming() { 2_000 } else { SPARE_IDLE_MS })
+     } else {
+         None
+     }
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index c2adc58..535d898 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -646,6 +646,27 @@ fn mesh_batch_before_tracks_high_slots_and_fresh_resources() {
+     assert_eq!(batch_before(0, 0, used), D3D12_RESOURCE_STATE_COMMON);
+ }
+ 
++// Even ordered-only indirect draws use the compact preparation header.
++// Fall back before selecting either index path if the shared PSO failed.
++fn index_paths(prep: bool, legacy: bool, ordered: bool) -> (bool, bool) {
++    (prep && legacy, prep && ordered)
++}
++
++#[test]
++fn test10_indirect_indexing_requires_shared_prep() {
++    for ready in [false, true] {
++        for compact in [false, true] {
++            for indexed in [false, true] {
++                let (legacy, ordered) = index_paths(ready, compact, indexed);
++                let (_, _, order, use_ib, _) = mesh_batch_masks(
++                    [(1, true, legacy || ordered, ordered)].into_iter(), legacy);
++                assert_eq!(use_ib != 0, ready && (compact || indexed));
++                assert_eq!(order != 0, ready && indexed);
++            }
++        }
++    }
++}
++
+ fn mesh_batch_masks(items: impl Iterator<Item = (usize, bool, bool, bool)>, legacy: bool) -> (u64, u64, u64, u64, u64) {
+     let (mut output, mut indirect, mut fits, mut ordered) = (0u64, 0u64, 0u64, 0u64);
+     for (slot, is_indirect, fit, ordered_candidate) in items {
+@@ -712,8 +733,8 @@ pub(crate) fn flush_batch(
+     let delta = root_delta_enabled();
+     let mut prep_root_elided = 0u64;
+     let mut extra_root_elided = 0u64;
+-    let legacy_available = bufs.prep_compact.is_some() && bufs.compact.is_some();
+-    let ordered_available = bufs.ordered_index.is_some();
++    let (legacy_available, ordered_available) = index_paths(
++        bufs.prep_compact.is_some(), bufs.compact.is_some(), bufs.ordered_index.is_some());
+     let (output, indirect_source, ordered_mask, compact, indirect) =
+         mesh_batch_masks(items.iter().map(|item| {
+             let ordered_candidate = ordered_available && item.indexed_pso.is_some();
+@@ -1757,19 +1778,22 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+ 
+     let (prep_root, prep_pso) = create_prep_pipeline(&h.device)?;
+     let (prep_fast_root, prep_fast_pso) = create_prep_fast_pipeline(&h.device)?;
+-    let (prep_compact, compact) = if compact_enabled() {
++    let want_index = indexed_unpack_enabled();
++    let prep_compact = if compact_enabled() || want_index {
+         let prep = create_prep_compact_pipeline(&h.device);
+-        let compact = create_compact_pipeline(&h.device, COMPACT_SOURCE, 4);
+-        if prep.is_none() || compact.is_none() {
+-            tracing::warn!("compact mesh pipelines unavailable; using baseline");
+-            (None, None)
+-        } else {
+-            (prep, compact)
++        if prep.is_none() {
++            tracing::warn!("mesh preparation unavailable, using baseline for both index paths");
+         }
+-    } else {
+-        (None, None)
+-    };
+-    let ordered_index = if indexed_unpack_enabled() {
++        prep
++    } else { None };
++    let compact = if compact_enabled() && prep_compact.is_some() {
++        let pipeline = create_compact_pipeline(&h.device, COMPACT_SOURCE, 4);
++        if pipeline.is_none() {
++            tracing::warn!("legacy compact pipeline unavailable, disabling legacy compaction");
++        }
++        pipeline
++    } else { None };
++    let ordered_index = if want_index && prep_compact.is_some() {
+         let pipeline = create_compact_pipeline(&h.device, ORDERED_INDEX_SOURCE, 7);
+         if pipeline.is_none() {
+             tracing::warn!("ordered mesh index compute pipeline unavailable; using baseline");
+@@ -1795,7 +1819,9 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+         max_group_cap = MAX_GROUP_CAP,
+         batch = batch_enabled(),
+         batch_limit = batch_limit(),
+-        compact = compact_enabled(),
++        compact = compact.is_some(),
++        prep_ready = prep_compact.is_some(),
++        indexed_ready = ordered_index.is_some(),
+         root_delta = root_delta_enabled(),
+         fast,
+         out_va_range = format_args!("{out_va_min:#x}..{out_va_max:#x}"),
+diff --git a/crates/larp-gpu/src/mips.rs b/crates/larp-gpu/src/mips.rs
+index 44a2e8f..7b18e3f 100644
+--- a/crates/larp-gpu/src/mips.rs
++++ b/crates/larp-gpu/src/mips.rs
+@@ -2796,7 +2796,7 @@ impl Store {
+             self.trim_to_limit(frame);
+             return;
+         };
+-        self.limit = kept_limit(f.target(), kept_cap());
++        self.limit = scene_kept_limit(f.target(), kept_cap(), crate::cardmem::test10_reclaiming());
+         self.trim_to_limit(frame);
+         let going: u64 = self.going.iter().map(|g| g.2).sum();
+         let asked = f.used.saturating_add(f.reserve()).saturating_sub(f.target());
+@@ -2861,6 +2861,23 @@ impl Store {
+     }
+ }
+ 
++// Keep the existing age order and retirement rules. Only the inactive
++// cache changes, never a live mip or an explicit user override.
++fn scene_kept_limit(target: u64, cap: Option<u64>, hot: bool) -> u64 {
++    let normal = kept_limit(target, cap);
++    if hot && cap.is_none() { normal.min(64 << 20) } else { normal }
++}
++
++#[test]
++fn test10_cold_mips_recover_and_honor_overrides() {
++    let size = 6144 << 20;
++    assert_eq!(scene_kept_limit(size, None, true), 64 << 20);
++    assert_eq!(scene_kept_limit(size, None, false), 256 << 20);
++    for bytes in [0, 32 << 20, 256 << 20] {
++        assert_eq!(scene_kept_limit(size, Some(bytes), true), bytes);
++    }
++}
++
+ /// An explicit launch limit takes precedence over the target-based ceiling.
+ fn kept_limit(target: u64, cap: Option<u64>) -> u64 {
+     cap.unwrap_or_else(|| (target / 24).clamp(128 << 20, 512 << 20))
+diff --git a/crates/larp-gpu/src/ownedslab.rs b/crates/larp-gpu/src/ownedslab.rs
+index 63274cb..5fda741 100644
+--- a/crates/larp-gpu/src/ownedslab.rs
++++ b/crates/larp-gpu/src/ownedslab.rs
+@@ -549,7 +549,11 @@ pub(crate) fn sweep() {
+         return;
+     }
+     let Some(f) = crate::cardmem::figures().filter(|f| f.budget != 0) else { return };
+-    let (ms, frames) = if f.used > f.target() {
++    // The sweep only retires unreferenced storage. Keep live slots and
++    // ordinary hot reuse intact while shortening cold retention in a surge.
++    let (ms, frames) = if crate::cardmem::test10_adaptive() && f.used > f.target() {
++        (1_000, 24)
++    } else if f.used > f.target() {
+         (2_000, 60)
+     } else if crate::cardmem::tight_budget() {
+         (10_000, 300)
+diff --git a/crates/larp-gpu/src/pager.rs b/crates/larp-gpu/src/pager.rs
+index 6a420e1..1a61f98 100644
+--- a/crates/larp-gpu/src/pager.rs
++++ b/crates/larp-gpu/src/pager.rs
+@@ -602,6 +602,24 @@ fn test9_category_headroom_is_bounded_and_respects_overrides() {
+     }
+ }
+ 
++// Leave space for streamed geometry before the first scene change.
++// Only scale large categories. Never cap the native total admission pool.
++fn scene_categories(old: u64, process: u64, physical: u64, automatic: bool) -> u64 {
++    if !automatic || !(7 << 30..=8 << 30).contains(&physical) || process < 4 << 30 {
++        return old;
++    }
++    old.min((process / 4).clamp(1536 << 20, 1792 << 20) & !0xffff)
++}
++
++#[test]
++fn test10_preserves_manual_and_smaller_category_targets() {
++    let target = |mb: u64, auto| scene_categories(mb << 20, 7383 << 20, 8151 << 20, auto) >> 20;
++    assert_eq!(target(2037, true), 1792);
++    assert_eq!(target(1400, true), 1400);
++    assert_eq!(target(2037, false), 2037);
++    assert_eq!(scene_categories(100, 0, 8151 << 20, true), 100);
++}
++
+ /// [`auto_category_target`]'s most on a discrete NVIDIA card under Wine.
+ const NVIDIA_WINE_MOST: u64 = 3000 << 20;
+ 
+@@ -633,9 +651,11 @@ fn lower_categories() {
+     let nvidia_wine = physical != 0 && crate::vendor::policy().limit_pager_budget;
+     let initial = auto_category_target(requested, process, physical, nvidia_wine);
+     let asked = probe_stream_target(initial, requested, process, physical, larp_shader::emit::mesh_emulation());
++    let asked = scene_categories(asked, process, physical,
++        requested == 0 && larp_shader::emit::mesh_emulation() && crate::cardmem::test10_adaptive());
+     if asked != initial {
+         tracing::info!(initial_mb = initial >> 20, target_mb = asked >> 20,
+-            "Test 9: leave room for the scene transition, retaining native admission");
++            "Test 10: leave room for the scene transition, retaining native admission");
+     }
+     if asked == 0 {
+         return;
+diff --git a/crates/larp-gpu/src/pieces.rs b/crates/larp-gpu/src/pieces.rs
+index 0db444d..bfba84e 100644
+--- a/crates/larp-gpu/src/pieces.rs
++++ b/crates/larp-gpu/src/pieces.rs
+@@ -415,6 +415,43 @@ static PENDING: Mutex<PendingUploads> = Mutex::new(PendingUploads::new());
+ /// Signalled when a submission or cancellation made room in PENDING.
+ static DRAINED: Condvar = Condvar::new();
+ 
++// Sampling never blocks a loader. Occupancy includes resting units waiting
++// for GPU retirement. Count only sparse buffers so dedicated ones cannot
++// inflate the apparent waste in the chunks.
++pub(crate) fn test10_geometry() -> Option<[u64; 4]> {
++    let guard = STATE.try_lock().ok()?;
++    let state = guard.as_ref()?;
++    let mut occupied = 0u64;
++    let mut footprint = 0u64;
++    let mut sparse_buffers = 0u64;
++    for buf in state.buffers.values().filter(|b| b.sparse.is_some()) {
++        if let Some(space) = &buf.space {
++            let (live, covered) = chunk_coverage(&space.chunk_used, space.chunk_units);
++            occupied += live;
++            footprint += covered;
++            sparse_buffers += 1;
++        }
++    }
++    Some([occupied, footprint, sparse_buffers, state.resting.len() as u64])
++}
++
++fn chunk_coverage(chunks: &[u32], units: u32) -> (u64, u64) {
++    let (mut occupied, mut covered) = (0u64, 0u64);
++    for &count in chunks {
++        if count != 0 {
++            occupied += u64::from(count) * UNIT;
++            covered += u64::from(units) * UNIT;
++        }
++    }
++    (occupied, covered)
++}
++
++#[test]
++fn test10_partial_geometry_chunks_exclude_empties() {
++    assert_eq!(chunk_coverage(&[0, 1, 4, 0, 2], 4), (7 * UNIT, 12 * UNIT));
++    assert_eq!(chunk_coverage(&[0; 8], 4), (0, 0));
++}
++
+ fn state() -> std::sync::MutexGuard<'static, Option<State>> {
+     STATE.lock().unwrap_or_else(|e| e.into_inner())
+ }

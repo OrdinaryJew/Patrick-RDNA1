@@ -1,0 +1,163 @@
+diff --git a/crates/larp-gpu/src/cardmem.rs b/crates/larp-gpu/src/cardmem.rs
+index 335c87e..da952a5 100644
+--- a/crates/larp-gpu/src/cardmem.rs
++++ b/crates/larp-gpu/src/cardmem.rs
+@@ -232,6 +232,25 @@ fn test14_budget_cut_recovery_and_interval() {
+     assert!(!w.update(f(3500), true));
+ }
+ 
++// Test 16: an opt-in, bounded admission reserve, not a physical memory
++// allocation. Keep the old tuning when the profile disables it.
++pub(crate) fn release_headroom() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("PATRICK_HEADROOM16").is_some_and(|v| v == "1"))
++}
++
++// RC2 is separate from the tested Release policy, so a regression can be
++// isolated without another rebuild. These are admission targets, not allocations.
++pub(crate) fn final_headroom() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    release_headroom() && *ON.get_or_init(|| std::env::var_os("PATRICK_FINAL16").is_some_and(|v| v == "1"))
++}
++
++fn reserve_limit(budget: u64, release: bool, final_rc: bool) -> u64 {
++    let (divisor, maximum) = if final_rc { (6, 1024) } else if release { (8, 768) } else { (16, 384) };
++    (budget / divisor).min(maximum << 20)
++}
++
+ pub(crate) fn trim_idle() -> bool {
+     adaptive_v2() && T10_EXTRA.load(Relaxed) >= 192 << 20
+ }
+@@ -248,6 +267,10 @@ struct Headroom {
+ 
+ impl Headroom {
+     fn step(&mut self, sample: Option<Figures>) -> u64 {
++        self.step_with_goal(sample, release_headroom(), final_headroom())
++    }
++
++    fn step_with_goal(&mut self, sample: Option<Figures>, release: bool, final_rc: bool) -> u64 {
+         let Some(f) = sample.filter(|x| (4 << 30..=8 << 30).contains(&x.budget)) else {
+             *self = Self::default();
+             return 0;
+@@ -256,24 +279,59 @@ impl Headroom {
+         let loss = (self.previous.replace(room).unwrap_or(room) - room).clamp(0, 192) as u64;
+         self.burst = (self.burst * 7 / 8).max(loss);
+         let predicted = room - self.burst as i64;
+-        let desired = (288 - predicted).clamp(0, 384) as u64;
++        let (goal, maximum) = if final_rc { (1024, 1024) } else if release { (768, 768) } else { (288, 384) };
++        let desired = (goal - predicted).clamp(0, maximum) as u64;
+         if desired > self.reserve {
+-            self.reserve = desired.min(self.reserve + if predicted < 0 { 128 } else { 32 });
++            self.reserve = desired.min(self.reserve + if final_rc && predicted < 256 { 128 } else if predicted < 0 { 128 } else if release { 64 } else { 32 });
+             self.stable = 0;
+-        } else if desired + 32 <= self.reserve || (desired == 0 && room >= 320) {
++        } else if desired + 32 <= self.reserve || (desired == 0 && room >= goal + 32) {
+             self.stable += 1;
+-            if self.stable >= 30 {
++            if self.stable >= if final_rc { 60 } else { 30 } {
+                 self.reserve = self.reserve.saturating_sub(64).max(desired);
+                 self.stable = 0;
+             }
+         } else {
+             self.stable = 0;
+         }
+-        self.reserve = self.reserve.min(f.budget >> 24);
++        self.reserve = self.reserve.min(reserve_limit(f.budget, release, final_rc) >> 20);
+         self.reserve << 20
+     }
+ }
+ 
++#[test]
++fn test16_reserve_reacts_before_budget_and_recovers() {
++    let mut h = Headroom::default();
++    let f = |used: u64, budget: u64| Some(Figures {
++        used: used << 20, budget: budget << 20, system: budget << 20
++    });
++    // Start building reserve while 600 MiB still remain.
++    assert_eq!(h.step_with_goal(f(5800, 6400), true, false), 64 << 20);
++    for _ in 0..20 { h.step_with_goal(f(6100, 6000), true, false); }
++    assert_eq!(h.reserve, 750); // budget / 8 cap
++    for _ in 0..400 { h.step_with_goal(f(4700, 6400), true, false); }
++    assert_eq!(h.reserve, 0);
++    assert_eq!(h.step_with_goal(None, true, false), 0);
++    assert_eq!(h.step_with_goal(f(5800, 6400), false, false), 0);
++}
++
++#[test]
++fn test16_final_reserve_bounded_and_slower_to_relax() {
++    let mut h = Headroom::default();
++    let f = |used: u64, budget: u64| Some(Figures {
++        used: used << 20, budget: budget << 20, system: budget << 20
++    });
++    assert_eq!(h.step_with_goal(f(5600, 6400), true, true), 64 << 20);
++    for _ in 0..20 { h.step_with_goal(f(6250, 6000), true, true); }
++    assert_eq!(h.reserve, 1000);
++    for _ in 0..50 { h.step_with_goal(f(4300, 6400), true, true); }
++    assert_eq!(h.reserve, 1000);
++    for _ in 0..1100 { h.step_with_goal(f(4300, 6400), true, true); }
++    assert_eq!(h.reserve, 0);
++    assert_eq!(h.step_with_goal(None, true, true), 0);
++    assert_eq!(reserve_limit(6000 << 20, true, true), 1000 << 20);
++    assert_eq!(reserve_limit(8192 << 20, true, true), 1024 << 20);
++}
++
+ #[test]
+ fn test11_burst_recovery_and_invalid_sample() {
+     let mut h = Headroom::default();
+@@ -411,7 +469,7 @@ impl Figures {
+     /// (LarpCity PR #5691.)
+     pub(crate) fn target(&self) -> u64 {
+         self.budget.saturating_sub((self.budget / 32).max(MARGIN_LEAST))
+-            .saturating_sub(T10_EXTRA.load(Relaxed).min(self.budget / 16))
++            .saturating_sub(T10_EXTRA.load(Relaxed).min(if final_headroom() { reserve_limit(self.budget, true, true) } else { self.budget / (if release_headroom() { 8 } else { 16 }) }))
+     }
+ 
+     /// Respect a lower launch budget. A zero DXGI budget gives no usable limit.
+diff --git a/crates/larp-gpu/src/ownedslab.rs b/crates/larp-gpu/src/ownedslab.rs
+index c5fb77c..a850025 100644
+--- a/crates/larp-gpu/src/ownedslab.rs
++++ b/crates/larp-gpu/src/ownedslab.rs
+@@ -553,6 +553,8 @@ pub(crate) fn sweep() {
+     // ordinary hot reuse intact while shortening cold retention in a surge.
+     let (ms, frames) = if crate::cardmem::reserve_mode() && f.used >= f.budget {
+         (500, 12)
++    } else if crate::cardmem::release_headroom() && f.used.saturating_add((if crate::cardmem::final_headroom() { 1024 } else { 768 }) << 20) >= f.budget {
++        (1_000, 24)
+     } else if crate::cardmem::test10_adaptive() && f.used > f.target() {
+         (1_000, 24)
+     } else if f.used > f.target() {
+@@ -764,12 +766,16 @@ fn spill_cap() -> u64 {
+     *CAP.get_or_init(|| match std::env::var("PATRICK_SPILL_MB").as_deref() {
+         Ok("384") => 384 << 20,
+         Ok("512") => 512 << 20,
++        Ok("768") => 768 << 20,
++        Ok("1024") => 1024 << 20,
+         _ => 128 << 20,
+     })
+ }
+ 
+ fn admit_bounded(total: u64, size: u64, cap: u64) -> Option<u64> {
+-    let max = if cap > 128 << 20 { ALIGN * 4 } else { ALIGN };
++    // Larger classes are opt-in experiments. Preserve the legacy bounds
++    // for every existing profile and require alignment.
++    let max = if cap >= 768 << 20 { ALIGN * 8 } else if cap > 128 << 20 { ALIGN * 4 } else { ALIGN };
+     if size == 0 || size > max || size % ALIGN != 0 { return None; }
+     total.checked_add(size).filter(|&v| v <= cap)
+ }
+@@ -785,6 +791,16 @@ fn test15_upload_limits() {
+     assert_eq!(admit_bounded(cap, ALIGN, cap), None);
+ }
+ 
++#[test]
++fn test16_spill_limit_and_alignment() {
++    let cap = 768 << 20;
++    assert_eq!(admit_bounded(0, ALIGN * 8, cap), Some(ALIGN * 8));
++    assert_eq!(admit_bounded(cap - ALIGN * 8, ALIGN * 8, cap), Some(cap));
++    assert_eq!(admit_bounded(cap - ALIGN, ALIGN * 8, cap), None);
++    assert_eq!(admit_bounded(0, ALIGN * 9, cap), None);
++    assert_eq!(admit_bounded(0, ALIGN * 8, 512 << 20), None);
++}
++
+ #[cfg(test)]
+ fn admit_upload(total: u64, size: u64) -> Option<u64> {
+     admit_bounded(total, size, 128 << 20)
