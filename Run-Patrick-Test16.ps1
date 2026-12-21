@@ -7,7 +7,7 @@ param(
     [ValidateRange(0,1048576)][int]$StreamBudget = 0,
     [ValidateRange(0,1048576)][int]$CardBudget = 0,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
-    [ValidateSet('Release','Reserve','Spill','Control','Performance','Trace')][string]$Tuning = 'Release',
+    [ValidateSet('Release','Reference','Reserve','Spill','Control','Performance','Trace')][string]$Tuning = 'Release',
     [switch]$GpuTiming
 )
 $ErrorActionPreference = 'Stop'
@@ -52,8 +52,8 @@ if ($textureLines.Count -ne 1 -or $textureLines[0] -notmatch '^\s*texture_detail
 # Test 16 uses the staged copy only. Fit and Trace share all quality settings.
 $control = $Tuning -eq 'Control'
 $performance = $Tuning -eq 'Performance'
-$headroom = $Tuning -in @('Release','Reserve','Trace')
-$spill = $Tuning -in @('Release','Spill','Trace')
+$headroom = $Tuning -in @('Release','Reference','Reserve','Trace')
+$spill = $Tuning -in @('Release','Reference','Spill','Trace')
 $fit = !$control
 $lowTargets = $false
 $values = @{
@@ -70,6 +70,7 @@ $values = @{
     PATRICK_TIGHT='0'
     PATRICK_SHARED=[string][int]($spill -or $performance)
     PATRICK_HEADROOM16=[string][int]$headroom
+    PATRICK_FINAL16=[string][int]($Tuning -in @('Release','Trace'))
     PATRICK_RING12='0'
     PATRICK_SOFT_POOL=[string][int]$headroom
     PATRICK_SPILL_MB=$(if ($spill) {'768'} elseif ($performance) {'384'} else {'128'})
@@ -169,7 +170,7 @@ try {
 
     Write-Host 'Patrick Test 16 - Vodka 0.8.0 development candidate' -ForegroundColor Cyan
     Write-Host "Test 16 $Tuning | output $($values.LARP_RESOLUTION) | texture drop $($values.LARP_TEXTURE_DETAIL) | draw scale $($values.LARP_DRAW_SCALE)"
-    if ($Tuning -eq 'NoAmbient') { Write-Warning 'Lighting isolation only. Indirect light and reflection fallback disabled.' }
+    if ($Tuning -eq 'Reference') { Write-Host 'Reference: original Test 16 Release memory policy.' }
     if ($lowTargets) { Write-Host 'Graphics overrides apply to this run. In-game settings changes will be reverted on exit.' }
     if ($fit) { Write-Host "Upload admission ceiling $($values.PATRICK_SPILL_MB) MiB. Full shadow mesh draws retained." }
     Write-Host "GPU timestamp timing: $(if($GpuTiming){'enabled (diagnostic overhead; use only for a separate timing run)'}else{'off for the primary performance run'})"
