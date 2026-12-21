@@ -34,9 +34,13 @@ If the candidate cannot be downloaded, pass -CandidateZip with your exact downlo
 
 Files: Patrick.exe, Patrick.exe.sha256, RELEASE-1.0.1.md. Release runtime executable SHA-256: 9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7. ZIP SHA-256: a5c5665233fb49a3deed5a77829f92e45afcac100e505082fed4a37586682169.
 
+## Automated package verification
+
+The corrected [Windows package validation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50725840524) downloaded and verified both archives, compiled the active WPF project, published Patrick.exe, checked the clean install and second launch without game files, and verified the final EXE checksum. [Profile fixture checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50725166038) passed for all runtime profiles and persistent settings. The inherited, unbundled Victory workspace's strict CI reported further unrelated Clippy diagnostics (including raw pointer API and enum-size issues); it remains a separate outstanding maintenance task. Do not treat the desktop validation as actual GPU gameplay testing.
+
 ## Before publishing
 
-1. Review Windows desktop validation workflow and source CI; do not ship a failed package. Run Patrick.exe locally. The install is separate from 1.0, preserves existing launcher UserData, and uses a version-specific cache. Verify your own local saves are backed up.
+1. Review Windows desktop validation workflow; do not ship a failed package. The legacy Victory source CI remains red and is not the bundled RC2 runtime. Run Patrick.exe locally. The install is separate from 1.0, preserves existing launcher UserData, and uses a version-specific cache. Verify your own local saves are backed up.
 2. Select your own local application folder and Release 1664×936, Series S. Enable benchmark for the final opening and optional manual segments; Ctrl+Shift+1 starts a five-minute segment, Ctrl+Shift+0 cancels. On exit the benchmark ZIP is saved to Desktop. First-run settings/cache may differ from the warmed benchmark. Check visual quality and successful quit. A non-benchmark run requires no PresentMon download.
 3. Verify SHA-256 with Get-FileHash Patrick.exe. Test 720p/profile switch, saved preferences, clean start, existing user data, and update check. Confirm the executable has version 1.0.1.
 4. Create GitHub release tag v1.0.1 targeting the exact final tested main commit, attach Patrick.exe, Patrick.exe.sha256 and these notes. Mark as experimental in notes. Do not include game files, user saves, cache contents, videos, logs or raw telemetry. No release published automatically.
