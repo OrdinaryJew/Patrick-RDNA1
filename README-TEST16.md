@@ -31,7 +31,7 @@ Set-Location $repo
 .\Play-Test16.cmd
 ```
 
-Warmup stages a new isolated runtime, preferring the latest Test 15 data and saves, then older runtimes. If the desired save is in a different installed runtime, use `Test16.ps1 Warmup -BaselineRuntime "C:\path\to\runtime"`. Original runtime data is not modified. Verify your selected save in the newly staged copy. If you have a candidate ZIP, keep it zipped in Downloads or use Warmup -Zip with its full path; SHA-256 is checked. GitHub-authenticated download is supported when nightly.link is unavailable.
+Warmup stages a new isolated runtime, preferring the current Test 16 data and saves, then Test 15 and older runtimes. If the desired save is in a different installed runtime, use `Test16.ps1 Warmup -BaselineRuntime "C:\path\to\runtime"`. Original runtime data is not modified. Verify your selected save in the newly staged copy. If you have a candidate ZIP, keep it zipped in Downloads or use Warmup -Zip with its full path; SHA-256 is checked. GitHub-authenticated download is supported when nightly.link is unavailable.
 
 ## Opening benchmark and optional manual segments
 
