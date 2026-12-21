@@ -1,19 +1,19 @@
 # Pre-release 1.0.1 — final validation and Patrick.exe packaging
 
-Status: RC2 source integration, hardware and desktop package pending. Main may contain this pre-release work; the existing published release must not be replaced or retagged until reviewed.
+Status: final 1.0.1 runtime source integration, hardware and desktop package pending. Main may contain this pre-release work; the existing published release must not be replaced or retagged until reviewed.
 
 ## Evidence and source
 
 - [All Tests 1–16](development-log.md)
-- [RC2 test protocol](../README-TEST16.md) and [engineering review](development-log.md)
-- RC2 build source: 5806dd798f8cc609c9e94d33e8e1f4915ab72b12. Candidate ZIP: Patrick-Test16-Candidate-5806dd79.zip, SHA-256 a5c5665233fb49a3deed5a77829f92e45afcac100e505082fed4a37586682169. Runtime executable SHA-256 9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7.
+- [final 1.0.1 runtime test protocol](../README-TEST16.md) and [engineering review](development-log.md)
+- final 1.0.1 runtime build source: 5806dd798f8cc609c9e94d33e8e1f4915ab72b12. Candidate ZIP: Patrick-Test16-Candidate-5806dd79.zip, SHA-256 a5c5665233fb49a3deed5a77829f92e45afcac100e505082fed4a37586682169. Runtime executable SHA-256 9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7.
 - Future docs-only commits do not change the runtime build pin. A new implementation build needs a new candidate manifest and fresh validation.
 
 ## Hardware acceptance
 
-- [x] RC1 opening benchmark completed for four profiles; Release selected.
-- [x] RC2 native compile/automated checks and candidate SHA confirmed.
-- [ ] RC2 matched opening capture and same-scene Reference if needed.
+- [x] initial 1.0.1 candidate opening benchmark completed for four profiles; Release selected.
+- [x] final 1.0.1 runtime native compile/automated checks and candidate SHA confirmed.
+- [ ] final 1.0.1 runtime matched opening capture and same-scene Reference if needed.
 - [ ] 20–30 minute local-save soak with manual segments.
 - [ ] Visual and stability review (textures, lighting, full shadow mesh, geometry, UI, device loss).
 - [ ] 21+ gameplay FPS, 15+ worst rolling 30s, at least 512 MiB minimum local-budget headroom and zero at/over-budget ticks, or explicit documented experimental exception.
@@ -36,4 +36,4 @@ No final desktop binary is claimed yet. Until the packaging work and real hardwa
 
 ## Final selection (December 20)
 
-The maintainer selected RC2 despite residual VRAM pressure. The [release notes and build procedure](RELEASE-1.0.1.md) supersede the provisional packaging plan. The Windows workflow validates the active launcher and exact pinned bundle; desktop gameplay smoke testing and publishing remain manual.
+The maintainer selected final 1.0.1 runtime despite residual VRAM pressure. The [release notes and build procedure](RELEASE-1.0.1.md) supersede the provisional packaging plan. The Windows workflow validates the active launcher and exact pinned bundle; desktop gameplay smoke testing and publishing remain manual.
