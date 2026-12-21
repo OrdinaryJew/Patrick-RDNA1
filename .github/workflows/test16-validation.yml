@@ -31,23 +31,33 @@ jobs:
           @'
           param($Console,$ShadowMode,$GameExe,$StreamBudget,$CardBudget)
           $values = [ordered]@{}
-          foreach ($key in 'LARP_RESOLUTION','LARP_DRAW_SCALE','LARP_UPSCALER_SCALE','LARP_TEXTURE_DETAIL','LARP_AMBIENT','LARP_AMBIENT_SPECULAR','PATRICK_HEADROOM16','PATRICK_SHARED','PATRICK_SPILL_MB','PATRICK_SOFT_POOL') {
+          foreach ($key in 'LARP_RESOLUTION','LARP_DRAW_SCALE','LARP_UPSCALER_SCALE','LARP_TEXTURE_DETAIL','LARP_AMBIENT','LARP_AMBIENT_SPECULAR','PATRICK_HEADROOM16','PATRICK_FINAL16','PATRICK_SHARED','PATRICK_SPILL_MB','PATRICK_SOFT_POOL') {
               $values[$key] = [Environment]::GetEnvironmentVariable($key,'Process')
           }
           $values | ConvertTo-Json | Set-Content (Join-Path $PSScriptRoot 'fixture-profile.json')
           '@ | Set-Content (Join-Path $root 'Launch-LARP-NoMesh.ps1')
           $env:LARP_DRAW_SCALE = '0.40'
-          foreach ($profile in 'Control','Release','Reserve','Spill','Performance','Trace') {
+          $env:PATRICK_FINAL16 = 'sentinel'
+          foreach ($profile in 'Control','Release','Reference','Reserve','Spill','Performance','Trace') {
               & .\Run-Patrick-Test16.ps1 -RuntimeRoot $root -Tuning $profile
               $v = Get-Content (Join-Path $root 'fixture-profile.json') -Raw | ConvertFrom-Json
               if ($profile -ne 'Performance') {
                   if ($v.LARP_RESOLUTION -ne '1664x936' -or $v.LARP_DRAW_SCALE -or $v.LARP_UPSCALER_SCALE -or $v.LARP_TEXTURE_DETAIL -ne '1') { throw "Quality drift in $profile" }
               } elseif ($v.LARP_RESOLUTION -ne '1280x720') { throw 'Wrong performance resolution' }
               if ($v.LARP_AMBIENT -or $v.LARP_AMBIENT_SPECULAR) { throw 'Lighting overrides leaked' }
-              if ($v.PATRICK_HEADROOM16 -ne [string][int]($profile -in 'Release','Reserve','Trace')) { throw "Wrong reserve switch $profile" }
-              if ($v.PATRICK_SHARED -ne [string][int]($profile -in 'Release','Spill','Performance','Trace')) { throw "Wrong shared switch $profile" }
+              if ($v.PATRICK_HEADROOM16 -ne [string][int]($profile -in 'Release','Reference','Reserve','Trace')) { throw "Wrong reserve switch $profile" }
+              if ($v.PATRICK_SHARED -ne [string][int]($profile -in 'Release','Reference','Spill','Performance','Trace')) { throw "Wrong shared switch $profile" }
+              if ($v.PATRICK_FINAL16 -ne [string][int]($profile -in 'Release','Trace')) { throw "Wrong final RC switch $profile" }
+              if ($env:PATRICK_FINAL16 -ne 'sentinel') { throw 'Final RC environment was not restored' }
               if ((Get-FileHash $settings).Hash -ne $original -or $env:LARP_DRAW_SCALE -ne '0.40') { throw 'Settings or environment were not restored' }
           }
+          # No game is launched: the fixture is deliberately marked stale.
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'patrick-local-fixture'
+          New-Item -ItemType Directory -Force (Join-Path $env:LOCALAPPDATA 'Patrick/Test16') | Out-Null
+          Set-Content (Join-Path $env:LOCALAPPDATA 'Patrick/Test16/current-runtime.txt') $root
+          $blocked = $false
+          try { & .\Test16.ps1 Run } catch { if ($_.Exception.Message -like 'Staged runtime is older*') { $blocked = $true } else { throw } }
+          if (!$blocked) { throw 'Stale candidate was not blocked' }
   policy:
     runs-on: windows-latest
     timeout-minutes: 15
