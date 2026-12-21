@@ -76,11 +76,17 @@ try {
     New-Item -ItemType Directory -Force (Join-Path $bundle 'tools\patches') | Out-Null
     Copy-Item -LiteralPath (Join-Path $root 'tools\patches\test16-release-headroom.txt') -Destination (Join-Path $bundle 'tools\patches')
     Copy-Item -LiteralPath (Join-Path $root 'docs\RELEASE-1.0.1.md') -Destination $bundle
+    # Resolve using the same provider path as the enumerated files (TEMP can be an alias).
+    $bundle = (Get-Item -LiteralPath $bundle).FullName.TrimEnd([char]92,[char]47)
     $entries = [ordered]@{}
     foreach ($f in (Get-ChildItem -LiteralPath $bundle -Recurse -File -Force | Sort-Object FullName)) {
-        $rel = $f.FullName.Substring($bundle.Length+1).Replace('\','/')
+        $rel = $f.FullName.Substring($bundle.Length+1).Replace('\','/').ToLowerInvariant()
         $entries[$rel] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash
     }
+    foreach ($required in @('vodka.exe','sdl3.dll','launch-larp-nomesh.ps1','test16.ps1','run-patrick-test16.ps1','test16-runtime-build.txt','.patrick-test16-v080-candidate','test16-artifact.json')) {
+        if (!$entries.Contains($required)) { throw ('Missing bundle manifest path: ' + $required + '; keys: ' + (($entries.Keys | Select-Object -First 10) -join ', ')) }
+    }
+    Write-Host "Verified manifest with $($entries.Count) runtime files."
     $entries | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $bundle 'bundle-files.json') -Encoding UTF8
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($bundle,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)

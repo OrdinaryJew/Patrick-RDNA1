@@ -19,7 +19,10 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            if (Array.Exists(e.Args, arg => arg == "--verify-runtime")) { Shutdown(1); return; }
+            if (Array.Exists(e.Args, arg => arg == "--verify-runtime")) {
+                try { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Patrick-verify-runtime-error.txt"), ex.ToString()); } catch { }
+                Shutdown(1); return;
+            }
             MessageBox.Show(
                 "Patrick could not prepare its bundled runtime.\n\n" + ex.Message,
                 "Patrick Startup Error",

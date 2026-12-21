@@ -1,11 +1,12 @@
 name: Test 16 launcher and source validation
 on:
   push:
-    branches: [patrick-test16, patrick-1.0.1-final, main]
+    branches: [patrick-test16, patrick-1.0.1-final, patrick-1.0.1-policy, main]
     paths:
       - '*Test16*.ps1'
       - '.github/workflows/test16-validation.yml'
       - 'launcher/**'
+      - 'xtask/src/policy.rs'
   workflow_dispatch:
 permissions:
   contents: read
