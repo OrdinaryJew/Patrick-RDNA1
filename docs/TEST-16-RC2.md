@@ -1,6 +1,6 @@
 # Patrick — second release candidate (Test 16 RC2)
 
-Status: hardware validation pending. Do not merge or tag a stable release until reviewed.
+Status: compiled and pinned; hardware validation pending. Do not merge or tag a stable release until reviewed.
 
 ## Test 16 RC1 hardware evidence
 
@@ -27,7 +27,7 @@ Release has the lowest over-budget tick fraction and best tails, but doesn't mee
 
 ## Merge gate
 
-- [ ] Verified Windows candidate + tests, candidate archive checksum pinned.
+- [x] Verified Windows candidate + tests; [build 50719144857](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50719144857), capture/launcher/source-policy checks passed, candidate archive and executable SHA-256 pinned in `test16-artifact.json`.
 - [ ] Complete matched Release opening; Reference if necessary.
 - [ ] Confirm 1664x936, no material missing textures/UI/lighting, no unexpected device loss.
 - [ ] 20–30 minute free-roam soak, GPU-heavy and VRAM measurements. Check memory pressure in demanding areas.
