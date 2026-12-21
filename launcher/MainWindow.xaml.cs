@@ -200,6 +200,8 @@ public partial class MainWindow : Window
         bool runtimeExists = !string.IsNullOrEmpty(FindVodkaScript()) &&
             File.Exists(Path.Combine(RuntimeInstaller.RuntimeRoot, "vodka.exe"));
 
+        PreloadShadersButton.IsEnabled = gameExists && runtimeExists && (runtimeProcess is null || runtimeProcess.HasExited);
+        RefreshShaderStatus();
         LaunchButton.IsEnabled = gameExists && runtimeExists && (runtimeProcess is null || runtimeProcess.HasExited);
 
         if (!folderSelected)
@@ -287,6 +289,7 @@ public partial class MainWindow : Window
             runtimeProcess = Process.Start(startInfo)
                 ?? throw new InvalidOperationException("Windows could not start Patrick 1.0.1.");
 
+            PreloadShadersButton.IsEnabled = false;
             LaunchButton.IsEnabled = false;
             LaunchButton.Content = "PATRICK STARTING";
             GameStatus.Text = "STARTING PATRICK 1.0.1...";
@@ -482,6 +485,41 @@ public partial class MainWindow : Window
         AnimateContentMargin(targetWidth, 190);
     }
 
+    private string ShaderCache => Path.Combine(RuntimeInstaller.UserDataRoot, "cache-1.0.1-5806dd79");
+    private string ShaderReceipt => Path.Combine(ShaderCache, "patrick-prepared.json");
+    private string ShaderIdentity()
+    {
+        var game = new FileInfo(Path.Combine(selectedGameFolder, GameExecutableName));
+        return game.FullName + "|" + game.Length + "|" + game.LastWriteTimeUtc.Ticks + "|" + settings.ConsoleProfile + "|" + settings.DisplayResolution;
+    }
+    private void RefreshShaderStatus()
+    {
+        try {
+            ShaderStatus.Text = File.Exists(ShaderReceipt) && File.ReadAllText(ShaderReceipt) == ShaderIdentity()
+                ? "Preparation previously completed — rerun to verify cache."
+                : "Full preparation not verified.";
+        } catch { ShaderStatus.Text = "Full preparation not verified."; }
+    }
+    private async void PreloadShaders_Click(object sender, RoutedEventArgs e)
+    {
+        if (runtimeProcess is not null && !runtimeProcess.HasExited) return;
+        try {
+            string identity = ShaderIdentity();
+            if (File.Exists(ShaderReceipt)) File.Delete(ShaderReceipt);
+            var info = new ProcessStartInfo("powershell.exe") { WorkingDirectory = RuntimeInstaller.RuntimeRoot, UseShellExecute = false };
+            foreach (string arg in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(RuntimeInstaller.RuntimeRoot, "Run-Patrick-Test16.ps1"), "-RuntimeRoot", RuntimeInstaller.RuntimeRoot, "-ReleaseUserDataRoot", RuntimeInstaller.UserDataRoot, "-GameExe", Path.Combine(selectedGameFolder, GameExecutableName), "-Console", settings.ConsoleProfile == "Series X" ? "series-x" : "series-s", "-Tuning", settings.DisplayResolution == "1280x720" ? "Performance" : "Release", "-PrepareShaders" }) info.ArgumentList.Add(arg);
+            runtimeProcess = Process.Start(info) ?? throw new InvalidOperationException("Could not start shader preparation.");
+            LaunchButton.IsEnabled = false;
+            PreloadShadersButton.IsEnabled = false;
+            ShaderStatus.Text = "Preparing shaders...";
+            await runtimeProcess.WaitForExitAsync();
+            if (runtimeProcess.ExitCode != 0) throw new InvalidOperationException("Shader preparation failed. Review the console output.");
+            Directory.CreateDirectory(ShaderCache);
+            File.WriteAllText(ShaderReceipt, identity);
+        } catch (Exception ex) { MessageBox.Show(ex.Message, "Shader preparation", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        finally { ValidateGameFolder(); }
+    }
+
     private void GitHub_Click(object sender, RoutedEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo("https://github.com/OrdinaryJew/Patrick-RDNA1") { UseShellExecute = true }); }
@@ -506,6 +544,7 @@ public partial class MainWindow : Window
         ActivityPage.Visibility = Visibility.Collapsed;
         UpdatesPage.Visibility = Visibility.Collapsed;
         page.Visibility = Visibility.Visible;
+        if (page == SettingsPage) RefreshShaderStatus();
         CloseMenu();
     }
 
