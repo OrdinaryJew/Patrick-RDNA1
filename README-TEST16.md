@@ -1,6 +1,6 @@
-# Patrick Test 16 — second release — final validation candidate (RC2)
+# Patrick Test 16 — second release — final validation candidate (final 1.0.1 runtime)
 
-Do not treat a passing Windows build as proof of hardware performance. RC2 is ready to test only after test16-artifact.json pins the successful new candidate. Keep all previous runtimes and ZIPs. Source may be integrated into main as pre-release 1.0.1; do not publish or tag a stable release until the release gate passes.
+Do not treat a passing Windows build as proof of hardware performance. final 1.0.1 runtime is ready to test only after test16-artifact.json pins the successful new candidate. Keep all previous runtimes and ZIPs. Source may be integrated into main as pre-release 1.0.1; do not publish or tag a stable release until the release gate passes.
 
 ## Goal
 
@@ -10,7 +10,7 @@ At 1664 x 936 output (Test 14 Relief), retain the original draw distance, intern
 
 | Profile | Resolution | Changes |
 |---|---|---|
-| Release | 1664x936 | RC2: 1024 MiB predicted headroom goal, bounded to budget/6; earlier retirement and slower recovery, same shared-upload cap and graphics as tested Release |
+| Release | 1664x936 | final 1.0.1 runtime: 1024 MiB predicted headroom goal, bounded to budget/6; earlier retirement and slower recovery, same shared-upload cap and graphics as tested Release |
 | Reference | 1664x936 | Exact prior Test 16 Release memory-policy switches (768 MiB predicted headroom goal, original hysteresis) |
 | Reserve | 1664x936 | Release without shared uploads |
 | Spill | 1664x936 | Shared uploads without Test 16 early reserve or soft pool |
@@ -35,7 +35,7 @@ Warmup stages a new isolated runtime, preferring the current Test 16 data and sa
 
 ## Opening benchmark and optional manual segments
 
-After pulling RC2, download the new pinned candidate ZIP into Downloads (do not extract). Stage the new executable and warm it once even if RC1 already exists:
+After pulling final 1.0.1 runtime, download the new pinned candidate ZIP into Downloads (do not extract). Stage the new executable and warm it once even if initial 1.0.1 candidate already exists:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Test16.ps1 Warmup
@@ -56,4 +56,4 @@ PresentMon arms before the runtime launches. The first 480 seconds from the firs
 
 Exit normally; the launcher collects raw PresentMon data, segment boundaries, per-scene FPS and memory telemetry into one Desktop ZIP. If the helper has not closed, wait, then use Collect. Partial samples are not complete scores. For final validation test Release first, then Reference on a matched route if memory or frame pacing regresses. Control, Reserve and Spill are diagnostic profiles. Trace is diagnostic only; Performance is optional. Run automatically enables this capture mode, and -SaveBenchmark remains an alias for compatibility. Use -ManualCapture to disable automatic collection. Keep OBS off; match the opening route and manual routes across profiles. The default manual duration is 300 seconds; -Seconds changes only that duration, not Opening.
 
-**Release gate:** inspect complete matched segments, compare GPU-heavy FPS and worst sustained 30-second FPS, verify 512 MiB minimum headroom and zero over-budget ticks (or explicitly document an experimental-release exception), confirm lighting/textures, and complete a 20–30 minute soak. Do not publish as stable until hardware testing passes. See [RC2 review](docs/development-log.md).
+**Release gate:** inspect complete matched segments, compare GPU-heavy FPS and worst sustained 30-second FPS, verify 512 MiB minimum headroom and zero over-budget ticks (or explicitly document an experimental-release exception), confirm lighting/textures, and complete a 20–30 minute soak. Do not publish as stable until hardware testing passes. See [final 1.0.1 runtime review](docs/development-log.md).
