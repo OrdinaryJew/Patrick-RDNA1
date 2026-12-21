@@ -147,8 +147,8 @@ if ($Trial) {
     $values.LARP_AIM_VIGNETTE = $null
     $values.LARP_DEPTH_OF_FIELD = $null
     if ($Trial -eq 'Scale') { $values.LARP_RESOLUTION = '1280x720' }
-    if ($Trial -eq 'Focus') { $values.LARP_AIM_VIGNETTE = '0' }
-    if ($Trial -eq 'Depth') { $values.LARP_DEPTH_OF_FIELD = '0' }
+    if ($Trial -eq 'Focus') { $values.LARP_AIM_VIGNETTE = 'off' }
+    if ($Trial -eq 'Depth') { $values.LARP_DEPTH_OF_FIELD = 'off' }
     if ($PrepareShaders) {
         $values.LARP_BENCH_CPU = $null
         $values.LARP_BENCH_CSV = $null

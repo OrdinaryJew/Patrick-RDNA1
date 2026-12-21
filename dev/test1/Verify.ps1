@@ -21,6 +21,15 @@ try {
     if (!(Test-Path "$cache\generated.bin")) { throw 'Preview deleted content' }
     & "$PSScriptRoot\Clear-Caches.ps1" -Delete -Confirm:$false
     if ((Test-Path $cache) -or !(Test-Path $unknown) -or !(Test-Path "$save\slot")) { throw 'Cache scope failed' }
+    $oldRuntime = "$root\Patrick\Test15\0123456789abcdef0123456789abcdef\runtime"
+    [void][IO.Directory]::CreateDirectory("$oldRuntime\cache")
+    'supported' | Set-Content "$oldRuntime\.patrick-test15-v080-candidate" -Encoding Ascii
+    'cache' | Set-Content "$oldRuntime\cache\compiled"
+    'keep' | Set-Content "$oldRuntime\settings.ini"
+    & "$PSScriptRoot\Clear-Caches.ps1" -Delete -Confirm:$false
+    if (!(Test-Path "$oldRuntime\cache")) { throw 'Legacy cleanup requires opt-in' }
+    & "$PSScriptRoot\Clear-Caches.ps1" -IncludeLegacy -Delete -Confirm:$false
+    if ((Test-Path "$oldRuntime\cache") -or !(Test-Path "$oldRuntime\settings.ini")) { throw 'Legacy cleanup scope failed' }
     $runtime = "$root\Runtime"
     [void][IO.Directory]::CreateDirectory($runtime)
     'mock' | Set-Content "$runtime\vodka.exe"
@@ -49,11 +58,13 @@ param($Console,$ShadowMode,$GameExe,$StreamBudget,$CardBudget,$DisplayMode)
     @('utc_ms,frame_us,view_refused_total','500,50000,1','1200,65000,3','6000,90000,15') | Set-Content "$runtime\logs\native.csv"
     'Application,ProcessID,SwapChainAddress,TimeInQPC,MsBetweenPresents,MsGPUBusy,TimeInMs' | Set-Content "$session\continuous.csv"
     1..250 | ForEach-Object { "vodka.exe,1,2,$($_*50),50,46,$($_*50)" } | Add-Content "$session\continuous.csv"
+    @('2026-12-21T09:00:00Z WARN fixture: outside the ', 'host policy') | Set-Content "$runtime\logs\larp-fixture.log"
     & "$PSScriptRoot\Report.ps1" -Run $root -Output "$root\Export"
     if (!(Test-Path "$root\Export.zip") -or (Test-Path "$root\Export\Manual02-200") -or
         !(Test-Path "$root\Export\Manual01-100\scene-summary.csv") -or
         !(Test-Path "$root\Export\Opening-50\scene-summary.csv") -or
         (Import-Csv "$root\Export\event-windows.csv").view_refused_delta -ne 2) { throw 'Capture regression' }
+    if ((Import-Csv "$root\Export\Manual01-100\runtime-warning-summary.csv").HostPolicyRefusal -ne 1) { throw 'Wrapped warning lost' }
     if (Get-ChildItem "$root\Export" -Recurse -Filter slot) { throw 'Save in export' }
 } finally {
     $env:LOCALAPPDATA = $original

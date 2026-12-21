@@ -10,6 +10,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Storage.ps1"
+$Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth") | Where-Object { $_ -eq $Trial }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 $pin = Get-Content "$PSScriptRoot\build.json" -Raw | ConvertFrom-Json
 $patrick = Join-Path $env:LOCALAPPDATA 'Patrick'

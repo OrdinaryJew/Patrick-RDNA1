@@ -82,3 +82,25 @@ function New-TestCache([string]$Name) {
     if ([IO.File]::ReadAllText($stamp) -cne "Patrick-102-T1/$Name") { throw 'Unrecognized cache directory' }
     return $dir
 }
+
+# Older test builds used per-install GUIDs. Never follow current-runtime.txt.
+function Get-LegacyCaches {
+    foreach ($number in 8..16) {
+        $parent = Join-Path $env:LOCALAPPDATA "Patrick\Test$number"
+        if (!(Test-Path -LiteralPath $parent)) { continue }
+        Assert-PlainPath $parent
+        foreach ($install in (Get-ChildItem -LiteralPath $parent -Directory -Force)) {
+            if ($install.Name -notmatch '^[0-9a-f]{32}$') { continue }
+            $runtime = Join-Path $install.FullName 'runtime'
+            $marker = Join-Path $runtime ".patrick-test$number-v080-candidate"
+            $cache = Join-Path $runtime 'cache'
+            Assert-PlainPath $marker
+            if (!(Test-Path -LiteralPath $marker -PathType Leaf) -or
+                [IO.File]::ReadAllText($marker).Trim() -cne 'supported' -or
+                !(Test-Path -LiteralPath $cache -PathType Container)) { continue }
+            $files = @(Get-PlainFiles $cache)
+            $bytes = ($files | Measure-Object -Property Length -Sum).Sum
+            [pscustomobject]@{Path=$cache; Files=$files.Count; MiB=[math]::Round($bytes/1MB,2)}
+        }
+    }
+}

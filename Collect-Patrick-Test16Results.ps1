@@ -30,7 +30,8 @@ foreach ($log in (Get-ChildItem -LiteralPath $folder -Filter 'larp-*.log' -File)
         if ($line -match '\b(?:panicked at|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|device lost)\b') { $warningCounts.PanicOrDeviceLoss++ }
         if ($line -match '^\d{4}-\d\d-\d\dT\S+\s+ERROR\s') { $warningCounts.Error++; continue }
         if ($line -notmatch '^\d{4}-\d\d-\d\dT\S+\s+WARN\s') { continue }
-        $key = switch -Regex ($line) {
+        # Windows PowerShell wraps native stderr. A folded line can have two spaces.
+        $key = switch -Regex ($line -replace '\s+', ' ') {
             'descriptor capacity|host view heap: title slots' { 'DescriptorCapacity'; break }
             'unordered buffer view:|buffer view: not on' { 'InvalidBufferView'; break }
             'host ray tracing:' { 'RayTracingCapability'; break }
