@@ -1,6 +1,6 @@
 # Patrick Test 16 — second release — final validation candidate (RC2)
 
-Do not treat a passing Windows build as proof of hardware performance. RC2 is ready to test only after test16-artifact.json pins the successful new candidate. Keep all previous runtimes and ZIPs. Do not merge into main until the release gate passes.
+Do not treat a passing Windows build as proof of hardware performance. RC2 is ready to test only after test16-artifact.json pins the successful new candidate. Keep all previous runtimes and ZIPs. Source may be integrated into main as pre-release 1.0.1; do not publish or tag a stable release until the release gate passes.
 
 ## Goal
 
