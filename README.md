@@ -1,10 +1,10 @@
 # Patrick-RDNA1
 
-## Pre-release 1.0.1 — Test 16 RC2
+## Patrick 1.0.1 — Test 16 RC2 release candidate
 
 **[Current validation instructions](README-TEST16.md)** · [Full benchmark history](docs/benchmarks/2026-12-20-pre-release-1.0.1.md) · [Release gate](docs/PRE-RELEASE-1.0.1.md) · [RC2 review](docs/TEST-16-RC2.md)
 
-Test 16 returns to the Test 14 Relief resolution (1664 × 936), keeping the original visual baseline and improving memory admission policy. RC1 Release reached 22.61 FPS across the opening, 18.86 GPU-heavy FPS, and 14.87 FPS in its worst 30 seconds. It still exceeded its dynamic VRAM budget. RC2 is a **pre-release source candidate**, not a proven hardware pass or a published stable release. The final Patrick.exe package requires independent verification against RC2.
+Test 16 returns to the Test 14 Relief resolution (1664 × 936), keeping the original visual baseline and improving memory admission policy. RC1 Release reached 22.61 FPS across the opening, 18.86 GPU-heavy FPS, and 14.87 FPS in its worst 30 seconds. It still exceeded its dynamic VRAM budget. RC2 completed the opening at 22.53 FPS with improved budget-pressure frequency (5.83% versus 9.12% in RC1). The maintainer selected it for **experimental release 1.0.1**, despite remaining memory and frame-pacing limitations. [Build Patrick.exe and publish checklist](docs/RELEASE-1.0.1.md). The desktop package still requires its own smoke test; no release is published automatically.
 
 Patrick-RDNA1 is an experimental RDNA1-focused derivative built substantially on **VODKA NoMesh** (now continued as **Vodka Legacy**), which itself builds on **VODKA** and **LARP**. The NoMesh legacy-GPU compatibility work was created and is maintained by **cgz12345**. Patrick incorporates and packages this community work; it is not a from-scratch implementation of the compatibility runtime or mesh-shader emulation. It is not a from-scratch implementation of an Xbox Series compatibility layer. Most of the underlying runtime, graphics, shader-translation, and compatibility work was created by the upstream developers and contributors credited below.
 
@@ -147,5 +147,5 @@ The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/ac
 - Run RC2 Release at 1664×936; compare Reference if needed. Automatic 480-second opening plus optional 300-second segments with Ctrl+Shift+1 and cancellation with Ctrl+Shift+0.
 - Require ≥21 gameplay FPS, ≥15 worst rolling 30s FPS, ≥512 MiB minimum local-budget headroom and zero at/over-budget ticks, with a 20–30 minute soak and visual review. A documented experimental exception requires explicit approval.
 - Verify the final Patrick.exe embeds/uses the exact accepted candidate, preserves local data, and reproduces the tested runtime policy. The historical legacy launcher and retired Victory workflow are not release candidates.
-- No stable tag or release until final review. Preserve upstream credits and the asset policy.
+- The maintainer approved an experimental exception for RC2; publish only after final desktop smoke test. Preserve upstream credits and the asset policy.
 
