@@ -2,6 +2,10 @@
 
 This log records development work and experiment outcomes that are supported by repository history, user-provided test results, and benchmark reports. It distinguishes source changes, automated validation, installation, gameplay, and measured results. A planned experiment is not a completed test; a successful build is not a gameplay pass.
 
+## Reference hardware
+
+RX 5500 XT 8 GB, Ryzen 5 3600, 32 GB DDR4, AMD driver 32.0.21045.35002, Series S profile. Dynamic DXGI budget is below nominal capacity.
+
 ## Project development principles
 
 - Patrick packages and integrates upstream projects; inherited runtime and compatibility work remains credited to its authors.
@@ -131,6 +135,10 @@ All four approximately 480 s, exit 0, no reported fatal/device-loss error. Seque
 
 RC2 strengthens bounded predicted reserve (1024 MiB, capped at one-sixth of budget), earlier fence/reference-safe retirement and slower recovery. Reference retains RC1 policy. Shared-upload ceiling remains 768 MiB. Candidate Windows build and source validation passed; subsequently hardware-tested as described below. Candidate source 5806dd798f8cc609c9e94d33e8e1f4915ab72b12; ZIP SHA256 a5c5665233fb49a3deed5a77829f92e45afcac100e505082fed4a37586682169; runtime exe SHA256 9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7.
 
+
+## Additional historical measurements
+
+Test 2 shared GPU memory approximately 1,912 MiB. Test 3 hitch sample: 133.1 ms frame interval, 61.8 ms present. Test 4 P99 117.92 ms. Test 5 median 52.49 ms, P99 99.58 ms. Test 6 run 2: 7,965 frames, excluding first minute approximately 15.6 FPS, median rate 16.8 FPS, P95 99.6 ms, P99 119.0 ms. Test 7 shared memory approximately 1,894 MiB. Test 8 automated build: 3,384 passed, 0 failed, 79 ignored; shader verification passed; 16 codegen units, LTO disabled. Test 8 is historical only.
 
 ## RC2 final hardware evidence
 
