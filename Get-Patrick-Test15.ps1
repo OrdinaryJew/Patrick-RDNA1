@@ -14,12 +14,15 @@ if ($Package -eq 'Candidate') {
     $prefix = $record.commit.Substring(0,8)
     $name = "Patrick-Test15-Candidate-$prefix.zip"
     $sha = $record.sha256
-    $url = "https://nightly.link/OrdinaryJew/Patrick-RDNA1/actions/artifacts/$($record.artifact).zip"
+    $urls = @(
+        "https://github.com/OrdinaryJew/Patrick-RDNA1/releases/download/patrick-test15-$prefix/$name"
+        "https://nightly.link/OrdinaryJew/Patrick-RDNA1/actions/artifacts/$($record.artifact).zip"
+    )
     $pattern = "Patrick-Test15-Candidate-$prefix*.zip"
 } else {
     $name = 'PresentMon-2.6.0-x64.exe'
     $sha = 'b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af'
-    $url = "https://github.com/GameTechDev/PresentMon/releases/download/v2.6.0/$name"
+    $urls = @("https://github.com/GameTechDev/PresentMon/releases/download/v2.6.0/$name")
     $pattern = $name
 }
 function Test-PatrickPackage([string]$Path) {
@@ -40,9 +43,23 @@ try {
     if ($existing) {
         Copy-Item -LiteralPath $existing.FullName -Destination $temp
     } else {
-        Write-Host "Fetching $name from $url"
-        & "$env:SystemRoot\System32\curl.exe" -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 240 --retry 2 --output $temp $url
-        if ($LASTEXITCODE -ne 0) { throw "Could not fetch $name. Check the connection and artifact availability. Existing runtimes were left intact." }
+        $downloaded = $false
+        foreach ($url in $urls) {
+            if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
+            Write-Host "Fetching $name from $url"
+            & "$env:SystemRoot\System32\curl.exe" -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 240 --retry 2 --output $temp $url
+            if ($LASTEXITCODE -eq 0 -and (Test-PatrickPackage $temp)) {
+                $downloaded = $true
+                break
+            }
+            Write-Warning "Download unavailable or SHA-256 mismatch; trying another source if available."
+        }
+        if (!$downloaded) {
+            if ($Package -eq 'Candidate') {
+                throw "Could not fetch a verified $name. Sign into GitHub and download https://github.com/OrdinaryJew/Patrick-RDNA1/actions/artifacts/$($record.artifact) into Downloads, or pass its path with Warmup -Zip. Existing runtimes were left intact."
+            }
+            throw "Could not fetch a verified $name. Existing runtimes were left intact."
+        }
     }
     if (-not (Test-PatrickPackage $temp)) { throw "$name failed SHA-256 verification. Stopping." }
     Move-Item -LiteralPath $temp -Destination $dest -Force
