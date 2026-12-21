@@ -4,6 +4,12 @@ Terminology: the initial 1.0.1 candidate was historically called Release Candida
 
 This log records development work and experiment outcomes that are supported by repository history, user-provided test results, and benchmark reports. It distinguishes source changes, automated validation, installation, gameplay, and measured results. A planned experiment is not a completed test; a successful build is not a gameplay pass.
 
+## Project goal — December 21, 2026
+
+Patrick aims to match Xbox Series S visual quality and gameplay performance on RDNA1. The target is 30 rendered FPS in typical gameplay. Compare image detail, lighting, shadows and motion stability against console footage from matching scenes. Report driving and combat separately, including sustained lows and frame times. Exclude startup and generated frames from the gameplay average.
+
+Patrick 1.0.1 remains the baseline. The Series S profile name alone does not establish parity. For a resolution comparison, keep the Release settings fixed and vary only the resolution on the same saved route. The existing 720p Performance preset also changes draw and upscaler scales, texture detail, ambient shading and memory policy.
+
 ## Reference hardware
 
 RX 5500 XT 8 GB, Ryzen 5 3600, 32 GB DDR4, AMD driver 32.0.21045.35002, Series S profile. Dynamic DXGI budget is below nominal capacity.

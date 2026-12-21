@@ -1,10 +1,10 @@
 # Patrick-RDNA1
 
-Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh / Vodka Legacy. Our long-term goal is Xbox Series X-equivalent visual quality on RDNA1 hardware, with improved rendering accuracy, performance and memory efficiency. This goal has not yet been achieved.
+Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh / Vodka Legacy. **Our goal is to match Xbox Series S visual quality and gameplay performance on AMD RDNA1 hardware.** We aim for 30 rendered FPS during typical gameplay, with comparable image detail and smooth frame pacing during driving and combat. Patrick 1.0.1 has yet to reach that goal.
 
 ## Patrick 1.0.1
 
-Final Test 16 results on an RX 5500 XT 8 GB, Ryzen 5 3600 and 32 GB RAM, Release preset at 1664 × 936 (Series S). The maintainer observed **approximately 12–13 FPS while driving in free roam**. The measured later five-minute windows and memory results are below.
+Final Test 16 results on an RX 5500 XT 8 GB, Ryzen 5 3600 and 32 GB RAM, Release preset at 1664 × 936 (Patrick’s Series S profile). The maintainer observed **approximately 12–13 FPS while driving in free roam**. The measured later five-minute windows and memory results are below.
 
 | Benchmark | Opening scenes | Free roam (driving) |
 |---|---:|---:|
