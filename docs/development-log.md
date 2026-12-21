@@ -286,3 +286,74 @@ Independent raw PresentMon recalculation confirms whole-capture rates of 22.53 a
 - Added Windows regression fixtures for both output pipes, success/error exit codes, and versioned/legacy log names. Final desktop CI and a maintainer smoke test are required before publication. No native runtime, shader replacement pack, game profile or memory policy changes.
 
 **Automated results:** [Desktop package validation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50742435917) and [profile/source policy validation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50742436032) passed on launcher commit `a8e66b6756e712f84f7c0fd27f4b1b28bcc55c96`. PowerShell syntax, versioned log paths/collisions, WPF compilation, hidden worker stdout/stderr and exit codes, pinned runtime packaging, two installer launches and checksum passed. [Inherited Victory CI](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50742435905) still fails strict Clippy with 10 diagnostics in the unbundled GPU crate; later tests are skipped. Real GPU shader preparation and the interactive ZIP-export smoke test still require the maintainer; the earlier hardware benchmark figures are unchanged.
+
+
+## December 21 — final release benchmark summary and maintainer sign-off
+
+Maintainer confirms the final launcher changes work. The last code changes were launcher-only; these benchmarks use the identical pinned native runtime, not a new GPU test after the final launcher polish. Rechecked both original ZIPs: `Patrick-Test16-Results-20261220-224852-653-Release.zip` (opening scenes) and `Patrick-Test16-Results-20261221-010324-682-Release.zip` (restored-save driving; recorder labels it Opening). Both have the same runtime executable SHA-256 and complete PresentMon spans. Retain the raw ZIPs privately.
+
+### Final Test 16 / Patrick 1.0.1 benchmarks
+
+**Test system:** AMD Radeon RX 5500 XT (8 GB VRAM), Ryzen 5 3600, 32 GB DDR4, Windows 11, AMD driver 32.0.21045.35002. Both runs used the final release runtime (5806dd79), Series S profile, Indexed mesh, Release preset at **1664 × 936**. The second run loaded a restored save and the maintainer drove around in free roam.
+
+**In-game driving experience: approximately 12–13 FPS on the maintainer's system**, as observed during driving. PresentMon's measured later five-minute average was 14.60 FPS; this includes variable workloads and is not a driving-only average.
+
+#### Frame rate and frame pacing
+
+| Metric | Opening scenes | Free roam — driving from restored save |
+|---|---:|---:|
+| Observed average FPS while driving (maintainer estimate) | Not applicable | **~12–13 FPS** |
+| Average FPS (later 5 minutes) | **18.51** | **14.60** |
+| Worst sustained FPS (30-second average) | 13.53 | 13.03 |
+| Best sustained FPS (30-second average) | 25.37 | 16.07 |
+| High-demand FPS (GPU-heavy windows) | 18.01 | 14.52 |
+| Lowest / highest one-second FPS (later 5 minutes) | 10 / 30 | 7 / 30 |
+| Whole 8-minute average, including low-activity startup | 22.53 | 19.80 |
+| 95th-percentile frame time (later 5 minutes; lower is better) | 77.54 ms | 86.05 ms |
+| 99th-percentile frame time (later 5 minutes) | 93.55 ms | 94.69 ms |
+| Frames taking over 100 ms (whole capture) | 45 | 30 |
+| Capture duration | 479.74 s | 479.49 s |
+
+The first three minutes had low GPU activity and inflated the whole-capture FPS; use the later five-minute figures for a representative gameplay proxy and the observed driving figure for the maintainer's driving experience. Worst/best sustained FPS use rolling 30-second present counts in the later five minutes, not instantaneous FPS. High-demand FPS is the average in complete 10-second windows with GPU busy above 80% (28 opening windows; 29 free-roam windows), not a separately timed demanding scene. Scene boundaries are inferred from telemetry; no matching video/scene markers were supplied.
+
+#### VRAM and system memory
+
+| Metric | Opening scenes | Free roam — driving from restored save |
+|---|---:|---:|
+| Average local VRAM usage (later 5 minutes; sampled estimate) | 5,779 MiB (5.64 GiB) | 5,317 MiB (5.19 GiB) |
+| Peak local VRAM usage (whole capture) | 6,433 MiB (6.28 GiB) | 5,628 MiB (5.50 GiB) |
+| Reported local VRAM budget range | 6,185–7,383 MiB | 5,962–7,383 MiB |
+| Worst VRAM budget headroom (negative = over budget) | **−244 MiB** | **+334 MiB** |
+| VRAM at/over budget (whole capture) | 5.83% | **0%** |
+| VRAM at/over budget (later 5 minutes) | 11.29% | **0%** |
+| Below 512 MiB VRAM headroom (whole capture) | 21.27% | 6.41% |
+| Below 512 MiB VRAM headroom (later 5 minutes) | 40.89% | 13.26% |
+| Peak reported non-local GPU memory | 1,668 MiB | 1,529 MiB |
+| Minimum available system RAM | 9,726 MiB | 7,790 MiB |
+| Estimated peak system-wide RAM in use | 22.43 GiB | 24.32 GiB |
+| Minimum system commit headroom | 8,512 MiB | 7,798 MiB |
+| Memory telemetry coverage | 476.37 s / 10,680 ticks | 476.38 s / 9,420 ticks |
+| Logged runtime errors / panic or device loss | 0 / 0 | 0 / 0 |
+
+Memory values are from complete sampled intervals within the capture. The later-window VRAM averages are duration-weighted estimates from interval-end local-usage samples, not full per-frame VRAM measurements. Budget can change during play; peak usage and minimum budget need not occur together. Headroom is the interval minimum rather than an endpoint; percentages use telemetry ticks, not elapsed time. Non-local GPU memory is not dedicated VRAM; available system RAM and commit room are system-wide figures, not the game's private RAM usage. Estimated peak RAM in use subtracts minimum available RAM from the reported total physical RAM (32,693 MiB).
+
+The free-roam run stayed under the reported GPU budget, but opening scenes still exceeded it and neither workload consistently met the 512 MiB headroom target. The scenes differ, so these are not a controlled A/B performance or memory comparison. Compatibility warnings remain despite no recorded fatal errors. Results are specific to this hardware and build; there is no FPS or stability guarantee.
+
+#### Additional diagnostic measurements
+
+| Metric (whole capture) | Opening scenes | Free roam driving |
+|---|---:|---:|
+| Presents recorded | 10,817 | 9,493 |
+| Whole-capture P95 / P99 frame time | 72.21 / 86.91 ms | 82.62 / 92.94 ms |
+| Whole-capture lowest / highest one-second FPS (includes startup) | 3 / 31 | 4 / 30 |
+| Peak sampled local pool size | 3,751 MiB | 2,694 MiB |
+| Peak sampled geometry | 1,220 MiB | 775 MiB |
+| Peak sampled streamed | 1,364 MiB | 986 MiB |
+| Peak sampled texture | 987 MiB | 926 MiB |
+| Peak sampled alias pool | 1,148 MiB | 1,184 MiB |
+| Peak sampled copies | 566 MiB | 504 MiB |
+| Peak adaptive extra reserve | 1,024 MiB | 718 MiB |
+| Reported paging failures (max counter) | 0 | 0 |
+| Reported pool refusals (max counter) | 0 | 0 |
+
+The individual allocation peaks may overlap or occur at different times; do not sum them as total GPU memory. FPS recalculated from counts and summed present intervals in elapsed-time window 180–480 s; 1-second bins use complete seconds relative to the first recorded present, and rolling 30-second extrema include only complete later-window seconds. P95/P99 use the nearest-rank frame interval. For memory, include only intervals fully contained in the relevant window with positive tick count and duration, calculate peak from PeakMiB, minimum from LowMiB, percentages from tick counters, and estimate later local usage from LocalMiB weighted by IntervalMs. The reported ~12–13 FPS remains a maintainer estimate specific to driving; it is not substituted for a measured PresentMon mean. All numbers and interpretation above supersede the less detailed public benchmark summary; historical test results are retained.

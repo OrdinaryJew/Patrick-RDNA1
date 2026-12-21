@@ -4,7 +4,18 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## Patrick 1.0.1
 
-Patrick 1.0.1 measured 18.51 FPS in the later opening-sequence window and 14.60 FPS in the sustained restored-save free-roam window (minutes 4–8, 1664 × 936, RX 5500 XT). These are gameplay proxies, not a general performance guarantee. See the development log for complete capture and memory metrics.
+Final Test 16 results on an RX 5500 XT 8 GB, Ryzen 5 3600 and 32 GB RAM, Release preset at 1664 × 936 (Series S). The maintainer observed **approximately 12–13 FPS while driving in free roam**. The measured later five-minute windows and memory results are below.
+
+| Benchmark | Opening scenes | Free roam (driving) |
+|---|---:|---:|
+| Average FPS (later 5 minutes) | 18.51 | 14.60 |
+| Worst / best sustained FPS (30 seconds) | 13.53 / 25.37 | 13.03 / 16.07 |
+| High-demand FPS (GPU-heavy windows) | 18.01 | 14.52 |
+| Peak local VRAM | 6,433 MiB | 5,628 MiB |
+| Worst VRAM budget headroom | −244 MiB | +334 MiB |
+| At/over VRAM budget (whole capture) | 5.83% | 0% |
+
+Startup activity inflates whole-capture FPS; the measured later-window average is a proxy, not an exact driving-only average. These separate workloads are not a controlled A/B comparison or a performance guarantee. The [full release benchmarks](docs/RELEASE-1.0.1-DRAFT.md) include the full memory and frame-time breakdown, and the [development log](docs/development-log.md) documents methodology.
 
 [Releases](https://github.com/OrdinaryJew/Patrick-RDNA1/releases) · [Build and release instructions](docs/RELEASE-1.0.1.md)
 

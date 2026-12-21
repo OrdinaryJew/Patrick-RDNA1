@@ -2,11 +2,11 @@
 
 Runtime selected: Test 16 final 1.0.1 runtime, source build 5806dd798f8cc609c9e94d33e8e1f4915ab72b12. No changes to the tested runtime binary. final 1.0.1 runtime was chosen by the maintainer after testing rather than delaying release for further memory experiments.
 
-## Results (RX 5500 XT 8 GB, matched opening protocol)
+## Historical candidate comparison (RX 5500 XT 8 GB, matched opening protocol)
 
 | Metric | initial 1.0.1 candidate | final 1.0.1 runtime |
 |---|---:|---:|
-| Opening presents FPS | 22.61 | 22.53 |
+| Whole-capture opening FPS (includes startup) | 22.61 | 22.53 |
 | GPU-heavy FPS | 18.86 | 18.01 |
 | Worst sustained 30s FPS | 14.87 | 13.53 |
 | P95 frame interval ms | 68.56 | 72.21 |
@@ -15,7 +15,11 @@ Runtime selected: Test 16 final 1.0.1 runtime, source build 5806dd798f8cc609c9e9
 | At/over budget ticks | 9.12% | 5.83% |
 | Below 512 MiB ticks | 25.12% | 21.27% |
 
-final 1.0.1 runtime opening complete (479.74s, 10,817 presents, 10,680 memory samples, 476.37s covered). Zero ERROR or panic/device-loss lines in collected runtime warning summary; compatibility warnings remain. The full target (21 gameplay FPS, 15 demanding FPS, 512 MiB headroom, zero over-budget ticks) was not met. This is an explicit experimental-release exception, not a memory fix or guarantee of stability. The maintainer verified a previous 1.0.1 desktop build in gameplay and restored-save free roam. The final launcher-only patch requires a fresh launcher smoke test; a 20–30 minute save soak and independent hardware configurations remain unverified. Whole opening averages include opening menus; do not conflate with steady gameplay. 720p and Series X options are experimental.
+final 1.0.1 runtime opening complete (479.74s, 10,817 presents, 10,680 memory samples, 476.37s covered). Zero ERROR or panic/device-loss lines in collected runtime warning summary; compatibility warnings remain. The full target (21 gameplay FPS, 15 demanding FPS, 512 MiB headroom, zero over-budget ticks) was not met. This is an explicit experimental-release exception, not a memory fix or guarantee of stability. The maintainer verified a previous 1.0.1 desktop build in gameplay and restored-save free roam. The maintainer confirmed the final launcher-only patch works; a 20–30 minute save soak and independent hardware configurations remain unverified. Whole opening averages include opening menus; do not conflate with steady gameplay. 720p and Series X options are experimental.
+
+## Final release benchmarks
+
+See the [final release draft](RELEASE-1.0.1-DRAFT.md) for the complete, clearly labeled opening-scenes and restored-save driving benchmark tables, and the [development log](development-log.md) for reproducible measurement details. In summary: opening scenes averaged 18.51 FPS in minutes 4–8; free roam averaged 14.60 FPS in that same elapsed window, with an observed driving average of approximately 12–13 FPS reported by the maintainer. Worst/best sustained 30-second FPS were 13.53/25.37 in opening and 13.03/16.07 in free roam. Free roam had zero at/over-budget VRAM ticks; opening had 5.83% over/at budget. The tested runtime was unchanged by the final launcher polish.
 
 ## Build on Windows
 
@@ -36,7 +40,7 @@ Local output: Patrick.exe, Patrick.exe.sha256 (maintainer integrity record), REL
 
 ## Automated package verification
 
-**Final launcher patch:** [Windows desktop package validation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50742435917) and [profile/source policy checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50742436032) passed at commit `a8e66b6756e712f84f7c0fd27f4b1b28bcc55c96`. Windows PowerShell parsing, log naming/collision fixtures, WPF compilation, the hidden shader worker success/error fixtures, pinned archive verification, publish, clean installation, second launch and final EXE checksum all passed. The [inherited strict CI](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50742435905) failed in the unbundled Victory GPU crate on 10 Clippy diagnostics; later workspace tests were skipped. The remaining release gate is the maintainer's real GPU/interactive smoke test of the final rebuilt launcher.
+**Final launcher patch:** [Windows desktop package validation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50742435917) and [profile/source policy checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50742436032) passed at commit `a8e66b6756e712f84f7c0fd27f4b1b28bcc55c96`. Windows PowerShell parsing, log naming/collision fixtures, WPF compilation, the hidden shader worker success/error fixtures, pinned archive verification, publish, clean installation, second launch and final EXE checksum all passed. The [inherited strict CI](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50742435905) failed in the unbundled Victory GPU crate on 10 Clippy diagnostics; later workspace tests were skipped. The maintainer subsequently reports that the final rebuilt launcher works; the benchmark evidence comes from the same pinned runtime tested before the launcher-only polish.
 
 The corrected [Windows package validation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50725840524) downloaded and verified both archives, compiled the active WPF project, published Patrick.exe, checked the clean install and second launch without game files, and verified the final EXE checksum. [Profile fixture checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50725166038) passed for all runtime profiles and persistent settings. The inherited, unbundled Victory workspace's strict CI reported further unrelated Clippy diagnostics (including raw pointer API and enum-size issues); it remains a separate outstanding maintenance task. Do not treat the desktop validation as actual GPU gameplay testing.
 
