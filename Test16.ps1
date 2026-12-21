@@ -12,7 +12,7 @@ param(
     [switch]$Route,
     [switch]$Marked,
     [ValidateSet('Indoor','FreeRoam','Demanding')][string]$Scene,
-    [ValidateRange(30,600)][int]$Seconds=120,
+    [ValidateRange(30,600)][int]$Seconds=300,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
     [ValidateSet('Release','Reserve','Spill','Control','Performance','Trace')][string]$Tuning = 'Release'
 )
@@ -58,6 +58,7 @@ if ($Action -eq 'Collect') {
         if (Test-Path (Join-Path $session 'markers.csv')) {
             New-Item -ItemType Directory -Force $output | Out-Null
             Copy-Item (Join-Path $session '*.csv') $output
+            Copy-Item (Join-Path $session 'presentmon-stderr.txt') $output -ErrorAction SilentlyContinue
             & (Join-Path $PSScriptRoot 'Mark-Patrick-Test16.ps1') -Session $session -Split
             if (!(Get-ChildItem $session -Directory)) {
                 Copy-Item (Join-Path $runtime 'logs') $output -Recurse -ErrorAction SilentlyContinue
@@ -131,8 +132,8 @@ New-Item -ItemType Directory -Force -Path $logs | Out-Null
 @("Tuning=$Tuning","MeshMode=$MeshMode","LaunchUTC=$([datetime]::UtcNow.ToString('o'))") | Set-Content $active
 $launch = Join-Path $PSScriptRoot 'Run-Patrick-Test16.ps1'
 $params = @{RuntimeRoot=$runtime; GameExe=$GameExe; MeshMode=$MeshMode; Tuning=$Tuning}
-if ($Action -eq 'Run' -and $SaveBenchmark) {
-    if ($ManualCapture) { throw 'Select SaveBenchmark or ManualCapture, not both.' }
+if ($SaveBenchmark -and $ManualCapture) { throw 'Select automatic capture or ManualCapture, not both.' }
+if ($Action -eq 'Run' -and !$ManualCapture) {
     if (Get-Process -Name vodka -ErrorAction SilentlyContinue) { throw 'Close other runtime instances.' }
     $PresentMon = & (Join-Path $PSScriptRoot 'Get-Patrick-Test16.ps1') -Package PresentMon -LocalFile $PresentMon
     $watch = Join-Path $PSScriptRoot 'Watch-Patrick-Test16.ps1'
@@ -141,10 +142,15 @@ if ($Action -eq 'Run' -and $SaveBenchmark) {
         '-PresentMon',('"' + $PresentMon + '"'),'-Seconds',[string]$Seconds)
     $worker = Start-Process powershell.exe -ArgumentList $arguments -PassThru
     try {
+        $ready = Join-Path $session 'capture-ready.txt'
+        $timer=[Diagnostics.Stopwatch]::StartNew()
+        while (!(Test-Path $ready) -and !$worker.HasExited -and $timer.Elapsed.TotalSeconds -lt 25) { Start-Sleep -Milliseconds 100 }
+        if (!(Test-Path $ready) -or $worker.HasExited) { throw 'PresentMon helper failed to arm; game was not launched.' }
         & $launch @params
     } finally {
         Get-Process -Name vodka -ErrorAction SilentlyContinue |
             Where-Object { $_.Path -eq (Join-Path $runtime 'vodka.exe') } | Wait-Process -ErrorAction SilentlyContinue
+        if (!$worker.HasExited -and (Test-Path $session)) { Set-Content (Join-Path $session 'capture-stop.txt') 'Stop' }
         if (!$worker.WaitForExit(15000)) {
             Write-Warning 'Capture helper has not finished. Use Collect once its window closes.'
         } else {
@@ -160,59 +166,3 @@ if ($Action -ne 'Run' -or $ManualCapture) {
     return
 }
 
-# Arm before the blocking launcher. Use a private ETW session so cleanup
-# cannot stop another application's capture.
-$trace = 'Patrick16-' + [guid]::NewGuid().ToString('N')
-$diag = Join-Path $runtime 'presentmon-stderr.txt'
-$pm = $null
-$ready = $false
-$finished = $false
-$forced = $false
-$PresentMon = & (Join-Path $PSScriptRoot 'Get-Patrick-Test16.ps1') -Package PresentMon -LocalFile $PresentMon
-@('Automatic=True','Route=False',"Session=$trace","CaptureStartUTC=$([datetime]::UtcNow.ToString('o'))") | Set-Content $clock
-try {
-    $pm = Start-Process -FilePath $PresentMon -ArgumentList @(
-        '--process_name','vodka.exe','--output_file',('"' + $csv + '"'),
-        '--session_name',$trace,'--no_console_stats','--terminate_on_proc_exit'
-    ) -NoNewWindow -PassThru -RedirectStandardError $diag
-    $timeout = [Diagnostics.Stopwatch]::StartNew()
-    while (!$pm.HasExited -and $timeout.Elapsed.TotalSeconds -lt 15) {
-        & "$env:SystemRoot\System32\logman.exe" query $trace -ets *> $null
-        if ($LASTEXITCODE -eq 0) {
-            Start-Sleep -Milliseconds 250
-            $ready = !$pm.HasExited
-            break
-        }
-        Start-Sleep -Milliseconds 150
-    }
-    if (!$ready) {
-        throw "PresentMon did not start. Check $diag and try running PowerShell as administrator."
-    }
-    Write-Host 'PresentMon ready. Play normally and exit the game to save results.' -ForegroundColor Green
-    $global:LASTEXITCODE = 0
-    & $launch @params
-    $finished = $true
-} finally {
-    # Also handle a launcher which returns with the staged child still running.
-    if ($ready) {
-        Get-Process -Name vodka -ErrorAction SilentlyContinue |
-            Where-Object { $_.Path -eq (Join-Path $runtime 'vodka.exe') } | Wait-Process -ErrorAction SilentlyContinue
-    }
-    if ($pm) {
-        if (!$pm.WaitForExit(3000)) {
-            # Launch failed before a target appeared, or no exit event arrived.
-            & $PresentMon --session_name $trace --terminate_existing_session | Out-Null
-            if (!$pm.WaitForExit(7000)) {
-                $forced = $true
-                $pm.Kill()
-            }
-        }
-        $pm.WaitForExit()
-        "PresentMonExit=$($pm.ExitCode)" | Add-Content $clock
-        if ($forced -or $pm.ExitCode -ne 0) { Write-Warning 'PresentMon stopped abnormally. Check the raw data.' }
-        $pm.Dispose()
-    }
-    @("CaptureEndUTC=$([datetime]::UtcNow.ToString('o'))","Ready=$ready","LauncherCompleted=$finished","ForcedStop=$forced") | Add-Content $clock
-    Write-Host 'Saving Test 16 results to the Desktop. Leave this window open until the ZIP is ready.'
-    & (Join-Path $PSScriptRoot 'Collect-Patrick-Test16Results.ps1') -RuntimeRoot $runtime -PresentMonCsv $csv
-}
