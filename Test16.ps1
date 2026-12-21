@@ -9,6 +9,10 @@ param(
     [switch]$ManualCapture,
     [switch]$SaveBenchmark,
     [string]$BaselineRuntime,
+    [string]$InstalledRuntime,
+    [string]$ReleaseUserDataRoot,
+    [ValidateSet('series-s','series-x')][string]$Console = 'series-s',
+    [ValidateSet('borderless','windowed')][string]$DisplayMode,
     [switch]$Route,
     [switch]$Marked,
     [ValidateSet('Indoor','FreeRoam','Demanding')][string]$Scene,
@@ -21,6 +25,7 @@ $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
 $homeDir = Join-Path $env:LOCALAPPDATA 'Patrick\Test16'
 $pointer = Join-Path $homeDir 'current-runtime.txt'
+if ($InstalledRuntime -and (!$ReleaseUserDataRoot -or $Action -eq 'Warmup')) { throw 'Use the installed runtime only for Run or collection, with its persistent user data root.' }
 if ($Action -eq 'Warmup') {
     if (Get-Process -Name vodka -ErrorAction SilentlyContinue) { throw 'Close all runtime instances before updating.' }
     $Zip = & (Join-Path $PSScriptRoot 'Get-Patrick-Test16.ps1') -Package Candidate -LocalFile $Zip
@@ -40,8 +45,11 @@ if ($Action -eq 'Warmup') {
     & (Join-Path $PSScriptRoot 'Stage-Patrick-Test16.ps1') @stageArgs
     Set-Content -LiteralPath (Join-Path (Get-Content -LiteralPath $pointer -Raw).Trim() 'mesh-mode.txt') -Value $MeshMode -Encoding ASCII
 }
-if (-not (Test-Path -LiteralPath $pointer -PathType Leaf)) { throw 'Run Warmup first to stage Test 16.' }
-$runtime = (Get-Content -LiteralPath $pointer -Raw).Trim()
+if ($InstalledRuntime) { $runtime = (Get-Item -LiteralPath $InstalledRuntime).FullName }
+else {
+    if (-not (Test-Path -LiteralPath $pointer -PathType Leaf)) { throw 'Run Warmup first to stage Test 16.' }
+    $runtime = (Get-Content -LiteralPath $pointer -Raw).Trim()
+}
 if (-not (Test-Path -LiteralPath (Join-Path $runtime '.patrick-test16-v080-candidate'))) { throw 'Staged Test 16 runtime is missing.' }
 if ($Action -in @('Run','Warmup')) {
     $recordPath = Join-Path $PSScriptRoot 'test16-artifact.json'
@@ -84,7 +92,7 @@ if ($Action -eq 'Collect') {
         }
         foreach ($part in (Get-ChildItem $session -Directory)) {
             $dest = Join-Path $output $part.Name
-            & (Join-Path $PSScriptRoot 'Collect-Patrick-Test16Results.ps1') -RuntimeRoot $runtime -PresentMonCsv (Join-Path $part.FullName 'Patrick-Test16-PresentMon.csv') -SceneOutput $dest
+            & (Join-Path $PSScriptRoot 'Collect-Patrick-Test16Results.ps1') -RuntimeRoot $runtime -PresentMonCsv (Join-Path $part.FullName 'Patrick-Test16-PresentMon.csv') -SceneOutput $dest -ReleaseUserDataRoot $ReleaseUserDataRoot
         }
         Get-ChildItem $output -Recurse -Filter scene-summary.csv | ForEach-Object { Import-Csv $_.FullName } |
             Export-Csv -NoTypeInformation -Encoding UTF8 (Join-Path $output 'all-scenes.csv')
@@ -92,7 +100,7 @@ if ($Action -eq 'Collect') {
         Write-Host "Test 16 results saved to $output.zip" -ForegroundColor Green
         return
     }
-    & (Join-Path $PSScriptRoot 'Collect-Patrick-Test16Results.ps1') -RuntimeRoot $runtime -PresentMonCsv $csv
+    & (Join-Path $PSScriptRoot 'Collect-Patrick-Test16Results.ps1') -RuntimeRoot $runtime -PresentMonCsv $csv -ReleaseUserDataRoot $ReleaseUserDataRoot
     return
 }
 if ($Action -eq 'Capture') {
@@ -146,7 +154,9 @@ if (Test-Path -LiteralPath $logs) {
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
 @("Tuning=$Tuning","MeshMode=$MeshMode","LaunchUTC=$([datetime]::UtcNow.ToString('o'))") | Set-Content $active
 $launch = Join-Path $PSScriptRoot 'Run-Patrick-Test16.ps1'
-$params = @{RuntimeRoot=$runtime; GameExe=$GameExe; MeshMode=$MeshMode; Tuning=$Tuning}
+$params = @{RuntimeRoot=$runtime; GameExe=$GameExe; MeshMode=$MeshMode; Tuning=$Tuning; Console=$Console}
+if ($ReleaseUserDataRoot) { $params.ReleaseUserDataRoot=$ReleaseUserDataRoot }
+if ($DisplayMode) { $params.DisplayMode=$DisplayMode }
 if ($SaveBenchmark -and $ManualCapture) { throw 'Select automatic capture or ManualCapture, not both.' }
 if ($Action -eq 'Run' -and !$ManualCapture) {
     if (Get-Process -Name vodka -ErrorAction SilentlyContinue) { throw 'Close other runtime instances.' }
@@ -170,7 +180,7 @@ if ($Action -eq 'Run' -and !$ManualCapture) {
             Write-Warning 'Capture helper has not finished. Use Collect once its window closes.'
         } else {
             if ($worker.ExitCode -ne 0) { Write-Warning 'Capture helper ended abnormally; retaining available logs.' }
-            & (Join-Path $PSScriptRoot 'Test16.ps1') Collect
+            & (Join-Path $PSScriptRoot 'Test16.ps1') Collect -InstalledRuntime $InstalledRuntime -ReleaseUserDataRoot $ReleaseUserDataRoot
         }
         $worker.Dispose()
     }
