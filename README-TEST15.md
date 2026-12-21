@@ -4,7 +4,7 @@
 
 [Technical notes and Test 14 evidence](docs/TEST-15-MEMORY.md) · [Package record](test15-artifact.json) · [Windows candidate build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50694826750)
 
-The Windows build verified 292 shader files, including 210 DXIL containers. The selected Rust suites passed with zero failures and 79 ignored tests. Hardware results are pending. The [verified candidate ZIP](https://nightly.link/OrdinaryJew/Patrick-RDNA1/actions/artifacts/17394565518.zip) is fetched automatically and is scheduled to expire January 19, 2027. Keep the local package cache.
+The Windows build verified 292 shader files, including 210 DXIL containers. The selected Rust suites passed with zero failures and 79 ignored tests. Hardware results are pending. The candidate is pinned to its original SHA-256. The installer checks the persistent release URL first, then nightly.link, then the authenticated GitHub API if GitHub CLI is available. The original [GitHub Actions candidate](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50694826750#artifacts) is available to signed-in GitHub users until January 19, 2027. Keep the local package cache. If automated release publication is blocked or nightly.link returns HTTP 500, use the manual download below.
 
 ## First launch
 
@@ -25,6 +25,15 @@ Set-Location $repo
 ```
 
 On first use the shortcut calls Warmup. The installer verifies the candidate and copies the prior runtime dependencies and data into a new Test 15 folder. Test 14 is preferred, with fallback through Tests 13 to 8 and VodkaNoMesh. Keep the existing settings file with texture detail one level down. Let shader preparation finish, enter the world for several minutes, exit and dismiss the completion prompt. Warmup does not record. Repeating Warmup creates a fresh copy. Saves in the two runtimes can diverge.
+
+## Recover a failed candidate download
+
+1. Sign into GitHub and open the [original candidate archive](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/artifacts/17394565518).
+2. Save the ZIP in Downloads. Do not extract it. The full commit name and the short prefix `Patrick-Test15-Candidate-fa6a0397` are both accepted.
+3. Update the branch using the first-launch commands above and rerun Play-Test15.cmd. It will check Downloads and verify the SHA-256 before using the archive.
+4. If the file has a different name, pass its full path to `Test15.ps1 Warmup -Zip` instead.
+
+No change to the original candidate, tuning profiles, or archive hash is needed. The release publishing workflow can be retried by a maintainer with release publishing access.
 
 ## Record one run
 
