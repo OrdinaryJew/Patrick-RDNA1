@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param()
+param([switch]$Legacy)
+if (-not $Legacy) {
+    throw 'This is the historical Vodka Legacy 0.8.8 launcher builder, not the pre-release 1.0.1 candidate. See docs/PRE-RELEASE-1.0.1.md. Use -Legacy only to intentionally build the old launcher.'
+}
 $ErrorActionPreference = "Stop"
 $Root = $PSScriptRoot
 $Updater = Join-Path $Root "Update-VodkaLegacy-088.ps1"
@@ -43,6 +46,6 @@ Invoke-Native "dotnet" @("publish", $LauncherProject, "-c", "Release", "-r", "wi
 Write-Host "[3/3] Verifying output..." -ForegroundColor Yellow
 if (!(Test-Path $PatrickExe)) { throw "Publish completed but Patrick.exe was not found: $PatrickExe" }
 $info = Get-Item $PatrickExe
-Write-Host "BUILD SUCCESSFUL" -ForegroundColor Green
+Write-Host "LEGACY BUILD SUCCESSFUL (NOT pre-release 1.0.1)" -ForegroundColor Green
 Write-Host "Executable: $PatrickExe" -ForegroundColor Cyan
 Write-Host ("Size: {0:N1} MB" -f ($info.Length / 1MB)) -ForegroundColor Cyan
