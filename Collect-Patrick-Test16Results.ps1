@@ -11,14 +11,8 @@ if(-not $RuntimeRoot){
  $RuntimeRoot=(Get-Content -Raw -LiteralPath (Join-Path $env:LOCALAPPDATA 'Patrick\Test16\current-runtime.txt')).Trim()
 }
 if(-not (Test-Path -LiteralPath (Join-Path $RuntimeRoot 'test16-runtime-build.txt'))){throw 'No Test 16 build report in the selected runtime.'}
-$desktop=[Environment]::GetFolderPath('Desktop')
-$stamp=Get-Date -Format 'yyyyMMdd-HHmmss-fff'
-$folder=Join-Path $desktop "Patrick-Test16-Results-$stamp"
-if ($SceneOutput) { $folder = $SceneOutput }
-elseif (Test-Path (Join-Path $RuntimeRoot 'active-profile.txt')) {
-    foreach ($line in (Get-Content (Join-Path $RuntimeRoot 'active-profile.txt'))) {
-        if ($line -match '^Tuning=([A-Za-z0-9]+)$') { $folder += '-' + $Matches[1]; break }
-    }
+$folder = if ($SceneOutput) { $SceneOutput } else {
+    & (Join-Path $PSScriptRoot 'Get-Patrick-Test16LogPath.ps1') -RuntimeRoot $RuntimeRoot -ReleaseUserDataRoot $ReleaseUserDataRoot
 }
 New-Item -ItemType Directory -Force $folder | Out-Null
 $logs=Join-Path $RuntimeRoot 'logs'
@@ -459,6 +453,6 @@ try {
     } else { Write-Warning 'No complete sampled memory intervals for this run.' }
 } catch { Write-Warning "Could not summarize memory. Keeping raw logs. $_" }
 $zip="$folder.zip"
-Compress-Archive -Path (Join-Path $folder '*') -DestinationPath $zip -Force
-Write-Host "Patrick Test 16 results: $zip" -ForegroundColor Green
+Compress-Archive -Path (Join-Path $folder '*') -DestinationPath $zip
+Write-Host "Patrick log saved to $zip" -ForegroundColor Green
 Get-ChildItem $folder -File | Select-Object Name,Length

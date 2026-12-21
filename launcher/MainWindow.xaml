@@ -516,7 +516,15 @@
                                        TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
-                    <Border Background="#241632" BorderBrush="#63367D" BorderThickness="1" CornerRadius="12" Padding="20" Margin="0,12,0,0"><StackPanel><TextBlock Text="SHADER PREPARATION" FontSize="17" FontWeight="SemiBold" Foreground="#FF4FA9"/><TextBlock x:Name="ShaderStatus" Text="Preparation not verified" Foreground="#BBA9CB" Margin="0,8,0,12"/><Button x:Name="PreloadShadersButton" Content="Preload shaders" Style="{StaticResource NeonButton}" HorizontalAlignment="Left" Click="PreloadShaders_Click"/></StackPanel></Border>
+                    <Border Background="#241632" BorderBrush="#63367D" BorderThickness="1" CornerRadius="12" Padding="20" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="SHADER PREPARATION" FontSize="17" FontWeight="SemiBold" Foreground="#FF4FA9"/>
+                            <TextBlock x:Name="ShaderStatus" Text="Preparation not verified" Foreground="#BBA9CB" TextWrapping="Wrap" Margin="0,8,0,12"/>
+                            <ProgressBar x:Name="ShaderProgress" Height="5" IsIndeterminate="True" Visibility="Collapsed" Foreground="#FF4FA9" Background="#382044" BorderThickness="0" Margin="0,0,0,8"/>
+                            <TextBlock x:Name="ShaderProgressText" Visibility="Collapsed" Foreground="#D2C2DF" FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,0,0,12"/>
+                            <Button x:Name="PreloadShadersButton" Content="Preload shaders" Style="{StaticResource NeonButton}" HorizontalAlignment="Left" Click="PreloadShaders_Click"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
 

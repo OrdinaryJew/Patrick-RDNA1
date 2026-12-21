@@ -1,6 +1,6 @@
 # Pre-release 1.0.1 — final validation and Patrick.exe packaging
 
-Status: final 1.0.1 runtime source integration, hardware and desktop package pending. Main may contain this pre-release work; the existing published release must not be replaced or retagged until reviewed.
+**Historical planning record — superseded.** The final runtime was selected and a previous desktop package was tested by the maintainer. Use the current [release instructions](RELEASE-1.0.1.md), [release draft](RELEASE-1.0.1-DRAFT.md), and [development log](development-log.md) for current status. The checklist and packaging plan below describe the earlier pre-release phase, not outstanding blockers.
 
 ## Evidence and source
 

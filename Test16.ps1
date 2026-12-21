@@ -75,8 +75,7 @@ $csv = Join-Path $runtime 'Patrick-Test16-PresentMon.csv'
 $session = Join-Path $runtime 'SceneCaptures'
 if ($Action -eq 'Collect') {
     if ((Test-Path $session) -and (Test-Path (Join-Path $session 'markers.csv'))) {
-        $output = Join-Path ([Environment]::GetFolderPath('Desktop')) ("Patrick-Test16-Results-" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
-        if (Test-Path $active) { $label = (Get-Content $active | Where-Object { $_ -match '^Tuning=[A-Za-z0-9]+$' } | Select-Object -First 1); if ($label) { $output += '-' + ($label -replace '^Tuning=','') } }
+        $output = & (Join-Path $PSScriptRoot 'Get-Patrick-Test16LogPath.ps1') -RuntimeRoot $runtime -ReleaseUserDataRoot $ReleaseUserDataRoot
         if (Test-Path (Join-Path $session 'markers.csv')) {
             New-Item -ItemType Directory -Force $output | Out-Null
             Copy-Item (Join-Path $session '*.csv') $output
@@ -97,7 +96,7 @@ if ($Action -eq 'Collect') {
         Get-ChildItem $output -Recurse -Filter scene-summary.csv | ForEach-Object { Import-Csv $_.FullName } |
             Export-Csv -NoTypeInformation -Encoding UTF8 (Join-Path $output 'all-scenes.csv')
         Compress-Archive -Path (Join-Path $output '*') -DestinationPath "$output.zip"
-        Write-Host "Test 16 results saved to $output.zip" -ForegroundColor Green
+        Write-Host "Patrick log saved to $output.zip" -ForegroundColor Green
         return
     }
     & (Join-Path $PSScriptRoot 'Collect-Patrick-Test16Results.ps1') -RuntimeRoot $runtime -PresentMonCsv $csv -ReleaseUserDataRoot $ReleaseUserDataRoot
@@ -190,4 +189,3 @@ if ($Action -ne 'Run' -or $ManualCapture) {
     & $launch @params
     return
 }
-

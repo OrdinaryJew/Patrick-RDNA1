@@ -28,6 +28,8 @@
     <ApplicationDefinition Remove="PatrickLauncher.Wpf/**/*.xaml" />
     <EmbeddedResource Remove="PatrickLauncher.Wpf/**/*" />
     <None Remove="PatrickLauncher.Wpf/**/*" />
+    <Compile Remove="validation/**/*.cs" />
+    <None Remove="validation/**/*" />
   </ItemGroup>
   <ItemGroup Condition="'$(RuntimeBundlePath)' != '' and Exists('$(RuntimeBundlePath)')">
     <EmbeddedResource Include="$(RuntimeBundlePath)" LogicalName="PatrickLauncher.Wpf.RuntimeBundle.zip" />

@@ -70,7 +70,7 @@ try {
     Set-Content -LiteralPath (Join-Path $bundle 'BUILD-ID.txt') -Value $meta['BuildId'] -Encoding ASCII
     Set-Content -LiteralPath (Join-Path $bundle 'VERSION.txt') -Value 'patrick-1.0.1-rc2' -Encoding ASCII
     Set-Content -LiteralPath (Join-Path $bundle '.patrick-test16-v080-candidate') -Value 'supported' -Encoding ASCII
-    foreach ($name in @('Test16.ps1','Run-Patrick-Test16.ps1','Get-Patrick-Test16.ps1','Watch-Patrick-Test16.ps1','Mark-Patrick-Test16.ps1','Collect-Patrick-Test16Results.ps1','Measure-Patrick-Test16.ps1','test16-artifact.json','README-TEST16.md','LICENSE')) {
+    foreach ($name in @('Test16.ps1','Run-Patrick-Test16.ps1','Get-Patrick-Test16.ps1','Get-Patrick-Test16LogPath.ps1','Watch-Patrick-Test16.ps1','Mark-Patrick-Test16.ps1','Collect-Patrick-Test16Results.ps1','Measure-Patrick-Test16.ps1','test16-artifact.json','README-TEST16.md','LICENSE')) {
         Copy-Item -LiteralPath (Join-Path $root $name) -Destination $bundle
     }
     New-Item -ItemType Directory -Force (Join-Path $bundle 'tools\patches') | Out-Null
@@ -83,7 +83,7 @@ try {
         $rel = $f.FullName.Substring($bundle.Length+1).Replace('\','/').ToLowerInvariant()
         $entries[$rel] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash
     }
-    foreach ($required in @('vodka.exe','sdl3.dll','launch-larp-nomesh.ps1','test16.ps1','run-patrick-test16.ps1','test16-runtime-build.txt','.patrick-test16-v080-candidate','test16-artifact.json')) {
+    foreach ($required in @('vodka.exe','sdl3.dll','launch-larp-nomesh.ps1','test16.ps1','run-patrick-test16.ps1','get-patrick-test16logpath.ps1','test16-runtime-build.txt','.patrick-test16-v080-candidate','test16-artifact.json')) {
         if (!$entries.Contains($required)) { throw ('Missing bundle manifest path: ' + $required + '; keys: ' + (($entries.Keys | Select-Object -First 10) -join ', ')) }
     }
     Write-Host "Verified manifest with $($entries.Count) runtime files."

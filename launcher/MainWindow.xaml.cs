@@ -3,7 +3,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
+using System.ComponentModel;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
@@ -19,6 +22,11 @@ public partial class MainWindow : Window
 
     private string selectedGameFolder = string.Empty;
     private Process? runtimeProcess;
+    private bool shaderPreparationActive;
+    private bool updateInstalling;
+    private string? latestShaderOutput;
+    private bool RuntimeBusy => shaderPreparationActive || updateInstalling ||
+        runtimeProcess is not null;
     private bool menuOpen;
     private bool loadingSettings = true;
     private readonly string settingsPath = Path.Combine(
@@ -158,6 +166,11 @@ public partial class MainWindow : Window
 
     private void BrowseFolder_Click(object sender, RoutedEventArgs e)
     {
+        if (shaderPreparationActive)
+        {
+            MessageBox.Show("Wait for shader preparation to finish before changing the game folder.");
+            return;
+        }
         var dialog = new OpenFolderDialog
         {
             Title = "Select the folder containing game_scarlett_master.exe",
@@ -200,9 +213,18 @@ public partial class MainWindow : Window
         bool runtimeExists = !string.IsNullOrEmpty(FindVodkaScript()) &&
             File.Exists(Path.Combine(RuntimeInstaller.RuntimeRoot, "vodka.exe"));
 
-        PreloadShadersButton.IsEnabled = gameExists && runtimeExists && (runtimeProcess is null || runtimeProcess.HasExited);
+        PreloadShadersButton.IsEnabled = gameExists && runtimeExists && !RuntimeBusy;
+        LaunchButton.IsEnabled = gameExists && runtimeExists && !RuntimeBusy;
         RefreshShaderStatus();
-        LaunchButton.IsEnabled = gameExists && runtimeExists && (runtimeProcess is null || runtimeProcess.HasExited);
+        ProfileCombo.IsEnabled = !shaderPreparationActive;
+        DisplayResolutionCombo.IsEnabled = !shaderPreparationActive;
+
+        if (shaderPreparationActive)
+        {
+            GameStatus.Text = "PREPARING SHADERS IN BACKGROUND...";
+            GameStatus.Foreground = Brushes.LightGreen;
+            return;
+        }
 
         if (!folderSelected)
         {
@@ -228,6 +250,7 @@ public partial class MainWindow : Window
 
     private void LaunchButton_Click(object sender, RoutedEventArgs e)
     {
+        if (RuntimeBusy) return;
         string game = string.IsNullOrWhiteSpace(selectedGameFolder)
             ? string.Empty
             : Path.Combine(selectedGameFolder, GameExecutableName);
@@ -253,13 +276,6 @@ public partial class MainWindow : Window
 
         try
         {
-            if (runtimeProcess is not null && !runtimeProcess.HasExited)
-            {
-                MessageBox.Show("Patrick 1.0.1 is already running.",
-                    "Patrick Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
             var startInfo = new ProcessStartInfo
             {
                 FileName = "powershell.exe",
@@ -296,13 +312,17 @@ public partial class MainWindow : Window
             GameStatus.Foreground = Brushes.LightGreen;
 
             var launched = runtimeProcess;
-            launched.Exited += (_, _) => Dispatcher.Invoke(() =>
+            launched.Exited += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
             {
+                if (!IsLoaded || runtimeProcess != launched) return;
+                int exitCode = launched.ExitCode;
+                runtimeProcess = null;
+                launched.Dispose();
                 LaunchButton.Content = "▶    LAUNCH GAME";
                 ValidateGameFolder();
-                if (launched.ExitCode != 0)
+                if (exitCode != 0)
                     MessageBox.Show("The runtime or benchmark exited with an error. Review the PowerShell console and runtime logs.", "Patrick", MessageBoxButton.OK, MessageBoxImage.Warning);
-            });
+            }));
             launched.EnableRaisingEvents = true;
         }
         catch (Exception ex)
@@ -352,11 +372,26 @@ public partial class MainWindow : Window
                 "Patrick Update Available", MessageBoxButton.YesNo, MessageBoxImage.Information);
             if (choice == MessageBoxResult.Yes)
             {
+                if (RuntimeBusy)
+                {
+                    UpdateStatusText.Text = "Update available — finish the current operation before installing.";
+                    MessageBox.Show("Finish shader preparation or close the game before updating Patrick.");
+                    return;
+                }
+                updateInstalling = true;
+                ValidateGameFolder();
                 UpdateStatusText.Text = "Downloading update...";
                 CheckUpdatesButton.IsEnabled = false;
-                if (runtimeProcess is not null && !runtimeProcess.HasExited) { MessageBox.Show("Close the running session before updating Patrick."); return; }
-                await ReleaseUpdater.DownloadAndInstallAsync(release, Environment.ProcessId);
-                Application.Current.Shutdown();
+                try
+                {
+                    await ReleaseUpdater.DownloadAndInstallAsync(release, Environment.ProcessId);
+                    Application.Current.Shutdown();
+                }
+                finally
+                {
+                    updateInstalling = false;
+                    if (IsLoaded) ValidateGameFolder();
+                }
             }
         }
         catch (Exception ex)
@@ -494,30 +529,95 @@ public partial class MainWindow : Window
     }
     private void RefreshShaderStatus()
     {
-        try {
+        // Navigating back to Settings or selecting a folder must not overwrite live progress.
+        if (shaderPreparationActive) return;
+        try
+        {
             ShaderStatus.Text = File.Exists(ShaderReceipt) && File.ReadAllText(ShaderReceipt) == ShaderIdentity()
-                ? "Preparation previously completed — rerun to verify cache."
+                ? "Shader preparation completed for the selected profile."
                 : "Full preparation not verified.";
-        } catch { ShaderStatus.Text = "Full preparation not verified."; }
+        }
+        catch { ShaderStatus.Text = "Full preparation not verified."; }
     }
+
     private async void PreloadShaders_Click(object sender, RoutedEventArgs e)
     {
-        if (runtimeProcess is not null && !runtimeProcess.HasExited) return;
-        try {
+        if (RuntimeBusy) return;
+        string? logPath = null;
+        bool completed = false;
+        string? error = null;
+        shaderPreparationActive = true;
+        Interlocked.Exchange(ref latestShaderOutput, null);
+        ShaderProgress.Visibility = Visibility.Visible;
+        ShaderProgressText.Visibility = Visibility.Visible;
+        ShaderProgressText.Text = "Starting shader preparation...";
+        ShaderStatus.Text = "Preparing shaders in the background. Keep Patrick open.";
+        PreloadShadersButton.Content = "Preparing shaders...";
+        ValidateGameFolder();
+
+        // Read the latest compiler line at a limited rate rather than dispatching every line.
+        var timer = new DispatcherTimer(DispatcherPriority.Background)
+        { Interval = TimeSpan.FromMilliseconds(350) };
+        timer.Tick += (_, _) =>
+        {
+            string? line = Volatile.Read(ref latestShaderOutput);
+            if (line is null) return;
+            line = System.Text.RegularExpressions.Regex.Replace(line, @"\x1b\[[0-9;]*m", "");
+            ShaderProgressText.Text = line.Length > 360 ? line[..360] + "…" : line;
+        };
+        timer.Start();
+
+        try
+        {
             string identity = ShaderIdentity();
             if (File.Exists(ShaderReceipt)) File.Delete(ShaderReceipt);
-            var info = new ProcessStartInfo("powershell.exe") { WorkingDirectory = RuntimeInstaller.RuntimeRoot, UseShellExecute = false };
-            foreach (string arg in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(RuntimeInstaller.RuntimeRoot, "Run-Patrick-Test16.ps1"), "-RuntimeRoot", RuntimeInstaller.RuntimeRoot, "-ReleaseUserDataRoot", RuntimeInstaller.UserDataRoot, "-GameExe", Path.Combine(selectedGameFolder, GameExecutableName), "-Console", settings.ConsoleProfile == "Series X" ? "series-x" : "series-s", "-Tuning", settings.DisplayResolution == "1280x720" ? "Performance" : "Release", "-PrepareShaders" }) info.ArgumentList.Add(arg);
-            runtimeProcess = Process.Start(info) ?? throw new InvalidOperationException("Could not start shader preparation.");
-            LaunchButton.IsEnabled = false;
-            PreloadShadersButton.IsEnabled = false;
-            ShaderStatus.Text = "Preparing shaders...";
-            await runtimeProcess.WaitForExitAsync();
-            if (runtimeProcess.ExitCode != 0) throw new InvalidOperationException("Shader preparation failed. Review the console output.");
+            var logDirectory = Path.Combine(RuntimeInstaller.UserDataRoot, "ShaderLogs");
+            Directory.CreateDirectory(logDirectory);
+            logPath = Path.Combine(logDirectory,
+                $"Patrick v{ReleaseUpdater.GetCurrentVersion()} - {DateTime.Now:yyyy-MM-dd HH-mm-ss-fff} log.txt");
+            var info = new ProcessStartInfo("powershell.exe")
+            { WorkingDirectory = RuntimeInstaller.RuntimeRoot };
+            foreach (string arg in new[]
+            {
+                "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+                Path.Combine(RuntimeInstaller.RuntimeRoot, "Run-Patrick-Test16.ps1"),
+                "-RuntimeRoot", RuntimeInstaller.RuntimeRoot,
+                "-ReleaseUserDataRoot", RuntimeInstaller.UserDataRoot,
+                "-GameExe", Path.Combine(selectedGameFolder, GameExecutableName),
+                "-Console", settings.ConsoleProfile == "Series X" ? "series-x" : "series-s",
+                "-Tuning", settings.DisplayResolution == "1280x720" ? "Performance" : "Release",
+                "-PrepareShaders"
+            }) info.ArgumentList.Add(arg);
+            int code = await ShaderPreparationRunner.RunAsync(info, logPath,
+                line => Interlocked.Exchange(ref latestShaderOutput, line));
+            if (code != 0) throw new InvalidOperationException($"Shader preparation failed (exit code {code}).");
             Directory.CreateDirectory(ShaderCache);
             File.WriteAllText(ShaderReceipt, identity);
-        } catch (Exception ex) { MessageBox.Show(ex.Message, "Shader preparation", MessageBoxButton.OK, MessageBoxImage.Warning); }
-        finally { ValidateGameFolder(); }
+            completed = true;
+        }
+        catch (Exception ex) { error = ex.Message; }
+        finally
+        {
+            timer.Stop();
+            shaderPreparationActive = false;
+            ShaderProgress.Visibility = Visibility.Collapsed;
+            ShaderProgressText.Visibility = Visibility.Collapsed;
+            PreloadShadersButton.Content = "Preload shaders";
+            ValidateGameFolder();
+        }
+
+        if (completed)
+        {
+            ShaderStatus.ToolTip = logPath;
+            // ValidateGameFolder refreshes the receipt against the currently selected profile.
+        }
+        else
+        {
+            ShaderStatus.Text = "Shader preparation failed. You can retry.";
+            ShaderStatus.ToolTip = logPath;
+            MessageBox.Show(error + (logPath is null ? "" : "\n\nDiagnostic log:\n" + logPath),
+                "Shader preparation", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void GitHub_Click(object sender, RoutedEventArgs e)
@@ -596,6 +696,17 @@ public partial class MainWindow : Window
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
         };
         MainContentHost.BeginAnimation(FrameworkElement.MarginProperty, animation);
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (shaderPreparationActive)
+        {
+            e.Cancel = true;
+            MessageBox.Show("Shader preparation is still running in the background. Keep Patrick open until it finishes.",
+                "Patrick", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        base.OnClosing(e);
     }
 
     protected override void OnClosed(EventArgs e)

@@ -143,6 +143,7 @@ try {
     }
     if ($PrepareShaders) {
         if (!$GameExe -or !(Test-Path -LiteralPath $GameExe -PathType Leaf)) { throw 'Select a valid game executable first.' }
+        if (Get-Process -Name vodka -ErrorAction SilentlyContinue) { throw 'Close the running runtime before preparing shaders.' }
         & $exe prepare-shaders (Split-Path -Parent $GameExe)
         if ($LASTEXITCODE -ne 0) { throw "Shader preparation failed: $LASTEXITCODE" }
         return

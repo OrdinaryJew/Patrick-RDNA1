@@ -43,8 +43,28 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors)
             if ($errors.Count) { throw ($_.Name + ': ' + ($errors -join '; ')) }
           }
+      - name: Verify versioned log export paths
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'Patrick log fixture'
+          $output = Join-Path $root 'exports'
+          New-Item -ItemType Directory -Force $output | Out-Null
+          'patrick-1.0.1-rc2' | Set-Content (Join-Path $root 'VERSION.txt')
+          'Tuning=Release' | Set-Content (Join-Path $root 'active-profile.txt')
+          $timestamp = [datetime]::new(2026,12,21,1,23,45,678)
+          $expected = Join-Path $output 'Patrick v1.0.1 - 2026-12-21 01-23-45-678 log'
+          $actual = & .\Get-Patrick-Test16LogPath.ps1 -RuntimeRoot $root -ReleaseUserDataRoot $root -OutputDirectory $output -Timestamp $timestamp
+          if ($actual -ne $expected) { throw "Wrong release log path: $actual" }
+          'existing log' | Set-Content "$actual.zip"
+          $next = & .\Get-Patrick-Test16LogPath.ps1 -RuntimeRoot $root -ReleaseUserDataRoot $root -OutputDirectory $output -Timestamp $timestamp
+          if ($next -eq $actual -or (Test-Path "$next.zip")) { throw 'Existing log would be overwritten' }
+          $legacy = & .\Get-Patrick-Test16LogPath.ps1 -RuntimeRoot $root -OutputDirectory $output -Timestamp $timestamp
+          if ($legacy -ne (Join-Path $output 'Patrick-Test16-Results-20261221-012345-678-Release')) { throw "Historical test filename changed: $legacy" }
       - name: Compile active WPF source
         run: dotnet build launcher/PatrickLauncher.Wpf.csproj -c Release -r win-x64
+      - name: Exercise hidden shader worker success and failure
+        run: dotnet run --project launcher/validation/ShaderWorkerSmoke.csproj -c Release
       - name: Publish pinned RC2 package
         shell: powershell
         run: |

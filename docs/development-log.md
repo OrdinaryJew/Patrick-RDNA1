@@ -276,3 +276,11 @@ Free roam: 9,420 memory samples, 476.38 s coverage, peak local usage 5,628 MiB. 
 ### Benchmark interpretation correction — December 21
 
 Independent raw PresentMon recalculation confirms whole-capture rates of 22.53 and 19.80 FPS, but the first three minutes have low GPU activity. Using elapsed time 180–480 s, opening is 18.51 FPS and restored-save free roam is 14.60 FPS (frame count divided by summed present intervals). Display-change interval rates are 18.48 and 14.60 FPS respectively. GPU-heavy proxies remain 18.01 and 14.52 FPS. Free-roam minute 4–8 rates range 13.59–15.60 FPS. Use these sustained proxies for public gameplay claims; exact scene boundaries are unverified. Memory measurements unchanged and cover the full capture. Earlier whole-capture results remain historical, not gameplay-only comparisons.
+
+
+### December 21 — final launcher polish (runtime unchanged)
+
+- Shader preparation uses the pinned script in a hidden, non-interactive child process. The launcher drains stdout/stderr concurrently, displays activity and a recent output line in Settings, and writes a diagnostic log to the persistent UserData/ShaderLogs directory. A preparation receipt is written only after successful exit. Game launch and update installation are blocked while preparing; keep the launcher open until completion.
+- Release-mode benchmark export names now use `Patrick v1.0.1 - yyyy-MM-dd HH-mm-ss-fff log.zip`; historical test-mode names and benchmark contents, capture timing and scoring are unchanged. Collision handling avoids overwriting existing exports.
+- Distribution remains a single self-contained Patrick.exe. Keep the locally generated SHA-256 as a maintainer record; the existing updater checks GitHub's asset digest, including in v1.0.0. No checksum sidecar upload is needed if the uploaded asset has the expected digest.
+- Added Windows regression fixtures for both output pipes, success/error exit codes, and versioned/legacy log names. Final desktop CI and a maintainer smoke test are required before publication. No native runtime, shader replacement pack, game profile or memory policy changes.
