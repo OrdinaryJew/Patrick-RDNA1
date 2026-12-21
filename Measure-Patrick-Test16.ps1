@@ -62,7 +62,7 @@ $windows = foreach ($group in ($primary | Group-Object { [math]::Floor(($_.Time-
         $segment = if ($sec -lt 120) {'Indoor'} elseif ($sec -lt 240) {'FreeRoam'} elseif ($sec -lt 360) {'Demanding'} else {'After'}
     }
     $w = Measure-PatrickInterval $segment $group.Group
-    $w | Add-Member NoteProperty LabelSource $(if ($scene) {'Manual'} elseif ($route) {'Schedule'} else {'None'})
+    $w | Add-Member NoteProperty LabelSource $(if ($scene -eq 'Opening') {'AutomaticOpening'} elseif ($scene) {'Manual'} elseif ($route) {'Schedule'} else {'None'})
     $w | Add-Member NoteProperty StartSecond $sec
     if ($automatic) { $w | Add-Member NoteProperty TraceOffsetMs ([math]::Round($start)) }
     $span = $group.Group[-1].Time-$group.Group[0].Time
@@ -88,12 +88,27 @@ if ($bins.Length) {
 }
 if ($scene) {
     $peak = if ($bins.Length) { ($bins | Measure-Object -Maximum).Maximum }
+    $worst30 = $null
+    if ($bins.Length -ge 30) {
+        $rolling = 0
+        for ($i=0; $i -lt $bins.Length; $i++) {
+            $rolling += $bins[$i]
+            if ($i -ge 30) { $rolling -= $bins[$i-30] }
+            if ($i -ge 29 -and ($null -eq $worst30 -or $rolling -lt $worst30)) { $worst30=$rolling }
+        }
+    }
+    $heavy = @($windows | Where-Object { $_.Complete -and $null -ne $_.GpuBusyPct -and $_.GpuBusyPct -gt 80 })
+    $heavyCount = ($heavy | Measure-Object Frames -Sum).Sum
+    $heavyMs = ($heavy | ForEach-Object { $_.Frames * 1000.0 / $_.FPS } | Measure-Object -Sum).Sum
     $covered = [math]::Abs($seconds-$requested) -le 1 -and $total.MissingMs -lt 250
     $score = [pscustomobject]@{
         Scene=$scene
         ObservedSec=[math]::Round($seconds,2)
         Complete=$covered
         AverageFPS=$total.FPS
+        GPUHeavyFPS=$(if ($heavyMs -gt 0) { [math]::Round(1000*$heavyCount/$heavyMs,2) })
+        GPUHeavyWindows=$heavy.Count
+        Worst30sFPS=$(if ($null -ne $worst30) { [math]::Round($worst30/30,2) })
         Peak1sFPS=$peak
         Worst1sFPS=$(if ($bins.Length) { ($bins | Measure-Object -Minimum).Minimum })
         P95ms=$total.P95ms
