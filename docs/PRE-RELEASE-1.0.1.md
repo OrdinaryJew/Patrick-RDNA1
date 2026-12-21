@@ -4,8 +4,8 @@ Status: RC2 source integration, hardware and desktop package pending. Main may c
 
 ## Evidence and source
 
-- [All Tests 1–16](benchmarks/2026-12-20-pre-release-1.0.1.md)
-- [RC2 test protocol](../README-TEST16.md) and [engineering review](TEST-16-RC2.md)
+- [All Tests 1–16](development-log.md)
+- [RC2 test protocol](../README-TEST16.md) and [engineering review](development-log.md)
 - RC2 build source: 5806dd798f8cc609c9e94d33e8e1f4915ab72b12. Candidate ZIP: Patrick-Test16-Candidate-5806dd79.zip, SHA-256 a5c5665233fb49a3deed5a77829f92e45afcac100e505082fed4a37586682169. Runtime executable SHA-256 9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7.
 - Future docs-only commits do not change the runtime build pin. A new implementation build needs a new candidate manifest and fresh validation.
 
