@@ -364,3 +364,29 @@ The raw free-roam log contains a descriptor capacity warning, refused buffer vie
 **Source review** — Screened 89 GitHub repository READMEs (59 distinct texts) returned by six searches for Vodka RDNA, Vodka Legacy, LARP AMD, LARP NoMesh, Victory RDNA1 and GTA VI RDNA1. This was a bounded review with overlapping forks. Investigated the pinned [Legacy recipe](https://github.com/cgz12345/vodka-legacy/tree/5df866d324069c4991508f8d14d1492eebae852e), [Vodka source](https://github.com/skuza-oss/vodka/tree/7fc1ea06e380a0159d895c24743615d24f23bcdc), [RX 5500 XT fork](https://github.com/jrdev95/vodka-legacy-RX5500XT), [Larp-Navi](https://github.com/kazin1898/Larp-Navi) and [LumeGX](https://github.com/gabztoo/LumeGX-RDNA1). The latter projects suggest checking local-light masks, exposure and indirect argument integrity. Larp-Navi reports a per-lane root-constant issue on the 5500 XT. Our pinned mesh path does not contain that PREP_FAST_BATCH implementation. Preserve draw order and avoid adopting an unrelated batch shader or an unverified replacement pack. Test 1 adds original Rust/HLSL changes over the pinned source and reuses existing CPU, card-zone and PresentMon facilities.
 
 **Decision** — Compare one change at a time. Keep the 512 MiB headroom goal, full shadow draws and generated frames off. Require repeated route data and visual inspection before promoting any experiment. Avoid estimating mission performance from menus, short cinematics or diagnostic timing runs. Keep future tests in dev/test2, dev/test3 and so on on this same branch.
+
+### Test 1 hardware findings, December 21
+
+The RX 5500 XT 8 GB / Ryzen 5 3600 / 32 GB system covered all ten scenarios. The route, time spent loading and camera varied. These figures establish ranges, not a performance ranking.
+
+| Capture | Observation | Test 2 decision |
+|---|---|---|
+| A1 profiled driving | 4,647 presents in five minutes, 15.49 FPS. GPU busy averaged 63.57 ms per 64.57 ms interval. Mesh compute, raster and compaction reported 10.10, 9.90 and 1.36 ms. Timing zones can overlap. | Prioritize mesh work. Keep GPU timing optional. |
+| B1 / B2 | Automatic GPU-heavy windows averaged 15.27 FPS in both. Scale rendered at 853×480 for 1280×720 output. The other logged T1 profiles rendered at 1109×624 for 1664×936. B1 lacks a manual segment. B2's manual segment lasted 134.82 s. | Measure the actual render size, separate startup and require complete matched manual segments. |
+| B3 mesh | 13.51 FPS across 299.79 s, 2,325,855 graphics root reuse events and a denser workload than A1. Lower cost has yet to be demonstrated. | Test compute root reuse separately from visual fixes. Retain indexed drawing. |
+| C1 / C2 / C3 | C1 was partial. The orange bedroom darkened as the green curtains left view on both Light and Shadow. Shadow recorded about 3,796 batches/frame versus 882 on Light in different scenes. | Remove per-draw flushing from new trials. Try bounded indirect light and raster bounds changes separately. |
+| D1 / D2 / D3 | Green and magenta bands persisted on foot and in a vehicle with aim vignette or depth of field independently disabled. The runtime confirmed both overrides. | Keep both defaults. Identify pixel and compute bind differences near focus markers. |
+
+The reviewed driving runs kept at least 1,009 MiB of local budget headroom at the sampled lows. This measures VRAM. The reports did not establish comparable private process RAM savings. Keep the Release memory policy, sample both working set and private bytes, and check memory pressure during the same drive. The earlier camera-missing counter also counts passes where lookup was deliberately skipped.
+
+### Test 2 candidate, December 21
+
+[Run guide and trial matrix](../dev/test2/README.md). The default output is 1600×900 with FSR. Reference and FullHD keep the same settings at 1664×936 and 1920×1080. All experiments run over the Test 1 source through an incremental patch. Test 1's Light, Shadow, Focus and Depth overrides remain off in Test 2. The 1.0.1 installation provides pinned support files. All gameplay results for Test 2 are pending.
+
+- Throughput extends exact graphics root reuse to compatible compute bindings across pipeline switches. It refreshes output UAVs, bounds the indirect-argument resource list by the mesh ring, retains the global barrier on unknown resources and writes zero indices for already culled primitives. Measure actual barrier fallback counts, CPU submission and rendered frames.
+- Room caps the additional diffuse contribution from the room mean, rejects invalid history and limits the decay of bounced light across adjacent frames. Inspect dark interiors and transitions outdoors for residual glow or loss of contrast.
+- Atlas finishes deferred depth work on changed viewport or scissor bounds for square depth-only targets. All cascades stay enabled. The bounds heuristic can also catch other depth passes.
+- Trace samples selected shader bindings around gameplay markers. It collects metadata only. The focus corruption's cause remains open. Distinguish absent, unrequested and rejected cameras, refused buffer SRVs/UAVs, singleton batches and synchronization scope.
+- Automatic capture covers startup. Manual captures provide the comparison. Archive creation checks file counts before exposing the ZIP. Keep the release target at 30 rendered FPS with Series S visual quality. Require repeatable improvements and visual review before promotion.
+
+[Windows build 50925067455](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50925067455) produced the [pinned Test 2 runtime](../dev/test2/build.json) from ca0f71a7. Native test summaries totalled 3,415 passed, zero failed and 79 ignored. The shader checks compile the mesh, room mean and diffuse resolve code with the Windows SDK. Gameplay on RDNA1 requires a separate hardware run.

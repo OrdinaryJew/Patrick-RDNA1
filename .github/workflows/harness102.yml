@@ -71,17 +71,48 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $pin = Get-Content dev/test1/build.json -Raw | ConvertFrom-Json
-          gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($pin.artifact)/zip" > "$env:RUNNER_TEMP\test1.zip"
-          if ($LASTEXITCODE) { throw 'Test 1 package unavailable' }
+          $pin = Get-Content dev/test2/build.json -Raw | ConvertFrom-Json
+          gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($pin.artifact)/zip" > "$env:RUNNER_TEMP\test2.zip"
+          if ($LASTEXITCODE) { throw 'Test 2 package unavailable' }
       - name: Validate isolated test runtime without game files
         shell: powershell
         run: |
-          $pin = Get-Content dev/test1/build.json -Raw | ConvertFrom-Json
+          $pin = Get-Content dev/test2/build.json -Raw | ConvertFrom-Json
           $installed = "$env:LOCALAPPDATA\Patrick\Runtimes\Patrick-1.0.1-5806dd79"
           $target = "$env:RUNNER_TEMP\staged test\Runtime"
           New-Item -ItemType Directory -Path (Split-Path $target) | Out-Null
-          & .\dev\test1\Stage.ps1 -Runtime $target -Installed $installed -Packages $env:RUNNER_TEMP -Pin $pin -CandidateZip "$env:RUNNER_TEMP\test1.zip"
+          & .\dev\test1\Stage.ps1 -Runtime $target -Installed $installed -Packages $env:RUNNER_TEMP -Pin $pin -CandidateZip "$env:RUNNER_TEMP\test2.zip"
           if ((Get-FileHash "$target\vodka.exe").Hash -ne $pin.exe_sha256) { throw 'Wrong candidate' }
           if ((Get-FileHash "$installed\vodka.exe").Hash -ne '9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7') { throw 'Release modified' }
           if (!(Get-ChildItem "$target\shader-replace" -Recurse -File)) { throw 'Empty shader pack' }
+      - name: Exercise the Test 2 entry point with synthetic storage and a mock game boundary
+        shell: powershell
+        run: |
+          $sandbox = Join-Path $env:RUNNER_TEMP 'Test 2 entry'
+          New-Item -ItemType Directory -Path $sandbox | Out-Null
+          Copy-Item dev $sandbox -Recurse
+          $old = $env:LOCALAPPDATA
+          try {
+              $env:LOCALAPPDATA = Join-Path $sandbox 'isolated'
+              $runtimes = "$env:LOCALAPPDATA\Patrick\Runtimes"
+              New-Item -ItemType Directory -Path $runtimes | Out-Null
+              Copy-Item "$old\Patrick\Runtimes\Patrick-1.0.1-5806dd79" $runtimes -Recurse
+              $save = "$env:LOCALAPPDATA\Patrick\UserData\data\7952987A\storage"
+              New-Item -ItemType Directory -Path $save | Out-Null
+              Set-Content "$save\slot" 'original'
+              Set-Content "$sandbox\fixture.exe" 'mock'
+              @'
+          param($Trial,$GameExe,$ReleaseUserDataRoot,$TestCache,$RuntimeRoot,$ProfileGpu,$Tuning,$DisplayMode,[switch]$PrepareShaders)
+          if (!$PrepareShaders -or $Trial -cne 'Control' -or $Tuning -ne 'Release') { throw 'Bad launch arguments' }
+          if ($TestCache -notlike '*\Test2\Caches\*-Control') { throw 'Cache isolation failed' }
+          if ((Get-Content "$RuntimeRoot\VERSION.txt") -ne 'patrick-1.0.2-test2') { throw 'Wrong payload' }
+          $slot = "$ReleaseUserDataRoot\data\7952987A\storage\slot"
+          if ((Get-Content $slot) -ne 'original') { throw 'Save copy missing' }
+          Set-Content $slot 'copy'
+          Set-Content "$PSScriptRoot\launched" 'ok'
+          '@ | Set-Content "$sandbox\Run-Patrick-Test16.ps1"
+              & "$sandbox\dev\test2\Start.ps1" -GameExe "$sandbox\fixture.exe" -CandidateZip "$env:RUNNER_TEMP\test2.zip" -Preload
+              if (!(Test-Path "$sandbox\launched") -or (Get-Content "$save\slot") -ne 'original') { throw 'Preload isolation failed' }
+          } finally {
+              $env:LOCALAPPDATA = $old
+          }
