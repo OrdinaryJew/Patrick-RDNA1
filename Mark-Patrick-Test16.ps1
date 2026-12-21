@@ -58,7 +58,7 @@ if ($Split) {
     return
 }
 
-if (!$PresentMon -or (!$GameId -and !$Prearm)) { throw 'Launch with Test16.ps1 Capture -Marked.' }
+if (!$PresentMon -or (!$GameId -and !$Prearm)) { throw 'Enable benchmarking in Patrick Settings before launching.' }
 if (!( 'PatrickSceneKeys' -as [type])) {
 Add-Type -TypeDefinition @'
 using System;

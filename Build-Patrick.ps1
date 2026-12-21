@@ -70,7 +70,7 @@ try {
     Set-Content -LiteralPath (Join-Path $bundle 'BUILD-ID.txt') -Value $meta['BuildId'] -Encoding ASCII
     Set-Content -LiteralPath (Join-Path $bundle 'VERSION.txt') -Value 'patrick-1.0.1-rc2' -Encoding ASCII
     Set-Content -LiteralPath (Join-Path $bundle '.patrick-test16-v080-candidate') -Value 'supported' -Encoding ASCII
-    foreach ($name in @('Test16.ps1','Run-Patrick-Test16.ps1','Get-Patrick-Test16.ps1','Get-Patrick-Test16LogPath.ps1','Watch-Patrick-Test16.ps1','Mark-Patrick-Test16.ps1','Collect-Patrick-Test16Results.ps1','Measure-Patrick-Test16.ps1','test16-artifact.json','README-TEST16.md','LICENSE')) {
+    foreach ($name in @('Test16.ps1','Run-Patrick-Test16.ps1','Get-Patrick-Test16.ps1','Get-Patrick-Test16LogPath.ps1','Watch-Patrick-Test16.ps1','Mark-Patrick-Test16.ps1','Collect-Patrick-Test16Results.ps1','Measure-Patrick-Test16.ps1','test16-artifact.json','LICENSE')) {
         Copy-Item -LiteralPath (Join-Path $root $name) -Destination $bundle
     }
     New-Item -ItemType Directory -Force (Join-Path $bundle 'tools\patches') | Out-Null

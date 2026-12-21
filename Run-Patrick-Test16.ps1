@@ -26,7 +26,7 @@ if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { throw "Launcher mi
 if (-not (Test-Path -LiteralPath $buildManifest -PathType Leaf)) { throw "Test 16 build manifest missing: $buildManifest" }
 if (-not (Test-Path -LiteralPath $buildIdFile -PathType Leaf)) { throw "Test 16 BUILD-ID missing: $buildIdFile" }
 if (-not (Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne 'supported') {
-    throw 'Test 16 marker missing. Run Test16.ps1 Warmup first.'
+    throw 'Test 16 marker missing. Reinstall Patrick from the published release.'
 }
 $manifestText = Get-Content -LiteralPath $buildManifest -Raw
 $expectedHashLine = [regex]::Match($manifestText, '(?m)^ExeSHA256=([A-Fa-f0-9]{64})\s*$')

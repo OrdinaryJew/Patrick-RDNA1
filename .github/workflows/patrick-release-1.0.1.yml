@@ -10,7 +10,7 @@ on:
       - 'test16-artifact.json'
       - '.github/workflows/patrick-release-1.0.1.yml'
   push:
-    branches: [main, patrick-1.0.1-final, patrick-1.0.1-policy]
+    branches: [main]
     paths:
       - 'launcher/**'
       - 'Build-Patrick.ps1'
@@ -103,11 +103,3 @@ jobs:
           }
           $expected = (Get-Content "$exe.sha256" -Raw).Trim().Split(' ')[0]
           if ((Get-FileHash $exe).Hash -ne $expected) { throw 'Final launcher checksum mismatch.' }
-      - name: Upload checksum and release test record (not a public release)
-        uses: actions/upload-artifact@v4
-        with:
-          name: Patrick-1.0.1-validation-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/Patrick-101/Patrick.exe.sha256
-            ${{ runner.temp }}/Patrick-101/RELEASE-1.0.1.md
-          if-no-files-found: error

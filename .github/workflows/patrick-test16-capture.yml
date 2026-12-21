@@ -1,7 +1,7 @@
 name: Patrick Test 16 capture validation
 on:
   push:
-    branches: [patrick-test16]
+    branches: [main]
     paths:
       - '*Test16*.ps1'
       - '.github/workflows/patrick-test16-capture.yml'

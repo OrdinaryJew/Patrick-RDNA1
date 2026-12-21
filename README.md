@@ -15,7 +15,7 @@ Final Test 16 results on an RX 5500 XT 8 GB, Ryzen 5 3600 and 32 GB RAM, Release
 | Worst VRAM budget headroom | −244 MiB | +334 MiB |
 | At/over VRAM budget (whole capture) | 5.83% | 0% |
 
-Startup activity inflates whole-capture FPS; the measured later-window average is a proxy, not an exact driving-only average. These separate workloads are not a controlled A/B comparison or a performance guarantee. The [full release benchmarks](docs/RELEASE-1.0.1-DRAFT.md) include the full memory and frame-time breakdown, and the [development log](docs/development-log.md) documents methodology.
+Startup activity inflates whole-capture FPS; the measured later-window average is a proxy, not an exact driving-only average. These separate workloads are not a controlled A/B comparison or a performance guarantee. The [full release benchmarks](https://github.com/OrdinaryJew/Patrick-RDNA1/releases/tag/v1.0.1) include the full memory and frame-time breakdown, and the [development log](docs/development-log.md) documents methodology.
 
 [Releases](https://github.com/OrdinaryJew/Patrick-RDNA1/releases) · [Build and release instructions](docs/RELEASE-1.0.1.md)
 
@@ -37,7 +37,7 @@ This is the canonical record for future testing. Raw captures stay outside Git; 
 
 ## Build from source
 
-Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\\Build-Patrick.ps1` from the repository root. See the release instructions for pinned candidate retrieval and verification.
+Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\Build-Patrick.ps1` from the repository root. See the release instructions for pinned candidate retrieval and verification.
 
 ## Credits
 

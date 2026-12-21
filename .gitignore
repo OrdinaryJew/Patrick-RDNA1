@@ -76,17 +76,11 @@
 *.swp
 Thumbs.db
 .DS_Store
-# Additional generated build output
-/engine/target/
-/launcher/PatrickLauncher.Wpf/obj/
-
 # Patrick launcher build output
-/launcher/bin/
-/launcher/obj/
+/launcher/**/bin/
+/launcher/**/obj/
 /obj/
 /dist/
-/bootstrapper/bin/
-/bootstrapper/obj/
 
 # Local backups and temporary files
 *.bak
