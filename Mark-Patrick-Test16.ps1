@@ -1,19 +1,38 @@
 # One PresentMon process, exact QPC boundaries, and hotkeys scoped to this capture.
 [CmdletBinding()]
 param([Parameter(Mandatory=$true)][string]$Session,
-    [string]$PresentMon, [int]$GameId, [int]$Seconds=120, [switch]$Split)
+    [string]$PresentMon, [int]$GameId, [int]$Seconds=300, [switch]$Split, [switch]$Prearm)
 $ErrorActionPreference='Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $raw = Join-Path $Session 'continuous.csv'
 $marks = Join-Path $Session 'markers.csv'
 $freq = [Diagnostics.Stopwatch]::Frequency
+$anchor = Join-Path $Session 'opening-anchor.csv'
+$readyFile = Join-Path $Session 'capture-ready.txt'
+$stopFile = Join-Path $Session 'capture-stop.txt'
 if ($Split) {
     if (!(Test-Path $raw) -or !(Test-Path $marks)) { Write-Warning 'No marked data. Keeping raw logs.'; return }
     $events = @(Import-Csv $marks)
     $frames = @(Import-Csv $raw)
     if (!$frames.Count -or !$frames[0].PSObject.Properties['TimeInQPC']) { Write-Warning 'Missing PresentMon TimeInQPC. Keeping raw logs.'; return }
+    # Anchor the opening benchmark to the first game present, not launcher/menu waiting
+    # before any frame exists. QPC and UTC use the same clock anchor as manual markers.
+    if (Test-Path $anchor) {
+        $a = Import-Csv $anchor | Select-Object -First 1
+        $first = $frames | Where-Object { $_.Application -eq 'vodka.exe' -and $_.TimeInQPC -match '^\d+$' } |
+            Sort-Object { [long]$_.TimeInQPC } | Select-Object -First 1
+        if ($first) {
+            $q = [long]$first.TimeInQPC
+            $utc = [datetimeoffset]::Parse($a.UTC,$inv).AddSeconds(($q-[long]$a.QPC)/[double]$a.Frequency)
+            $events = @([pscustomobject]@{Event='Start';Scene='Opening';StartQPC=$q;Frequency=$a.Frequency;Seconds=480;StartUTC=$utc.ToString('o')}) + $events
+        }
+    }
+    # Re-collection must not leave stale exported segments.
+    foreach ($old in (Get-ChildItem -LiteralPath $Session -Directory | Where-Object Name -match '^(Opening|Manual[0-9]+|Indoor|FreeRoam|Demanding)-[0-9]+$')) {
+        Remove-Item -LiteralPath $old.FullName -Recurse -Force
+    }
     foreach ($m in $events) {
-        if ($m.Event -ne 'Start' -or $m.Scene -notin @('Indoor','FreeRoam','Demanding')) { continue }
+        if ($m.Event -ne 'Start' -or $m.Scene -notmatch '^(Opening|Manual[0-9]+|Indoor|FreeRoam|Demanding)$') { continue }
         if ($events | Where-Object { $_.Event -eq 'Cancel' -and $_.StartQPC -eq $m.StartQPC }) { continue }
         $hz = [long]$m.Frequency
         $start = [long]$m.StartQPC
@@ -39,7 +58,7 @@ if ($Split) {
     return
 }
 
-if (!$PresentMon -or !$GameId) { throw 'Launch with Test16.ps1 Capture -Marked.' }
+if (!$PresentMon -or (!$GameId -and !$Prearm)) { throw 'Launch with Test16.ps1 Capture -Marked.' }
 if (!( 'PatrickSceneKeys' -as [type])) {
 Add-Type -TypeDefinition @'
 using System;
@@ -62,7 +81,7 @@ public static class PatrickSceneKeys {
     [DllImport("user32.dll", EntryPoint="PeekMessageW")]
     static extern bool PeekMessage(out Msg msg, IntPtr w, uint lo, uint hi, uint remove);
     public static int Register() {
-        for (int k=0;k<=3;k++) {
+        for (int k=0;k<=1;k++) {
             if (!RegisterHotKey(IntPtr.Zero, 1400+k, 0x4006, (uint)(0x30+k))) {
                 for (int j=0;j<k;j++) UnregisterHotKey(IntPtr.Zero,1400+j);
                 return k;
@@ -76,7 +95,7 @@ public static class PatrickSceneKeys {
         return (int)msg.key.ToUInt32()-1400;
     }
     public static void Close() {
-        for (int k=0;k<=3;k++) UnregisterHotKey(IntPtr.Zero,1400+k);
+        for (int k=0;k<=1;k++) UnregisterHotKey(IntPtr.Zero,1400+k);
     }
 }
 '@
@@ -86,22 +105,36 @@ function Play-PatrickTone([int]$Pitch) {
 }
 $conflict = [PatrickSceneKeys]::Register()
 if ($conflict -ge 0) { throw "Ctrl+Shift+$conflict is unavailable. Close the conflicting app and retry." }
+$pm = $null
+$trace = 'Patrick16-' + [guid]::NewGuid().ToString('N')
 try {
     New-Item -Path $Session -ItemType Directory -ErrorAction Stop | Out-Null
     'Event,Scene,StartQPC,Frequency,Seconds,StartUTC' | Set-Content $marks -Encoding ASCII
-    $pm = Start-Process -FilePath $PresentMon -ArgumentList @('--process_id',$GameId,'--output_file',('"' + $raw + '"'),
-        '--qpc_time','--no_console_stats','--terminate_on_proc_exit','--timed','1800','--terminate_after_timed',
-        '--session_name',("Patrick16-" + $GameId)) -NoNewWindow -PassThru
-    $done = @{}
-    if ($pm.HasExited) { throw 'PresentMon exited before capture.' }
+    $target = if ($Prearm) { @('--process_name','vodka.exe') } else { @('--process_id',[string]$GameId) }
+    if ($Prearm) {
+        $qpc = [Diagnostics.Stopwatch]::GetTimestamp()
+        $utc = [datetime]::UtcNow.ToString('o')
+        @('QPC,Frequency,UTC',"$qpc,$freq,$utc") | Set-Content $anchor -Encoding ASCII
+    }
+    $pm = Start-Process -FilePath $PresentMon -ArgumentList ($target + @('--output_file',('"' + $raw + '"'),
+        '--qpc_time','--no_console_stats','--terminate_on_proc_exit',
+        '--session_name',$trace)) -NoNewWindow -PassThru -RedirectStandardError (Join-Path $Session 'presentmon-stderr.txt')
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while (!$pm.HasExited -and $timer.Elapsed.TotalSeconds -lt 15) {
+        & "$env:SystemRoot\System32\logman.exe" query $trace -ets *> $null
+        if ($LASTEXITCODE -eq 0) { break }
+        Start-Sleep -Milliseconds 150
+    }
+    if ($pm.HasExited -or $LASTEXITCODE -ne 0) { throw 'PresentMon failed to arm; check presentmon-stderr.txt.' }
+    if ($Prearm) { Set-Content $readyFile 'Ready' -Encoding ASCII }
     $record = $null
-    $names = @('Cancel','Indoor','FreeRoam','Demanding')
-    Write-Host "Ctrl+Shift+1 Indoor / 2 FreeRoam / 3 Demanding. Each lasts $Seconds seconds. Ctrl+Shift+0 cancels the current segment."
-    Write-Host 'Ready. Exit the game after testing. Safety timeout is 30 minutes.'
-    while (!$pm.HasExited) {
+    $serial = 0
+    if ($Prearm) { Write-Host 'Opening: first 8 minutes of presents will be scored automatically.' }
+    Write-Host "Ctrl+Shift+1 starts a $Seconds-second manual segment. Ctrl+Shift+0 cancels only the active manual segment."
+    Write-Host 'Repeat the start shortcut for additional segments. Exit the game to save.'
+    while (!$pm.HasExited -and !(Test-Path $stopFile)) {
         $now = [Diagnostics.Stopwatch]::GetTimestamp()
         if ($record -and $now -ge $deadline) {
-            $done[$name]=$true
             Add-Content -Path $marks -Value "End,$record" -Encoding ASCII
             $record=$null
             Write-Host "Finished $name"
@@ -109,16 +142,17 @@ try {
             Play-PatrickTone 1400
         }
         $key = [PatrickSceneKeys]::Next()
-        if ($key -lt 0 -or $key -gt 3) { Start-Sleep -Milliseconds 40; continue }
+        if ($key -lt 0 -or $key -gt 1) { Start-Sleep -Milliseconds 40; continue }
         if ($key -eq 0 -and $record) {
             Add-Content -Path $marks -Value "Cancel,$record" -Encoding ASCII
             $record=$null
-            Write-Host 'Segment cancelled. Press its hotkey again to restart.'
+            Write-Host 'Manual segment cancelled. Opening benchmark is unaffected.'
             Play-PatrickTone 350
-        } elseif ($key -eq 0 -or $record -or $done[$names[$key]]) {
+        } elseif ($key -eq 0 -or $record) {
             Play-PatrickTone 240
         } else {
-            $name=$names[$key]
+            $serial++
+            $name='Manual{0:D2}' -f $serial
             $start=[Diagnostics.Stopwatch]::GetTimestamp()
             $utc=[datetime]::UtcNow.ToString('o')
             $deadline=$start+$freq*$Seconds
@@ -128,7 +162,17 @@ try {
             Play-PatrickTone 850
         }
     }
-    if ($record) { Write-Warning 'Capture ended during a sample. Collect will retain the available frames.' }
-    if ($pm.ExitCode -ne 0 -or !(Test-Path $raw)) { throw 'PresentMon did not finish normally. Run Collect for diagnostics.' }
-    Write-Host 'PresentMon finished. Run Test16.ps1 Collect before relaunching.'
-} finally { [PatrickSceneKeys]::Close() }
+    if ($record) { Write-Warning 'Capture ended during a sample. Collect retains partial data, not a complete score.' }
+} finally {
+    [PatrickSceneKeys]::Close()
+    if ($pm) {
+        if (!$pm.WaitForExit(3000)) {
+            & $PresentMon --session_name $trace --terminate_existing_session | Out-Null
+            if (!$pm.WaitForExit(7000)) { $pm.Kill() }
+        }
+        $pm.WaitForExit()
+        $exitCode=$pm.ExitCode
+        $pm.Dispose()
+        if ($exitCode -ne 0) { Write-Warning "PresentMon exited with code $exitCode. Retaining data." }
+    }
+}
