@@ -32,7 +32,7 @@ jobs:
             'Cancel,Manual02,1010000,1000,300,2026-01-01T00:15:10Z',
             'Start,Manual03,1020000,1000,300,2026-01-01T00:15:20Z') | Set-Content (Join-Path $session 'markers.csv')
           $rows=for($q=101000;$q -le 1025000;$q+=500){
-            [pscustomobject]@{Application='vodka.exe';ProcessID=123;SwapChainAddress='0x1';TimeInQPC=$q;MsBetweenPresents=500}
+            [pscustomobject]@{Application='vodka.exe';ProcessID=123;SwapChainAddress='0x1';TimeInQPC=$q;MsBetweenPresents=500;MsGPUBusy=450}
           }
           $rows | Export-Csv -NoTypeInformation (Join-Path $session 'continuous.csv')
           & .\Mark-Patrick-Test16.ps1 -Session $session -Split
@@ -45,6 +45,7 @@ jobs:
             if (!(Select-String -Quiet -Path (Join-Path $part 'capture-clock.txt') -Pattern "^RequestedSeconds=$($expected[3])$")) { throw "Wrong duration for $part" }
             & .\Measure-Patrick-Test16.ps1 -Csv (Join-Path $part 'Patrick-Test16-PresentMon.csv') -Output $part
             $score=Import-Csv (Join-Path $part 'scene-summary.csv')
+            if ($expected[0] -notlike 'Manual03-*' -and ([double]$score.GPUHeavyFPS -ne 2 -or [double]$score.Worst30sFPS -ne 2 -or [int]$score.GPUHeavyWindows -lt 20)) { throw "Wrong GPU-heavy or rolling FPS for $part" }
             if (($expected[0] -like 'Manual03-*' -and $score.Complete -ne 'False') -or ($expected[0] -notlike 'Manual03-*' -and $score.Complete -ne 'True')) { throw "Wrong completeness for $part" }
           }
           & .\Mark-Patrick-Test16.ps1 -Session $session -Split
