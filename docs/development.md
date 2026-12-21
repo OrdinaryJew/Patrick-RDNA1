@@ -12,6 +12,23 @@ This page is the quick status view for the Patrick-RDNA1 RDNA1 hardware work. Th
 - Common visual target: full shadows; FSR; Test 6 texture detail one level below the title's choice; preserve the same route and camera for comparisons.
 - All FPS values below are observations from their specific capture method. Session-watch minute averages, PresentMon frame-derived averages and individual video-overlay samples are not interchangeable.
 
+## Current Test 16 RC2 — pre-release 1.0.1
+
+See the [full benchmark history](benchmarks/2026-12-20-pre-release-1.0.1.md) and [release gate](PRE-RELEASE-1.0.1.md). RC1 Release is selected, RC2 hardware results pending. The latest profile matrix follows; the original detailed Tests 1–9 entries remain below.
+
+| Test | Hypothesis / profiles | Observed results in profile order | Decision |
+|---|---|---|---|
+| 10 | Adaptive, GeometryFine, Control | 16.40 / 16.44 / 15.12 FPS | Retain geometry fine |
+| 11 | Balanced, Control, Blocks32, NoPack, NoReuse | 16.46 / 16.77 / 15.96 / 15.55 / 16.27 FPS | No decisive packing-only gain |
+| 12 | Async, Combined, repeat, Control, Memory, Speed, Trace, Wide | 15.18 / 14.92 / 15.88 / 16.16 / 15.22 / 16.38 / 15.47 / 18.18 FPS* | Wide incomplete; not a winner |
+| 13 | Async, Core, Fine, Speed | 16.09 / 15.70 / 16.21 / 16.55 FPS | Incremental, memory still unresolved |
+| 14 | AsyncFine, Async, Relief, Reserve, Ring12, Shared, Tight, Trace | 17.74 / 17.86 / 19.90 / 18.68 / 16.74 / 17.65 / 17.71 / 17.43 FPS | Relief selected at 1664×936; all exceeded budget |
+| 15 | Lean, StockLight, NoAmbient, Fit | 23.69 / 22.71 / 22.75 FPS; Fit missing PresentMon | 720p demonstrates potential, ambient-off not a memory fix |
+| 16 RC1 | Release, Reserve, Control, Spill | 22.61 / 21.27 / 20.59 / 19.68 FPS; Release GPU-heavy 18.86 | Release best tails; budget gate not met |
+| 16 RC2 | Release, Reference; diagnostic Reserve, Spill, Control, Performance, Trace | Hardware validation pending | 1024 MiB bounded admission reserve; prepared for final review |
+
+*Wide incomplete. Whole capture FPS includes opening/menu time.
+
 ## Numbered development history
 
 | Version | What was tested | Measured performance / memory | Outcome |
@@ -24,7 +41,7 @@ This page is the quick status view for the Patrick-RDNA1 RDNA1 hardware work. Th
 | Test 6 | Early distance-aware streaming-pressure policy; selected higher-quality baseline | Run 2: 7,965 frames/about 8 min; whole-capture ~16.6 FPS, excluding first minute ~15.6 FPS, median rate excluding first minute ~16.8 FPS, P95 99.6 ms, P99 119.0 ms. Peak reported card use ~7,271 MiB. | Build, targeted tests and install passed; gameplay remained memory-pressured. Test 6 is the comparison baseline for Test 8. |
 | Test 7 | Upstream PR #971 heap sizing / compaction / trimming candidate | No reliable numeric FPS aggregate preserved in the report. Approx. 7,284 MiB dedicated vs 6,638 MiB budget; approx. 1,894 MiB shared use. | Build/install passed, but user reported no meaningful performance improvement and substantial visual-accuracy regression. Rejected; not used as Test 8 base. |
 | Test 8 | Visual baseline | 443 seconds, 12.31 FPS average and 7.28 FPS during seconds 240–420 | Keep visuals, investigate late slowdown |
-| Test 9 | Targeted probe shader and VRAM changes | Hardware benchmark pending | [Protocol](../README-TEST9.md) |
+| Test 9 | Targeted probe shader and VRAM changes | 13.05 / 16.56 FPS | Indexed run promising; pressure persists |
 
 ## PresentMon comparison at a glance
 
@@ -36,7 +53,7 @@ This page is the quick status view for the Patrick-RDNA1 RDNA1 hardware work. Th
 
 These are not strict same-scene A/B comparisons. Test 5 had runtime-applied FSR and a two-level texture-detail reduction; Test 6 changed the memory policy and retained a one-level texture reduction. Compare only with those qualifications in mind.
 
-## Active Test 9 candidate
+## Historical Test 9 candidate
 
 The Test 8 RX 5500 XT capture spanned 443 seconds at 12.31 FPS, with 7.28 FPS over seconds 240–420. Test 9 retains its visual changes and targets the late slowdown. See the [performance investigation](TEST-9-PERFORMANCE.md).
 
@@ -52,7 +69,7 @@ Test 8 keeps the Test 6 visual settings and excludes the failed Test 7 allocator
 
 ## Detailed reports and raw evidence inventory
 
-- [Benchmark index — Tests 1–8](benchmarks/README.md)
+- [Benchmark index — Tests 1–16](benchmarks/README.md)
 - [Tests 1–2 combined controlled report](benchmarks/2026-12-17-rdna1-controlled-tests-01-02.md)
 - [Test 3 card-budget and frame-pacing report](benchmarks/2026-12-18-test-3-present-pacing-pivot.md)
 - [Test 4 PresentMon report](benchmarks/2026-12-18-test-4-presentmon-analysis.md)
