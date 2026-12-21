@@ -49,7 +49,28 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          .\Build-Patrick.ps1 -OutputDirectory "$env:RUNNER_TEMP\Patrick-101"
+          $pin = Get-Content .\test16-artifact.json -Raw | ConvertFrom-Json
+          $candidate = Join-Path $env:RUNNER_TEMP 'Patrick-Test16-Candidate.zip'
+          $dependency = Join-Path $env:RUNNER_TEMP 'Legacy-dependencies.zip'
+          # Authenticated raw archive download, no nightly.link retries in CI.
+          $info = New-Object System.Diagnostics.ProcessStartInfo
+          $info.FileName = (Get-Command gh.exe -CommandType Application).Source
+          $info.Arguments = "api repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($pin.artifact)/zip"
+          $info.UseShellExecute = $false
+          $info.RedirectStandardOutput = $true
+          $process = [System.Diagnostics.Process]::Start($info)
+          try {
+            $stream = [IO.File]::Create($candidate)
+            try { $process.StandardOutput.BaseStream.CopyTo($stream) } finally { $stream.Dispose() }
+            $process.WaitForExit()
+            if ($process.ExitCode -ne 0) { throw 'Candidate archive download failed.' }
+          } finally { $process.Dispose() }
+          Write-Host 'Verifying candidate archive'
+          if ((Get-FileHash $candidate).Hash -ne $pin.sha256) { throw 'Wrong candidate ZIP hash.' }
+          Write-Host 'Downloading clean dependency archive'
+          & curl.exe -q --fail --location --silent --show-error --connect-timeout 20 --max-time 180 --output $dependency 'https://github.com/cgz12345/vodka-legacy/releases/download/v0.8.8/vodka-nomesh-v0.8.8-win64.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'Clean dependency archive download failed.' }
+          .\Build-Patrick.ps1 -CandidateZip $candidate -DependencyZip $dependency -OutputDirectory "$env:RUNNER_TEMP\Patrick-101"
       - name: Validate clean installation and second launch without game files
         shell: powershell
         run: |
