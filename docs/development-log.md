@@ -4,7 +4,7 @@
 
 The [Windows build for c1ac9d6b](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50506043140) passed on December 19, 2026. The logs recorded 3,384 passes, 0 failures and 79 ignored tests. Shader verification passed. This optimized build uses 16 code generation units and disables link-time optimization. Later RX 5500 XT capture: 12.31 FPS overall and 7.28 FPS at seconds 240–420; see Test 9.
 
-The renamed branch is `patrick-test8`. [Testing instructions](../README-TEST8.md) cover isolated staging, warm-up, capture and collection.
+The renamed branch is `patrick-test8`. [Testing instructions](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/README-TEST8.md) cover isolated staging, warm-up, capture and collection.
 
 This log records development work and experiment outcomes that are supported by repository history, user-provided test results, and benchmark reports. It distinguishes source changes, automated validation, installation, gameplay, and measured results. A planned experiment is not a completed test; a successful build is not a gameplay pass.
 
@@ -42,7 +42,7 @@ Completed RC2 opening: 22.53 FPS, 18.01 GPU-heavy, 13.53 worst 30s, −244 MiB m
 | 16 RC1 | Release, Reserve, Control, Spill | 22.61 / 21.27 / 20.59 / 19.68 FPS; Release GPU-heavy 18.86 | Release best tails; budget gate not met |
 | 16 RC2 | Release, Reference; diagnostic Reserve, Spill, Control, Performance, Trace | 22.53 opening FPS; 18.01 GPU-heavy; 13.53 worst 30s; −244 MiB minimum headroom | 1024 MiB bounded admission reserve; prepared for final review |
 
-*Wide was incomplete; Fit lacks PresentMon. The [full evidence report](benchmarks/2026-12-20-pre-release-1.0.1.md) distinguishes whole-capture FPS from trimmed and GPU-heavy windows, and preserves negative results. RC1 Release selected for RC2: 22.61 opening FPS, 18.86 GPU-heavy, 14.87 worst 30s, −276 MiB minimum headroom. Test 14 Relief retained 936p visual baseline; Test 15 720p showed performance potential but ambient changes did not resolve VRAM. RC2 uses a bounded 1024 MiB predicted reserve, earlier safe reclamation and slower recovery, with RC1 Reference available. Verified native build is not hardware validation. Auto opening and manual captures retained. Source integration into main is pre-release only; final launcher packaging and hardware gates remain open. See [release checklist](PRE-RELEASE-1.0.1.md).
+*Wide was incomplete; Fit lacks PresentMon. The [full evidence report](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-20-pre-release-1.0.1.md) distinguishes whole-capture FPS from trimmed and GPU-heavy windows, and preserves negative results. RC1 Release selected for RC2: 22.61 opening FPS, 18.86 GPU-heavy, 14.87 worst 30s, −276 MiB minimum headroom. Test 14 Relief retained 936p visual baseline; Test 15 720p showed performance potential but ambient changes did not resolve VRAM. RC2 uses a bounded 1024 MiB predicted reserve, earlier safe reclamation and slower recovery, with RC1 Reference available. Verified native build is not hardware validation. Auto opening and manual captures retained. Source integration into main is pre-release only; final launcher packaging and hardware gates remain open. See [release checklist](PRE-RELEASE-1.0.1.md).
 
 ## December 20, 2026 — desktop validation and launcher polish
 
@@ -52,7 +52,7 @@ The maintainer confirmed that the Patrick.exe package works with RC2. The subseq
 
 ### Tests 1–2 — streaming budget investigation
 
-See [Test 1](benchmarks/2026-12-17-test-1-automatic-budget.md), [Test 2](benchmarks/2026-12-17-test-2-stream-budget-2200.md), and the [combined evidence report](benchmarks/2026-12-17-rdna1-controlled-tests-01-02.md).
+See [Test 1](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-17-test-1-automatic-budget.md), [Test 2](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-17-test-2-stream-budget-2200.md), and the [combined evidence report](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-17-rdna1-controlled-tests-01-02.md).
 
 - Test 1 established automatic-budget behavior and late-session degradation.
 - Test 2 tested a 2,200 MiB stream-category target. It did not cap total dedicated VRAM and had a worse late-session sampled FPS.
@@ -60,7 +60,7 @@ See [Test 1](benchmarks/2026-12-17-test-1-automatic-budget.md), [Test 2](benchma
 
 ### Test 3 — card-budget policy
 
-See [Test 3 report](benchmarks/2026-12-18-test-3-present-pacing-pivot.md).
+See [Test 3 report](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-18-test-3-present-pacing-pivot.md).
 
 - A 5,600 MiB card-budget policy actively moved/reclaimed copies but did not enforce a hard cap; reported card use reached 7,376 MiB.
 - Hitch records contained substantial `present_ms` with low `gpu_wait_ms` in representative samples.
@@ -68,7 +68,7 @@ See [Test 3 report](benchmarks/2026-12-18-test-3-present-pacing-pivot.md).
 
 ### Test 4 — first PresentMon capture
 
-See [Test 4 report](benchmarks/2026-12-18-test-4-presentmon-analysis.md).
+See [Test 4 report](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-18-test-4-presentmon-analysis.md).
 
 - PresentMon recorded 7,411 `vodka.exe` frames over about 7m36s; mean frame time 61.49 ms (~16.26 FPS), median 62.08 ms.
 - Median GPU busy was 61.29 ms, GPU time 61.99 ms and GPU wait 0.56 ms.
@@ -76,7 +76,7 @@ See [Test 4 report](benchmarks/2026-12-18-test-4-presentmon-analysis.md).
 
 ### Test 5 — PresentMon and runtime telemetry
 
-See [Test 5 report](benchmarks/2026-12-18-test-5-presentmon-analysis.md).
+See [Test 5 report](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-18-test-5-presentmon-analysis.md).
 
 - 8,299 frames over about 7m32s; mean frame time 54.47 ms (~18.36 FPS), P95 85.38 ms.
 - Late capture minutes degraded to approximately 11.9–15.2 FPS. Runtime telemetry showed memory pressure and shared-memory/copy activity.
@@ -85,7 +85,7 @@ See [Test 5 report](benchmarks/2026-12-18-test-5-presentmon-analysis.md).
 
 ### Test 6 — early distance-aware pressure
 
-See [Test 6 implementation record](benchmarks/2026-12-18-test-6-implementation-plan.md) and [Test 6 baseline report](benchmarks/2026-12-19-test-6-baseline-for-test-8.md).
+See [Test 6 implementation record](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-18-test-6-implementation-plan.md) and [Test 6 baseline report](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-19-test-6-baseline-for-test-8.md).
 
 - The source patch and build/deployment workflow were developed to introduce earlier, distance-aware streaming pressure while restoring one level of texture detail relative to Tests 1–5.
 - User confirmed targeted tests/build/install succeeded.
@@ -94,7 +94,7 @@ See [Test 6 implementation record](benchmarks/2026-12-18-test-6-implementation-p
 
 ### Test 7 — allocator / residency candidate
 
-See [Test 7 report](benchmarks/2026-12-19-test-7-memory-residency.md).
+See [Test 7 report](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-19-test-7-memory-residency.md).
 
 - Evaluated upstream VODKA PR #971 on top of Test 6.
 - User confirmed builder success and the installed executable hash was recorded.
@@ -103,7 +103,7 @@ See [Test 7 report](benchmarks/2026-12-19-test-7-memory-residency.md).
 
 ### Test 8 — render correctness + memory diagnostics
 
-See [Test 8 pending report](benchmarks/2026-12-19-test-8-pending.md) and [technical plan](TEST-8-RENDER-MEMORY-PLAN.md).
+See [Test 8 pending report](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-19-test-8-pending.md) and [technical plan](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/TEST-8-RENDER-MEMORY-PLAN.md).
 
 - Consolidated canonical branch: `patrick-test8`, based on Test 6.
 - Candidate pins Vodka Legacy development source and upstream Vodka 0.8.0, with selected visual-correctness fixes.
@@ -143,3 +143,27 @@ Use this template for future tests:
 - Exclude menus/loading/shutdown from gameplay metrics and state when they could not be excluded.
 - Distinguish per-frame samples, per-minute session-watch values and whole-capture aggregates.
 - Preserve raw footage, game assets, saves and unredacted logs outside Git. Commit only sanitized reports.
+
+
+## Repository cleanup and future testing
+
+Historical test scripts, reports and manifests are preserved in the [pre-cleanup snapshot](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/bb30773a75d2e58b27e1bee67272665a5fea2a49). The current release scripts and pinned candidate remain active. This file is the sole maintained development log; append new experiments here using the template above. Keep raw captures outside Git and retain only sanitized metrics, source pins, decisions and evidence references. Use short-lived test branches and merge validated changes into main.
+
+### Historical evidence index
+
+- [2026-12-17-rdna1-controlled-tests-01-02.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-17-rdna1-controlled-tests-01-02.md)
+- [2026-12-17-rdna1-vram-experiment-03.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-17-rdna1-vram-experiment-03.md)
+- [2026-12-17-test-1-automatic-budget.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-17-test-1-automatic-budget.md)
+- [2026-12-17-test-2-stream-budget-2200.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-17-test-2-stream-budget-2200.md)
+- [2026-12-18-rdna1-vram-experiment-02.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-18-rdna1-vram-experiment-02.md)
+- [2026-12-18-rdna1-vram-experiment-03.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-18-rdna1-vram-experiment-03.md)
+- [2026-12-18-rdna1-vram-investigation-pivot.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-18-rdna1-vram-investigation-pivot.md)
+- [2026-12-18-test-3-present-pacing-pivot.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-18-test-3-present-pacing-pivot.md)
+- [2026-12-18-test-4-presentmon-analysis.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-18-test-4-presentmon-analysis.md)
+- [2026-12-18-test-5-presentmon-analysis.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-18-test-5-presentmon-analysis.md)
+- [2026-12-18-test-6-implementation-plan.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-18-test-6-implementation-plan.md)
+- [2026-12-19-test-6-baseline-for-test-8.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-19-test-6-baseline-for-test-8.md)
+- [2026-12-19-test-7-memory-residency.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-19-test-7-memory-residency.md)
+- [2026-12-19-test-8-pending.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-19-test-8-pending.md)
+- [2026-12-20-pre-release-1.0.1.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/2026-12-20-pre-release-1.0.1.md)
+- [README.md](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/bb30773a75d2e58b27e1bee67272665a5fea2a49/docs/benchmarks/README.md)
