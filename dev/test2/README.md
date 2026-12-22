@@ -38,15 +38,15 @@ Repeat in reverse order for a stronger comparison. Keep caches between runs. Avo
 
 | Trial | Scene | Output | What to compare |
 |---|---|---|---|
-| Control | Driving | 1600×900 | Release memory policy, FSR, indexed mesh, full shadow draws and no generated frames |
-| Throughput | Driving | 1600×900 | Mesh root reuse, scoped argument barriers and ordered index work |
+| Control | Driving | 1920×1080 | Release memory policy, FSR, indexed mesh, full shadow draws and no generated frames |
+| Throughput | Driving | 1920×1080 | Mesh root reuse, scoped argument barriers and ordered index work |
 | Reference | Driving | 1664×936 | Prior output under the new instrumentation |
-| FullHD | Driving | 1920×1080 | Fine detail, road markings, fences and distant edges versus Control |
-| Room | Camera | 1600×900 | Diffuse light history, stability and glow around bright windows |
-| Atlas | Camera | 1600×900 | Shadow boundaries on vehicles, trees and buildings as the camera turns |
-| Trace | Aim | 1600×900 | Pixel and compute shader binding samples near focus markers. Diagnostic overhead expected. |
+| FullHD | Driving | 1920×1080 | Alias for Control with a separate cache. Skip if Control is complete. |
+| Room | Camera | 1920×1080 | Diffuse light history, stability and glow around bright windows |
+| Atlas | Camera | 1920×1080 | Shadow boundaries on vehicles, trees and buildings as the camera turns |
+| Trace | Aim | 1920×1080 | Pixel and compute shader binding samples near focus markers. Diagnostic overhead expected. |
 
-The output is the requested display size. The renderer can choose a smaller internal resolution. Inspect `resolution.csv` for the sizes observed in the runtime log. Control, Reference and FullHD use identical rendering switches except output size. All profiles retain the baseline texture drop of one level. Scene labels also accept Mission, Cinematic and Mixed. They annotate the run without changing the save or position.
+The output is the requested display size. The renderer can choose a smaller internal resolution. Inspect `resolution.csv` for the sizes observed in the runtime log. Control and Reference differ only in output size. The runtime rejected 1600×900 during the first Control run. Pull the latest branch before comparing trials. All profiles retain the baseline texture drop of one level. Scene labels also accept Mission, Cinematic and Mixed. They annotate the run without changing the save or position.
 
 ## Visual tests
 

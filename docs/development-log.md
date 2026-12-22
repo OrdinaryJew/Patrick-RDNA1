@@ -381,7 +381,7 @@ The reviewed driving runs kept at least 1,009 MiB of local budget headroom at th
 
 ### Test 2 candidate, December 21
 
-[Run guide and trial matrix](../dev/test2/README.md). The default output is 1600×900 with FSR. Reference and FullHD keep the same settings at 1664×936 and 1920×1080. All experiments run over the Test 1 source through an incremental patch. Test 1's Light, Shadow, Focus and Depth overrides remain off in Test 2. The 1.0.1 installation provides pinned support files. All gameplay results for Test 2 are pending.
+[Run guide and trial matrix](../dev/test2/README.md). The original 1600×900 request was corrected on December 22. Reference stays at 1664×936. All experiments run over the Test 1 source through an incremental patch. Test 1's Light, Shadow, Focus and Depth overrides remain off in Test 2. The 1.0.1 installation provides pinned support files.
 
 - Throughput extends exact graphics root reuse to compatible compute bindings across pipeline switches. It refreshes output UAVs, bounds the indirect-argument resource list by the mesh ring, retains the global barrier on unknown resources and writes zero indices for already culled primitives. Measure actual barrier fallback counts, CPU submission and rendered frames.
 - Room caps the additional diffuse contribution from the room mean, rejects invalid history and limits the decay of bounced light across adjacent frames. Inspect dark interiors and transitions outdoors for residual glow or loss of contrast.
@@ -390,3 +390,9 @@ The reviewed driving runs kept at least 1,009 MiB of local budget headroom at th
 - Automatic capture covers startup. Manual captures provide the comparison. Archive creation checks file counts before exposing the ZIP. Keep the release target at 30 rendered FPS with Series S visual quality. Require repeatable improvements and visual review before promotion.
 
 [Windows build 50925067455](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/50925067455) produced the [pinned Test 2 runtime](../dev/test2/build.json) from ca0f71a7. Native test summaries totalled 3,415 passed, zero failed and 79 ignored. The shader checks compile the mesh, room mean and diffuse resolve code with the Windows SDK. Gameplay on RDNA1 requires a separate hardware run.
+
+### December 22, 2026 — Test 2 Control output correction
+
+The runtime rejected 1600×900 and used the saved 1920×1080 output with 1280×720 internal rendering. The manual capture covered 268.2 of 300 seconds, averaging 13.12 FPS with 98.72% GPU busy time, 11.07 FPS over the slowest 30 seconds, 929 MiB minimum VRAM headroom and 13,238.6 MiB peak process working set. Keep this as diagnostic evidence only. All 7,014 missing camera events were absent lookups, and all 17,535 refused buffer views were UAVs. Neither observation proves a visual cause.
+
+Test 2 now explicitly requests 1920×1080 for Control, Throughput, Room, Atlas and Trace. FullHD remains a compatibility alias. The report excludes rejected resolution overrides even if the fallback happens to match the expected size. Repeat Control and Throughput over the same complete route before comparing.
