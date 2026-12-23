@@ -72,9 +72,15 @@ try {
     if (!$taken) { throw 'Another Patrick operation is active.' }
     Assert-PlainPath $run
     $packages = New-TestCache 'Packages' -Generation $generation
-    $cache = New-TestCache "$($pin.commit.Substring(0,12))-$Trial" -Generation $generation
+    $cachePrefix = $pin.commit.Substring(0,12)
+    # The first-query sizing fix leaves shaders, driver ABI and profile keys unchanged.
+    if ($generation -eq 7 -and $pin.PSObject.Properties['cachePrefix']) {
+        if ($pin.cachePrefix -cnotmatch '^[a-f0-9]{12}$') { throw 'Invalid Test 7 cache prefix' }
+        $cachePrefix = $pin.cachePrefix
+    }
+    $cache = New-TestCache "$cachePrefix-$Trial" -Generation $generation
     if ($generation -ge 5 -and $Preload) {
-        & "$repo\dev\test$generation\Seed.ps1" -Cache $cache -Prefix $pin.commit.Substring(0,12)
+        & "$repo\dev\test$generation\Seed.ps1" -Cache $cache -Prefix $cachePrefix
     }
     Copy-TestSave (Join-Path $patrick 'UserData') $data
     & "$PSScriptRoot\Stage.ps1" -Runtime $runtime -Installed $installed -Packages $packages -Pin $pin -CandidateZip $CandidateZip
@@ -94,6 +100,7 @@ try {
     $pm = & "$repo\Get-Patrick-Test16.ps1" -Package PresentMon -PackageDirectory $packages
     $global:LASTEXITCODE = 0
     $note = @("Generation=$generation","Tuning=$Trial","Trial=$Trial","Scene=$reportScene","ProfileGpu=$ProfileGpu","Native=$($pin.commit)","LauncherSave=isolated-copy")
+    if ($generation -eq 7) { $note += "CachePrefix=$cachePrefix" }
     if ($generation -ge 3) {
         $note += @('ReportVersion=2',"CoarseGpu=$CoarseGpu","RuntimeHash=$($pin.exe_sha256)")
     }

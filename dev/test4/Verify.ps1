@@ -133,6 +133,9 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
     $meta = @("Generation=$Generation","Trial=$last",'Scene=Driving',"Native=$($pin.commit)",'ReportVersion=2','TraceBindings=False','CoarseGpu=False')
     $size = if ($Generation -eq 7) { "1920x1080" } else { "1280x720" }
     "title's own renders at $size of a 1920x1080 output" | Set-Content "$out\larp-fixture.log"
+    if ($Generation -eq 7) {
+        "Patrick Test 7 native sizing from first query" | Add-Content "$out\larp-fixture.log"
+    }
     @('CaptureStartUTC=1970-01-01T00:00:01Z','CaptureEndUTC=1970-01-01T00:05:01Z','RequestedSeconds=300','Scene=Manual01') | Set-Content "$part\capture-clock.txt"
     @('Complete,AverageFPS,ObservedSec,SampledSeconds','True,12.34,299.9,286') | Set-Content "$part\scene-summary.csv"
     @('PresentMonExit=0','ForcedStop=False') | Set-Content "$out\capture-status.txt"
@@ -195,9 +198,12 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
         & "$dir\Analyze.ps1" -Output $out
         if ((Import-Csv "$out\test7-summary.csv").Status -ne 'Below target') { throw 'Slow ten seconds overlooked' }
         ($meta + "ProfileGpu=True") | Set-Content "$out\active-profile.txt"
-        "title's own renders at 1280x720 of a 1920x1080 output" | Add-Content "$out\larp-fixture.log"
+        $sessionLines = Get-Content "$out\larp-fixture.log"
+        @("title's own renders at 1280x720 of a 1920x1080 output") + $sessionLines | Set-Content "$out\larp-fixture.log"
         & "$dir\Analyze.ps1" -Output $out
         if ((Import-Csv "$out\test7-summary.csv").Status -ne 'Check resolution' -or @(& $comparison -Folder $root).Count) { throw 'Mixed render sizes accepted' }
+        $observed = Import-Csv "$out\resolution.csv"
+        if ($observed.FirstInternal -ne '1280x720' -or $observed.FirstQueryPin -ne 'True') { throw 'Initial render size was lost' }
         'larp: unhandled exception 0xc0000005 at larp-image-example.dll+0xbfb84c (read 0xc)' | Add-Content "$out\larp-fixture.log"
         & "$dir\Analyze.ps1" -Output $out
         if (!(Select-String -Path "$out\status.txt" -SimpleMatch 'EXCEPTION: 0xc0000005')) { throw 'Crash signature lost' }

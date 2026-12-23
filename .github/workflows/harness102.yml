@@ -2,7 +2,7 @@ name: Patrick 1.0.2 Windows harness
 on:
   push:
     branches: [prerelease-1.0.2]
-    paths: ['dev/test7/build.json', 'dev/test7/runtime.patch', 'dev/test6/build.json', 'dev/test6/runtime.patch', 'dev/test5/build.json', 'dev/test5/runtime.patch', 'dev/test4/build.json', 'dev/test4/runtime.patch', 'dev/test3/profile.json', 'dev/test3/diagnostics.patch', 'dev/test3/build.json', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test2/build.json', 'dev/test1/runtime.patch', '**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
+    paths: ['dev/test7/startup.patch', 'dev/test7/build.json', 'dev/test7/runtime.patch', 'dev/test6/build.json', 'dev/test6/runtime.patch', 'dev/test5/build.json', 'dev/test5/runtime.patch', 'dev/test4/build.json', 'dev/test4/runtime.patch', 'dev/test3/profile.json', 'dev/test3/diagnostics.patch', 'dev/test3/build.json', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test2/build.json', 'dev/test1/runtime.patch', '**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
   workflow_dispatch:
 permissions:
   actions: read
@@ -126,6 +126,7 @@ jobs:
               $trials = if ($env:VARIANT -eq 'test7') { 'NativeControl','PatrickMesh','PatrickRender' } elseif ($env:VARIANT -eq 'test6') { 'Continuity','Geometry','Performance' } elseif ($env:VARIANT -eq 'test5') { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
               if (!$ProfileGpu -or !$PrepareShaders -or $Trial -notin $trials) { throw 'Incorrect unified mode' }
               if ($TestCache -notlike "*\$env:VARIANT\Caches\*-$Trial") { throw 'Unrecognized cache' }
+              if ($env:VARIANT -eq 'test7' -and (Split-Path $TestCache -Leaf) -cne "ed31f6b162c1-$Trial") { throw 'Lost Test 7 shader cache' }
               if ((Get-Content "$RuntimeRoot\VERSION.txt") -ne "patrick-1.0.2-$env:VARIANT") { throw 'Incorrect version' }
               $slot = "$ReleaseUserDataRoot\data\7952987A\storage\slot"
               if ((Get-Content $slot) -ne 'original') { throw 'Contaminated save' }

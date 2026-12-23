@@ -13,26 +13,30 @@ if (Test-Path -LiteralPath "$Output\capture-status.txt") {
 $events = @{}
 if ($log) {
     $body = (Get-Content -LiteralPath $log.FullName -Raw) -replace '\x1b\[[0-9;]*m',''
+    # Keep evidence even if the process exited before PresentMon captured a frame.
+    $sizes = [regex]::Matches($body,'renders\s+at\s+(\d+x\d+)\s+of\s+a\s+(\d+x\d+)\s+output')
+    $pairs = @($sizes | ForEach-Object { "$($_.Groups[1].Value) -> $($_.Groups[2].Value)" } | Select-Object -Unique)
+    $pinned = $body -match 'Patrick\s+Test\s+7\s+native\s+sizing\s+from\s+first\s+query'
+    $res | Add-Member NoteProperty FirstQueryPin $pinned -Force
+    $res | Add-Member NoteProperty FirstInternal $(if ($sizes.Count) { $sizes[0].Groups[1].Value } else { 'unknown' }) -Force
+    $res | Export-Csv "$Output\resolution.csv" -NoTypeInformation
     if ($body -match 'larp: unhandled exception (0x[\da-f]+) at ([\w.-]+\+0x[\da-f]+)') {
         Add-Content "$Output\status.txt" "EXCEPTION: $($Matches[1]) at $($Matches[2]). Excluded from scoring."
         $res.Matched = 'False'
         $res | Export-Csv "$Output\resolution.csv" -NoTypeInformation
         return
     }
-    # Reject mixed-size sessions even if the last reported size is native.
-    $sizes = [regex]::Matches($body,'renders\s+at\s+(\d+x\d+)\s+of\s+a\s+(\d+x\d+)\s+output')
-    $pairs = @($sizes | ForEach-Object { "$($_.Groups[1].Value) -> $($_.Groups[2].Value)" } | Select-Object -Unique)
     if ($profile.Scene -eq 'StartupCheck') {
         Add-Content "$Output\status.txt" "Startup check only. Observed $($pairs -join ', '). Excluded from scoring."
         $res.Matched = 'False'
         $res | Export-Csv "$Output\resolution.csv" -NoTypeInformation
         return
     }
-    if ($pairs.Count -gt 1) {
+    if (!$native -or $pairs.Count -ne 1 -or $pairs[0] -ne '1920x1080 -> 1920x1080' -or !$pinned) {
         $native = $false
         $res.Matched = 'False'
         $res | Export-Csv "$Output\resolution.csv" -NoTypeInformation
-        Add-Content "$Output\status.txt" "CHECK SIZE: multiple render sizes in session ($($pairs -join ', '))"
+        Add-Content "$Output\status.txt" "CHECK SIZE: expected a pinned native session, first query pin=$pinned ($($pairs -join ', '))"
     }
     $pattern = 'Patrick\s+pipeline\s+segment=(\d+)\s+us=(\d+)\s+phase="?([a-z_]+)"?\s+key=([0-9a-f]{32})'
     foreach ($hit in [regex]::Matches($body,$pattern)) {

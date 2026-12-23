@@ -4,7 +4,11 @@ Test 7 asks how much native 1080p costs on the RX 5500 XT and whether the new me
 
 All profiles use one [pinned Windows build](build.json), 1920×1080 output, requested 1/1 internal scale, the title's own AA, no frame generation, the previous texture reduction, shadow submissions and the Combined focus workaround. That workaround suppresses certain edge effects globally. Test it again by aiming, entering focus, turning the camera and exiting focus.
 
-## 1. Update and preload
+## 1. Update and run NativeControl
+
+The native startup revision requests matching render and resolve sizes on the first 1920×1080 query. Two earlier attempts exited with an access violation during initialization. The first exception appeared before the log confirmed the scale change. The crash cause remains under investigation on hardware.
+
+If Test 7 is already preloaded, keep its caches. The revised executable uses the same profile directories and shader history. Update the branch and run NativeControl once. No full preload is required for an existing Test 7 install.
 
 Close Patrick, the game and OBS. Keep the working 1.0.1 installation and launcher save. Each launch copies that save to an isolated test folder. Game progress there does not update your main save. Keep the original Test 5 and 6 Driving ZIPs or extracted result folders on your Desktop if available. Old shader caches are optional and separate.
 
@@ -15,28 +19,35 @@ Set-Location "$env:USERPROFILE\Documents\GitHub\Patrick-102" -ErrorAction Stop
 if ((git branch --show-current) -ne 'prerelease-1.0.2') { throw 'Select the prerelease checkout first.' }
 git pull --ff-only origin prerelease-1.0.2
 if ($LASTEXITCODE) { throw 'Update failed.' }
+$build = Get-Content .\dev\test7\build.json -Raw | ConvertFrom-Json
+if ($build.commit -eq 'ed31f6b162c132532c6952c7eb41cce95a0d36ce') { throw 'This is still the original Test 7 build.' }
+~~~
+
+For an existing Test 7 installation, go straight to the NativeControl command in step 2. New installations can prepare all three profiles first.
+
+~~~powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev\test7\Start.ps1 -PreloadAll
 ~~~
 
-Wait for all three profiles. If download fails, get the matching artifact ZIP from the [Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51293393271) while signed in and pass its full path with `-CandidateZip`. Keep it intact for verification.
+Wait for all three profiles. If download fails, get the matching artifact ZIP from the [Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51305972564) while signed in and pass its full path with `-CandidateZip`. Keep it intact for verification.
 
 On a fresh cache, all six known reports should give **6/6 inputs and 13,504 unique requests**. Three Test 5 reports alone give 13,493. The importer checks inventory hashes and reads shader identifiers only. Missing reports still allow a local scan. Repeat preload after driving to include newly learned identifiers. A shader match can still need pipeline compilation at launch or in the world.
 
 ## If NativeControl exits during startup
 
-Keep the preload and the original ZIP. Run this once to isolate the display changes using the same candidate and NativeControl cache.
+Keep the preload and share the new NativeControl ZIP before retrying. If you already completed StartupCheck, skip this diagnostic. Otherwise, run this once to isolate the display changes using the same candidate and NativeControl cache.
 
 ~~~powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev\test7\Start.ps1 -Trial NativeControl -StartupCheck
 ~~~
 
-This selects the Test 6 FSR defaults at 1920×1080 output. Exit normally once the save loads. Share the StartupCheck ZIP even if it fails. No manual drive is needed. Hold the remaining profiles pending diagnosis. A successful check alone cannot identify which setting caused the failure.
+This requests the Test 6 FSR defaults at 1920×1080 output. The original StartupCheck log showed FSR was absent and the title used 1280×720 internally. Exit normally once the save loads. Share the StartupCheck ZIP even if it fails. No manual drive is needed. Hold the remaining profiles pending diagnosis. A successful check alone cannot identify which setting caused the failure.
 
 ## 2. Run the three drives in order
 
 Run one command at a time. The first eight minutes record automatically, including loading. At the same checkpoint press **Ctrl+Shift+1** once and drive for five minutes. Keep the vehicle, camera, route, weather and traffic as similar as possible. Include a busy intersection and the highway. Wait for the double tone before opening OBS. Exit normally and wait for the Desktop report folder and ZIP.
 
-**NativeControl** measures the previous Continuity path at the new resolution. Check `resolution.csv` before continuing. Both Internal and Output should be 1920x1080 with Matched True. Stop and share the ZIP if either dimension differs, the report flags mixed sizes or a launch fails.
+**NativeControl** measures the previous Continuity path at the new resolution. Check `resolution.csv` before continuing. FirstInternal, Internal and Output should all be 1920x1080. FirstQueryPin and Matched should both be True. Stop and share the ZIP if either dimension differs, the report flags mixed sizes or a launch fails.
 
 ~~~powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev\test7\Start.ps1 -Trial NativeControl

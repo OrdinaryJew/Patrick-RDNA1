@@ -553,3 +553,11 @@ Patrick Mesh and Patrick Render name Patrick's changes within the existing VODKA
 The [Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51293393271) recorded 3,433 native tests passed, zero failed and 79 ignored. The [Windows harness](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51294685209) checked shader compilation, synthetic captures, missing memory samples, mixed resolution and a slow ten-second window. The [manifest](../dev/test7/build.json) identifies the runtime. These checks cannot establish RX 5500 XT performance or image quality.
 
 Earlier recordings show bright horizontal blocks while aiming. The later focus samples look clear. Recheck focus transitions and inspect guardrails, road signs, bridge shadows and foreground lighting while rotating the camera. Footage was sampled, and the captures do not include a matched Xbox reference.
+
+### Test 7 native startup revision
+
+Two NativeControl launches failed at the same title offset (0xbfb84c) with a 0xc0000005 read at 0xc. Both logged 1280×720 before 1920×1080 and neither produced a scored drive. The first exception was logged before the 1080p message. This sequence alone cannot establish the cause.
+
+StartupCheck loaded the save with 1280×720 internal rendering and 1920×1080 output. FSR was requested but unavailable, so the title used its own scaling path. The partial 461-second capture included loading and reached 6,177 MiB local usage with 685 MiB minimum headroom. It is excluded from native driving comparisons.
+
+The [startup revision](../dev/test7/startup.patch) selects a fixed 1/1 ratio for both size queries on explicit Test 7 native launches at 1920×1080. It avoids requesting an extra frame reset solely to apply that same scale. StartupCheck retains the old settings path. Existing profile caches and the Test 7 shader code are unchanged. The [Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51305972564) requires a new hardware check. Inspect FirstQueryPin, FirstInternal and the reported size history before comparing gameplay.

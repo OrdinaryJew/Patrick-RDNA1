@@ -57,6 +57,7 @@ if ($generation -ge 2 -and $metadata.PatrickTest2Patch -ne (Get-FileHash "$PSScr
     throw 'Test 2 source patch differs from the pinned Windows build. Update the branch.'
 }
 if ($generation -ge 3) {
+    if ($generation -eq 7 -and $metadata.PatrickTest7Startup -ne (Get-FileHash "$PSScriptRoot\..\test7\startup.patch").Hash) { throw 'Test 7 startup patch mismatch. Update the prerelease branch.' }
     if ($generation -eq 7 -and $metadata.PatrickTest7Patch -ne (Get-FileHash "$PSScriptRoot\..\test7\runtime.patch").Hash) { throw 'Test 7 patch mismatch' }
     if ($generation -ge 6 -and $metadata.PatrickTest6Patch -ne (Get-FileHash "$PSScriptRoot\..\test6\runtime.patch").Hash) { throw 'Test 6 patch mismatch' }
     if ($generation -ge 5 -and $metadata.PatrickTest5Patch -ne (Get-FileHash "$PSScriptRoot\..\test5\runtime.patch").Hash) { throw 'Test 5 patch mismatch' }
