@@ -4,9 +4,22 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-Follow the [Test 7 guide](dev/test7/README.md) on **prerelease-1.0.2**. Test 6 averaged 14.04–14.34 rendered FPS driving at 1280×720 internal and 1920×1080 output. Test 7 requests native 1920×1080 and compares Patrick Mesh and Patrick Render with a matched control. The targets are 20 FPS driving, 30 FPS in quiet areas and at least 1 GiB of local memory budget headroom. Hardware results are pending.
+**[Test 8 guide](dev/test8/README.md)** · [Windows test menu](Patrick-Test8.cmd) · [Measurements and decisions](docs/development-log.md#test-8)
 
-[Development log](docs/development-log.md#test-7) · [Test 6 guide](dev/test6/README.md) · [Test 5 guide](dev/test5/README.md) · [Test 4 guide](dev/test4/README.md) · [Test 3 guide](dev/test3/README.md) · [Test 2 guide](dev/test2/README.md) · [Test 1 guide](dev/test1/README.md)
+On `prerelease-1.0.2`, run `Patrick-Test8.cmd` in the updated checkout. Choose **1** to prepare the three profiles locally, then **2** for the first drive. Keep the working 1.0.1 installation. The tests use separate copies of its save. No old result ZIPs are needed.
+
+Patrick Mesh handles geometry expansion and scratch allocation. Patrick Render includes the lighting, shadow, streaming and pipeline changes. These Patrick components build on the credited runtime below. Test 8 keeps native 1920×1080 and aims for 15–20 rendered FPS while driving with at least 1 GiB of spare local budget. RX 5500 XT results are pending.
+
+| Branch area | Purpose |
+|---|---|
+| [Test 8](dev/test8/) | Current runtime changes, build identity, menu, cache selection, measurements and comparisons |
+| [Shared harness](dev/test1/) | Windows staging, save isolation, shader worker and report packaging |
+| [Development log](docs/development-log.md) | Decisions, prior measurements and known limitations |
+| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the Test 8 patch for current Patrick changes |
+| [Launcher](launcher/) and [release instructions](docs/RELEASE-1.0.1.md) | Published 1.0.1 baseline and save location |
+| [Windows validation](.github/workflows/) | Native tests, shader compilation, packaging and isolated launch checks |
+
+Previous guides for [7](dev/test7/README.md), [6](dev/test6/README.md), [5](dev/test5/README.md), [4](dev/test4/README.md), [3](dev/test3/README.md), [2](dev/test2/README.md) and [1](dev/test1/README.md) document the earlier experiments. The Windows build applies their versioned patches in sequence. The root Test16 helpers still supply the shared launcher and capture interfaces.
 
 ## Patrick 1.0.1
 
@@ -47,6 +60,7 @@ Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\Build-Patrick.ps1` fr
 
 ## Credits
 
+- [Intel PresentMon](https://github.com/GameTechDev/PresentMon/releases/tag/v2.6.0) supplies frame timing data for the Patrick test harness.
 - [Vodka Legacy / VODKA NoMesh](https://github.com/cgz12345/vodka-legacy) — cgz12345 and contributors; direct legacy GPU compatibility foundation, mesh emulation and fallback rendering.
 - [VODKA](https://github.com/skuza-oss/vodka) — skuza and contributors; performance and runtime improvements.
 - [LARP](https://github.com/larpcity/larp) — LarpCity and contributors; compatibility and graphics foundation.

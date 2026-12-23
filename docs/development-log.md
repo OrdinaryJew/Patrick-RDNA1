@@ -561,3 +561,34 @@ Two NativeControl launches failed at the same title offset (0xbfb84c) with a 0xc
 StartupCheck loaded the save with 1280×720 internal rendering and 1920×1080 output. FSR was requested but unavailable, so the title used its own scaling path. The partial 461-second capture included loading and reached 6,177 MiB local usage with 685 MiB minimum headroom. It is excluded from native driving comparisons.
 
 The [startup revision](../dev/test7/startup.patch) selects a fixed 1/1 ratio for both size queries on explicit Test 7 native launches at 1920×1080. It avoids requesting an extra frame reset solely to apply that same scale. StartupCheck retains the old settings path. Existing profile caches and the Test 7 shader code are unchanged. The [Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51305972564) requires a new hardware check. Inspect FirstQueryPin, FirstInternal and the reported size history before comparing gameplay.
+
+### Test 7 native results
+
+All three later sessions reported the first-query pin and 1920×1080 internal and output sizes. The first two had manual drives with GPU profiling and review flags. No clean release score was established.
+
+| RX 5500 XT 8 GB | Manual average | Slowest 1% FPS | Worst 30 s | Min local headroom | Mesh pipeline misses |
+|---|---:|---:|---:|---:|---:|
+| NativeControl | 11.17 | 8.50 | 10.23 | +96 MiB | 35 |
+| PatrickMesh | 10.05 | 6.76 | 9.17 | −1,858 MiB | 1 |
+
+PatrickMesh reduced compact capacity fallbacks from about 2,124 per frame to zero. Total measured mesh work including raster was still 28.26 ms against 27.97 ms for NativeControl. The monitored budget was exceeded throughout the PatrickMesh drive. Both drives had over 98% reported GPU busy time. Treat these as leads because the route and GPU timing checks were imperfect.
+
+PatrickRender was the preferred visual reference. The capture ended after about 332 seconds and contained no manual drive. The last 70 seconds ran at roughly 5.5 FPS and the worst opening margin was −1,491 MiB. In the last ten GPU intervals, compute averaged about 121 ms per frame, including about 67 ms for ScreenProbes ActivateRays (39f0). The corresponding pass averaged 7.30 and 7.42 ms on the two manual drives. Scene, memory pressure and compiler policy all differed. Avoid assigning the entire regression to any single change.
+
+PatrickRender's preload reported 25,758 of 26,766 shaders prepared and 1,008 skipped. It checked 16,992 pipelines and reported 8,765 unsupported mesh pipeline checks. The imported history only requested 11 variants. These categories describe different work and cannot be added together. The Test 8 local scan makes variant selection independent of a Desktop archive.
+
+## Test 8
+
+December 23, 2026 · [Instructions](../dev/test8/README.md) · [Native build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51319442756) · [Candidate identity](../dev/test8/build.json)
+
+The next milestones are 66.67 ms per rendered frame for 15 FPS and 50 ms for 20 FPS, with a minimum 1,024 MiB margin below the current DXGI local budget. The first two Test 7 profiles averaged about 90 and 100 ms. Recovering the large lighting-pass regression alone would still leave a substantial gap.
+
+- **Patrick Mesh** issues the packed triangle read before the position barrier, shares validated one-based vertex identifiers across a tile and preserves all-corner rejection. It retains the expanded index capacity. The preferred 16-slot scratch layout saves 113.5 MiB relative to the previous 24-slot layout. Check ring pressure and fallback counts before deciding whether the trade pays off.
+- **Patrick Render** inherits the first-query scale, focus workaround, shadow handling and coherent ambient resolve. Revert the wide compiler settings on 39f0 and 22f4. PatrickTune varies only 39f0 against PatrickCore. Confirm lighting from the same camera angles.
+- **Memory** removes blanket base graphics pipeline retention. PatrickCore and PatrickTune allow selected unseen shadow pipelines when the cached local budget reading leaves at least 2 GiB and the existing system checks pass. PatrickLean skips that speculative retention. The streaming policy seeks more reserve under pressure. Published graphics pipeline objects remain valid. This does not guarantee headroom.
+- **Shader preparation** starts each preload in a new profile directory. A cold scan derives variant requests from the local game. Same-profile textual identifiers can extend those requests. The runtime can still encounter state-dependent combinations at play time. Measure actual misses separately from the increase in driver pipeline counts.
+- **Measurement** adds 33 cumulative counters and four native fields covering pipeline work and first use, dispatches, geometry, pressure and residency. Keep manual segments distinct from the automatic startup capture. Examine timing coverage, budget minima, pressure events and missed draws before attributing changes to the compiler. Confirm any gain in a matched clean repeat.
+
+The Windows native suite recorded 3,438 passed, zero failed and 79 ignored. Hardware performance, artifact-free rendering, focus behavior and actual shader coverage on the game files remain to be verified.
+
+All nine [Windows harness jobs](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51321438035) passed after correcting a PowerShell 5.1 sampler parsing error. They exercised shader compilation, launcher and worker builds, staged runtime verification, the PresentMon download, three-profile queue, isolated save copies, fresh shader directories and synthetic time alignment. The launch fixture uses a mock game boundary. It cannot confirm driver behavior or the optional Windows counter providers on the target PC.

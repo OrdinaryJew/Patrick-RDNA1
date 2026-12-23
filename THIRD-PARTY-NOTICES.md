@@ -91,6 +91,15 @@ The repository's source tree and this notice alone should not be treated as
 proof that all corresponding-source and redistribution obligations for every
 embedded component have been satisfied.
 
+## Test 8 capture tooling
+
+[Test 8](dev/test8/README.md) downloads the official
+[Intel PresentMon 2.6.0 x64 release](https://github.com/GameTechDev/PresentMon/releases/tag/v2.6.0)
+and checks its SHA-256 before use. The executable stays in the user's local
+Patrick package folder. [PresentMon source and notices](https://github.com/GameTechDev/PresentMon/tree/v2.6.0)
+belong to their respective contributors. Patrick uses Windows performance
+counters separately when available.
+
 ## Rust dependencies
 
 The Rust workspace also uses third-party crates listed in `Cargo.toml` and
