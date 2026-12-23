@@ -1,6 +1,6 @@
 # Run in a clean Windows build environment with the 1.0.1 recipe checked out separately.
 [CmdletBinding()]
-param([switch]$Test2,[Parameter(Mandatory)][string]$Recipe,
+param([switch]$Test2,[switch]$Test3,[Parameter(Mandatory)][string]$Recipe,
       [Parameter(Mandatory)][string]$SourceRoot,
       [ValidateSet('Tests','Release','All')][string]$Phase='All')
 $ErrorActionPreference = 'Stop'
@@ -27,16 +27,24 @@ if (Test-Path $runner) { throw 'Use a fresh recipe checkout' }
 $old = $env:PATRICK_PATCH
 try {
     $env:PATRICK_PATCH = $patch
-    if ($Test2) {
+    if ($Test2 -or $Test3) {
         $second = (Resolve-Path "$PSScriptRoot/../test2/runtime.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $second
+    }
+    if ($Test3) {
+        $third = (Resolve-Path "$PSScriptRoot/../test3/runtime.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $third
+        # Alternate transport for exactly the same commit. Keep the recipe's
+        # tree and per-file verification before any patches can be applied.
+        $body = $body.Replace('https://github.com/skuza-oss/vodka.git','https://github.com/LuckyVand/Vodka_AMD_Low_End_PC.git')
     }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
     if ($Phase -ne 'Tests') {
         $report = Join-Path $SourceRoot 'test16-build-only-result.txt'
         Add-Content $report "PatrickPatch=$((Get-FileHash $patch).Hash)"
-        if ($Test2) { Add-Content $report "PatrickTest2Patch=$((Get-FileHash $second).Hash)" }
+        if ($Test2 -or $Test3) { Add-Content $report "PatrickTest2Patch=$((Get-FileHash $second).Hash)" }
+        if ($Test3) { Add-Content $report "PatrickTest3Patch=$((Get-FileHash $third).Hash)" }
         Add-Content $report "PatrickCommit=$env:GITHUB_SHA"
     }
 } finally {
