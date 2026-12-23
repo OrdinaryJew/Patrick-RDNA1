@@ -1,0 +1,515 @@
+diff --git a/crates/larp-gpu/src/ambient.rs b/crates/larp-gpu/src/ambient.rs
+index 58cad79..cddf7a0 100644
+--- a/crates/larp-gpu/src/ambient.rs
++++ b/crates/larp-gpu/src/ambient.rs
+@@ -1457,10 +1457,13 @@ void raise(uint3 at : SV_DispatchThreadID) {
+     uint2 localXY = at.xy & 7u;
+     uint lane = localXY.y * 8u + localXY.x;
+     int2 origin = p - int2(localXY) - int2(1,1);
+-    cameraTile[lane] = seen(origin + int2(lane%10u, lane/10u), size);
++    // The five-point normal stencil never reads the four diagonal halo corners.
++    if (lane != 0u && lane != 9u)
++        cameraTile[lane] = seen(origin + int2(lane%10u, lane/10u), size);
+     if (lane < 36u) {
+         uint extra = lane + 64u;
+-        cameraTile[extra] = seen(origin + int2(extra%10u, extra/10u), size);
++        if (extra != 90u && extra != 99u)
++            cameraTile[extra] = seen(origin + int2(extra%10u, extra/10u), size);
+     }
+     GroupMemoryBarrierWithGroupSync();
+     if (at.x >= width || at.y >= height) return;
+diff --git a/crates/larp-gpu/src/benchmark.rs b/crates/larp-gpu/src/benchmark.rs
+index 0f1eff1..75b1b8f 100644
+--- a/crates/larp-gpu/src/benchmark.rs
++++ b/crates/larp-gpu/src/benchmark.rs
+@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+ use std::time::{Duration, Instant};
+ 
+ // Cumulative, cross-thread diagnostics. No GPU readback or locks on draw paths.
+-static PROBES: [AtomicU64; 228] = [const { AtomicU64::new(0) }; 228];
++static PROBES: [AtomicU64; 240] = [const { AtomicU64::new(0) }; 240];
+ 
+ pub(crate) fn probe(slot: usize, count: u64) {
+     if capture_requested() {
+@@ -15,7 +15,7 @@ pub(crate) fn probe(slot: usize, count: u64) {
+ 
+ fn enabled(mode: &str, name: &str) -> bool {
+     if mode == "PatrickUnified" {
+-        return name == mode || name == "Test11" || name == "Test10" || enabled("PatrickFlow",name);
++        return name == mode || name == "Test12" || name == "Test11" || name == "Test10" || enabled("PatrickFlow",name);
+     }
+     if matches!(mode, "PatrickFlow" | "PatrickTile" | "PatrickBoost") {
+         return name == mode || name == "Test9" || enabled("PatrickCore", name);
+@@ -323,7 +323,7 @@ fn capture() -> Option<&'static Mutex<Capture>> {
+                 return None;
+             }
+         });
+-        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,direct_draw_bypass_total,direct_indices_total,paired_direct_total,paired_indirect_total,mesh_faces128_total,mesh_faces256_total,mesh_otherfaces_total,mesh_short_vertex_total,mesh_long_vertex_total,compact_direct_total,compact_indirect_total,priority_hint_total,priority_ready_total,priority_cold_total,queue_depth_samples_total,queue_depth_sum_total,queue_over64_total,dispatch_tiny_total,dispatch_medium_total,dispatch_large_total,dispatch_volume39_total,dispatch_volume8b_total,reserve_saturated_total,reserve_negative_total,reserve_safe_total,reserve_growth_total,reserve_return_total,indirect_compute_calls_total,indirect_compute_records_cap_total,indirect_compute_counted_total,indirect_compute_parts_total,indirect_8bbc_total,indirect_8bbc_parts_total,indirect_2dc3_total,indirect_2dc3_parts_total,indirect_df11_total,indirect_39f0_total,indirect_split_calls_total,indirect_split_full_total,indirect_post_clamp_total,tile128_direct_total,tile128_indirect_total,priority_enqueued_total,priority_promoted_total,priority_first_ready_total,priority_first_cold_total,small_dispatches_total,empty_dispatches_total,large_dispatches_total,gather_layout_checks_total,gather_layout_matches_total,gather_layout_padded_total,reserve_held_total,reserve_released_mb_total,shape_cache_hits_total,shape_cache_misses_total,mesh_aux_reuse_total,mesh_direct_candidates_total,mesh_indirect_candidates_total,mesh_direct_output_bytes_total,arena_batches_total,arena_output_total,arena_index_total,arena_transitions_saved_total,heap_candidates_total,heap_written_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
++        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,direct_draw_bypass_total,direct_indices_total,paired_direct_total,paired_indirect_total,mesh_faces128_total,mesh_faces256_total,mesh_otherfaces_total,mesh_short_vertex_total,mesh_long_vertex_total,compact_direct_total,compact_indirect_total,priority_hint_total,priority_ready_total,priority_cold_total,queue_depth_samples_total,queue_depth_sum_total,queue_over64_total,dispatch_tiny_total,dispatch_medium_total,dispatch_large_total,dispatch_volume39_total,dispatch_volume8b_total,reserve_saturated_total,reserve_negative_total,reserve_safe_total,reserve_growth_total,reserve_return_total,indirect_compute_calls_total,indirect_compute_records_cap_total,indirect_compute_counted_total,indirect_compute_parts_total,indirect_8bbc_total,indirect_8bbc_parts_total,indirect_2dc3_total,indirect_2dc3_parts_total,indirect_df11_total,indirect_39f0_total,indirect_split_calls_total,indirect_split_full_total,indirect_post_clamp_total,tile128_direct_total,tile128_indirect_total,priority_enqueued_total,priority_promoted_total,priority_first_ready_total,priority_first_cold_total,small_dispatches_total,empty_dispatches_total,large_dispatches_total,gather_layout_checks_total,gather_layout_matches_total,gather_layout_padded_total,reserve_held_total,reserve_released_mb_total,shape_cache_hits_total,shape_cache_misses_total,mesh_aux_reuse_total,mesh_direct_candidates_total,mesh_indirect_candidates_total,mesh_direct_output_bytes_total,arena_batches_total,arena_output_total,arena_index_total,arena_transitions_saved_total,heap_candidates_total,heap_written_total,arg_arenas_total,arg_transitions_saved_total,narrow_direct_total,narrow_indirect_total,narrow_direct_bytes_saved_total,wide_ordered_total,pass39_groups_total,pass8b_groups_total,pass2d_groups_total,passdf_groups_total,other_compute_groups_total,broad_dispatches_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
+             tracing::warn!(?path, "benchmark CSV header could not be written");
+             return None;
+         }
+@@ -616,5 +616,5 @@ fn patrick_ten_native_contract() {
+     }
+     assert!(!enabled("PatrickUnified","PatrickBoost"));
+     assert!(!enabled("PatrickFlow","Test10"));
+-    assert_eq!(PROBES.len(),228);
++    assert_eq!(PROBES.len(),240);
+ }
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 1570ea5..7a08117 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -9148,6 +9148,17 @@ impl State {
+                     let probe = crate::benchmark::probe;
+                     probe(match groups { 0..=16 => 179, 17..=1024 => 180, _ => 181 }, 1);
+                     if crate::benchmark::experiment("Test10") {
++                        if groups > 0 {
++                            let bucket = match s.shader.hash.as_str() {
++                                "39f0e9aeb156a61c" => 234,
++                                "8bbcbda6008eaa37" => 235,
++                                "2dc364df5d3278b8" => 236,
++                                "df11dcd012cd7382" => 237,
++                                _ => 238,
++                            };
++                            probe(bucket, groups);
++                            if groups >= 32768 { probe(239, 1); }
++                        }
+                         if groups==0 { probe(209,1); }
+                         else if groups<=4 { probe(208,1); }
+                         else if groups>=8192 { probe(210,1); }
+@@ -9180,14 +9191,14 @@ impl State {
+                 // Repeated dispatches avoid the shared shape registry entirely.
+                 // A full key comparison plus capture epoch protects against collisions.
+                 std::thread_local! {
+-                    static RECENT: std::cell::RefCell<[Option<(u64,u64,u32,u32,u32)>;64]> =
+-                        const { std::cell::RefCell::new([None;64]) };
++                    static RECENT: std::cell::RefCell<[Option<(u64,u64,u32,u32,u32)>;256]> =
++                        const { std::cell::RefCell::new([None;256]) };
+                 }
+                 let ten = crate::benchmark::experiment("Test10");
+                 if let Ok(hash) = u64::from_str_radix(s.shader.hash.as_str(), 16)
+                     && (!ten || RECENT.with(|r| {
+                         let mut cache=r.borrow_mut();
+-                        let idx=(hash ^ u64::from(x) ^ (u64::from(y)<<2)) as usize & 63;
++                        let idx=(hash ^ u64::from(x).wrapping_mul(31) ^ u64::from(y).wrapping_mul(17) ^ u64::from(z)) as usize & 255;
+                         let entry=Some((segment,hash,x,y,z));
+                         let changed=cache[idx]!=entry;
+                         crate::benchmark::probe(if changed {217} else {216},1);
+@@ -9196,7 +9207,7 @@ impl State {
+                     && let Ok(mut shapes) = SHAPES.get_or_init(Default::default).try_lock() {
+                     if ten {
+                         RECENT.with(|r| {
+-                            let idx=(hash ^ u64::from(x) ^ (u64::from(y)<<2)) as usize & 63;
++                            let idx=(hash ^ u64::from(x).wrapping_mul(31) ^ u64::from(y).wrapping_mul(17) ^ u64::from(z)) as usize & 255;
+                             r.borrow_mut()[idx]=Some((segment,hash,x,y,z));
+                         });
+                     }
+@@ -11011,7 +11022,7 @@ impl State {
+         let slot = bufs.next_slot();
+         let l = &list.list;
+         crate::mesh_emu::uav_barrier_all(l);
+-        let ind_before = list.mesh_emu_take_indirect(slot.index);
++        let ind_before = list.mesh_emu_take_indirect(slot.arena);
+         let out_before = list.mesh_emu_take_output(slot.arena);
+         let ib_before = list.mesh_emu_take_compact(slot.arena);
+         crate::mesh_emu::transitions(l, &[
+@@ -11072,7 +11083,7 @@ impl State {
+             }
+             crate::mesh_emu::note_dred(list, || format!("mesh fast indirect compute slot={} {}", slot.index, p.name));
+             crate::cardzones::own(list, "mesh fast indirect compute");
+-            l.ExecuteIndirect(&bufs.dispatch_sig, 1, &slot.indirect, 0, None, 0);
++            l.ExecuteIndirect(&bufs.dispatch_sig, 1, &slot.indirect, slot.args_offset, None, 0);
+         }
+         crate::mesh_emu::transitions(l, &[
+             (&slot.output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+@@ -11098,9 +11109,9 @@ impl State {
+                         Format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R32_UINT,
+                     }));
+                     self.input_index = None;
+-                    l.ExecuteIndirect(&bufs.draw_indexed_sig, 1, &slot.indirect, crate::mesh_emu::INDIRECT_DRAW_OFFSET, None, 0);
++                    l.ExecuteIndirect(&bufs.draw_indexed_sig, 1, &slot.indirect, slot.args_offset + crate::mesh_emu::INDIRECT_DRAW_OFFSET, None, 0);
+                 } else {
+-                    l.ExecuteIndirect(&bufs.draw_sig, 1, &slot.indirect, crate::mesh_emu::INDIRECT_DRAW_OFFSET, None, 0);
++                    l.ExecuteIndirect(&bufs.draw_sig, 1, &slot.indirect, slot.args_offset + crate::mesh_emu::INDIRECT_DRAW_OFFSET, None, 0);
+                 }
+             }
+         }
+@@ -11272,7 +11283,7 @@ impl State {
+         for first_group in crate::mesh_emu::indirect_chunk_bases(cap, split) {
+             let slot = bufs.next_slot();
+             crate::mesh_emu::uav_barrier_all(l);
+-            let ind_before = list.mesh_emu_take_indirect(slot.index);
++            let ind_before = list.mesh_emu_take_indirect(slot.arena);
+             let out_before = list.mesh_emu_take_output(slot.arena);
+             if single_fast {
+                 crate::mesh_emu::transitions(
+@@ -11393,7 +11404,7 @@ impl State {
+                     &bufs.dispatch_sig,
+                     1,
+                     &slot.indirect,
+-                    crate::mesh_emu::INDIRECT_DISPATCH_OFFSET,
++                    slot.args_offset + crate::mesh_emu::INDIRECT_DISPATCH_OFFSET,
+                     None,
+                     0,
+                 );
+@@ -11420,7 +11431,7 @@ impl State {
+                         &bufs.draw_sig,
+                         1,
+                         &slot.indirect,
+-                        crate::mesh_emu::INDIRECT_DRAW_OFFSET,
++                        slot.args_offset + crate::mesh_emu::INDIRECT_DRAW_OFFSET,
+                         None,
+                         0,
+                     );
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 12adf59..827564a 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -184,7 +184,8 @@ const COMPACT_FALLBACK_SIZES: &[u64] = &[2 << 20, 1 << 20, 512 << 10];
+ 
+ /// One set of intermediate GPU buffers used by an emulated mesh draw.
+ pub(crate) struct Slot {
+-    // Only output and compact are shared. Dispatch args and maps retain slot state.
++    // Output, index and argument state follow the physical leader. Maps remain private.
++    pub(crate) args_offset: u64,
+     pub(crate) arena: usize,
+     compact_offset: u64,
+     pub(crate) index: usize,
+@@ -851,6 +852,20 @@ fn test10_indirect_indexing_requires_shared_prep() {
+     }
+ }
+ 
++// The unpack shader reserves zero. Keep 0xffff out of the stream too.
++fn fits_short_indices(groups: u32, vertices: u32) -> bool {
++    groups != 0 && (1..=128).contains(&vertices) && groups <= 65534 / vertices
++}
++
++#[test]
++fn short_index_bounds() {
++    assert!(fits_short_indices(511,128));
++    assert!(!fits_short_indices(512,128));
++    assert!(!fits_short_indices(u32::MAX,2));
++    assert!(!fits_short_indices(0,64));
++    assert!(!fits_short_indices(32,0));
++}
++
+ fn mesh_batch_masks(items: impl Iterator<Item = (usize, bool, bool, bool)>, legacy: bool) -> (u64, u64, u64, u64, u64) {
+     let (mut output, mut indirect, mut fits, mut ordered) = (0u64, 0u64, 0u64, 0u64);
+     for (slot, is_indirect, fit, ordered_candidate) in items {
+@@ -1001,6 +1016,23 @@ pub(crate) fn flush_batch(
+     for (key, value) in [51,52,53,54,55,56,58,59,76].into_iter().zip(sums) { count(key, value); }
+     if detailed { for (i, n) in footprint.into_iter().enumerate() { count(151 + i, n); } }
+     let ordered = |item: &PendingMeshDraw| ordered_mask & (1u64 << item.slot_index) != 0;
++    // Select format once. Never infer emitted indirect size from recent draws.
++    let mut narrow_mask = 0u64;
++    let mut narrow_counts = [0u64;4];
++    if bufs.tile128 {
++        for item in items.iter().filter(|item| ordered(item) && item.fused_index_param.is_none()) {
++            let direct = item.direct_groups != 0;
++            let bound = if direct { item.direct_groups } else { item.cap };
++            if item.max_primitives == 128 && fits_short_indices(bound, item.max_vertices)
++                && item.indexed_guard.is_some_and(|(stride,_)| stride != 0) {
++                narrow_mask |= 1u64 << item.slot_index;
++                narrow_counts[usize::from(!direct)] += 1;
++                if direct { narrow_counts[2] += u64::from(bound) * 128 * 6; }
++            } else { narrow_counts[3] += 1; }
++        }
++        for (i,n) in narrow_counts.into_iter().enumerate() { count(230+i,n); }
++    }
++    let narrow = |item: &PendingMeshDraw| narrow_mask & (1u64 << item.slot_index) != 0;
+     let pair = |item: &PendingMeshDraw| bufs.paired_tiles && ordered(item)
+         && item.max_primitives == 256 && item.max_vertices <= 256
+         && item.indexed_guard.is_some_and(|(stride,_)| stride != 0);
+@@ -1031,6 +1063,9 @@ pub(crate) fn flush_batch(
+     let needs_prep = |item: &PendingMeshDraw| indirect & (1u64 << item.slot_index) != 0;
+     let needs_compact_prep = |item: &PendingMeshDraw| (compact & indirect) & (1u64 << item.slot_index) != 0;
+     let arenas = |mask| arena_mask(mask, |i| bufs.slot(i).arena);
++    let arg_arenas = arenas(indirect);
++    count(228, u64::from(arg_arenas.count_ones()));
++    count(229, 2 * u64::from(indirect.count_ones() - arg_arenas.count_ones()));
+     let out_arenas = arenas(output);
+     let compact_arenas = arenas(compact);
+     count(222, 1);
+@@ -1039,7 +1074,7 @@ pub(crate) fn flush_batch(
+     count(225, 2 * u64::from(output.count_ones() + compact.count_ones()
+         - out_arenas.count_ones() - compact_arenas.count_ones()));
+     let [out_before_mask, ind_before_mask, compact_before_mask] =
+-        list.mesh_batch_states(out_arenas, indirect, compact_arenas);
++        list.mesh_batch_states(out_arenas, arg_arenas, compact_arenas);
+     if use_compact {
+         STAT_PREP_SKIPPED.fetch_add((output & !indirect).count_ones() as u64, Ordering::Relaxed);
+     }
+@@ -1051,11 +1086,13 @@ pub(crate) fn flush_batch(
+ 
+     if use_compact {
+         let mut to_prep_uav = MeshTransitions::new();
++        let mut remaining_args = arg_arenas;
+         let mut remaining = compact_arenas;
+         for item in items.iter().filter(|item| needs_prep(item) || indexed_draw(item)) {
+             let slot = bufs.slot(item.slot_index);
+-            if needs_prep(item) {
+-                let ind_before = batch_before(ind_before_mask, item.slot_index, D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
++            if needs_prep(item) && remaining_args & (1u64 << slot.arena) != 0 {
++                remaining_args &= !(1u64 << slot.arena);
++                let ind_before = batch_before(ind_before_mask, slot.arena, D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
+                 if ind_before != D3D12_RESOURCE_STATE_UNORDERED_ACCESS && to_prep_uav.len() < RING * 2 {
+                     to_prep_uav.push(
+                         &slot.indirect,
+@@ -1127,8 +1164,8 @@ pub(crate) fn flush_batch(
+             }
+         }
+ 
+-        for item in items.iter().filter(|item| needs_prep(item)) {
+-            let slot = bufs.slot(item.slot_index);
++        for i in arena_indices(arg_arenas) {
++            let slot = bufs.slot(i);
+             if pre_cs_buf.len() < RING * 2 {
+                 pre_cs_buf.push(
+                     &slot.indirect,
+@@ -1139,12 +1176,9 @@ pub(crate) fn flush_batch(
+         }
+     } else if has_indirect {
+         let mut to_ind_uav = MeshTransitions::new();
+-        for item in items {
+-            if item.direct_groups != 0 {
+-                continue;
+-            }
+-            let slot = bufs.slot(item.slot_index);
+-            let ind_before = batch_before(ind_before_mask, item.slot_index, D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
++        for i in arena_indices(arg_arenas) {
++            let slot = bufs.slot(i);
++            let ind_before = batch_before(ind_before_mask, i, D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
+             if ind_before != D3D12_RESOURCE_STATE_UNORDERED_ACCESS && to_ind_uav.len() < RING {
+                 to_ind_uav.push(
+                     &slot.indirect,
+@@ -1183,11 +1217,8 @@ pub(crate) fn flush_batch(
+             }
+         }
+ 
+-        for item in items {
+-            if item.direct_groups != 0 {
+-                continue;
+-            }
+-            let slot = bufs.slot(item.slot_index);
++        for i in arena_indices(arg_arenas) {
++            let slot = bufs.slot(i);
+             if pre_cs_buf.len() < RING * 2 {
+                 pre_cs_buf.push(
+                     &slot.indirect,
+@@ -1323,7 +1354,7 @@ pub(crate) fn flush_batch(
+                     &bufs.dispatch_sig,
+                     1,
+                     &slot.indirect,
+-                    INDIRECT_DISPATCH_OFFSET,
++                    slot.args_offset + INDIRECT_DISPATCH_OFFSET,
+                     None,
+                     0,
+                 );
+@@ -1381,7 +1412,7 @@ pub(crate) fn flush_batch(
+                 let consts: [u32; 7] = [
+                     item.max_primitives,
+                     item.group_bytes,
+-                    max_compact_indices,
++                    max_compact_indices | (u32::from(narrow(item)) << 31),
+                     if ordered(item) { item.max_vertices } else { 0 },
+                     vertex_stride,
+                     position_offset,
+@@ -1405,7 +1436,7 @@ pub(crate) fn flush_batch(
+                         &bufs.dispatch_sig,
+                         1,
+                         &slot.indirect,
+-                        INDIRECT_COMPACT_DISPATCH_OFFSET,
++                        slot.args_offset + INDIRECT_COMPACT_DISPATCH_OFFSET,
+                         None,
+                         0,
+                     );
+@@ -1524,7 +1555,9 @@ pub(crate) fn flush_batch(
+                 let ibv = D3D12_INDEX_BUFFER_VIEW {
+                     BufferLocation: slot.compact_va + COMPACT_IB_OFFSET,
+                     SizeInBytes: ib_bytes,
+-                    Format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R32_UINT,
++                    Format: if narrow(item) {
++                        windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R16_UINT
++                    } else { windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R32_UINT },
+                 };
+                 l.IASetIndexBuffer(Some(&ibv));
+                 if item.fused_index_param.is_some() {
+@@ -1576,7 +1609,7 @@ pub(crate) fn flush_batch(
+                     &bufs.draw_sig,
+                     1,
+                     &slot.indirect,
+-                    INDIRECT_DRAW_OFFSET,
++                    slot.args_offset + INDIRECT_DRAW_OFFSET,
+                     None,
+                     0,
+                 );
+@@ -1978,6 +2011,14 @@ uint3 validatedFace(uint word) {
+ }
+ #endif
+ 
++#ifdef PATRICK_128
++uint3 checkedTriangle(uint word) {
++    uint3 v = uint3(word,word >> 10u,word >> 20u) & 511u;
++    uint3 ids = uint3(valid[v.x & 127u],valid[v.y & 127u],valid[v.z & 127u]);
++    bool live = (word & 0x80000000u) == 0u && all(v < vertices) && all(ids != 0u);
++    return live ? ids : uint3(0,0,0);
++}
++#endif
+ uint positionOK(uint addr) {
+     uint4 bits = sourceMesh.Load4(addr);
+     return all((bits & 0x7f800000u) != 0x7f800000u) ? 1u : 0u;
+@@ -1992,20 +2033,28 @@ void main(uint3 globalID : SV_DispatchThreadID, uint lane : SV_GroupIndex) {
+     [branch] if (faces == 128u && vertices <= 128u && strideBytes != 0u) {
+         uint mesh = face >> 7u;
+         uint base = mesh * bytesPerMesh;
++        uint limit = (capacity & 0x7fffffffu) / 3u;
+         if (face == 0u && directCount == 0u)
+-            indices.Store(0u, min(indices.Load(20u), capacity / 3u) * 3u);
+-        uint word = sourceMesh.Load(base + lane * 4u);
+-        uint3 v = uint3(word,word >> 10u,word >> 20u) & 511u;
++            indices.Store(0u, min(indices.Load(20u), limit) * 3u);
+         uint id = 0u;
+         [branch] if (lane < vertices) {
+             id = positionOK(base + posOffset + lane * strideBytes) ? 1u + mesh * vertices + lane : 0u;
+         }
+         valid[lane] = id;
+         GroupMemoryBarrierWithGroupSync();
+-        // Mask invalid offsets before indexing shared memory, including culled faces.
+-        uint3 ids = uint3(valid[v.x & 127u],valid[v.y & 127u],valid[v.z & 127u]);
+-        bool live = (word & 0x80000000u) == 0u && all(v < vertices) && all(ids != 0u);
+-        if (face < capacity / 3u) indices.Store3(32u + face*12u, live ? ids : uint3(0,0,0));
++        // Each writer owns a pair of triangles, no half-word races or padding.
++        [branch] if ((capacity & 0x80000000u) != 0u) {
++            uint firstFace = mesh * 128u + lane * 2u;
++            if (lane < 64u && firstFace + 1u < limit) {
++                uint2 words = sourceMesh.Load2(base + lane * 8u);
++                uint3 a = checkedTriangle(words.x);
++                uint3 b = checkedTriangle(words.y);
++                indices.Store3(32u + firstFace*6u, uint3(a.x | (a.y << 16u),
++                    a.z | (b.x << 16u), b.y | (b.z << 16u)));
++            }
++        } else if (face < limit) {
++            indices.Store3(32u + face*12u, checkedTriangle(sourceMesh.Load(base + lane*4u)));
++        }
+         return;
+     }
+ #endif
+@@ -2489,7 +2538,11 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+                     ok = false;
+                     break;
+                 };
+-                let Some(indirect) = h.uav_buffer_now(64) else {
++                let Some(indirect) = (if idx == arena {
++                    h.uav_buffer_now(256 * span as u64)
++                } else {
++                    Some(made[arena].indirect.clone())
++                }) else {
+                     ok = false;
+                     break;
+                 };
+@@ -2509,7 +2562,7 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+                 let (output_va, indirect_va, slot_map_va, compact_va) = unsafe {
+                     (
+                         output.GetGPUVirtualAddress() + lane * size,
+-                        indirect.GetGPUVirtualAddress(),
++                        indirect.GetGPUVirtualAddress() + lane * 256,
+                         slot_map.GetGPUVirtualAddress(),
+                         compact.GetGPUVirtualAddress() + lane * compact_size,
+                     )
+@@ -2517,6 +2570,7 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+                 made.push(Slot {
+                     arena,
+                     compact_offset: lane * compact_size,
++                    args_offset: lane * 256,
+                     index: idx,
+                     output,
+                     output_va,
+@@ -3707,7 +3761,7 @@ void main(uint3 group : SV_GroupID, uint3 lane : SV_GroupThreadID) {
+                     if direct {
+                         list.Dispatch((groups * emu.max_primitives).div_ceil(128), 1, 1);
+                     } else {
+-                        list.ExecuteIndirect(&bufs.dispatch_sig, 1, &slot.indirect, INDIRECT_COMPACT_DISPATCH_OFFSET, None, 0);
++                        list.ExecuteIndirect(&bufs.dispatch_sig, 1, &slot.indirect, slot.args_offset + INDIRECT_COMPACT_DISPATCH_OFFSET, None, 0);
+                     }
+                 }
+                 }
+@@ -3757,7 +3811,7 @@ void main(uint3 group : SV_GroupID, uint3 lane : SV_GroupThreadID) {
+                         list.ExecuteIndirect(&bufs.draw_indexed_sig, 1, &slot.compact, 0, None, 0);
+                     }
+                 } else {
+-                    list.ExecuteIndirect(&bufs.draw_sig, 1, &slot.indirect, INDIRECT_DRAW_OFFSET, None, 0);
++                    list.ExecuteIndirect(&bufs.draw_sig, 1, &slot.indirect, slot.args_offset + INDIRECT_DRAW_OFFSET, None, 0);
+                 }
+             }
+             if compact {
+diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
+index dc6c872..aaa82a6 100644
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -6012,6 +6012,7 @@ const TEN_ROUTE: &[&str] = &[
+     "1833804771f80e7ad104cedc198a8d3d",
+     "19b5d0ddb215c8e636c41f992ac80404",
+     "1a48c6df82b445ced8315a4a7f3e146e",
++    "1a8ba48ac6d7762ced0a946578413f14",
+     "1acbba57a26823490abe8fd8294d9942",
+     "1b05c06d894f7293cf7b97063d2231af",
+     "1b23694bdebe64293ab4b58450f3b3ad",
+@@ -6040,6 +6041,7 @@ const TEN_ROUTE: &[&str] = &[
+     "3b1ced4e81c9de2afbab25dbc892416f",
+     "3b7528993747ff2af15808940b6339bd",
+     "3c0ce0f199eb2e579c602cd754d31410",
++    "3eaf77a7e8dbf8d6a262985375e6cedb",
+     "3f49fe45aed5eaf2658ab4ddfdd3354e",
+     "4025c28cb9076c7a0d7b36ac26d5ba3d",
+     "40a0506cbdece173eac693b0dd898a7c",
+@@ -6052,6 +6054,7 @@ const TEN_ROUTE: &[&str] = &[
+     "46f6689ed644b7956d9aa8031be66218",
+     "473a3bbc21f3ad950c5c2da319a0717a",
+     "489e7994158f44c4753a1c901c925a16",
++    "49c042216b2065235bf338db41dda570",
+     "4a703adefd288d037c74f70d52387e6a",
+     "4b15906c36dea99d6090f0f65ea5c6a2",
+     "4b896fce9bd759676d99570eecac60c2",
+@@ -6078,6 +6081,7 @@ const TEN_ROUTE: &[&str] = &[
+     "60c7abecfcb7105d43179988780c0f5e",
+     "61d88726159c1c8054ccfd5feba2b893",
+     "61da304ed8b857d20ac1afa1d092a3a3",
++    "6287fc7f2ad253e93f2c9bcf0f0eef85",
+     "6739d7571ffec2931a27e1813f8693bd",
+     "67cc4a5d8d5cdc4f24e149b1ad6edfa3",
+     "685a8d0232d9ddf42aa09f8bd4301f8d",
+@@ -6123,6 +6127,7 @@ const TEN_ROUTE: &[&str] = &[
+     "930c87d84f43e6e3b7ff662d769d5901",
+     "94286347c42f0a9ece4687fea8b04537",
+     "9457bcdbaa8a3edca5650be5c8ca3c68",
++    "950a84619dd87c5a12484f8f99cc88f8",
+     "97e0b0f8228c5b230673f9d320f76867",
+     "9882d869878b90ad194a4913869efca7",
+     "9a2c6933cf690238aadccd6d91621f62",
+@@ -6192,6 +6197,7 @@ const TEN_ROUTE: &[&str] = &[
+     "e4c1a0c2189d2ffcfe3c84d9eb18ac38",
+     "e512d7991dcbff79cccfa0768d959691",
+     "e53276202d7086319025e333e70e6a1e",
++    "e5392adb22c6aabd8ab70f8a298aace5",
+     "e591c79d43f9a5688d0644f402e7bff2",
+     "e62aceef55820e66bf62bb929f524d7e",
+     "e6c7b26f9c511c7adc585f2e127c11f8",
+@@ -6207,6 +6213,7 @@ const TEN_ROUTE: &[&str] = &[
+     "f22f12053c812ff42a85d7cfe0a33184",
+     "f3080e5b3b8f3133ac0bfa66e3ddddbf",
+     "f51c3fdb13568f3f04fabe93cc7c254d",
++    "f57558918c795a0f70f3a2190d4a7126",
+     "f5772e11b7030e061504d94d711d8f83",
+     "f66c670329153797b8a217691bc34684",
+     "f6f70e274cad264d0b741aff2d611187",
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -488,5 +488,5 @@
+         );
+         if pin {
+-            tracing::info!("Patrick Test 11 native sizing from first query");
++            tracing::info!("Patrick Test 12 native sizing from first query");
+         }
+         pin
