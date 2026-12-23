@@ -1,9 +1,10 @@
 # Run in a clean Windows build environment with the 1.0.1 recipe checked out separately.
 [CmdletBinding()]
-param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[Parameter(Mandatory)][string]$Recipe,
+param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[Parameter(Mandatory)][string]$Recipe,
       [Parameter(Mandatory)][string]$SourceRoot,
       [ValidateSet('Tests','Release','All')][string]$Phase='All')
 $ErrorActionPreference = 'Stop'
+if ($Test5) { $Test4 = $true }
 if ($Test4) { $Test3 = $true; $Diagnostics = $true }
 if ($Diagnostics -and !$Test3) { throw 'Diagnostics requires Test 3' }
 $pin = '5806dd798f8cc609c9e94d33e8e1f4915ab72b12'
@@ -48,6 +49,10 @@ try {
         $fourth = (Resolve-Path "$PSScriptRoot/../test4/runtime.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $fourth
     }
+    if ($Test5) {
+        $fifth = (Resolve-Path "$PSScriptRoot/../test5/runtime.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $fifth
+    }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
     if ($Phase -ne 'Tests') {
@@ -56,6 +61,7 @@ try {
         if ($Test2 -or $Test3) { Add-Content $report "PatrickTest2Patch=$((Get-FileHash $second).Hash)" }
         if ($Test3) { Add-Content $report "PatrickTest3Patch=$((Get-FileHash $third).Hash)" }
         if ($Test4) { Add-Content $report "PatrickTest4Patch=$((Get-FileHash $fourth).Hash)" }
+        if ($Test5) { Add-Content $report "PatrickTest5Patch=$((Get-FileHash $fifth).Hash)" }
         if ($Diagnostics) { Add-Content $report "PatrickDiagnostics=$((Get-FileHash $audit).Hash)" }
         Add-Content $report "PatrickCommit=$env:GITHUB_SHA"
     }
