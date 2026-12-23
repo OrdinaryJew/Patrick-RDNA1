@@ -1,8 +1,8 @@
 # Synthetic containers and reports only. Run with Windows PowerShell 5.1.
-param([ValidateSet(4,5,6,7,8)][int]$Generation=4)
+param([ValidateSet(4,5,6,7,8,9)][int]$Generation=4)
 $ErrorActionPreference = 'Stop'
 $dir = "$PSScriptRoot\..\test$Generation"
-$profiles = if ($Generation -eq 8) { 'PatrickCore','PatrickLean','PatrickTune' } elseif ($Generation -eq 7) { 'NativeControl','PatrickMesh','PatrickRender' } elseif ($Generation -eq 6) { 'Continuity','Geometry','Performance' } elseif ($Generation -ge 5) { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
+$profiles = if ($Generation -eq 9) { 'PatrickFlow','PatrickTile','PatrickBoost' } elseif ($Generation -eq 8) { 'PatrickCore','PatrickLean','PatrickTune' } elseif ($Generation -eq 7) { 'NativeControl','PatrickMesh','PatrickRender' } elseif ($Generation -eq 6) { 'Continuity','Geometry','Performance' } elseif ($Generation -ge 5) { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
 $last = $profiles[-1]
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 $root = Join-Path $env:TEMP ("Patrick Test$Generation " + [guid]::NewGuid())
@@ -30,10 +30,11 @@ public static class OfflineFixture {
         string profiles = Environment.GetEnvironmentVariable("LARP_SHADER_PROFILES") ?? "";
         if (trial.StartsWith("Patrick") || trial=="NativeControl") {
             if (Environment.GetEnvironmentVariable("LARP_RENDER_SCALE")!="1/1" || Environment.GetEnvironmentVariable("LARP_UPSCALER")!="off") return 12;
-            if (Environment.GetEnvironmentVariable("LARP_UPSCALER_SCALE")!="1.0" || profiles.Split(',').Length!=5) return 10;
+            if (Environment.GetEnvironmentVariable("LARP_UPSCALER_SCALE")!="1.0" || profiles.Split(',').Length!=(trial=="PatrickBoost" ? 8 : 5)) return 10;
+            if (profiles.Contains("df11dcd012cd7382=balancedremat")!=(trial=="PatrickBoost")) return 14;
             if (profiles.Contains("39f0e9aeb156a61c=balancedsinkrematwide")!=(trial=="PatrickRender")) return 11;
         }
-        if (trial=="PatrickCore" || trial=="PatrickLean" || trial=="PatrickTune") {
+        if (trial=="PatrickCore" || trial=="PatrickLean" || trial=="PatrickTune" || trial=="PatrickFlow" || trial=="PatrickTile" || trial=="PatrickBoost") {
             if (Environment.GetEnvironmentVariable("LARP_KEEP_GRAPHICS_PIPELINES")!="off" ||
                 Environment.GetEnvironmentVariable("LARP_AMBIENT_COHERENT_GATHER")!="1" ||
                 !profiles.Contains("39f0e9aeb156a61c="+(trial=="PatrickTune" ? "balanced," : "balancedremat,"))) return 13;
@@ -106,7 +107,7 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
         if (Test-Path "$target\shader-misses.csv") { throw 'Unexpected cache file' }
     }
     if (@(Get-TestCaches $Generation | Where-Object Path -like '*0123456789ab-*').Count -ne $profiles.Count) { throw 'Cache isolation failed' }
-    if ($Generation -eq 8) { & "$dir\Verify.ps1" -Root $root; return }
+    if ($Generation -ge 8) { & "$dir\Verify.ps1" -Root $root; return }
     if ($Generation -eq 4) {
         $old = New-TestCache 'fedcba987654-Retired' -Generation 4
         $wrong = New-TestCache 'fedcba987654-Other' -Generation 4

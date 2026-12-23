@@ -19,6 +19,13 @@ function Invoke-ShaderWarmup {
     $proc.StartInfo.CreateNoWindow = $true
     $proc.StartInfo.RedirectStandardOutput = $true
     $proc.StartInfo.RedirectStandardError = $true
+    $single=$Name -in 'PatrickFlow','PatrickTile','PatrickBoost'
+    $inline=$false
+    if ($single) {
+        . "$PSScriptRoot\..\test9\Progress.ps1"
+        try { $inline=$Host.Name -eq 'ConsoleHost' -and ![Console]::IsOutputRedirected -and [Console]::WindowWidth -gt 1 }
+        catch { $inline=$false }
+    }
     $started = $false
     $outFile = $errFile = $null
     $lastPrint = -10
@@ -52,15 +59,28 @@ function Invoke-ShaderWarmup {
                 }
             }
             $msg = "$label | $sec seconds elapsed | $($sec-$lastChange)s since output"
-            Write-Progress -Id 42 -Activity $activity -Status $msg -PercentComplete $pct
-            if ($sec-$lastPrint -ge 10) { Write-Host "$Name | $msg"; $lastPrint = $sec }
+            if ($inline) {
+                try {
+                    $width=[Math]::Min([Console]::WindowWidth,[Console]::BufferWidth)
+                    $row=Format-PatrickProgress $width $Name $sec $pct $label ($sec-$lastChange)
+                    [Console]::Write([string][char]13 + $row)
+                } catch { $inline=$false }
+            }
+            if (!$inline) {
+                if (!$single) { Write-Progress -Id 42 -Activity $activity -Status $msg -PercentComplete $pct }
+                if ($sec-$lastPrint -ge 10) { Write-Host "$Name | $msg"; $lastPrint = $sec }
+            }
         }
         $proc.WaitForExit()
         $copyOut.Wait()
         $copyErr.Wait()
         $code = $proc.ExitCode
     } finally {
-        Write-Progress -Id 42 -Activity $activity -Completed
+        if ($inline) {
+            try { [Console]::Write([string][char]13 + (' ' * ([Math]::Max(1,[Math]::Min([Console]::WindowWidth-1,112)))) + [char]13) }
+            catch { Write-Host '' }
+        }
+        if (!$single) { Write-Progress -Id 42 -Activity $activity -Completed }
         if ($started -and !$proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
         if ($outFile) { $outFile.Dispose() }
         if ($errFile) { $errFile.Dispose() }
@@ -78,7 +98,7 @@ function Invoke-ShaderWarmup {
         }
     }
     $lines | ForEach-Object { Write-Host $_ }
-    if ($Name -in 'PatrickCore','PatrickLean','PatrickTune' -and !($lines -match '^Patrick local containers=[1-9]')) {
+    if (($single -or $Name -in 'PatrickCore','PatrickLean','PatrickTune') -and !($lines -match '^Patrick local containers=[1-9]')) {
         throw "Local variant scan was not confirmed. Check $stdout before running the drive."
     }
     if ($code -ne 0 -or !($lines -match '^prepared\s+[1-9]\d*/[1-9]\d*\s+shaders')) {

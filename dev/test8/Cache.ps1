@@ -4,7 +4,7 @@ function Get-PatrickGeneration([string]$Root) {
     Assert-PlainPath $pointer
     if (!(Test-Path -LiteralPath $pointer -PathType Leaf)) { return }
     $name=[IO.File]::ReadAllText($pointer)
-    if ($name -cnotmatch '^local-[0-9a-f]{12}$') { throw 'Invalid Test 8 cache selection.' }
+    if ($name -cnotmatch '^local-[0-9a-f]{12}$') { throw 'Invalid Patrick cache selection.' }
     $path=Join-Path $Root $name
     Assert-PlainPath "$path\patrick-preload.txt"
     if (!(Test-Path -LiteralPath "$path\patrick-preload.txt" -PathType Leaf)) { throw 'Missing shader record. Prepare this profile again.' }

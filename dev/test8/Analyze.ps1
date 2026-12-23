@@ -32,7 +32,7 @@ $native=@(Read-Rows "$Output\native.csv")
 $hardware=@(Read-Rows "$Output\hardware.csv")
 $issues=[Collections.Generic.List[string]]::new()
 if (!$native.Count -or !$native[0].PSObject.Properties['pso_builds_total']) {
-    Add-Content "$Output\status.txt" 'INCOMPLETE: Patrick 8 native counters missing'
+    Add-Content "$Output\status.txt" 'INCOMPLETE: Patrick native counters missing'
     return
 }
 if ($profile.ProfileGpu -eq 'True' -and !($hardware | Where-Object { [int]$_.GpuInstances -gt 0 } | Select-Object -First 1)) {
@@ -41,7 +41,7 @@ if ($profile.ProfileGpu -eq 'True' -and !($hardware | Where-Object { [int]$_.Gpu
 $last=$native[-1]
 $inventory=[ordered]@{Profile=$profile.Trial; NativeRows=$native.Count; HardwareRows=$hardware.Count; Ring=$last.ring_slots}
 foreach ($name in $last.PSObject.Properties.Name) {
-    if ($name -match '^(pso_|pressure_|mesh_index_|mesh_tiled_|mesh_scalar_|calls_|groups_|shader_|dispatch_).+_total$') {
+    if ($name -match '^(pso_|pressure_|mesh_index_|mesh_tiled_|mesh_scalar_|calls_|groups_|shader_|dispatch_|priority_|queue_|direct_draw_|paired_|reserve_).+_total$') {
         $inventory[$name]=$last.$name
     }
 }

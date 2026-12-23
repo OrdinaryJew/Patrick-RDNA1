@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $status = Join-Path $Output 'status.txt'
 $profileData = Get-Content "$Output/active-profile.txt" -Raw | ConvertFrom-StringData
 $res = Import-Csv "$Output/resolution.csv"
-$wanted = if ($profileData.Generation -in '7','8') { '1920x1080' } else { '1280x720' }
+$wanted = if ($profileData.Generation -in '7','8','9') { '1920x1080' } else { '1280x720' }
 if ($res.Internal -ne $wanted) {
     Add-Content $status "Check internal render size. Observed $($res.Internal). Excluded from matched comparisons."
 }
@@ -23,7 +23,7 @@ foreach ($field in $last.PSObject.Properties.Name) {
     if ($field -like '*_total') { $totals[$field] = $last.$field }
 }
 [pscustomobject]$totals | Export-Csv "$Output/probe-totals.csv" -NoTypeInformation
-if ($profileData.Trial -in 'Surface','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune') {
+if ($profileData.Trial -in 'Surface','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost') {
     if (![long]$last.surface_targets_total) { Add-Content $status 'Surface did not isolate any eligible targets. Treat the visual comparison as inconclusive.' }
     if ([long]$last.surface_denied_total) { Add-Content $status 'Surface reached its admission limit. Some eligible targets kept their normal placement.' }
 }

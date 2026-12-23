@@ -68,15 +68,16 @@ try {
         }
     }
     $metadata = Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-    if ($metadata.Generation -in '3','4','5','6','7','8') {
+    if ($metadata.Generation -in '3','4','5','6','7','8','9') {
         & "$PSScriptRoot\..\test3\Analyze.ps1" -Output $Output
     } elseif ($metadata.Generation -eq '2') {
         & "$PSScriptRoot\..\test2\Analyze.ps1" -Output $Output
     }
-    if ($metadata.Generation -in '4','5','6','7','8') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
-    if ($metadata.Generation -eq '8') {
+    if ($metadata.Generation -in '4','5','6','7','8','9') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
+    if ($metadata.Generation -in '8','9') {
         & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $Output
         & "$PSScriptRoot\..\test8\Analyze.ps1" -Output $Output -Session $session
+        if ($metadata.Generation -eq '9') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
     }
     if ($metadata.Generation -eq '7') { & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $Output }
     $summaries = @(Get-ChildItem $Output -Recurse -Filter scene-summary.csv)

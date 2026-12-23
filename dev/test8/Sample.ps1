@@ -4,15 +4,23 @@ $ErrorActionPreference = 'Stop'
 $owner = Get-Process -Id $ParentId
 $status = "$Session\hardware-status.txt"
 'Sampling every 4 s. Empty columns mean unavailable.' | Set-Content $status
-$failed = @{}
+$retry = @{}
+$failures = @{}
 function Read-PatrickCounter($Class,$Filter) {
-    if ($failed[$Class]) { return }
+    if ($retry[$Class] -gt [datetime]::UtcNow.Ticks) { return }
     $options = @{ ClassName="Win32_PerfFormattedData_$Class"; OperationTimeoutSec=3 }
     if ($Filter) { $options.Filter=$Filter }
-    try { Get-CimInstance @options }
+    try {
+        $value=Get-CimInstance @options
+        if ($failures[$Class]) { "$Class recovered after $($failures[$Class]) failures" | Add-Content $status }
+        $failures[$Class]=0
+        return $value
+    }
     catch {
-        $failed[$Class]=$true
-        "$Class unavailable. $($_.Exception.Message)" | Add-Content $status
+        $failures[$Class]=[int]$failures[$Class]+1
+        $delay=[Math]::Min(60,4*$failures[$Class])
+        $retry[$Class]=[datetime]::UtcNow.AddSeconds($delay).Ticks
+        if ($failures[$Class] -le 3) { "$Class unavailable. Retry in $delay s. $($_.Exception.Message)" | Add-Content $status }
     }
 }
 while (!$owner.HasExited -and !(Test-Path "$Session\capture-stop.txt")) {

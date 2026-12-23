@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [switch]$StartupCheck,
-    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune')]
+    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost')]
     [string]$Trial = 'Baseline',
     [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),
     [ValidateSet('Driving','Quiet','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene = 'Driving',
@@ -9,7 +9,7 @@ param(
     [switch]$CoarseGpu,
     [switch]$Preload,
     [switch]$PreloadAll,
-    [ValidateRange(1,8)][int]$AllGeneration=1,
+    [ValidateRange(1,9)][int]$AllGeneration=1,
     [string]$CandidateZip
 )
 $ErrorActionPreference = 'Stop'
@@ -30,23 +30,24 @@ if ($PreloadAll) {
         6 { @('Continuity','Geometry','Performance') }
         7 { @('NativeControl','PatrickMesh','PatrickRender') }
         8 { @('PatrickCore','PatrickLean','PatrickTune') }
+        9 { @('PatrickFlow','PatrickTile','PatrickBoost') }
     }
     $index = 0
     try {
         foreach ($name in $trials) {
             $index++
             Write-Host "Test $AllGeneration | Profile $index of $($trials.Count) | $name" -ForegroundColor Cyan
-            Write-Progress -Id 41 -Activity "Test $AllGeneration" -Status "$name ($index of $($trials.Count))" -PercentComplete (100*($index-1)/$trials.Count)
+            if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Status "$name ($index of $($trials.Count))" -PercentComplete (100*($index-1)/$trials.Count) }
             & "$PSScriptRoot\Start.ps1" -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip
         }
         Write-Host "Finished all $index profile scans." -ForegroundColor Green
-    } finally { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Completed }
+    } finally { if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Completed } }
     return
 }
-$Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune') | Where-Object { $_ -eq $Trial }
+$Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost') | Where-Object { $_ -eq $Trial }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
-$generation = if ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
-if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 8.' }
+$generation = if ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
+if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 9.' }
 $diagnostic = $generation -eq 3 -and $ProfileGpu
 $manifest = if ($diagnostic) { 'profile.json' } else { 'build.json' }
 $pin = Get-Content "$repo\dev\test$generation\$manifest" -Raw | ConvertFrom-Json
@@ -85,10 +86,10 @@ try {
     }
     Copy-TestSave (Join-Path $patrick 'UserData') $data
     & "$PSScriptRoot\Stage.ps1" -Runtime $runtime -Installed $installed -Packages $packages -Pin $pin -CandidateZip $CandidateZip
-    if ($generation -eq 8) {
+    if ($generation -ge 8) {
         . "$repo\dev\test8\Cache.ps1"
-        $root8=$cache
-        $cache=if ($Preload) { New-PatrickGeneration $root8 } else { Get-PatrickGeneration $root8 }
+        $generationRoot=$cache
+        $cache=if ($Preload) { New-PatrickGeneration $generationRoot } else { Get-PatrickGeneration $generationRoot }
         if (!$cache) { throw "Prepare shaders for $Trial first using menu option 8." }
     }
     $launch = @{
@@ -100,12 +101,12 @@ try {
     if ($CoarseGpu) { $launch.CoarseGpu = $true }
     $global:LASTEXITCODE = 0
     if ($Preload) {
-        if ($generation -eq 8) {
+        if ($generation -ge 8) {
             $tool = & "$repo\Get-Patrick-Test16.ps1" -Package PresentMon -PackageDirectory $packages
             Write-Host "Verified PresentMon 2.6.0 in $tool"
         }
         & "$repo\Run-Patrick-Test16.ps1" @launch -PrepareShaders
-        if ($generation -eq 8) { Set-PatrickGeneration $root8 $cache }
+        if ($generation -ge 8) { Set-PatrickGeneration $generationRoot $cache }
         Write-Host 'Preload finished. Review any warnings before playing.'
         return
     }
@@ -116,7 +117,7 @@ try {
     if ($generation -ge 3) {
         $note += @('ReportVersion=2',"CoarseGpu=$CoarseGpu","RuntimeHash=$($pin.exe_sha256)")
     }
-    if ($generation -eq 8) {
+    if ($generation -ge 8) {
         $note += @('Renderer=Patrick Render','Geometry=Patrick Mesh','PreloadSource=LocalScan',"PresentMonSHA256=$((Get-FileHash $pm).Hash)")
     }
     if ($generation -ge 4) {
@@ -134,6 +135,9 @@ try {
             Copy-Item -LiteralPath $prior -Destination "$runtime\logs\patrick-previous.txt"
         }
     }
+    if ($generation -eq 9) {
+        $note += @('Scheduler=Patrick Pipeline','RouteKeys=58',"CacheGeneration=$(Split-Path $cache -Leaf)")
+    }
     $note | Set-Content "$runtime\active-profile.txt"
     $arguments = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $repo + '\Mark-Patrick-Test16.ps1"'),
         '-Session',('"' + $session + '"'),'-PresentMon',('"' + $pm + '"'),'-Seconds','300','-Prearm','-EventKeys')
@@ -148,7 +152,7 @@ try {
             Start-Sleep -Milliseconds 100
         }
         if ($worker.HasExited -or !(Test-Path "$session\capture-ready.txt")) { throw 'PresentMon failed to arm. Check hotkey availability and permissions.' }
-        if ($generation -eq 8 -and $ProfileGpu) {
+        if ($generation -ge 8 -and $ProfileGpu) {
             $sampling = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $repo + '\dev\test8\Sample.ps1"'),
                 '-Session',('"' + $session + '"'),'-Runtime',('"' + $runtime + '"'),'-ParentId',$PID)
             try { $sampler = Start-Process powershell.exe -ArgumentList $sampling -WindowStyle Hidden -PassThru }
