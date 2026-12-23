@@ -125,7 +125,7 @@ index da952a5..45dcfbc 100644
          if desired > self.reserve {
              self.reserve = desired.min(self.reserve + if final_rc && predicted < 256 { 128 } else if predicted < 0 { 128 } else if release { 64 } else { 32 });
 diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
-index 5f9f3ba..4561e1e 100644
+index 5f9f3ba..2cfda65 100644
 --- a/crates/larp-gpu/src/draw.rs
 +++ b/crates/larp-gpu/src/draw.rs
 @@ -6430,7 +6430,7 @@ impl State {
@@ -137,17 +137,38 @@ index 5f9f3ba..4561e1e 100644
              crate::pipeline::begin_mesh_bind(pipeline);
          }
          self.pipeline = pipeline as usize;
-@@ -9131,6 +9131,18 @@ impl State {
+@@ -6846,7 +6846,8 @@ impl State {
+         // Finish the prior atlas region before changing its raster bounds.
+         if crate::benchmark::experiment("Atlas") && self.depth_handle != 0
+             && self.target_handles.iter().all(|&t| t == 0)
+-            && self.viewports.first().is_some_and(|v| v.Width > 0.0 && v.Width == v.Height)
++            && self.viewports.first().is_some_and(|v| v.Width > 0.0 &&
++                (v.Width == v.Height || (v.Height > 0.0 && crate::benchmark::experiment("PatrickRender"))))
+             && !viewports_eq(&self.viewports, viewports)
+         {
+             crate::benchmark::probe(20, 1);
+@@ -6873,7 +6874,8 @@ impl State {
+         // Finish the prior atlas region before changing its raster bounds.
+         if crate::benchmark::experiment("Atlas") && self.depth_handle != 0
+             && self.target_handles.iter().all(|&t| t == 0)
+-            && self.viewports.first().is_some_and(|v| v.Width > 0.0 && v.Width == v.Height)
++            && self.viewports.first().is_some_and(|v| v.Width > 0.0 &&
++                (v.Width == v.Height || (v.Height > 0.0 && crate::benchmark::experiment("PatrickRender"))))
+             && !rects_eq(&self.scissors, rects)
+         {
+             crate::benchmark::probe(20, 1);
+@@ -9131,6 +9133,19 @@ impl State {
          if tracked { crate::cardzones::tracked_dispatch(list, Some([x, y, z]), 0); }
          if let Some(s) = p.stages.first() {
              let groups = (x as u64 * y as u64).saturating_mul(z as u64);
 +            if crate::benchmark::experiment("Test7") && crate::cardzones::times() {
-+                type Shapes = (u64, std::collections::HashSet<(String, u32, u32, u32)>);
++                type Shapes = (u64, std::collections::HashSet<(u64, u32, u32, u32)>);
 +                static SHAPES: std::sync::OnceLock<std::sync::Mutex<Shapes>> = std::sync::OnceLock::new();
 +                let segment = crate::benchmark::segment();
-+                if let Ok(mut shapes) = SHAPES.get_or_init(Default::default).try_lock() {
++                if let Ok(hash) = u64::from_str_radix(s.shader.hash.as_str(), 16)
++                    && let Ok(mut shapes) = SHAPES.get_or_init(Default::default).try_lock() {
 +                    if shapes.0 != segment { shapes.0 = segment; shapes.1.clear(); }
-+                    if shapes.1.len() < 512 && shapes.1.insert((s.shader.hash.to_string(), x, y, z)) {
++                    if shapes.1.len() < 512 && shapes.1.insert((hash, x, y, z)) {
 +                        drop(shapes);
 +                        tracing::info!(segment, shader = %s.shader.hash, x, y, z, "Patrick dispatch shape");
 +                    }
@@ -157,10 +178,10 @@ index 5f9f3ba..4561e1e 100644
                  "39f0e9aeb156a61c" => Some(104),
                  "22f4971293b8fdcc" => Some(105),
 diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
-index 166588a..663cb0b 100644
+index 166588a..b1b2c42 100644
 --- a/crates/larp-gpu/src/mesh_emu.rs
 +++ b/crates/larp-gpu/src/mesh_emu.rs
-@@ -1849,6 +1849,82 @@ void main(uint3 gtid : SV_DispatchThreadID, uint tid : SV_GroupIndex) {
+@@ -1849,6 +1849,81 @@ void main(uint3 gtid : SV_DispatchThreadID, uint tid : SV_GroupIndex) {
  }
  "#;
  
@@ -190,8 +211,7 @@ index 166588a..663cb0b 100644
 +            indices.Store3(16u,uint3(0u,count,0u));
 +        } else indices.Store(0u,bound * 3u);
 +    }
-+    // Padded dispatch groups must not access position storage.
-+    // Do not branch around a group fence on data from a UAV.
++    // Padded tiles join the fence without reading missing positions.
 +    uint m, localFace;
 +    if (faces == 128u) { m = face >> 7; localFace = lane; }
 +    else if (faces == 256u) { m = face >> 8; localFace = face & 255u; }
@@ -243,7 +263,7 @@ index 166588a..663cb0b 100644
  const ORDERED_INDEX_SOURCE: &str = r#"
  cbuffer OrderedIndexArgs : register(b0) {
      uint max_primitives;
-@@ -2197,7 +2273,13 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+@@ -2197,7 +2272,13 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
          };
          // T5 shared validation paid a workgroup barrier even on unsupported
          // layouts. Performance validates only live triangles in registers.
@@ -259,7 +279,7 @@ index 166588a..663cb0b 100644
                  .or_else(|| {
                      crate::benchmark::probe(114, 1);
 diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
-index 87d595e..cbf7ffc 100644
+index 87d595e..6924d73 100644
 --- a/crates/larp-gpu/src/pipeline/make.rs
 +++ b/crates/larp-gpu/src/pipeline/make.rs
 @@ -704,6 +704,8 @@ impl Pending {
@@ -320,7 +340,7 @@ index 87d595e..cbf7ffc 100644
 +    drop(events);
 +    let us = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
 +        .unwrap_or_default().as_micros() as u64;
-+    tracing::info!(segment, us, phase, key = %p.key(), "Patrick pipeline");
++    tracing::info!(segment, us, phase, key = %p.key(), shaders = ?p.shaders, "Patrick pipeline");
 +}
 +
  // Called after ready() requested the worker. Never retry terminal failures,
@@ -334,15 +354,18 @@ index 87d595e..cbf7ffc 100644
      let repair = experiment("Repair");
      if repair && state == "making" && claim_poll(&LAST, frame) {
          let started = Instant::now();
-@@ -1035,7 +1070,7 @@ pub(super) fn recover_mesh(p: &Arc<Pending>) -> Option<&HostPipeline> {
+@@ -1035,9 +1070,9 @@ pub(super) fn recover_mesh(p: &Arc<Pending>) -> Option<&HostPipeline> {
          }
          probe(121, started.elapsed().as_micros() as u64);
      }
 -    let result = if repair { peek(p) } else { None };
 +    let result = if repair || experiment("Mesh7") { peek(p) } else { None };
      if result.is_some() { probe(120, 1); }
-     let first = SEEN.get_or_init(Default::default).try_lock().is_ok_and(|mut seen| {
+-    let first = SEEN.get_or_init(Default::default).try_lock().is_ok_and(|mut seen| {
++    let first = !experiment("Test7") && SEEN.get_or_init(Default::default).try_lock().is_ok_and(|mut seen| {
          seen.len() < 128 && seen.insert((p.key().to_owned(), state))
+     });
+     if first {
 @@ -1066,6 +1101,9 @@ fn ready_at(p: &Arc<Pending>, frame: u64) -> Option<&HostPipeline> {
          return made.as_ref();
      }
@@ -363,3 +386,16 @@ index 87d595e..cbf7ffc 100644
      start(p, QUEUED);
      true
  }
+diff --git a/crates/larp-gpu/src/shader_cache.rs b/crates/larp-gpu/src/shader_cache.rs
+index 809855f..6e6b200 100644
+--- a/crates/larp-gpu/src/shader_cache.rs
++++ b/crates/larp-gpu/src/shader_cache.rs
+@@ -131,7 +131,7 @@ pub fn warm_container(container: &[u8]) -> Result<HostShader, String> {
+     let base = if replaced { host_shader_unpromoted(container) } else { host_shader(container) };
+     // Keep preparing explicitly observed fallback ABIs even if the ordinary
+     // translation fails. Never return a different ABI to the pipeline builder.
+-    if base.is_err() && !matches!(std::env::var("PATRICK_TRIAL").as_deref(), Ok("Foundation" | "Compute" | "Combined" | "Continuity" | "Geometry" | "Performance")) {
++    if base.is_err() && !crate::benchmark::experiment("Test7") && !matches!(std::env::var("PATRICK_TRIAL").as_deref(), Ok("Foundation" | "Compute" | "Combined" | "Continuity" | "Geometry" | "Performance")) {
+         return base;
+     }
+     if extended_warmup() {

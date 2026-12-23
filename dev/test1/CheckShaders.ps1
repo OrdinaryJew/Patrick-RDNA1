@@ -29,6 +29,7 @@ $patches += "$PSScriptRoot/../test3/diagnostics.patch"
 $patches += "$PSScriptRoot/../test4/runtime.patch"
 $patches += "$PSScriptRoot/../test5/runtime.patch"
 $patches += "$PSScriptRoot/../test6/runtime.patch"
+$patches += "$PSScriptRoot/../test7/runtime.patch"
 foreach ($patch in $patches) {
     git -C $target apply --whitespace=nowarn --include=crates/larp-gpu/src/ambient.rs --include=crates/larp-gpu/src/mesh_emu.rs $patch
     if ($LASTEXITCODE) { throw "Shader reconstruction failed: $patch" }
@@ -66,3 +67,8 @@ Test-Shader ambient SOURCE raise ($steady.Replace('#define KEEP','#define RAISE'
 Test-Shader mesh_emu ORDERED_INDEX_SOURCE main "#define PATRICK_MESH 1`n#define PATRICK_THROUGHPUT 1`n#define PATRICK_BATCH 1`n#define PATRICK_FUSION 1"
 Test-Shader mesh_emu ORDERED_INDEX_SOURCE main "#define PATRICK_MESH 1`n#define PATRICK_THROUGHPUT 1`n#define PATRICK_BATCH 1`n#define PATRICK_FUSION 1`n#define PATRICK_SHARED 1"
 Test-Shader mesh_emu ORDERED_INDEX_SOURCE main "#define PATRICK_MESH 1`n#define PATRICK_THROUGHPUT 1`n#define PATRICK_BATCH 1`n#define PATRICK_FUSION 1`n#define PATRICK_SCALAR 1"
+
+Test-Shader mesh_emu PATRICK_MESH main '// Patrick Mesh'
+$render = $steady.Replace('#define KEEP','#define RAISE') + "`n#define PATRICK_RENDER 1"
+Test-Shader ambient SOURCE raise $render
+Test-Shader ambient SOURCE raise ($render + "`n#define FAST_RESOLVE`n#define PROBE_Z_CACHE")
