@@ -1,26 +1,50 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface')]
+    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion')]
     [string]$Trial = 'Baseline',
     [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),
     [ValidateSet('Driving','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene = 'Driving',
     [switch]$ProfileGpu,
     [switch]$CoarseGpu,
     [switch]$Preload,
+    [switch]$PreloadAll,
+    [ValidateRange(1,4)][int]$AllGeneration=1,
     [string]$CandidateZip
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Storage.ps1"
-$Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface') | Where-Object { $_ -eq $Trial }
+if ($PreloadAll) {
+    if ($Preload) { throw 'Choose -PreloadAll or -Preload.' }
+    $trials = switch ($AllGeneration) {
+        1 { @('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth') }
+        2 { @('Control','Reference','Throughput','Room','Atlas','Trace','FullHD') }
+        3 { @('Anchor','Batch','Steady','Cascade','Inspect','Surface') }
+        4 { @('Replay','Fusion') }
+    }
+    $index = 0
+    try {
+        foreach ($name in $trials) {
+            $index++
+            Write-Host "Test $AllGeneration | Profile $index of $($trials.Count) | $name" -ForegroundColor Cyan
+            Write-Progress -Id 41 -Activity "Test $AllGeneration" -Status "$name ($index of $($trials.Count))" -PercentComplete (100*($index-1)/$trials.Count)
+            & "$PSScriptRoot\Start.ps1" -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip
+        }
+        Write-Host "Finished all $index profile scans." -ForegroundColor Green
+    } finally { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Completed }
+    return
+}
+$Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion') | Where-Object { $_ -eq $Trial }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
-$generation = if ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
-if ($CoarseGpu -and (!$ProfileGpu -or $generation -ne 3)) { throw 'Use -CoarseGpu with Test 3 -ProfileGpu.' }
+$generation = if ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
+if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Test 3 or 4.' }
 $diagnostic = $generation -eq 3 -and $ProfileGpu
 $manifest = if ($diagnostic) { 'profile.json' } else { 'build.json' }
 $pin = Get-Content "$repo\dev\test$generation\$manifest" -Raw | ConvertFrom-Json
 if ($generation -eq 3 -and $diagnostic -ne ($pin.kind -eq 'Profile')) { throw 'Wrong Test 3 build type.' }
 if ($diagnostic) { Write-Host 'Instrumented GPU capture. Excluded from clean FPS comparisons.' }
 if ($generation -eq 3 -and $pin.generation -ne 3) { throw 'Wrong generation for Test 3.' }
+if ($generation -eq 4 -and ($pin.generation -ne 4 -or $pin.kind -ne 'Unified')) { throw 'Wrong Test 4 runtime' }
+$trace = $generation -eq 4 -and $Scene -in 'Aim','Camera','Mixed','Mission'
 $patrick = Join-Path $env:LOCALAPPDATA 'Patrick'
 $installed = Join-Path $patrick 'Runtimes\Patrick-1.0.1-5806dd79'
 $home102 = Join-Path $patrick "Prerelease-1.0.2\Test$generation"
@@ -46,25 +70,33 @@ try {
         RuntimeRoot=$runtime; GameExe=$GameExe; ReleaseUserDataRoot=$data; Trial=$Trial
         TestCache=$cache; ProfileGpu=$ProfileGpu; DisplayMode='borderless'; Tuning='Release'
     }
+    if ($trace) { $launch.TraceBindings = $true }
     if ($CoarseGpu) { $launch.CoarseGpu = $true }
     $global:LASTEXITCODE = 0
     if ($Preload) {
         & "$repo\Run-Patrick-Test16.ps1" @launch -PrepareShaders
-        Write-Host 'Shaders prepared. Run the same trial without -Preload to measure.'
+        Write-Host 'Preload finished. Review any warnings before playing.'
         return
     }
     $pm = & "$repo\Get-Patrick-Test16.ps1" -Package PresentMon -PackageDirectory $packages
     $global:LASTEXITCODE = 0
     $note = @("Generation=$generation","Tuning=$Trial","Trial=$Trial","Scene=$Scene","ProfileGpu=$ProfileGpu","Native=$($pin.commit)","LauncherSave=isolated-copy")
-    if ($generation -eq 3) {
+    if ($generation -ge 3) {
         $note += @('ReportVersion=2',"CoarseGpu=$CoarseGpu","RuntimeHash=$($pin.exe_sha256)")
+    }
+    if ($generation -eq 4) {
+        $note += "TraceBindings=$trace"
+        $pre = Join-Path $cache 'patrick-preload.txt'
+        Assert-PlainPath $pre
+        if (Test-Path -LiteralPath $pre) { Copy-Item -LiteralPath $pre -Destination $runtime }
+        else { Write-Warning 'No full preload record found for this profile.' }
     }
     $note | Set-Content "$runtime\active-profile.txt"
     $arguments = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $repo + '\Mark-Patrick-Test16.ps1"'),
         '-Session',('"' + $session + '"'),'-PresentMon',('"' + $pm + '"'),'-Seconds','300','-Prearm','-EventKeys')
     if ($generation -ge 2) { $arguments += '-SampleRam' }
-    if ($generation -eq 3) { $arguments += '-MeshKeys' }
-    if ($Trial -in 'Inspect','Surface') { $arguments += '-MarkBindings' }
+    if ($generation -ge 3) { $arguments += '-MeshKeys' }
+    if ($Trial -in 'Inspect','Surface' -or $trace) { $arguments += '-MarkBindings' }
     $worker = Start-Process powershell.exe -ArgumentList $arguments -PassThru
     try {
         $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -78,6 +110,10 @@ try {
         if (!$worker.HasExited -and (Test-Path $session)) { Set-Content "$session\capture-stop.txt" 'Stop' }
         if ($worker.WaitForExit(20000)) {
             if ($worker.ExitCode) { Write-Warning 'Recorder failed. Treat this run as incomplete.' }
+            if ($generation -eq 4) {
+                try { & "$repo\dev\test4\History.ps1" -Runtime $runtime -Cache $cache }
+                catch { Write-Warning "Shader history unavailable. $_" }
+            }
             & "$PSScriptRoot\Report.ps1" -Run $run -Output $output
         } else { Write-Warning "Recorder still active. Run Report.ps1 -Run '$run' -Output '$output' after it exits." }
         $worker.Dispose()

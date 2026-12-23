@@ -6,8 +6,10 @@ param(
     [ValidateSet('Driving','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene = 'Driving',
     [switch]$ProfileGpu,
     [switch]$Preload,
+    [switch]$PreloadAll,
     [string]$CandidateZip
 )
 $ErrorActionPreference = 'Stop'
+if ($PreloadAll) { $PSBoundParameters['AllGeneration'] = 2 }
 $PSBoundParameters['Trial'] = $Trial
 & "$PSScriptRoot\..\test1\Start.ps1" @PSBoundParameters

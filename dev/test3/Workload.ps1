@@ -16,7 +16,9 @@ $obsSamples = @($Ram | Where-Object obs_open -eq '1').Count
 $known = @($Ram | Where-Object { $_.obs_open -in '0','1' }).Count
 if ($obsSamples) { $issues.Add('OBS open during capture') }
 if ($Version2 -and (!$known -or $known -lt $Ram.Count)) { $issues.Add('Recorder sampling incomplete') }
-if ($Version2 -and $Profiled -ne $audit) { $issues.Add('Probe schema mismatch') }
+$four = $Trial -in 'Replay','Fusion'
+if ($four -and (!$audit -or !$first.PSObject.Properties['shader_hits_total'])) { $issues.Add('Incomplete Test 4 schema') }
+if ($Version2 -and !$four -and $Profiled -ne $audit) { $issues.Add('Probe schema mismatch') }
 $recorder = Join-Path $parent 'capture-status.txt'
 if (Test-Path -LiteralPath $recorder) {
     $exit = Get-Content $recorder -Raw | ConvertFrom-StringData
@@ -77,6 +79,18 @@ if ($audit) {
     }
     foreach ($k in 'duplicate_slots','direct_failed','indirect_failed','missing_mesh_pso','indirect_records_clipped',
         'resolve_cs_failed','resolve_gfx_failed','shadow_skips','gpu_marks_lost','gpu_stamp_alloc_failed') { $stats[$k] = $delta[$k] }
+    if ($four) {
+        foreach ($field in 'gfx_partial','gfx_views_saved','gfx_constants_saved','gfx_layout_reject','mesh_transition_calls',
+            'mesh_transitions','mesh_scoped_uavs','mesh_global_barriers','mesh_pow2','mesh_special','mesh_other') {
+            $stats[$field+'_per_frame'] = [math]::Round($delta[$field]/$measured,4)
+        }
+        foreach ($field in 'descriptor_draw_oob','descriptor_write_oob','descriptor_wrong_heap','shader_hits','shader_misses',
+            'shader_store_errors','base_misses','quad_misses','lean_misses','lean_quad_misses','shader_errors','shader_audit_errors') {
+            $stats[$field] = $delta[$field]
+        }
+        if ($delta.shader_store_errors -or $delta.shader_audit_errors) { $issues.Add('Shader cache or audit write failed') }
+        if ($delta.descriptor_draw_oob -or $delta.descriptor_wrong_heap) { Add-Content $status "$label descriptor requests require a visual check" }
+    }
     $stats.DirectReservedMiBPerFrame = [math]::Round($delta.direct_output_bytes/1MB/$measured,3)
     $stats.IndirectCapMiBPerFrame = [math]::Round($delta.indirect_cap_bytes/1MB/$measured,3)
 }
@@ -116,7 +130,10 @@ function Get-MeshInterval($Rows, $Tag) {
     foreach ($name in 'mesh_batches','mesh_items','mesh_indexed_draws','mesh_fused_draws','mesh_scoped_barriers',
         'mesh_args_global','slot_conflicts','slot_remaps','cross_pso_skips','depth_mesh','dropped_draws','uav_refused',
         'groups_39f0','groups_22f4','split_parts_avoided','ring_full_conflict','spare_conflict','batch_full_slots',
-        'compact_too_large','ordered_no_guard','nonindexed_items','direct_failed','indirect_failed','duplicate_slots','gpu_marks_lost') {
+        'compact_too_large','ordered_no_guard','nonindexed_items','direct_failed','indirect_failed','duplicate_slots','gpu_marks_lost',
+        'gfx_partial','gfx_views_saved','gfx_constants_saved','gfx_layout_reject','mesh_transition_calls','mesh_transitions',
+        'mesh_scoped_uavs','mesh_global_barriers','descriptor_draw_oob','descriptor_write_oob','descriptor_wrong_heap',
+        'shader_hits','shader_misses','shader_errors','mesh_pow2','mesh_special','mesh_other') {
         $key = $name + '_total'
         if ($a.PSObject.Properties[$key]) { $result[$name+'_per_frame'] = [math]::Round(([long]$b.$key - [long]$a.$key)/$n,4) }
     }

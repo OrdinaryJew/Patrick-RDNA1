@@ -7,8 +7,10 @@ param(
     [switch]$ProfileGpu,
     [switch]$CoarseGpu,
     [switch]$Preload,
+    [switch]$PreloadAll,
     [string]$CandidateZip
 )
 $ErrorActionPreference = 'Stop'
+if ($PreloadAll) { $PSBoundParameters['AllGeneration'] = 3 }
 $PSBoundParameters['Trial'] = $Trial
 & "$PSScriptRoot\..\test1\Start.ps1" @PSBoundParameters

@@ -1,17 +1,19 @@
 [CmdletBinding()]
-param([switch]$ProfileGpu,[string]$Folder = [Environment]::GetFolderPath('Desktop'),
+param([ValidateSet(3,4)][int]$Generation=3,[switch]$ProfileGpu,[string]$Folder = [Environment]::GetFolderPath('Desktop'),
       [ValidateSet('Driving','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene='Driving')
 $ErrorActionPreference = 'Stop'
 if (!$ProfileGpu) {
-    & "$PSScriptRoot\..\test2\Compare.ps1" -Generation 3 -Folder $Folder -Scene $Scene
+    & "$PSScriptRoot\..\test2\Compare.ps1" -Generation $Generation -Folder $Folder -Scene $Scene
     return
 }
 # Never feed a profiled result to the FPS leaderboard.
-foreach ($run in (Get-ChildItem -LiteralPath $Folder -Directory -Filter 'Patrick 1.0.2 T3 - *' | Sort-Object Name)) {
+foreach ($run in (Get-ChildItem -LiteralPath $Folder -Directory -Filter "Patrick 1.0.2 T$Generation - *" | Sort-Object Name)) {
     $path = $run.FullName
     if (!(Test-Path "$path/active-profile.txt") -or !(Test-Path "$path/resolution.csv")) { continue }
     $meta = Get-Content "$path/active-profile.txt" -Raw | ConvertFrom-StringData
-    if ($meta.Scene -ne $Scene -or $meta.ProfileGpu -ne 'True' -or $meta.Trial -notin 'Anchor','Batch') { continue }
+    if ($meta.Scene -ne $Scene -or $meta.ProfileGpu -ne 'True' ) { continue }
+    if ($Generation -eq 3 -and $meta.Trial -notin 'Anchor','Batch') { continue }
+    if ($Generation -eq 4 -and ($meta.Generation -ne '4' -or $meta.Trial -notin 'Replay','Fusion' -or $meta.TraceBindings -ne 'False' -or $meta.ReportVersion -ne '2')) { continue }
     $res = Import-Csv "$path/resolution.csv"
     if ($res.Matched -ne 'True' -or $res.Internal -ne '1280x720' -or $res.Output -ne '1920x1080') { continue }
     foreach ($segment in (Get-ChildItem -LiteralPath $path -Directory -Filter 'Manual*')) {
@@ -27,7 +29,7 @@ foreach ($run in (Get-ChildItem -LiteralPath $Folder -Directory -Filter 'Patrick
             continue
         }
         [pscustomobject]@{
-            Trial=$meta.Trial; Mode=$(if ($meta.CoarseGpu -eq 'True') { 'Coarse' } else { 'Detailed' })
+            Trial=$meta.Trial; TimedFPS=$perf.AverageFPS; Mode=$(if ($meta.CoarseGpu -eq 'True') { 'Coarse' } else { 'Detailed' })
             MainMs=$gpu.MainMs; MeshMs=$gpu.MeshMs; RasterMs=$gpu.RasterMs; MeshCSMs=$gpu.MeshCSMs
             PrepareMs=$gpu.PrepareMs; CompactMs=$gpu.CompactMs; ComputeMs=$gpu.ComputeMs
             ItemsPerBatch=$work.ItemsPerBatch; FillPct=$work.FillPct; SpareRemapPct=$work.SpareRemapPct

@@ -1,0 +1,62 @@
+# The runtime writes its exact denominator only after discovery. Report
+# elapsed time even when scanning or waiting inside an AMD driver call.
+function Invoke-ShaderWarmup {
+    param([string]$Exe,[string]$GameFolder,[string]$Runtime,[string]$Cache,[string]$Name,[string]$ConsoleMode)
+    $stdout = Join-Path $Runtime 'prepare-output.txt'
+    $stderr = Join-Path $Runtime 'prepare-errors.txt'
+    $record = Join-Path $Cache 'patrick-preload.txt'
+    Assert-PlainPath $record
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $activity = "Preparing $Name shaders and driver pipelines"
+    Write-Host "$activity. Scanning game files..." -ForegroundColor Cyan
+    $folder = $GameFolder.TrimEnd('\') + '\.'
+    $proc = Start-Process -FilePath $Exe -ArgumentList @('prepare-shaders','--console',$ConsoleMode,'--prepare-mode','full',('"' + $folder + '"')) -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    $lastPrint = -10
+    $lastSize = -1
+    $lastChange = 0
+    $label = 'Scanning files or waiting for driver'
+    $pct = -1
+    try {
+        while (!$proc.WaitForExit(1000)) {
+            $sec = [int]$watch.Elapsed.TotalSeconds
+            $size = (Get-Item -LiteralPath $stdout).Length + (Get-Item -LiteralPath $stderr).Length
+            if ($size -ne $lastSize) {
+                $lastChange = $sec
+                $lastSize = $size
+                foreach ($file in $stdout,$stderr) {
+                    foreach ($line in (Get-Content -LiteralPath $file -Tail 15)) {
+                        if ($pct -lt 0 -and $line -match 'files scanned: (\d+), unique shaders: (\d+), processed: (\d+)') {
+                            $label = "$($Matches[1]) files, $($Matches[2]) unique, $($Matches[3]) processed"
+                        }
+                        if ($line -match 'PROGRESS\s+(\d+)/(\d+)' -and [long]$Matches[2] -gt 0) {
+                            $label = "$($Matches[1]) of $($Matches[2])"
+                            $pct = [math]::Min(99,[math]::Floor(100.0*[long]$Matches[1]/[long]$Matches[2]))
+                        }
+                    }
+                }
+            }
+            $msg = "$label | $sec seconds elapsed | $($sec-$lastChange)s since output"
+            Write-Progress -Id 42 -Activity $activity -Status $msg -PercentComplete $pct
+            if ($sec-$lastPrint -ge 10) { Write-Host "$Name | $msg"; $lastPrint = $sec }
+        }
+        $proc.WaitForExit()
+        $code = $proc.ExitCode
+    } finally {
+        Write-Progress -Id 42 -Activity $activity -Completed
+        if (!$proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
+        $proc.Dispose()
+    }
+    $lines = @(Get-Content -LiteralPath $stdout,$stderr | Where-Object {
+        $_ -match '^(prepared\s+|pipelines\s+|Patrick variants|timing\s+|Shader preparation:|canaries\s+)'
+    })
+    @("Trial=$Name","FinishedUTC=$([DateTime]::UtcNow.ToString('o'))","ExitCode=$code") + $lines | Set-Content -LiteralPath $record
+    $lines | ForEach-Object { Write-Host $_ }
+    if ($code -ne 0 -or !($lines -match '^prepared\s+[1-9]\d*/[1-9]\d*\s+shaders')) {
+        Get-Content -LiteralPath $stderr -Tail 10 | Out-Host
+        throw "Shader preparation failed or no containers found. Exit $code. See $stdout and $stderr"
+    }
+    if ($lines -match ' (failed|driver_failed|deferred|skipped)=[1-9]| [1-9]\d* skipped|checks failed|checks deferred') {
+        Write-Warning "Partial preparation for $Name. See $record"
+    }
+    Write-Host "$Name scan finished in $([int]$watch.Elapsed.TotalSeconds)s." -ForegroundColor Green
+}

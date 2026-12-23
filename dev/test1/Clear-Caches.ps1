@@ -1,5 +1,5 @@
 [CmdletBinding(SupportsShouldProcess,ConfirmImpact='High')]
-param([ValidateSet(1,2,3)][int]$Generation=1,[switch]$Delete,[switch]$IncludeLegacy)
+param([ValidateSet(1,2,3,4)][int]$Generation=1,[switch]$Delete,[switch]$IncludeLegacy)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Storage.ps1"
 $lock = [Threading.Mutex]::new($false,'Local\Patrick102Test1')

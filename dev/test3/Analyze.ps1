@@ -26,7 +26,7 @@ if ($profileData.Trial -eq 'Surface') {
     if (![long]$last.surface_targets_total) { Add-Content $status 'Surface did not isolate any eligible targets. Treat the visual comparison as inconclusive.' }
     if ([long]$last.surface_denied_total) { Add-Content $status 'Surface reached its admission limit. Some eligible targets kept their normal placement.' }
 }
-if ($profileData.Trial -in 'Inspect','Surface') {
+if ($profileData.Trial -in 'Inspect','Surface' -or $profileData.TraceBindings -eq 'True') {
     if ([long]$last.trace_overflow_total) { Add-Content $status 'Trace capacity or write limit reached. Review marker coverage.' }
     if (!(Test-Path "$Output/marker-bindings.csv")) { Add-Content $status 'INCOMPLETE: no usable before/near marker pair.' }
 }

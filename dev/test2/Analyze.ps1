@@ -36,7 +36,7 @@ $frames = @()
 if (Test-Path "$Output/native.csv") { $frames = @(Import-Csv "$Output/native.csv") }
 $cpuRows = @()
 $markers = @()
-if ($profile.Generation -eq '3') {
+if ($profile.Generation -in '3','4') {
     if (Test-Path "$Output/native.cpu.csv") { $cpuRows = @(Import-Csv "$Output/native.cpu.csv") }
     if (Test-Path "$Output/events.csv") { $markers = @(Import-Csv "$Output/events.csv") }
 }
@@ -70,13 +70,13 @@ foreach ($segment in (Get-ChildItem $Output -Directory)) {
         }
     }
     [pscustomobject]$row | Export-Csv (Join-Path $segment.FullName 'native-summary.csv') -NoTypeInformation
-    if ($profile.Generation -eq '3') {
+    if ($profile.Generation -in '3','4') {
         & "$PSScriptRoot\..\test3\Workload.ps1" -Dir $segment.FullName -Start $start -Frames $native -Ram $ram -Cpu $cpuRows -Events $markers -Trial $profile.Trial -Profiled ($profile.ProfileGpu -eq 'True') -Version2 ($profile.ReportVersion -eq '2')
     }
 }
 $trace = Join-Path $Output 'native.bindings.csv'
 if (!(Test-Path $trace)) {
-    if ($profile.Trial -in 'Trace','Inspect','Surface') { Add-Content $status 'INCOMPLETE: missing binding trace' }
+    if ($profile.Trial -in 'Trace','Inspect','Surface' -or $profile.TraceBindings -eq 'True') { Add-Content $status 'INCOMPLETE: missing binding trace' }
     return
 }
 if (!(Test-Path "$Output/events.csv")) { Add-Content $status 'Missing event timestamps.'; return }

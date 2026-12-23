@@ -12,7 +12,7 @@ if ($Pin.sha256 -notmatch '^[a-f0-9]{64}$' -or $Pin.commit -notmatch '^[a-f0-9]{
 function Confirm-Archive([string]$Path) {
     return (Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-FileHash -LiteralPath $Path).Hash -eq $Pin.sha256
 }
-$generation = if ($Pin.generation -in 2,3) { [int]$Pin.generation } else { 1 }
+$generation = if ($Pin.generation -in 2,3,4) { [int]$Pin.generation } else { 1 }
 $audit = $generation -eq 3 -and $Pin.kind -eq 'Profile'
 $tag = if ($audit) { '-Profile' } else { '' }
 $name = "Patrick-102-T$generation$tag-$($Pin.commit).zip"
@@ -56,7 +56,11 @@ foreach ($line in (Get-Content -LiteralPath $report)) {
 if ($generation -ge 2 -and $metadata.PatrickTest2Patch -ne (Get-FileHash "$PSScriptRoot\..\test2\runtime.patch").Hash) {
     throw 'Test 2 source patch differs from the pinned Windows build. Update the branch.'
 }
-if ($generation -eq 3) {
+if ($generation -ge 3) {
+    if ($generation -eq 4) {
+        if ($metadata.PatrickTest4Patch -ne (Get-FileHash "$PSScriptRoot\..\test4\runtime.patch").Hash) { throw 'Test 4 patch mismatch' }
+        $audit = $true
+    }
     if ($audit -ne $metadata.ContainsKey('PatrickDiagnostics')) { throw 'Unexpected runtime instrumentation.' }
     if ($audit -and $metadata.PatrickDiagnostics -ne (Get-FileHash "$PSScriptRoot\..\test3\diagnostics.patch").Hash) {
         throw 'The Windows diagnostic probes differ from the local patch. Update the branch.'

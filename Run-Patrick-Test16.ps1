@@ -8,11 +8,12 @@ param(
     [ValidateRange(0,1048576)][int]$CardBudget = 0,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
     [ValidateSet('Release','Reference','Reserve','Spill','Control','Performance','Trace')][string]$Tuning = 'Release',
-    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface')]
+    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion')]
     [string]$Trial,
     [string]$TestCache,
     [switch]$ProfileGpu,
     [switch]$CoarseGpu,
+    [switch]$TraceBindings,
     [switch]$GpuTiming,
     [switch]$PrepareShaders,
     [string]$ReleaseUserDataRoot,
@@ -148,12 +149,19 @@ if ($Trial) {
     $values.LARP_AIM_VIGNETTE = $null
     $values.LARP_DEPTH_OF_FIELD = $null
     if ($Trial -in 'Control','Throughput','Room','Atlas','Trace','FullHD') { $values.LARP_RESOLUTION = '1920x1080' }
-    if ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') {
+    if ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion') {
         $values.LARP_RESOLUTION = '1920x1080'
-        $values.LARP_INDIRECT_ADAPTIVE_SPLIT = [string][int]($Trial -eq 'Batch')
+        $values.LARP_INDIRECT_ADAPTIVE_SPLIT = [string][int]($Trial -in 'Batch','Fusion')
         $values.LARP_CARD_MESH_PIPELINES = [string][int]($ProfileGpu -and !$CoarseGpu)
         $values.PATRICK_MARKER_FILE = $null
-        if (!$PrepareShaders -and $Trial -in 'Inspect','Surface') {
+        if ($Trial -in 'Replay','Fusion') {
+            $values.PATRICK_VARIANTS = Join-Path $cacheRoot 'patrick-variants.csv'
+            $values.PATRICK_MISS_LOG = $null
+            if (!$PrepareShaders) {
+                $values.PATRICK_MISS_LOG = Join-Path $RuntimeRoot 'logs\shader-misses.csv'
+            }
+        }
+        if (!$PrepareShaders -and ($Trial -in 'Inspect','Surface' -or $TraceBindings)) {
             $values.PATRICK_MARKER_FILE = Join-Path (Split-Path $RuntimeRoot -Parent) 'Capture\trace-ms.txt'
         }
     }
@@ -179,7 +187,13 @@ try {
     if ($PrepareShaders) {
         if (!$GameExe -or !(Test-Path -LiteralPath $GameExe -PathType Leaf)) { throw 'Select a valid game executable first.' }
         if (Get-Process -Name vodka -ErrorAction SilentlyContinue) { throw 'Close the running runtime before preparing shaders.' }
-        & $exe prepare-shaders (Split-Path -Parent $GameExe)
+        if ($Trial) {
+            . "$PSScriptRoot\dev\test1\Storage.ps1"
+            . "$PSScriptRoot\dev\test1\Preload.ps1"
+            Invoke-ShaderWarmup $exe (Split-Path -Parent $GameExe) $RuntimeRoot $cacheRoot $Trial $Console
+            return
+        }
+        & $exe prepare-shaders --console $Console (Split-Path -Parent $GameExe)
         if ($LASTEXITCODE -ne 0) { throw "Shader preparation failed: $LASTEXITCODE" }
         return
     }
