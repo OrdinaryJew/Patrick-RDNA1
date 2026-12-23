@@ -10,13 +10,29 @@ function Invoke-ShaderWarmup {
     $activity = "Preparing $Name shaders and driver pipelines"
     Write-Host "$activity. Scanning game files..." -ForegroundColor Cyan
     $folder = $GameFolder.TrimEnd('\') + '\.'
-    $proc = Start-Process -FilePath $Exe -ArgumentList @('prepare-shaders','--console',$ConsoleMode,'--prepare-mode','full',('"' + $folder + '"')) -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    # Start-Process -PassThru may lose ExitCode on Windows PowerShell 5.
+    # Own the handle and drain both pipes concurrently while polling.
+    $proc = [Diagnostics.Process]::new()
+    $proc.StartInfo.FileName = $Exe
+    $proc.StartInfo.Arguments = 'prepare-shaders --console ' + $ConsoleMode + ' --prepare-mode full "' + $folder + '"'
+    $proc.StartInfo.UseShellExecute = $false
+    $proc.StartInfo.CreateNoWindow = $true
+    $proc.StartInfo.RedirectStandardOutput = $true
+    $proc.StartInfo.RedirectStandardError = $true
+    $started = $false
+    $outFile = $errFile = $null
     $lastPrint = -10
     $lastSize = -1
     $lastChange = 0
     $label = 'Scanning files or waiting for driver'
     $pct = -1
     try {
+        $outFile = [IO.FileStream]::new($stdout,'Create','Write','ReadWrite',1)
+        $errFile = [IO.FileStream]::new($stderr,'Create','Write','ReadWrite',1)
+        $started = $proc.Start()
+        if (!$started) { throw 'Unable to start shader preparation' }
+        $copyOut = $proc.StandardOutput.BaseStream.CopyToAsync($outFile)
+        $copyErr = $proc.StandardError.BaseStream.CopyToAsync($errFile)
         while (!$proc.WaitForExit(1000)) {
             $sec = [int]$watch.Elapsed.TotalSeconds
             $size = (Get-Item -LiteralPath $stdout).Length + (Get-Item -LiteralPath $stderr).Length
@@ -40,10 +56,14 @@ function Invoke-ShaderWarmup {
             if ($sec-$lastPrint -ge 10) { Write-Host "$Name | $msg"; $lastPrint = $sec }
         }
         $proc.WaitForExit()
+        $copyOut.Wait()
+        $copyErr.Wait()
         $code = $proc.ExitCode
     } finally {
         Write-Progress -Id 42 -Activity $activity -Completed
-        if (!$proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
+        if ($started -and !$proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
+        if ($outFile) { $outFile.Dispose() }
+        if ($errFile) { $errFile.Dispose() }
         $proc.Dispose()
     }
     $lines = @(Get-Content -LiteralPath $stdout,$stderr | Where-Object {
