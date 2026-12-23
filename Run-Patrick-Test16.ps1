@@ -9,7 +9,7 @@ param(
     [ValidateRange(0,1048576)][int]$CardBudget = 0,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
     [ValidateSet('Release','Reference','Reserve','Spill','Control','Performance','Trace')][string]$Tuning = 'Release',
-    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost')]
+    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified')]
     [string]$Trial,
     [string]$TestCache,
     [switch]$ProfileGpu,
@@ -21,8 +21,8 @@ param(
     [ValidateSet('borderless','windowed')][string]$DisplayMode
 )
 $ErrorActionPreference = 'Stop'
-$nine = $Trial -in 'PatrickFlow','PatrickTile','PatrickBoost'
-$eight = $Trial -in 'PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost'
+$nine = $Trial -in 'PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified'
+$eight = $Trial -in 'PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified'
 Set-StrictMode -Version Latest
 
 $exe = Join-Path $RuntimeRoot 'vodka.exe'
@@ -146,7 +146,7 @@ $values = @{
 if ($Trial) {
     # Identical Release settings except for one selected experiment.
     $values.PATRICK_TRIAL = $Trial
-    if ($Trial -in 'Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost') {
+    if ($Trial -in 'Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified') {
         # Identical per-shader profile selection during preload and gameplay.
         # Let the translator register and fingerprint the resolved policies.
         $values.LARP_SHADER_PROFILES = $null
@@ -164,12 +164,12 @@ if ($Trial) {
     $values.LARP_AIM_VIGNETTE = $null
     $values.LARP_DEPTH_OF_FIELD = $null
     if ($Trial -in 'Control','Throughput','Room','Atlas','Trace','FullHD') { $values.LARP_RESOLUTION = '1920x1080' }
-    if ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost') {
+    if ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified') {
         $values.LARP_RESOLUTION = '1920x1080'
-        $values.LARP_INDIRECT_ADAPTIVE_SPLIT = [string][int]($Trial -in 'Batch','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost')
+        $values.LARP_INDIRECT_ADAPTIVE_SPLIT = [string][int]($Trial -in 'Batch','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified')
         $values.LARP_CARD_MESH_PIPELINES = [string][int]($ProfileGpu -and !$CoarseGpu)
         $values.PATRICK_MARKER_FILE = $null
-        if ($Trial -in 'Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost') {
+        if ($Trial -in 'Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified') {
             $values.PATRICK_VARIANTS = Join-Path $cacheRoot 'patrick-variants.csv'
             $values.PATRICK_MISS_LOG = $null
             if (!$PrepareShaders) {
@@ -180,7 +180,7 @@ if ($Trial) {
             $values.PATRICK_MARKER_FILE = Join-Path (Split-Path $RuntimeRoot -Parent) 'Capture\trace-ms.txt'
         }
     }
-    if ($Trial -in 'NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost') {
+    if ($Trial -in 'NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified') {
         # The title's own AA path reads a rational render scale.
         if (!$eight -and $Trial -ne 'NativeControl') {
             # Retain only base graphics pipelines while physical and commit
@@ -263,7 +263,10 @@ try {
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
     $manifest = Join-Path $logDir "patrick-test16-profile-$stamp.txt"
     if ($values.ContainsKey('PATRICK_SEGMENTS')) {
-        if ($nine) {
+        if ($Trial -eq 'PatrickUnified') {
+            $manifest = Join-Path $logDir "patrick-test10-profile-$stamp.txt"
+            Write-Host "Patrick Unified | Test 10 | native 1920x1080"
+        } elseif ($nine) {
             $manifest = Join-Path $logDir "patrick-test9-profile-$stamp.txt"
             Write-Host "Patrick Render + Patrick Mesh + Patrick Pipeline | Test 9 | $Trial | native 1920x1080"
         } elseif ($eight) {

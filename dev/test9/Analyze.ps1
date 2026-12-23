@@ -24,12 +24,12 @@ function Get-PatrickField($Rows,$Field) {
 }
 $rootStats="$Output\probe-totals.csv"
 if (!(Test-Path -LiteralPath $rootStats)) {
-    Add-Content $status 'Test 9 has no native totals. Keep the startup logs.'
+    Add-Content $status 'Patrick has no native totals. Keep the startup logs.'
     return
 }
 $totals=Import-Csv -LiteralPath $rootStats
 if (!$totals.PSObject.Properties['indirect_compute_calls_total']) {
-    Add-Content $status 'Test 9 counters missing. Check candidate identity.'
+    Add-Content $status 'Patrick counters missing. Check candidate identity.'
     return
 }
 $startup=[ordered]@{Trial=$meta.Trial; Measured=$meta.ProfileGpu; RouteKeys=$meta.RouteKeys
@@ -135,4 +135,4 @@ $segments=foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory | Whe
     }
     [pscustomobject]$summary
 }
-if ($segments) { $segments | Export-Csv "$Output\test9-evidence.csv" -NoTypeInformation }
+if ($segments) { $segments | Export-Csv "$Output\test$($meta.Generation)-evidence.csv" -NoTypeInformation }

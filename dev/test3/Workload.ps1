@@ -16,7 +16,7 @@ $obsSamples = @($Ram | Where-Object obs_open -eq '1').Count
 $known = @($Ram | Where-Object { $_.obs_open -in '0','1' }).Count
 if ($obsSamples) { $issues.Add('OBS open during capture') }
 if ($Version2 -and (!$known -or $known -lt $Ram.Count)) { $issues.Add('Recorder sampling incomplete') }
-$six = $Trial -in 'Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost'
+$six = $Trial -in 'Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified'
 $five = $six -or $Trial -in 'Foundation','Compute','Combined'
 $four = $five -or $Trial -in 'Replay','Fusion'
 if ($four -and (!$audit -or !$first.PSObject.Properties['shader_hits_total'])) { $issues.Add('Incomplete Test 4 schema') }
@@ -88,7 +88,7 @@ if ($audit) {
             $stats[$key] = $delta[$key]
         }
         $stats.MeshPollMsPerFrame = [math]::Round([double]$delta.mesh_poll_us / (1000*$measured),5)
-        $stats.MeshValidation = if ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 'Patrick Mesh 9' } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 'Patrick Mesh 8' } elseif ($Trial -in 'PatrickRender','PatrickMesh') { 'Patrick Mesh' } elseif ($Trial -eq 'Performance') { 'Scalar' } else { 'Shared' }
+        $stats.MeshValidation = if ($Trial -eq 'PatrickUnified') { 'Patrick Mesh 10' } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified') { 'Patrick Mesh 9' } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 'Patrick Mesh 8' } elseif ($Trial -in 'PatrickRender','PatrickMesh') { 'Patrick Mesh' } elseif ($Trial -eq 'Performance') { 'Scalar' } else { 'Shared' }
         $stats.MeshResidual = [long]$delta.mesh_pending + $delta.mesh_terminal + $delta.mesh_unbound + $delta.mesh_amd_policy +
             $delta.mesh_late_ready - $delta.mesh_recovered - $delta.mesh_host_absent
         if ([math]::Abs($stats.MeshResidual) -gt 2) { $issues.Add('Check mesh outcome totals') }

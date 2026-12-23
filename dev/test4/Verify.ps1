@@ -1,8 +1,9 @@
 # Synthetic containers and reports only. Run with Windows PowerShell 5.1.
-param([ValidateSet(4,5,6,7,8,9)][int]$Generation=4)
+param([ValidateSet(4,5,6,7,8,9,10)][int]$Generation=4)
 $ErrorActionPreference = 'Stop'
 $dir = "$PSScriptRoot\..\test$Generation"
-$profiles = if ($Generation -eq 9) { 'PatrickFlow','PatrickTile','PatrickBoost' } elseif ($Generation -eq 8) { 'PatrickCore','PatrickLean','PatrickTune' } elseif ($Generation -eq 7) { 'NativeControl','PatrickMesh','PatrickRender' } elseif ($Generation -eq 6) { 'Continuity','Geometry','Performance' } elseif ($Generation -ge 5) { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
+$profiles = if ($Generation -eq 10) { @('PatrickUnified') } elseif ($Generation -eq 9) { 'PatrickFlow','PatrickTile','PatrickBoost' } elseif ($Generation -eq 8) { 'PatrickCore','PatrickLean','PatrickTune' } elseif ($Generation -eq 7) { 'NativeControl','PatrickMesh','PatrickRender' } elseif ($Generation -eq 6) { 'Continuity','Geometry','Performance' } elseif ($Generation -ge 5) { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
+$profiles = @($profiles)
 $last = $profiles[-1]
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 $root = Join-Path $env:TEMP ("Patrick Test$Generation " + [guid]::NewGuid())
@@ -34,7 +35,7 @@ public static class OfflineFixture {
             if (profiles.Contains("df11dcd012cd7382=balancedremat")!=(trial=="PatrickBoost")) return 14;
             if (profiles.Contains("39f0e9aeb156a61c=balancedsinkrematwide")!=(trial=="PatrickRender")) return 11;
         }
-        if (trial=="PatrickCore" || trial=="PatrickLean" || trial=="PatrickTune" || trial=="PatrickFlow" || trial=="PatrickTile" || trial=="PatrickBoost") {
+        if (trial=="PatrickCore" || trial=="PatrickLean" || trial=="PatrickTune" || trial=="PatrickFlow" || trial=="PatrickTile" || trial=="PatrickBoost" || trial=="PatrickUnified") {
             if (Environment.GetEnvironmentVariable("LARP_KEEP_GRAPHICS_PIPELINES")!="off" ||
                 Environment.GetEnvironmentVariable("LARP_AMBIENT_COHERENT_GATHER")!="1" ||
                 !profiles.Contains("39f0e9aeb156a61c="+(trial=="PatrickTune" ? "balanced," : "balancedremat,"))) return 13;

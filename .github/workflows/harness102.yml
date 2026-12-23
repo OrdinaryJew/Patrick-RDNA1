@@ -24,6 +24,7 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors)
             if ($errors.Count) { throw "$($_.Name) $errors" }
           }
+          & .\dev\test4\Verify.ps1 -Generation 10
           & .\dev\test4\Verify.ps1 -Generation 9
           & .\dev\test1\Verify.ps1
           & .\dev\test3\Verify.ps1

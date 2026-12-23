@@ -19,7 +19,7 @@ function Invoke-ShaderWarmup {
     $proc.StartInfo.CreateNoWindow = $true
     $proc.StartInfo.RedirectStandardOutput = $true
     $proc.StartInfo.RedirectStandardError = $true
-    $single=$Name -in 'PatrickFlow','PatrickTile','PatrickBoost'
+    $single=$Name -in 'PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified'
     $inline=$false
     if ($single) {
         . "$PSScriptRoot\..\test9\Progress.ps1"

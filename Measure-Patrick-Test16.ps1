@@ -44,6 +44,10 @@ function Measure-PatrickInterval($Name,$Records) {
         P95ms=[math]::Round($times[[int][math]::Ceiling(0.95*$n)-1],2)
         SlowestOnePctFPS=$(if ($slowMs -gt 0) { [math]::Round(1000.0 * $slowCount / $slowMs,2) })
         P99ms=[math]::Round($times[[int][math]::Ceiling(0.99*$n)-1],2)
+        MeanFrameMs=[math]::Round($sum/$n,4)
+        PeakFrameMs=[math]::Round($times[-1],6)
+        Over60ms=@($times | Where-Object { $_ -gt 60 }).Count
+        Within60msPct=[math]::Round(100*@($times | Where-Object { $_ -le 60 }).Count/$n,3)
         Within50msPercent=[math]::Round(100*$onTime/$n,2)
         Over100ms=@($times | Where-Object { $_ -gt 100 }).Count
     }
@@ -119,6 +123,12 @@ if ($scene) {
         SlowestOnePctFPS=$total.SlowestOnePctFPS
         P99ms=$total.P99ms
         P95ms=$total.P95ms
+        Frames=$total.Frames
+        MeanFrameMs=$total.MeanFrameMs
+        PeakFrameMs=$total.PeakFrameMs
+        Within60msPct=$total.Within60msPct
+        Over60ms=$total.Over60ms
+        MissingMs=$total.MissingMs
         Over100ms=$total.Over100ms
         GpuBusyPct=$total.GpuBusyPct
         Average20=$(if ($covered -and $scene -in @('Indoor','FreeRoam')) { $total.FPS -ge 20 })

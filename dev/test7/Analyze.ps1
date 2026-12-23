@@ -16,7 +16,7 @@ if ($log) {
     # Keep evidence even if the process exited before PresentMon captured a frame.
     $sizes = [regex]::Matches($body,'renders\s+at\s+(\d+x\d+)\s+of\s+a\s+(\d+x\d+)\s+output')
     $pairs = @($sizes | ForEach-Object { "$($_.Groups[1].Value) -> $($_.Groups[2].Value)" } | Select-Object -Unique)
-    $generation = if ($profile.Generation -in '8','9') { [int]$profile.Generation } else { 7 }
+    $generation = if ($profile.Generation -in '8','9','10') { [int]$profile.Generation } else { 7 }
     $pinned = $body -match "Patrick\s+Test\s+$generation\s+native\s+sizing\s+from\s+first\s+query"
     $res | Add-Member NoteProperty FirstQueryPin $pinned -Force
     $res | Add-Member NoteProperty FirstInternal $(if ($sizes.Count) { $sizes[0].Groups[1].Value } else { 'unknown' }) -Force
@@ -51,7 +51,11 @@ if ($log) {
 function Get-Delay($Row,$From,$To) {
     if ($Row[$From] -and $Row[$To] -ge $Row[$From]) { [math]::Round(($Row[$To]-$Row[$From])/1000.0,3) }
 }
-$target = switch ($profile.Scene) { Driving { if ($profile.Generation -in '8','9') { 15 } else { 20 } } Quiet { 30 } default { 0 } }
+$ten=$profile.Generation -eq '10'
+$requiredSeconds=if ($ten) { 162 } else { 270 }
+$requiredSamples=if ($ten) { 150 } else { 250 }
+$requiredWindows=if ($ten) { 18 } else { 29 }
+$target = switch ($profile.Scene) { Driving { if ($ten) { 1000.0/60 } elseif ($profile.Generation -in '8','9','10') { 15 } else { 20 } } Quiet { 30 } default { 0 } }
 $summary = foreach ($dir in (Get-ChildItem -LiteralPath $Output -Directory -Filter 'Manual*')) {
     if ($dir.Name -notmatch '^Manual\d+-(\d+)$') { continue }
     $id = $Matches[1]
@@ -90,17 +94,23 @@ $summary = foreach ($dir in (Get-ChildItem -LiteralPath $Output -Directory -Filt
     }
     $slow = @($windows | Where-Object { [double]$_.FPS -lt $target }).Count
     $frameCoverage = @($windows | Select-Object -ExpandProperty StartSecond -Unique).Count
-    $enough = $s.Complete -eq 'True' -and [double]$s.SampledSeconds -ge 270 -and $s.MinHeadroomMiB -match '^-?\d+([.]\d+)?$'
+    $enough = $s.Complete -eq 'True' -and [double]$s.SampledSeconds -ge $requiredSeconds -and $s.MinHeadroomMiB -match '^-?\d+([.]\d+)?$'
+    if ($ten) {
+        $enough=$enough -and $clock.RequestedSeconds -eq '180' -and $s.Over60ms -match '^\d+$' -and
+            $s.PeakFrameMs -match '^\d+(\.\d+)?$' -and $s.MissingMs -match '^0(\.0+)?$'
+        $native=$native -and $res.FirstInternal -eq '1920x1080' -and $res.FirstQueryPin -eq 'True'
+    }
     $clean = $w.DiagnosticCounters -eq 'True' -and $w.indirect_records_clipped -eq '0' -and
         $capture.ForcedStop -eq 'False' -and $capture.PresentMonExit -eq '0' -and
         $profile.ProfileGpu -eq 'False' -and $profile.TraceBindings -eq 'False' -and
-        $w.Checks -eq 'OK' -and [int]$w.ObsKnownSamples -ge 250
-    $verdict = if (!$native) { 'Check resolution' } elseif (!$enough -or !$target -or $frameCoverage -lt 29 -or !$s.Worst30sFPS) { 'Review' }
+        $w.Checks -eq 'OK' -and [int]$w.ObsKnownSamples -ge $requiredSamples
+    $verdict = if (!$native) { 'Check resolution' } elseif (!$enough -or !$target -or $frameCoverage -lt $requiredWindows -or !$s.Worst30sFPS) { 'Review' }
         elseif (!$clean) { 'Diagnostic only' }
-        elseif ($slow -or [double]$s.MinHeadroomMiB -lt 1024 -or [double]$s.Worst30sFPS -lt $target -or [double]$s.AverageFPS -lt $target) { 'Below target' }
+        elseif (($ten -and [long]$s.Over60ms -gt 0) -or $slow -or [double]$s.MinHeadroomMiB -lt 1024 -or [double]$s.Worst30sFPS -lt $target -or [double]$s.AverageFPS -lt $target) { 'Below target' }
         else { 'Meets measured thresholds. Verify visuals and pacing.' }
     [pscustomobject]@{
         Profile=$profile.Trial; Scene=$profile.Scene; Segment=$dir.Name; Internal=$res.Internal; Output=$res.Output
+        PeakFrameMs=$s.PeakFrameMs; MeanFrameMs=$s.MeanFrameMs; Over60ms=$s.Over60ms; Within60msPct=$s.Within60msPct
         AverageFPS=$s.AverageFPS; Worst30sFPS=$s.Worst30sFPS; Low1PctFPS=$s.SlowestOnePctFPS
         Worst1sFPS=$s.Worst1sFPS; Peak1sFPS=$s.Peak1sFPS; GPUHeavyFPS=$s.GPUHeavyFPS
         GpuBusyPct=$s.GpuBusyPct; Over100ms=$s.Over100ms; SampledSeconds=$s.SampledSeconds
