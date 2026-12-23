@@ -5,6 +5,7 @@ $row = [ordered]@{Preload='Unknown'; DriverCheckpoint='Missing'}
 if (Test-Path "$Output\patrick-preload.txt") {
     $report = Get-Content "$Output\patrick-preload.txt"
     foreach ($line in $report) {
+        if ($line -match '^(SeedInputs|SeedLocal|SeedUnique)=(\d+)$') { $row[$Matches[1]]=$Matches[2] }
         if ($line -match '^prepared\s+(\d+)/(\d+) shaders \((\d+) cached, (\d+) newly translated, (\d+) pipelines, (\d+) skipped') {
             $row.BasePrepared=$Matches[1]; $row.Containers=$Matches[2]; $row.WarmHits=$Matches[3]
             $row.WarmTranslations=$Matches[4]; $row.PipelineChecks=$Matches[5]; $row.Skipped=$Matches[6]
@@ -52,5 +53,17 @@ if (Test-Path "$Output\probe-totals.csv") {
         $row['Session_'+$name] = $totals.$field
     }
     if ([long]$totals.shader_store_errors_total -or [long]$totals.shader_audit_errors_total) { Add-Content $status 'INCOMPLETE: shader store or audit writes failed.' }
+}
+if (Test-Path "$Output\patrick-previous.txt") {
+    $previous = Get-Content "$Output\patrick-previous.txt" -Raw | ConvertFrom-StringData
+    if ($previous.Misses -match '^\d+$' -and $row.Startup_shader_misses -match '^\d+$') {
+        $row.PreviousStartupMisses = $previous.Misses
+        $row.StartupMissChange = [long]$row.Startup_shader_misses - [long]$previous.Misses
+        Write-Host "Startup shader misses | previous $($previous.Misses) | current $($row.Startup_shader_misses)"
+    }
+    if ($previous.WithoutBlob -match '^\d+$' -and $row.Startup_made_without -match '^\d+$') {
+        $row.PreviousWithoutBlob = $previous.WithoutBlob
+        $row.WithoutBlobChange = [long]$row.Startup_made_without - [long]$previous.WithoutBlob
+    }
 }
 [pscustomobject]$row | Export-Csv "$Output\shader-summary.csv" -NoTypeInformation

@@ -67,9 +67,9 @@ The default pair records GPU timestamps and individual pipeline labels. TimedFPS
 
 ## Preload for other tests
 
-Use -PreloadAll on the Start.ps1 entry point of Test 1, 2, 3 or 4. It queues that generation's trials sequentially. Test 3's separate diagnostic build uses -ProfileGpu -PreloadAll. Older tests require their matching archives or a cached copy. Test 4 alone includes the new native variant learning. Preparing every historical test can consume significant disk space.
+Use -PreloadAll on the Start.ps1 entry point of Test 1, 2, 3 or 4. It queues that generation's trials sequentially. Test 3's separate diagnostic build uses -ProfileGpu -PreloadAll. Older tests require their matching archives or a cached copy. Tests 4 and 5 support native variant learning. Preparing every historical test can consume significant disk space.
 
-Preview Test 4 cache locations with the following command. Adding -Delete prompts for confirmation and also removes the selected cache's learned history.
+Preview Test 4 cache locations, including stamped directories from retired builds, with the following command. Keep your Replay and Fusion results ZIPs on the Desktop for Test 5. Decline Packages to retain the downloaded runtime. Adding -Delete prompts for confirmation and also removes the selected cache's learned history.
 
 ~~~powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev\test4\Clear-Caches.ps1

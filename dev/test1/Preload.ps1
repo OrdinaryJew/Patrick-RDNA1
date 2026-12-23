@@ -70,6 +70,13 @@ function Invoke-ShaderWarmup {
         $_ -match '^(prepared\s+|pipelines\s+|Patrick variants|timing\s+|Shader preparation:|canaries\s+)'
     })
     @("Trial=$Name","FinishedUTC=$([DateTime]::UtcNow.ToString('o'))","ExitCode=$code") + $lines | Set-Content -LiteralPath $record
+    if ($Name -in 'Foundation','Compute','Combined') {
+        $seed = Join-Path $Cache 'patrick-seed.txt'
+        Assert-PlainPath $seed
+        if (Test-Path -LiteralPath $seed -PathType Leaf) {
+            Get-Content -LiteralPath $seed | Where-Object { $_ -match '^Seed(Inputs|Local|Unique)=\d+$' } | Add-Content -LiteralPath $record
+        }
+    }
     $lines | ForEach-Object { Write-Host $_ }
     if ($code -ne 0 -or !($lines -match '^prepared\s+[1-9]\d*/[1-9]\d*\s+shaders')) {
         Get-Content -LiteralPath $stderr -Tail 10 | Out-Host
