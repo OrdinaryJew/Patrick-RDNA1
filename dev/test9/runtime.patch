@@ -230,7 +230,7 @@ index 54c306d..f319bf7 100644
              unsafe {
                  for part in 0..active_parts {
 diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
-index 3b4b414..f543f9e 100644
+index 3b4b414..0b26874 100644
 --- a/crates/larp-gpu/src/mesh_emu.rs
 +++ b/crates/larp-gpu/src/mesh_emu.rs
 @@ -186,6 +186,7 @@ pub(crate) struct Buffers {
@@ -283,10 +283,14 @@ index 3b4b414..f543f9e 100644
              }
          }
          sums[kind] += u64::from(groups);
-@@ -947,6 +969,19 @@ pub(crate) fn flush_batch(
+@@ -947,13 +969,29 @@ pub(crate) fn flush_batch(
      }
      for (key, value) in [51,52,53,54,55,56,58,59,76].into_iter().zip(sums) { count(key, value); }
      if detailed { for (i, n) in footprint.into_iter().enumerate() { count(151 + i, n); } }
++    let ordered = |item: &PendingMeshDraw| ordered_mask & (1u64 << item.slot_index) != 0;
++    let pair = |item: &PendingMeshDraw| bufs.paired_tiles && ordered(item)
++        && item.max_primitives == 256 && item.max_vertices <= 256
++        && item.indexed_guard.is_some_and(|(stride,_)| stride != 0);
 +    if detailed && crate::benchmark::experiment("Test9") {
 +        for (i, n) in nine.into_iter().enumerate() { count(166+i, n); }
 +        if bufs.paired_tiles {
@@ -303,13 +307,10 @@ index 3b4b414..f543f9e 100644
      count(112,layouts[0]);
      count(113,layouts[1]);
      for (i,n) in sizes.into_iter().enumerate() { count(89+i,n); }
-@@ -954,6 +989,9 @@ pub(crate) fn flush_batch(
+     let has_indirect = indirect_source != 0;
      let use_compact = compact != 0;
      let has_compact_prep = compact & indirect != 0;
-     let ordered = |item: &PendingMeshDraw| ordered_mask & (1u64 << item.slot_index) != 0;
-+    let pair = |item: &PendingMeshDraw| bufs.paired_tiles && ordered(item)
-+        && item.max_primitives == 256 && item.max_vertices <= 256
-+        && item.indexed_guard.is_some_and(|(stride,_)| stride != 0);
+-    let ordered = |item: &PendingMeshDraw| ordered_mask & (1u64 << item.slot_index) != 0;
      let indexed_draw = |item: &PendingMeshDraw| compact & (1u64 << item.slot_index) != 0;
      let needs_prep = |item: &PendingMeshDraw| indirect & (1u64 << item.slot_index) != 0;
      let needs_compact_prep = |item: &PendingMeshDraw| (compact & indirect) & (1u64 << item.slot_index) != 0;
