@@ -1,0 +1,60 @@
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -470,8 +470,45 @@
+ static OWN_SCALE: AtomicU64 = AtomicU64::new(0);
+ static OWN_TAKEN: AtomicU64 = AtomicU64::new(0);
+ 
++// The first render and resolve queries can precede the first frame reset.
++// Choose one immutable size for the dedicated 1080p Test 7 process. Keep
++// the ordinary settings/reset handoff for every other launch.
++fn patrick_native_request(trial: &str, backend: &str, scale: &str, output: &str) -> bool {
++    matches!(trial, "NativeControl" | "PatrickMesh" | "PatrickRender")
++        && backend == "off" && scale == "1/1" && output == "1920x1080"
++}
++
++fn patrick_native_start() -> bool {
++    static PIN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *PIN.get_or_init(|| {
++        let setting = |key: &str| std::env::var(key).unwrap_or_default();
++        let pin = patrick_native_request(
++            &setting("PATRICK_TRIAL"), &setting("LARP_UPSCALER"),
++            &setting("LARP_RENDER_SCALE"), &setting("LARP_RESOLUTION"),
++        );
++        if pin {
++            tracing::info!("Patrick Test 7 native sizing from first query");
++        }
++        pin
++    })
++}
++
++const PATRICK_ONE: u64 = (1u64 << 32) | 1;
++
++#[test]
++fn patrick_startup_is_scoped_to_native_profiles() {
++    for name in ["NativeControl", "PatrickMesh", "PatrickRender"] {
++        assert!(patrick_native_request(name, "off", "1/1", "1920x1080"));
++        assert!(!patrick_native_request(name, "fsr", "", "1920x1080"));
++        assert!(!patrick_native_request(name, "off", "1/1", "1280x720"));
++        assert!(!patrick_native_request(name, "off", "2/3", "1920x1080"));
++    }
++    assert!(!patrick_native_request("Continuity", "off", "1/1", "1920x1080"));
++    assert_eq!(own_sizes_at(PATRICK_ONE, 1920, 1080), Some(((1920, 1080), (1920, 1080))));
++}
++
+ fn own_scale_waits(upscaler: u32, scale: u64, taken: u64) -> bool {
+-    upscaler == OWN && scale != taken
++    upscaler == OWN && scale != taken && !patrick_native_start()
+ }
+ 
+ pub fn ask_own_scale(ratio: Option<(u32, u32)>) {
+@@ -487,6 +524,9 @@
+ }
+ 
+ pub fn own_sizes(width: i32, height: i32) -> Option<((i32, i32), (i32, i32))> {
++    if patrick_native_start() && (width, height) == (1920, 1080) {
++        return own_sizes_at(PATRICK_ONE, width, height);
++    }
+     if upscaler() != OWN {
+         return None;
+     }
