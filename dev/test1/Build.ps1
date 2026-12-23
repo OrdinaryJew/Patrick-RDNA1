@@ -1,9 +1,10 @@
 # Run in a clean Windows build environment with the 1.0.1 recipe checked out separately.
 [CmdletBinding()]
-param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[Parameter(Mandatory)][string]$Recipe,
+param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[Parameter(Mandatory)][string]$Recipe,
       [Parameter(Mandatory)][string]$SourceRoot,
       [ValidateSet('Tests','Release','All')][string]$Phase='All')
 $ErrorActionPreference = 'Stop'
+if ($Test10) { $Test9 = $true }
 if ($Test9) { $Test8 = $true }
 if ($Test8) { $Test7 = $true }
 if ($Test7) { $Test6 = $true }
@@ -75,6 +76,10 @@ try {
         $ninth = (Resolve-Path "$PSScriptRoot/../test9/runtime.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $ninth
     }
+    if ($Test10) {
+        $tenth = (Resolve-Path "$PSScriptRoot/../test10/runtime.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $tenth
+    }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
     if ($Phase -ne 'Tests') {
@@ -85,6 +90,7 @@ try {
         if ($Test4) { Add-Content $report "PatrickTest4Patch=$((Get-FileHash $fourth).Hash)" }
         if ($Test5) { Add-Content $report "PatrickTest5Patch=$((Get-FileHash $fifth).Hash)" }
         if ($Test6) { Add-Content $report "PatrickTest6Patch=$((Get-FileHash $sixth).Hash)" }
+        if ($Test10) { Add-Content $report "PatrickTest10Patch=$((Get-FileHash $tenth).Hash)" }
         if ($Test9) { Add-Content $report "PatrickTest9Patch=$((Get-FileHash $ninth).Hash)" }
         if ($Test8) { Add-Content $report "PatrickTest8Patch=$((Get-FileHash $eighth).Hash)" }
         if ($Test7) { Add-Content $report "PatrickTest7Startup=$((Get-FileHash $startup).Hash)" }
