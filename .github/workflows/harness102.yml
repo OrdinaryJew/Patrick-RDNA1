@@ -24,6 +24,7 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors)
             if ($errors.Count) { throw "$($_.Name) $errors" }
           }
+          & .\dev\test4\Verify.ps1 -Generation 9
           & .\dev\test1\Verify.ps1
           & .\dev\test3\Verify.ps1
           & .\dev\test4\Verify.ps1
@@ -31,7 +32,6 @@ jobs:
           & .\dev\test4\Verify.ps1 -Generation 6
           & .\dev\test4\Verify.ps1 -Generation 7
           & .\dev\test4\Verify.ps1 -Generation 8
-          & .\dev\test4\Verify.ps1 -Generation 9
       - name: Review tracked branch layout
         shell: powershell
         run: |

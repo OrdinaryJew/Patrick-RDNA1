@@ -46,6 +46,17 @@ foreach ($name in $last.PSObject.Properties.Name) {
     }
 }
 [pscustomobject]$inventory | Export-Csv "$Output\session-counters.csv" -NoTypeInformation
+$cpuBins=@{}
+$processRows=@()
+if ($profile.Generation -eq '9') {
+    $processRows=@(Read-Rows "$Output\process-memory.csv")
+    foreach ($sample in (Read-Rows "$Output\native.cpu.csv")) {
+        if ($sample.phase -notin 'mesh_batch_record','heap_pick_pass','submission','list_recycle','heap_upload_send') { continue }
+        $stamp=[string]$sample.elapsed_us
+        if (!$cpuBins.ContainsKey($stamp)) { $cpuBins[$stamp]=@{} }
+        $cpuBins[$stamp][$sample.phase]=$sample
+    }
+}
 $manual=0
 foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory | Where-Object Name -match '^(Opening|Manual\d+)-\d+$')) {
     $dir=$part.FullName
@@ -65,19 +76,20 @@ foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory | Where-Object 
     if ($frames.Count) { $offset=[double]$frames[0].FirstPresentMs }
     $base=$start+$offset
     $byBin=@{}
-    foreach ($set in 'native','hardware','pm') {
+    foreach ($set in 'native','hardware','pm','processRows') {
         $rows=Get-Variable -Name $set -ValueOnly
         foreach ($row in $rows) {
             $ts=switch ($set) {
                 native { [double]$row.utc_ms }
                 hardware { [double]$row.UTCms }
+                processRows { [double]$row.utc_ms }
                 pm { $start+[double]$row.TimeInMs }
             }
             if ($ts -lt $base -or $ts -ge $end) { continue }
             $bin=[int][math]::Floor(($ts-$base)/10000)
             if (!$byBin.ContainsKey($bin)) {
                 $byBin[$bin]=@{}
-                foreach ($k in 'native','hardware','pm') { $byBin[$bin][$k]=[Collections.Generic.List[object]]::new() }
+                foreach ($k in 'native','hardware','pm','processRows') { $byBin[$bin][$k]=[Collections.Generic.List[object]]::new() }
             }
             $byBin[$bin][$set].Add($row)
         }
@@ -104,6 +116,32 @@ foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory | Where-Object 
         }
         foreach ($key in 'submission_prepare_us','submission_wait_us','residency_us','pso_wait_us','present_call_us','heapfeed_us','shared_used_bytes','pressure_level','reserve_bytes') {
             $row["${key}_p95"]=Get-Percentile $n $key 0.95
+        }
+        if ($profile.Generation -eq '9') {
+            $samples=@(foreach ($point in $n) {
+                if ($cpuBins.ContainsKey([string]$point.elapsed_us)) { $point }
+            })
+            $row.CpuSamples=$samples.Count
+            $row.PeakPrivateBytes=Get-Percentile $b.processRows 'private_bytes' 1
+            $row.PeakWorkingSetBytes=Get-Percentile $b.processRows 'working_set_bytes' 1
+            $row.ObsOpen=Get-Percentile $b.processRows 'obs_open' 1
+            $span=0L
+            if ($samples.Count -ge 2) {
+                $span=[long]$samples[-1].native_present_ok_total-[long]$samples[0].native_present_ok_total
+            }
+            foreach ($phase in 'mesh_batch_record','heap_pick_pass','submission','list_recycle','heap_upload_send') {
+                $row["Cpu_${phase}_ms"]=$null
+                $row["Cpu_${phase}_calls"]=$null
+                if ($span -le 0) { continue }
+                $firstCost=$cpuBins[[string]$samples[0].elapsed_us][$phase]
+                $lastCost=$cpuBins[[string]$samples[-1].elapsed_us][$phase]
+                if (!$firstCost -or !$lastCost) { continue }
+                $ns=[long]$lastCost.total_ns-[long]$firstCost.total_ns
+                $num=[long]$lastCost.total_calls-[long]$firstCost.total_calls
+                if ($ns -lt 0 -or $num -lt 0) { continue }
+                $row["Cpu_${phase}_ms"]=[math]::Round($ns/1e6/$span,4)
+                $row["Cpu_${phase}_calls"]=[math]::Round($num/$span,4)
+            }
         }
         $margins=@(foreach ($r in $n) { if ([long]$r.local_budget_bytes -gt 0) { ([long]$r.local_budget_bytes-[long]$r.local_used_bytes)/1MB } })
         $row.MinHeadroomMiB=if ($margins.Count) { [math]::Round(($margins | Measure-Object -Minimum).Minimum,1) }

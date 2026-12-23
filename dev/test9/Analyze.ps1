@@ -109,7 +109,8 @@ $segments=foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory | Whe
         $fast=$sorted[(-$take)..(-1)]
         $contrast=foreach ($field in 'FPS','P99ms','MinHeadroomMiB','GpuBusyPct','GpuMainMs','GpuComputeMs','GpuPass39Ms','GpuMeshCSMs',
             'GpuRasterMs','GpuCompactMs','GpuAmbientMs','GpuDrawsMs','GpuGapsMs','MsCPUBusyP50','MsGPUWaitP50','MsGPUTimeP50',
-            'PeakSharedBytes','PeakSystemPagesInPerSec','pso_wait_us_p95','submission_wait_us_p95','residency_us_p95',
+            'Cpu_mesh_batch_record_ms','Cpu_mesh_batch_record_calls','Cpu_heap_pick_pass_ms','Cpu_heap_upload_send_ms',
+            'Cpu_submission_ms','Cpu_list_recycle_ms','PeakPrivateBytes','PeakWorkingSetBytes','PeakSharedBytes','PeakSystemPagesInPerSec','pso_wait_us_p95','submission_wait_us_p95','residency_us_p95',
             'missing_mesh_pso_delta','pressure_low_delta','queue_over64_delta','shader_errors_delta','pso_build_us_delta') {
             $a=Get-PatrickField $slow $field
             $b=Get-PatrickField $fast $field

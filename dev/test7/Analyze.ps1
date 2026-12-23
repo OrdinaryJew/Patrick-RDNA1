@@ -60,6 +60,10 @@ $summary = foreach ($dir in (Get-ChildItem -LiteralPath $Output -Directory -Filt
     $s = Import-Csv -LiteralPath "$path\scene-summary.csv"
     $w = if (Test-Path -LiteralPath "$path\workload-summary.csv") { Import-Csv -LiteralPath "$path\workload-summary.csv" }
     $gpu = if (Test-Path -LiteralPath "$path\gpu-summary.csv") { Import-Csv -LiteralPath "$path\gpu-summary.csv" }
+    if (!(Test-Path -LiteralPath "$path\capture-clock.txt")) {
+        Add-Content "$Output\status.txt" "INCOMPLETE: missing manual clock for $($dir.Name)"
+        continue
+    }
     $clock = Get-Content -LiteralPath "$path\capture-clock.txt" -Raw | ConvertFrom-StringData
     $start = ([DateTimeOffset]::Parse($clock.CaptureStartUTC)).ToUnixTimeMilliseconds()*1000
     $end = ([DateTimeOffset]::Parse($clock.CaptureEndUTC)).ToUnixTimeMilliseconds()*1000

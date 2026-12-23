@@ -35,6 +35,7 @@ $windows=foreach ($i in 1..30) {
 }
 $windows | Export-Csv "$dir\bottleneck-windows.csv" -NoTypeInformation
 $windows | Export-Csv "$dir\frame-windows.csv" -NoTypeInformation
+@('CaptureStartUTC=2026-01-01T00:00:00Z','CaptureEndUTC=2026-01-01T00:05:00Z') | Set-Content "$dir\capture-clock.txt"
 & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $out
 if ((Import-Csv "$out\resolution.csv").FirstQueryPin -ne 'True' -or (Import-Csv "$out\test9-summary.csv").TargetFPS -ne '15') { throw 'Wrong native profile gate' }
 & "$PSScriptRoot\Analyze.ps1" -Output $out
@@ -45,3 +46,16 @@ $c=Import-Csv "$dir\dispatch-costs.csv" | Where-Object Program -eq '8bbc'
 if ($c.HostPartsPerIndirect -ne 2 -or $c.DirectGroupsPerCall -or $c.IndirectCallsPerPresent -ne 1) { throw "Indirect counters mixed $c" }
 $e=Import-Csv "$dir\slow-vs-fast.csv" | Where-Object Field -eq 'FPS'
 if ([double]$e.SlowThird -ne 5.5 -or [double]$e.FastThird -ne 25.5) { throw "Window ranking error $e" }
+# Exercise the wall-clock to cumulative CPU phase join, including an
+# unrelated phase identifier and an intentionally missing memory value.
+$start=[DateTimeOffset]::Parse('2026-01-01T00:00:00Z').ToUnixTimeMilliseconds()
+@('utc_ms,elapsed_us,local_budget_bytes,local_used_bytes,native_present_ok_total,pso_builds_total,indirect_compute_calls_total',
+  "$($start+500),500000,8388608,7340032,20,10,12","$($start+9500),9500000,8388608,6291456,120,20,412") | Set-Content "$out\native.csv"
+@('elapsed_us,phase,total_ns,total_calls','500000,mesh_batch_record,300,30','9500000,mesh_batch_record,3500000300,42030',
+    '9500000,ignored,9000,180') | Set-Content "$out\native.cpu.csv"
+@('utc_ms,working_set_bytes,private_bytes,obs_open',"$($start+500),1024,,0") | Set-Content "$out\process-memory.csv"
+@('Application,SwapChainAddress,TimeInMs,MsGPUBusy','vodka.exe,0x1,500,87','vodka.exe,0x1,9500,93') | Set-Content "$dir\Patrick-Test16-PresentMon.csv"
+& "$PSScriptRoot\..\test8\Analyze.ps1" -Output $out -Session $out
+$t=Import-Csv "$dir\bottleneck-windows.csv"
+if ($t.Cpu_mesh_batch_record_ms -ne 35 -or $t.Cpu_mesh_batch_record_calls -ne 420 -or
+    $t.PeakWorkingSetBytes -ne 1024 -or $t.PeakPrivateBytes -or $t.indirect_compute_calls_delta -ne 400) { throw "CPU time alignment failed $t" }
