@@ -178,10 +178,26 @@ index 5f9f3ba..2cfda65 100644
                  "39f0e9aeb156a61c" => Some(104),
                  "22f4971293b8fdcc" => Some(105),
 diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
-index 166588a..b1b2c42 100644
+index 166588a..0ed7cce 100644
 --- a/crates/larp-gpu/src/mesh_emu.rs
 +++ b/crates/larp-gpu/src/mesh_emu.rs
-@@ -1849,6 +1849,81 @@ void main(uint3 gtid : SV_DispatchThreadID, uint tid : SV_GroupIndex) {
+@@ -915,13 +915,14 @@ pub(crate) fn flush_batch(
+     count(60, (items.len() - output.count_ones() as usize) as u64);
+     let mut sizes = [0u64; 3];
+     let mut layouts = [0u64; 2];
++    let shared_limit = if crate::benchmark::experiment("Mesh7") { 256 } else { 128 };
+     let mut sums = [0u64; 9];
+     for item in items {
+         let kind = usize::from(item.direct_groups == 0);
+         let groups = if kind == 0 { item.direct_groups } else { item.cap };
+         sizes[match item.max_primitives { 96 | 126 | 192 | 252 => 1, n if n.is_power_of_two() => 0, _ => 2 }] += 1;
+         if ordered_mask & (1u64 << item.slot_index) != 0 {
+-            let shared = matches!(item.max_primitives,128|256) && item.max_vertices <= 128
++            let shared = matches!(item.max_primitives,128|256) && item.max_vertices <= shared_limit
+                 && item.indexed_guard.is_some_and(|(stride,_)| stride != 0);
+             layouts[usize::from(!shared)] += 1;
+         }
+@@ -1849,6 +1850,81 @@ void main(uint3 gtid : SV_DispatchThreadID, uint tid : SV_GroupIndex) {
  }
  "#;
  
@@ -263,7 +279,68 @@ index 166588a..b1b2c42 100644
  const ORDERED_INDEX_SOURCE: &str = r#"
  cbuffer OrderedIndexArgs : register(b0) {
      uint max_primitives;
-@@ -2197,7 +2272,13 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+@@ -2082,10 +2158,42 @@ fn mesh_pool_allowed(size: u64, compact_size: u64, slots: usize, memory: u64) ->
+     mesh_pool_bytes(size, compact_size, slots) <= allowance
+ }
+ 
++// Patrick Mesh scratch planner. The fixed 2 MiB index buffer excluded
++// roughly 1,830 T6 draws/frame. A 256-face x 2,048-group draw needs
++// 6 MiB PLUS the indirect header. Avoid rounding it back down to 6 MiB.
++fn patrick_pools(output: u64, compact: u64, slots: usize, budget: u64, used: u64)
++    -> impl Iterator<Item = (usize, u64)>
++{
++    let large = (6 << 20) + (64 << 10);
++    let medium = (3 << 20) + (64 << 10);
++    let room = budget.saturating_sub(used).saturating_sub(2 << 30);
++    let ceiling = room.min(budget / 20);
++    [(24, large), (24, medium), (16, large), (16, medium)].into_iter()
++        .filter(move |&(n, bytes)| slots == 16 && output == 8 << 20 &&
++            compact == 2 << 20 && mesh_pool_bytes(output, bytes, n) <= ceiling)
++}
++
++#[test]
++fn patrick_mesh_respects_budget_and_header() {
++    let pools = |used| patrick_pools(8 << 20, 2 << 20, 16, 7 << 30, used);
++    let (slots, bytes) = pools(0).next().unwrap();
++    assert_eq!(slots, 24);
++    assert!(compact_fits(bytes, 2048, 256));
++    assert!(!compact_fits(6 << 20, 2048, 256));
++    assert!(pools(5 << 30).next().is_none());
++    assert!(pools(u64::MAX).next().is_none());
++    assert!(patrick_pools(8 << 20, 2 << 20, 16, 0, 0).next().is_none());
++    assert!(patrick_pools(8 << 20, 2 << 20, 8, 7 << 30, 0).next().is_none());
++    for (n, bytes) in pools(4600 << 20) {
++        assert!(mesh_pool_bytes(8 << 20, bytes, n) + (4600 << 20) + (2 << 30) <= 7 << 30);
++    }
++}
++
+ fn create_buffers(h: &Host) -> Option<Buffers> {
+     let custom_bytes = mesh_output_size_for(std::env::var("LARP_MESH_EMU_MB").ok().as_deref());
+ 
+-    let memory = mesh_memory_limit(h.adapter_memory(), h.video_memory_groups().map_or(0, |groups| groups[0][0]));
++    let [budget, used, _, _] = h.video_memory_groups().map_or([0;4], |groups| groups[0]);
++    let memory = mesh_memory_limit(h.adapter_memory(), budget);
+     let preferred_ring = scratch_slots(scene_ring_size(memory, h.adapter_memory()),
+         std::env::var_os("PATRICK_SMALL_RING").is_some_and(|v| v == "1"));
+     // Keep the full indirect output bound. Only change concurrent slots
+@@ -2112,7 +2220,15 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+         } else {
+             COMPACT_FALLBACK_SIZES[2]
+         };
+-        for count in mesh_ring_candidates(preferred_ring).map(|n| if intermediate && n == 16 { 12 } else { n }) {
++        // Keep the original full output and two fallback widths if any
++        // speculative allocation is refused. No in-flight slot is resized.
++        let original = compact_size;
++        let baseline = mesh_ring_candidates(preferred_ring)
++            .map(|n| (if intermediate && n == 16 { 12 } else { n }, original));
++        let expanded = patrick_pools(size, original, preferred_ring, budget, used)
++            .filter(|_| !intermediate && crate::benchmark::experiment("Mesh7"));
++        for (count, bytes) in expanded.chain(baseline) {
++            compact_size = bytes;
+             if !mesh_pool_allowed(size, compact_size, count, memory) {
+                 tracing::warn!(output_mb = size >> 20, ring = count, "mesh emulation scratch exceeds memory allowance; trying a smaller pool");
+                 continue;
+@@ -2197,7 +2313,13 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
          };
          // T5 shared validation paid a workgroup barrier even on unsupported
          // layouts. Performance validates only live triangles in registers.
