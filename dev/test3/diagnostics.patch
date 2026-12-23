@@ -1,0 +1,316 @@
+diff --git a/crates/larp-gpu/src/benchmark.rs b/crates/larp-gpu/src/benchmark.rs
+index 9f8cf0b..5dc4d0c 100644
+--- a/crates/larp-gpu/src/benchmark.rs
++++ b/crates/larp-gpu/src/benchmark.rs
+@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+ use std::time::{Duration, Instant};
+ 
+ // Cumulative, cross-thread diagnostics. No GPU readback or locks on draw paths.
+-static PROBES: [AtomicU64; 37] = [const { AtomicU64::new(0) }; 37];
++static PROBES: [AtomicU64; 81] = [const { AtomicU64::new(0) }; 81];
+ 
+ pub(crate) fn probe(slot: usize, count: u64) {
+     if capture_requested() {
+@@ -263,7 +263,7 @@ fn capture() -> Option<&'static Mutex<Capture>> {
+                 return None;
+             }
+         });
+-        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total").and_then(|_| file.flush()).is_err() {
++        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit").and_then(|_| file.flush()).is_err() {
+             tracing::warn!(?path, "benchmark CSV header could not be written");
+             return None;
+         }
+@@ -323,7 +323,9 @@ pub(crate) fn record(
+         for counter in &PROBES {
+             write!(c.file, ",{}", counter.load(Relaxed))?;
+         }
+-        writeln!(c.file)
++        let (slots, output, compact) = crate::mesh_emu::existing_buffers()
++            .map(|b| (b.slot_count(), b.output_bytes, b.compact_bytes)).unwrap_or_default();
++        writeln!(c.file, ",{slots},{output},{compact},{}", crate::mesh_emu::batch_limit())
+     })();
+     if written.and_then(|_| if sample { c.file.flush() } else { Ok(()) }).is_err() {
+         c.failed = true;
+diff --git a/crates/larp-gpu/src/cardzones.rs b/crates/larp-gpu/src/cardzones.rs
+index 4dd8981..895abb2 100644
+--- a/crates/larp-gpu/src/cardzones.rs
++++ b/crates/larp-gpu/src/cardzones.rs
+@@ -313,6 +313,7 @@ fn marked(
+         if m.on && m.stamps.is_none() {
+             m.stamps = stamps(limit as u32 + 2);
+             m.on = m.stamps.is_some();
++            if !m.on { crate::benchmark::probe(73, 1); }
+         }
+     }
+     if !m.on {
+@@ -320,6 +321,7 @@ fn marked(
+     }
+     if m.marks.len() == limit {
+         FULL.fetch_add(1, Ordering::Relaxed);
++        crate::benchmark::probe(72, 1);
+         return;
+     }
+     let at = m.marks.len() as u32;
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 4e08d7a..ba89957 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -9033,6 +9033,7 @@ impl State {
+     pub(crate) fn dispatch(&mut self, list: &HostList, x: u32, y: u32, z: u32, threads: bool) {
+         if crate::pipeline::is_skipped(self.pipeline as This) {
+             DROPPED.fetch_add(1, Ordering::Relaxed);
++            crate::benchmark::probe(79, 1);
+             crate::benchmark::dropped_draw();
+             #[cfg(feature = "diagnostics")]
+             crate::pipeline::note_drop(self.pipeline as This);
+@@ -9042,6 +9043,7 @@ impl State {
+         // calls not hooked.
+         if crate::pipeline::is_builder(self.pipeline as This) {
+             DROPPED.fetch_add(1, Ordering::Relaxed);
++            crate::benchmark::probe(80, 1);
+             crate::benchmark::dropped_draw();
+             once!("ray-tracing structure builder: a stage of the console's is dispatched (its calls are not hooked), not run");
+             #[cfg(feature = "diagnostics")]
+@@ -9057,6 +9059,7 @@ impl State {
+                 "dispatch: dropped, no host pipeline"
+             );
+             DROPPED.fetch_add(1, Ordering::Relaxed);
++            crate::benchmark::probe(77, 1);
+             crate::benchmark::dropped_draw();
+             #[cfg(feature = "diagnostics")]
+             {
+@@ -9074,6 +9077,7 @@ impl State {
+             #[cfg(feature = "diagnostics")]
+             my_counter_shard().failed(PrepPath::Direct, PrepFailure::Bind);
+             DROPPED.fetch_add(1, Ordering::Relaxed);
++            crate::benchmark::probe(78, 1);
+             crate::benchmark::dropped_draw();
+             return;
+         }
+@@ -10196,6 +10200,7 @@ impl State {
+         if larp_shader::emit::mesh_emulation() {
+             let Some(p) = crate::pipeline::host_pipeline(self.pipeline as This) else {
+                 self.queried(list, false);
++                crate::benchmark::probe(67, 1);
+                 DROPPED.fetch_add(1, Ordering::Relaxed);
+                 return;
+             };
+@@ -10210,17 +10215,20 @@ impl State {
+                 let isolate = depth_pass && crate::benchmark::experiment("Shadow");
+                 if isolate { list.flush_mesh_emu(); }
+                 if self.is_shadow_mesh_pass() {
++                    crate::benchmark::probe(66, 1);
+                     crate::mesh_emu::STAT_SHADOW_SKIP.fetch_add(1, Ordering::Relaxed);
+                     return;
+                 }
+                 list.note_gpu_work();
+                 list.bump_indirect_epoch();
+                 let ran = self.dispatch_mesh_emulated(list, p, x);
++                if !ran { crate::benchmark::probe(61, 1); }
+                 if isolate { list.flush_mesh_emu(); }
+                 self.queried(list, ran);
+                 return;
+             }
+             self.queried(list, false);
++            crate::benchmark::probe(67, 1);
+             DROPPED.fetch_add(1, Ordering::Relaxed);
+             return;
+         }
+@@ -10579,6 +10587,7 @@ impl State {
+         {
+             let fast_cap = bufs.fast_group_cap(&emu.info);
+             if fast_cap != 0 {
++                crate::benchmark::probe(70, 1);
+                 return self.dispatch_mesh_fast(list, p, emu, fast, bufs, total, fast_cap);
+             }
+         }
+@@ -10591,11 +10600,13 @@ impl State {
+             let needs_lists = emu.cs_stage.plan.lists || p.stages.iter().any(|s| s.plan.lists);
+             let list_ctx = self.list_context(list, needs_lists);
+             let Some(cs_binding) = self.resolve_stage_for_batch(list, &emu.cs_stage, list_ctx) else {
++                crate::benchmark::probe(64, 1);
+                 return false;
+             };
+             let mut gfx_bindings = crate::mesh_emu::GfxBindings::Zero;
+             for stage in &p.stages {
+                 let Some(resolved) = self.resolve_stage_for_batch(list, stage, list_ctx) else {
++                    crate::benchmark::probe(65, 1);
+                     return false;
+                 };
+                 gfx_bindings.push(resolved);
+@@ -10699,6 +10710,7 @@ impl State {
+         }
+ 
+         // Immediate fallback (e.g. UAV-writing mesh/pixel shaders or batching disabled).
++        crate::benchmark::probe(68, 1);
+         crate::mesh_emu::STAT_DIRECT_IMM.fetch_add(1, Ordering::Relaxed);
+         crate::mesh_emu::STAT_DIRECT_GROUPS.fetch_add(u64::from(total), Ordering::Relaxed);
+         crate::mesh_emu::STAT_DIRECT_VERTS
+@@ -11031,6 +11043,7 @@ impl State {
+         let args_base = args_gpu & !15;
+         let args_off = (args_gpu - args_base) as u32;
+         let safe_max = crate::mesh_emu::safe_indirect_count(args.left(arguments), stride, max, args_off);
++        if safe_max < max { crate::benchmark::probe(63, u64::from(max - safe_max)); }
+         if safe_max == 0 {
+             return true;
+         }
+@@ -11055,6 +11068,7 @@ impl State {
+             && (single_fast || (emu.cs_base_param.is_some() && emu.cs_map_param.is_some()))
+             && let Some(fast_cap) = crate::mesh_emu::indirect_fast_cap(cap, bufs.fast_group_cap(&emu.info))
+         {
++            crate::benchmark::probe(71, 1);
+             return self.execute_indirect_mesh_fast(list, p, emu, fast, bufs, args_base, args_off, fast_cap, safe_max, stride, count_base, count_off, has_count);
+         }
+         let batching = crate::mesh_emu::batch_enabled();
+@@ -11067,11 +11081,13 @@ impl State {
+             let needs_lists = emu.cs_stage.plan.lists || p.stages.iter().any(|s| s.plan.lists);
+             let list_ctx = self.list_context(list, needs_lists);
+             let Some(cs_binding) = self.resolve_stage_for_batch(list, &emu.cs_stage, list_ctx) else {
++                crate::benchmark::probe(64, 1);
+                 return false;
+             };
+             let mut gfx_bindings = crate::mesh_emu::GfxBindings::Zero;
+             for stage in &p.stages {
+                 let Some(resolved) = self.resolve_stage_for_batch(list, stage, list_ctx) else {
++                    crate::benchmark::probe(65, 1);
+                     return false;
+                 };
+                 gfx_bindings.push(resolved);
+@@ -11129,6 +11145,7 @@ impl State {
+             return true;
+         }
+ 
++        crate::benchmark::probe(69, 1);
+         // Immediate fallback for multi-command / counted / UAV-writing indirect draws.
+         crate::mesh_emu::STAT_INDIRECT_IMM.fetch_add(1, Ordering::Relaxed);
+         list.flush_mesh_emu();
+@@ -15374,6 +15391,7 @@ impl State {
+                 let isolate = depth_pass && crate::benchmark::experiment("Shadow");
+                 if isolate { list.flush_mesh_emu(); }
+                 if self.is_shadow_mesh_pass() {
++                    crate::benchmark::probe(66, 1);
+                     crate::mesh_emu::STAT_SHADOW_SKIP.fetch_add(1, Ordering::Relaxed);
+                     return true;
+                 }
+@@ -15382,6 +15400,7 @@ impl State {
+                 let ran = self.execute_indirect_mesh_emulated(
+                     list, p, stride, max, args, arguments, counter.map(|(s, at)| (Arc::clone(s), at)),
+                 );
++                if !ran { crate::benchmark::probe(62, 1); }
+                 if isolate { list.flush_mesh_emu(); }
+                 return ran;
+             }
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index ff0df35..07be77d 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -15967,6 +15967,10 @@ impl HostList {
+         let limit = crate::mesh_emu::batch_limit();
+         if d.mesh_emu_batch_mask & bit != 0 {
+             crate::benchmark::probe(23, 1);
++            if let Some(bufs) = crate::mesh_emu::existing_buffers() {
++                let reason = crate::mesh_emu::conflict_reason(d.mesh_emu_batch_mask, bufs.slot_count(), limit);
++                crate::benchmark::probe(reason, 1);
++            }
+             // Other lists also advance the ring. Only the index has been
+             // captured here. Output and indirect addresses resolve at flush.
+             if d.mesh_emu_batch.len() < limit && crate::benchmark::experiment("Batch")
+@@ -15978,6 +15982,9 @@ impl HostList {
+                 crate::benchmark::probe(24, 1);
+             }
+         }
++        if d.mesh_emu_batch_mask & bit == 0 && d.mesh_emu_batch.len() >= limit {
++            crate::benchmark::probe(40, 1);
++        }
+         if (d.mesh_emu_batch_mask & bit) != 0 || d.mesh_emu_batch.len() >= limit {
+             let mut items = std::mem::take(&mut d.mesh_emu_batch);
+             let mut tail = std::mem::take(&mut d.mesh_emu_om_tail);
+@@ -16030,6 +16037,7 @@ impl HostList {
+             )
+         };
+         if !items.is_empty() || !tail.is_empty() {
++            crate::benchmark::probe(if items.is_empty() { 42 } else { 41 }, 1);
+             self.trace_close(|| format!("mesh batch flush={} items={} tail={}", self.mesh_emu_flush_gen(), items.len(), tail.len()));
+             crate::mesh_emu::flush_batch(self, &items, &tail);
+             self.mesh_emu_flush_gen.fetch_add(1, Ordering::Relaxed);
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index b994552..c409ed8 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -247,6 +247,31 @@ fn bounded_group_cap(output_bytes: u64, group_bytes: u32, limit: u32) -> u32 {
+ static BUFFERS: OnceLock<Option<Buffers>> = OnceLock::new();
+ static GROUP_CAP: OnceLock<u32> = OnceLock::new();
+ 
++// Sampling the ring must never cause an early allocation on a present thread.
++pub(crate) fn existing_buffers() -> Option<&'static Buffers> {
++    BUFFERS.get().and_then(Option::as_ref)
++}
++
++pub(crate) fn conflict_reason(mask: u64, slots: usize, limit: usize) -> usize {
++    if free_slot(mask, slots).is_none() { 37 }
++    else if mask.count_ones() as usize >= limit { 38 }
++    else { 39 }
++}
++
++fn size_bucket(len: usize) -> usize {
++    match len { 1 => 43, 2..=4 => 44, 5..=8 => 45, 9..=16 => 46, _ => 47 }
++}
++
++#[test]
++fn pressure_separates_hard_capacity_from_spare_slots() {
++    assert_eq!(conflict_reason(0xff, 8, 64), 37);
++    assert_eq!(conflict_reason(u64::MAX, 64, 64), 37);
++    assert_eq!(conflict_reason(0x55, 8, 4), 38);
++    assert_eq!(conflict_reason(0x55, 8, 8), 39);
++    assert_eq!(conflict_reason(1 << 63, 64, 64), 39);
++    assert_eq!([1,2,4,5,8,9,16,17,64].map(size_bucket), [43,44,44,45,45,46,46,47,47]);
++}
++
+ /// Returns the shared mesh-emulation buffers, creating them on first use.
+ pub(crate) fn buffers() -> Option<&'static Buffers> {
+     BUFFERS.get_or_init(|| create_buffers(host()?)).as_ref()
+@@ -845,6 +870,28 @@ pub(crate) fn flush_batch(
+             );
+             (item.slot_index, item.direct_groups == 0, fits, ordered_candidate)
+         }), legacy_available);
++    // Piggyback on the selected masks. No GPU readback and no changes to
++    // command ordering. Record reservations separately from known direct work.
++    let count = |i: usize, n: u64| { if n > 0 { crate::benchmark::probe(i, n); } };
++    count(size_bucket(items.len()), 1);
++    count(48, u64::from(items.len() == bufs.slot_count()));
++    count(49, (output & !indirect_source).count_ones() as u64);
++    count(50, indirect_source.count_ones() as u64);
++    count(57, (output & !compact).count_ones() as u64);
++    count(60, (items.len() - output.count_ones() as usize) as u64);
++    let mut sums = [0u64; 9];
++    for item in items {
++        let kind = usize::from(item.direct_groups == 0);
++        let groups = if kind == 0 { item.direct_groups } else { item.cap };
++        sums[kind] += u64::from(groups);
++        sums[2 + kind] += u64::from(groups) * u64::from(item.group_bytes);
++        sums[4] += u64::from(!compact_fits(bufs.compact_bytes, groups, item.max_primitives));
++        sums[5] += u64::from(ordered_mask & (1u64 << item.slot_index) != 0 && item.indexed_guard.is_none());
++        sums[6] += u64::from(item.fused_index_param.is_some());
++        sums[7] += item.pre_om.len() as u64;
++        sums[8] += u64::from(kind == 0 && item.direct_base != 0);
++    }
++    for (key, value) in [51,52,53,54,55,56,58,59,76].into_iter().zip(sums) { count(key, value); }
+     let has_indirect = indirect_source != 0;
+     let use_compact = compact != 0;
+     let has_compact_prep = compact & indirect != 0;
+@@ -1062,6 +1109,7 @@ pub(crate) fn flush_batch(
+                 cur_cs_root = root_raw;
+             }
+             if cur_cs_pso != pso_raw {
++                crate::benchmark::probe(74, 1);
+                 l.SetPipelineState(&item.cs_pso);
+                 cur_cs_pso = pso_raw;
+             }
+@@ -1269,6 +1317,7 @@ pub(crate) fn flush_batch(
+                 cur_gfx_root = root_raw;
+             }
+             if cur_gfx_pso != pso_raw {
++                crate::benchmark::probe(75, 1);
+                 l.SetPipelineState(gfx_pso);
+                 cur_gfx_pso = pso_raw;
+             }

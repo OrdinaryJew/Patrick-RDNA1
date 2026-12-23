@@ -1,9 +1,10 @@
 # Run in a clean Windows build environment with the 1.0.1 recipe checked out separately.
 [CmdletBinding()]
-param([switch]$Test2,[switch]$Test3,[Parameter(Mandatory)][string]$Recipe,
+param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[Parameter(Mandatory)][string]$Recipe,
       [Parameter(Mandatory)][string]$SourceRoot,
       [ValidateSet('Tests','Release','All')][string]$Phase='All')
 $ErrorActionPreference = 'Stop'
+if ($Diagnostics -and !$Test3) { throw 'Diagnostics requires Test 3' }
 $pin = '5806dd798f8cc609c9e94d33e8e1f4915ab72b12'
 if ((git -C $Recipe rev-parse HEAD) -ne $pin -or $LASTEXITCODE) { throw 'Incorrect recipe revision' }
 if (git -C $Recipe status --porcelain --untracked-files=no) { throw 'Modified build recipe' }
@@ -38,6 +39,10 @@ try {
         # tree and per-file verification before any patches can be applied.
         $body = $body.Replace('https://github.com/skuza-oss/vodka.git','https://github.com/LuckyVand/Vodka_AMD_Low_End_PC.git')
     }
+    if ($Diagnostics) {
+        $audit = (Resolve-Path "$PSScriptRoot/../test3/diagnostics.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $audit
+    }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
     if ($Phase -ne 'Tests') {
@@ -45,6 +50,7 @@ try {
         Add-Content $report "PatrickPatch=$((Get-FileHash $patch).Hash)"
         if ($Test2 -or $Test3) { Add-Content $report "PatrickTest2Patch=$((Get-FileHash $second).Hash)" }
         if ($Test3) { Add-Content $report "PatrickTest3Patch=$((Get-FileHash $third).Hash)" }
+        if ($Diagnostics) { Add-Content $report "PatrickDiagnostics=$((Get-FileHash $audit).Hash)" }
         Add-Content $report "PatrickCommit=$env:GITHUB_SHA"
     }
 } finally {
