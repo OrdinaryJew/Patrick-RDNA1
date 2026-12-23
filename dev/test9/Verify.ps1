@@ -29,6 +29,7 @@ $dir="$out\Manual01-4321"
 @('Patrick Test 9 native sizing from first query','title renders at 1920x1080 of a 1920x1080 output') | Set-Content "$out\larp-fixture.log"
 $windows=foreach ($i in 1..30) {
     [pscustomobject]@{Complete='True'; StartSecond=(($i-1)*10); FPS=$i; native_present_ok_delta=100
+        MinHeadroomMiB=$(if ($i -eq 29) { $null } elseif ($i -eq 21) { -5 } else { 1024 })
         paired_indirect_delta=800; paired_direct_delta=100; direct_draw_bypass_delta=200; pressure_ticks_delta=100
         reserve_safe_delta=90; reserve_saturated_delta=20; calls_8bbc_delta=0; indirect_8bbc_delta=100
         indirect_8bbc_parts_delta=200; shader_errors_delta=0; shader_misses_delta=0 }
@@ -40,6 +41,8 @@ $windows | Export-Csv "$dir\frame-windows.csv" -NoTypeInformation
 if ((Import-Csv "$out\resolution.csv").FirstQueryPin -ne 'True' -or (Import-Csv "$out\test9-summary.csv").TargetFPS -ne '15') { throw 'Wrong native profile gate' }
 & "$PSScriptRoot\Analyze.ps1" -Output $out
 $r=Import-Csv "$out\test9-evidence.csv"
+if ($r.JointWindows -ne 29 -or $r.UnmeasuredWindows -ne 1 -or $r.WindowsAt15And1GiB -ne 14 -or
+    $r.WindowsAt20And1GiB -ne 9) { throw "Combined pacing and budget check failed $r" }
 if ($r.DirectBypassPerPresent -ne 2 -or $r.PairedIndirectPerPresent -ne 8 -or $r.AtLeast1GiBPct -ne 90 -or
     $r.MeanQueueAtMiss -or $r.ReductionFor20Ms -ne 30 -or $r.MinHeadroomMiB -ne '-19') { throw "Attribution error $r" }
 $c=Import-Csv "$dir\dispatch-costs.csv" | Where-Object Program -eq '8bbc'

@@ -32,7 +32,7 @@ while ($true) {
         if ($action -eq '6') { & "$PSScriptRoot\Compare.ps1"; continue }
         if ($action -eq '1') { & "$PSScriptRoot\Start.ps1" -GameExe $game -PreloadAll; continue }
         if ($action -notmatch '^[23458]$') { continue }
-        $pick=if ($action -in '5','8') { Read-Host 'Select 2 Core, 3 Lean or 4 Tune' } else { $action }
+        $pick=if ($action -in '5','8') { Read-Host 'Select 2 Flow, 3 Tile or 4 Boost' } else { $action }
         if ($pick -notmatch '^[234]$') { continue }
         $trial=$profiles[([int]$pick-2)]
         if ($action -eq '8') { & "$PSScriptRoot\Start.ps1" -GameExe $game -Trial $trial -Preload; continue }

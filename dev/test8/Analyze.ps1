@@ -41,7 +41,7 @@ if ($profile.ProfileGpu -eq 'True' -and !($hardware | Where-Object { [int]$_.Gpu
 $last=$native[-1]
 $inventory=[ordered]@{Profile=$profile.Trial; NativeRows=$native.Count; HardwareRows=$hardware.Count; Ring=$last.ring_slots}
 foreach ($name in $last.PSObject.Properties.Name) {
-    if ($name -match '^(pso_|pressure_|mesh_index_|mesh_tiled_|mesh_scalar_|calls_|groups_|shader_|dispatch_|priority_|queue_|direct_draw_|paired_|reserve_).+_total$') {
+    if ($name -match '^(pso_|pressure_|mesh_index_|mesh_tiled_|mesh_scalar_|calls_|groups_|shader_|dispatch_|priority_|queue_|direct_|indirect_|compact_|mesh_faces|mesh_other|mesh_short|mesh_long|paired_|reserve_).+_total$') {
         $inventory[$name]=$last.$name
     }
 }

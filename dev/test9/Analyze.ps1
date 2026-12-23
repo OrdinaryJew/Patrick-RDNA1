@@ -76,6 +76,17 @@ $segments=foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory | Whe
         ShaderErrors=Sum-PatrickCounter $full 'shader_errors_delta'
         ShaderMisses=Sum-PatrickCounter $full 'shader_misses_delta'
     }
+    # Require simultaneous speed and minimum budget margin. Keep missing samples separate.
+    if ($label -eq 'Driving') {
+        $both=@($full | Where-Object { $_.FPS -match '^\d+(\.\d+)?$' -and $_.MinHeadroomMiB -match '^-?\d+(\.\d+)?$' })
+        $summary.JointWindows=$both.Count
+        $summary.UnmeasuredWindows=@($windows | Where-Object Complete -eq 'True').Count - $both.Count
+        foreach ($goal in 15,20) {
+            $summary["WindowsAt${goal}And1GiB"]=if ($both.Count) {
+                @($both | Where-Object { [double]$_.FPS -ge $goal -and [double]$_.MinHeadroomMiB -ge 1024 }).Count
+            }
+        }
+    }
     if ($label -eq 'Driving' -and $scene.Complete -eq 'True' -and $observed) {
         $summary.ReductionFor15Ms=[math]::Round([math]::Max(0.0,$observed-1000.0/15),2)
         $summary.ReductionFor20Ms=[math]::Round([math]::Max(0.0,$observed-50.0),2)
