@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [switch]$StartupCheck,
-    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender')]
+    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune')]
     [string]$Trial = 'Baseline',
     [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),
     [ValidateSet('Driving','Quiet','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene = 'Driving',
@@ -9,7 +9,7 @@ param(
     [switch]$CoarseGpu,
     [switch]$Preload,
     [switch]$PreloadAll,
-    [ValidateRange(1,7)][int]$AllGeneration=1,
+    [ValidateRange(1,8)][int]$AllGeneration=1,
     [string]$CandidateZip
 )
 $ErrorActionPreference = 'Stop'
@@ -29,6 +29,7 @@ if ($PreloadAll) {
         5 { @('Foundation','Compute','Combined') }
         6 { @('Continuity','Geometry','Performance') }
         7 { @('NativeControl','PatrickMesh','PatrickRender') }
+        8 { @('PatrickCore','PatrickLean','PatrickTune') }
     }
     $index = 0
     try {
@@ -42,10 +43,10 @@ if ($PreloadAll) {
     } finally { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Completed }
     return
 }
-$Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender') | Where-Object { $_ -eq $Trial }
+$Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune') | Where-Object { $_ -eq $Trial }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
-$generation = if ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
-if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 7.' }
+$generation = if ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
+if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 8.' }
 $diagnostic = $generation -eq 3 -and $ProfileGpu
 $manifest = if ($diagnostic) { 'profile.json' } else { 'build.json' }
 $pin = Get-Content "$repo\dev\test$generation\$manifest" -Raw | ConvertFrom-Json
@@ -79,11 +80,17 @@ try {
         $cachePrefix = $pin.cachePrefix
     }
     $cache = New-TestCache "$cachePrefix-$Trial" -Generation $generation
-    if ($generation -ge 5 -and $Preload) {
+    if ($generation -ge 5 -and $generation -lt 8 -and $Preload) {
         & "$repo\dev\test$generation\Seed.ps1" -Cache $cache -Prefix $cachePrefix
     }
     Copy-TestSave (Join-Path $patrick 'UserData') $data
     & "$PSScriptRoot\Stage.ps1" -Runtime $runtime -Installed $installed -Packages $packages -Pin $pin -CandidateZip $CandidateZip
+    if ($generation -eq 8) {
+        . "$repo\dev\test8\Cache.ps1"
+        $root8=$cache
+        $cache=if ($Preload) { New-PatrickGeneration $root8 } else { Get-PatrickGeneration $root8 }
+        if (!$cache) { throw "Prepare shaders for $Trial first using menu option 8." }
+    }
     $launch = @{
         RuntimeRoot=$runtime; GameExe=$GameExe; ReleaseUserDataRoot=$data; Trial=$Trial
         TestCache=$cache; ProfileGpu=$ProfileGpu; DisplayMode='borderless'; Tuning='Release'
@@ -93,16 +100,24 @@ try {
     if ($CoarseGpu) { $launch.CoarseGpu = $true }
     $global:LASTEXITCODE = 0
     if ($Preload) {
+        if ($generation -eq 8) {
+            $tool = & "$repo\Get-Patrick-Test16.ps1" -Package PresentMon -PackageDirectory $packages
+            Write-Host "Verified PresentMon 2.6.0 in $tool"
+        }
         & "$repo\Run-Patrick-Test16.ps1" @launch -PrepareShaders
+        if ($generation -eq 8) { Set-PatrickGeneration $root8 $cache }
         Write-Host 'Preload finished. Review any warnings before playing.'
         return
     }
     $pm = & "$repo\Get-Patrick-Test16.ps1" -Package PresentMon -PackageDirectory $packages
     $global:LASTEXITCODE = 0
     $note = @("Generation=$generation","Tuning=$Trial","Trial=$Trial","Scene=$reportScene","ProfileGpu=$ProfileGpu","Native=$($pin.commit)","LauncherSave=isolated-copy")
-    if ($generation -eq 7) { $note += "CachePrefix=$cachePrefix" }
+    if ($generation -ge 7) { $note += "CachePrefix=$cachePrefix" }
     if ($generation -ge 3) {
         $note += @('ReportVersion=2',"CoarseGpu=$CoarseGpu","RuntimeHash=$($pin.exe_sha256)")
+    }
+    if ($generation -eq 8) {
+        $note += @('Renderer=Patrick Render','Geometry=Patrick Mesh','PreloadSource=LocalScan',"PresentMonSHA256=$((Get-FileHash $pm).Hash)")
     }
     if ($generation -ge 4) {
         $note += "TraceBindings=$trace"
@@ -125,6 +140,7 @@ try {
     if ($generation -ge 2) { $arguments += '-SampleRam' }
     if ($generation -ge 3) { $arguments += '-MeshKeys' }
     if ($Trial -in 'Inspect','Surface' -or $trace) { $arguments += '-MarkBindings' }
+    $sampler = $null
     $worker = Start-Process powershell.exe -ArgumentList $arguments -PassThru
     try {
         $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -132,10 +148,17 @@ try {
             Start-Sleep -Milliseconds 100
         }
         if ($worker.HasExited -or !(Test-Path "$session\capture-ready.txt")) { throw 'PresentMon failed to arm. Check hotkey availability and permissions.' }
+        if ($generation -eq 8 -and $ProfileGpu) {
+            $sampling = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $repo + '\dev\test8\Sample.ps1"'),
+                '-Session',('"' + $session + '"'),'-Runtime',('"' + $runtime + '"'),'-ParentId',$PID)
+            try { $sampler = Start-Process powershell.exe -ArgumentList $sampling -WindowStyle Hidden -PassThru }
+            catch { Write-Warning "Optional Windows counters unavailable. $_" }
+        }
         & "$repo\Run-Patrick-Test16.ps1" @launch
     } finally {
         Get-Process vodka -ErrorAction SilentlyContinue | Where-Object Path -eq "$runtime\vodka.exe" | Wait-Process -ErrorAction SilentlyContinue
-        if (!$worker.HasExited -and (Test-Path $session)) { Set-Content "$session\capture-stop.txt" 'Stop' }
+        if (($sampler -or !$worker.HasExited) -and (Test-Path $session)) { Set-Content "$session\capture-stop.txt" 'Stop' }
+        if ($sampler) { [void]$sampler.WaitForExit(4000) }
         if ($worker.WaitForExit(20000)) {
             if ($worker.ExitCode) { Write-Warning 'Recorder failed. Treat this run as incomplete.' }
             if ($generation -ge 4) {

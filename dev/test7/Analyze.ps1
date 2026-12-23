@@ -16,7 +16,8 @@ if ($log) {
     # Keep evidence even if the process exited before PresentMon captured a frame.
     $sizes = [regex]::Matches($body,'renders\s+at\s+(\d+x\d+)\s+of\s+a\s+(\d+x\d+)\s+output')
     $pairs = @($sizes | ForEach-Object { "$($_.Groups[1].Value) -> $($_.Groups[2].Value)" } | Select-Object -Unique)
-    $pinned = $body -match 'Patrick\s+Test\s+7\s+native\s+sizing\s+from\s+first\s+query'
+    $generation = if ($profile.Generation -eq '8') { 8 } else { 7 }
+    $pinned = $body -match "Patrick\s+Test\s+$generation\s+native\s+sizing\s+from\s+first\s+query"
     $res | Add-Member NoteProperty FirstQueryPin $pinned -Force
     $res | Add-Member NoteProperty FirstInternal $(if ($sizes.Count) { $sizes[0].Groups[1].Value } else { 'unknown' }) -Force
     $res | Export-Csv "$Output\resolution.csv" -NoTypeInformation
@@ -50,7 +51,7 @@ if ($log) {
 function Get-Delay($Row,$From,$To) {
     if ($Row[$From] -and $Row[$To] -ge $Row[$From]) { [math]::Round(($Row[$To]-$Row[$From])/1000.0,3) }
 }
-$target = switch ($profile.Scene) { Driving { 20 } Quiet { 30 } default { 0 } }
+$target = switch ($profile.Scene) { Driving { if ($profile.Generation -eq '8') { 15 } else { 20 } } Quiet { 30 } default { 0 } }
 $summary = foreach ($dir in (Get-ChildItem -LiteralPath $Output -Directory -Filter 'Manual*')) {
     if ($dir.Name -notmatch '^Manual\d+-(\d+)$') { continue }
     $id = $Matches[1]
@@ -107,4 +108,4 @@ $summary = foreach ($dir in (Get-ChildItem -LiteralPath $Output -Directory -Filt
         RecordedKeys=$rows.Count; MeshMisses=$w.missing_mesh_pso; GpuTiming=$gpu.TimingStatus; Status=$verdict
     }
 }
-if ($summary) { $summary | Export-Csv "$Output\test7-summary.csv" -NoTypeInformation }
+if ($summary) { $summary | Export-Csv "$Output\test$($profile.Generation)-summary.csv" -NoTypeInformation }

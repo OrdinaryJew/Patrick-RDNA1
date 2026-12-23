@@ -9,7 +9,7 @@ param(
     [ValidateRange(0,1048576)][int]$CardBudget = 0,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
     [ValidateSet('Release','Reference','Reserve','Spill','Control','Performance','Trace')][string]$Tuning = 'Release',
-    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender')]
+    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune')]
     [string]$Trial,
     [string]$TestCache,
     [switch]$ProfileGpu,
@@ -21,6 +21,7 @@ param(
     [ValidateSet('borderless','windowed')][string]$DisplayMode
 )
 $ErrorActionPreference = 'Stop'
+$eight = $Trial -in 'PatrickCore','PatrickLean','PatrickTune'
 Set-StrictMode -Version Latest
 
 $exe = Join-Path $RuntimeRoot 'vodka.exe'
@@ -144,7 +145,7 @@ $values = @{
 if ($Trial) {
     # Identical Release settings except for one selected experiment.
     $values.PATRICK_TRIAL = $Trial
-    if ($Trial -in 'Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender') {
+    if ($Trial -in 'Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune') {
         # Identical per-shader profile selection during preload and gameplay.
         # Let the translator register and fingerprint the resolved policies.
         $values.LARP_SHADER_PROFILES = $null
@@ -162,12 +163,12 @@ if ($Trial) {
     $values.LARP_AIM_VIGNETTE = $null
     $values.LARP_DEPTH_OF_FIELD = $null
     if ($Trial -in 'Control','Throughput','Room','Atlas','Trace','FullHD') { $values.LARP_RESOLUTION = '1920x1080' }
-    if ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender') {
+    if ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune') {
         $values.LARP_RESOLUTION = '1920x1080'
-        $values.LARP_INDIRECT_ADAPTIVE_SPLIT = [string][int]($Trial -in 'Batch','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender')
+        $values.LARP_INDIRECT_ADAPTIVE_SPLIT = [string][int]($Trial -in 'Batch','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune')
         $values.LARP_CARD_MESH_PIPELINES = [string][int]($ProfileGpu -and !$CoarseGpu)
         $values.PATRICK_MARKER_FILE = $null
-        if ($Trial -in 'Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender') {
+        if ($Trial -in 'Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune') {
             $values.PATRICK_VARIANTS = Join-Path $cacheRoot 'patrick-variants.csv'
             $values.PATRICK_MISS_LOG = $null
             if (!$PrepareShaders) {
@@ -178,9 +179,9 @@ if ($Trial) {
             $values.PATRICK_MARKER_FILE = Join-Path (Split-Path $RuntimeRoot -Parent) 'Capture\trace-ms.txt'
         }
     }
-    if ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') {
+    if ($Trial -in 'NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune') {
         # The title's own AA path reads a rational render scale.
-        if ($Trial -ne 'NativeControl') {
+        if (!$eight -and $Trial -ne 'NativeControl') {
             # Retain only base graphics pipelines while physical and commit
             # pressure checks permit, with an 8 GiB system memory floor.
             $values.LARP_KEEP_GRAPHICS_PIPELINES = 'base'
@@ -196,6 +197,19 @@ if ($Trial) {
             $values.LARP_UPSCALER_SCALE = '1.0'
         }
         $values.PATRICK_SEGMENTS = Join-Path (Split-Path $RuntimeRoot -Parent) 'Capture\markers.csv'
+        if ($eight) {
+            $values.LARP_KEEP_GRAPHICS_PIPELINES = 'off'
+            $values.LARP_KEEP_MIN_FREE_MB = $null
+            $values.LARP_PRELOAD_NO_DEPTH = 'auto'
+            $values.LARP_AMBIENT_FAST_RESOLVE = '1'
+            $values.LARP_AMBIENT_COHERENT_GATHER = '1'
+            $values.LARP_STREAM_PRESSURE_MARGIN_PCT = '16'
+            $values.LARP_COPY_ADMIT_RESERVE_MB = '1024'
+            if ($Trial -eq 'PatrickTune') {
+                # Matched Core policy except for ScreenProbes ActivateRays.
+                $values.LARP_SHADER_PROFILES = $values.LARP_SHADER_PROFILES.Replace('39f0e9aeb156a61c=balancedremat','39f0e9aeb156a61c=balanced')
+            }
+        }
         if ($Trial -eq 'PatrickRender') {
             $values.LARP_AMBIENT_FAST_RESOLVE = '1'
             $values.LARP_AMBIENT_COHERENT_GATHER = '1'
@@ -244,9 +258,14 @@ try {
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
     $manifest = Join-Path $logDir "patrick-test16-profile-$stamp.txt"
     if ($values.ContainsKey('PATRICK_SEGMENTS')) {
+        if ($eight) {
+            $manifest = Join-Path $logDir "patrick-test8-profile-$stamp.txt"
+            Write-Host "Patrick Render + Patrick Mesh | Test 8 | $Trial | native 1920x1080"
+        } else {
         $manifest = Join-Path $logDir "patrick-test7-profile-$stamp.txt"
         if ($StartupCheck) { Write-Host 'Test 7 startup check | Test 6 display settings | exit after loading your save' }
         else { Write-Host "Patrick Test 7 | $Trial | 1920x1080 at 1:1 requested | verify resolution.csv" }
+        }
     }
     $gpu = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'Basic Display|Microsoft' } | Select-Object -First 1
     $cpu = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -323,7 +342,7 @@ try {
     }
     $global:LASTEXITCODE = $exitCode
     if ($exitCode -ne 0 -and $values.ContainsKey('PATRICK_SEGMENTS')) {
-        throw "Test 7 $Trial exited with code $exitCode. Keep the Desktop ZIP for diagnosis."
+        throw "Patrick $Trial exited with code $exitCode. Keep the Desktop ZIP for diagnosis."
     }
     if ($exitCode -ne 0) { throw "Test 16 exited with code $exitCode. Run Collect for diagnostics." }
 }

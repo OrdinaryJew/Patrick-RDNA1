@@ -67,7 +67,7 @@ function Invoke-ShaderWarmup {
         $proc.Dispose()
     }
     $lines = @(Get-Content -LiteralPath $stdout,$stderr | Where-Object {
-        $_ -match '^(prepared\s+|pipelines\s+|Patrick variants|Patrick coverage|timing\s+|Shader preparation:|canaries\s+)'
+        $_ -match '^(prepared\s+|pipelines\s+|Patrick local|Patrick variants|Patrick coverage|timing\s+|Shader preparation:|canaries\s+)'
     })
     @("Trial=$Name","FinishedUTC=$([DateTime]::UtcNow.ToString('o'))","ExitCode=$code") + $lines | Set-Content -LiteralPath $record
     if ($Name -in 'Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender') {
@@ -78,6 +78,9 @@ function Invoke-ShaderWarmup {
         }
     }
     $lines | ForEach-Object { Write-Host $_ }
+    if ($Name -in 'PatrickCore','PatrickLean','PatrickTune' -and !($lines -match '^Patrick local containers=[1-9]')) {
+        throw "Local variant scan was not confirmed. Check $stdout before running the drive."
+    }
     if ($code -ne 0 -or !($lines -match '^prepared\s+[1-9]\d*/[1-9]\d*\s+shaders')) {
         Get-Content -LiteralPath $stderr -Tail 10 | Out-Host
         throw "Shader preparation failed or no containers found. Exit $code. See $stdout and $stderr"
