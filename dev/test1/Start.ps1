@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD')]
+    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface')]
     [string]$Trial = 'Baseline',
     [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),
     [ValidateSet('Driving','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene = 'Driving',
@@ -10,10 +10,11 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Storage.ps1"
-$Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') | Where-Object { $_ -eq $Trial }
+$Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface') | Where-Object { $_ -eq $Trial }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
-$generation = if ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
+$generation = if ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
 $pin = Get-Content "$repo\dev\test$generation\build.json" -Raw | ConvertFrom-Json
+if ($generation -eq 3 -and $pin.generation -ne 3) { throw 'Wrong generation for Test 3.' }
 $patrick = Join-Path $env:LOCALAPPDATA 'Patrick'
 $installed = Join-Path $patrick 'Runtimes\Patrick-1.0.1-5806dd79'
 $home102 = Join-Path $patrick "Prerelease-1.0.2\Test$generation"
@@ -51,7 +52,8 @@ try {
     $note | Set-Content "$runtime\active-profile.txt"
     $arguments = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $repo + '\Mark-Patrick-Test16.ps1"'),
         '-Session',('"' + $session + '"'),'-PresentMon',('"' + $pm + '"'),'-Seconds','300','-Prearm','-EventKeys')
-    if ($generation -eq 2) { $arguments += '-SampleRam' }
+    if ($generation -ge 2) { $arguments += '-SampleRam' }
+    if ($Trial -in 'Inspect','Surface') { $arguments += '-MarkBindings' }
     $worker = Start-Process powershell.exe -ArgumentList $arguments -PassThru
     try {
         $timer = [Diagnostics.Stopwatch]::StartNew()

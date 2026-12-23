@@ -1,6 +1,6 @@
 # One PresentMon process, exact QPC boundaries, and hotkeys scoped to this capture.
 [CmdletBinding()]
-param([switch]$SampleRam,[switch]$EventKeys,
+param([switch]$MarkBindings,[switch]$SampleRam,[switch]$EventKeys,
       [Parameter(Mandatory=$true)][string]$Session,
     [string]$PresentMon, [int]$GameId, [int]$Seconds=300, [switch]$Split, [switch]$Prearm)
 $ErrorActionPreference='Stop'
@@ -170,7 +170,11 @@ try {
         if ($EventKeys -and $key -ge 2 -and $key -le 4) {
             $label = @('Focus','Lighting','Shadow')[$key - 2]
             $qpc = [Diagnostics.Stopwatch]::GetTimestamp()
-            Add-Content (Join-Path $Session 'events.csv') "$label,$qpc,$([datetime]::UtcNow.ToString('o'))" -Encoding ASCII
+            $markedAt = [datetimeoffset]::UtcNow
+            Add-Content (Join-Path $Session 'events.csv') "$label,$qpc,$($markedAt.UtcDateTime.ToString('o'))" -Encoding ASCII
+            if ($MarkBindings) {
+                Add-Content -LiteralPath (Join-Path $Session 'trace-ms.txt') -Value $markedAt.ToUnixTimeMilliseconds() -Encoding ASCII
+            }
             Play-PatrickTone 900
             continue
         }
@@ -204,6 +208,7 @@ try {
             if (!$pm.WaitForExit(7000)) { $forced=$true; $pm.Kill() }
         }
         $pm.WaitForExit()
+        $pm.Refresh()
         $exitCode=$pm.ExitCode
         $pm.Dispose()
         @("PresentMonExit=$exitCode","ForcedStop=$forced","EndedUTC=$([datetime]::UtcNow.ToString('o'))") | Set-Content (Join-Path $Session 'capture-status.txt') -Encoding ASCII

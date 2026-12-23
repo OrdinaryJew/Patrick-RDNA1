@@ -27,6 +27,9 @@ function Measure-PatrickInterval($Name,$Records) {
     [array]::Sort($times)
     $n = $times.Length
     $sum = ($times | Measure-Object -Sum).Sum
+    $slowCount = [int][math]::Ceiling(0.01 * $n)
+    $slowMs = 0.0
+    for ($j = $n - $slowCount; $j -lt $n; $j++) { $slowMs += $times[$j] }
     $wall = $Records[-1].Time - $Records[0].Time + $Records[0].Duration
     $gpu = @($Records | Where-Object { $null -ne $_.Gpu })
     $api = @($Records | Where-Object { $null -ne $_.Api })
@@ -39,6 +42,7 @@ function Measure-PatrickInterval($Name,$Records) {
         GpuBusyPct=$(if ($gpu.Count -eq $n) { [math]::Round(100*($gpu | Measure-Object Gpu -Sum).Sum/$sum,2) })
         MeanPresentMs=$(if ($api.Count -eq $n) { [math]::Round(($api | Measure-Object Api -Average).Average,2) })
         P95ms=[math]::Round($times[[int][math]::Ceiling(0.95*$n)-1],2)
+        SlowestOnePctFPS=$(if ($slowMs -gt 0) { [math]::Round(1000.0 * $slowCount / $slowMs,2) })
         P99ms=[math]::Round($times[[int][math]::Ceiling(0.99*$n)-1],2)
         Within50msPercent=[math]::Round(100*$onTime/$n,2)
         Over100ms=@($times | Where-Object { $_ -gt 100 }).Count
@@ -111,6 +115,8 @@ if ($scene) {
         Worst30sFPS=$(if ($null -ne $worst30) { [math]::Round($worst30/30,2) })
         Peak1sFPS=$peak
         Worst1sFPS=$(if ($bins.Length) { ($bins | Measure-Object -Minimum).Minimum })
+        SlowestOnePctFPS=$total.SlowestOnePctFPS
+        P99ms=$total.P99ms
         P95ms=$total.P95ms
         Over100ms=$total.Over100ms
         GpuBusyPct=$total.GpuBusyPct

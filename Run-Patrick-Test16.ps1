@@ -8,7 +8,7 @@ param(
     [ValidateRange(0,1048576)][int]$CardBudget = 0,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
     [ValidateSet('Release','Reference','Reserve','Spill','Control','Performance','Trace')][string]$Tuning = 'Release',
-    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD')]
+    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface')]
     [string]$Trial,
     [string]$TestCache,
     [switch]$ProfileGpu,
@@ -147,6 +147,15 @@ if ($Trial) {
     $values.LARP_AIM_VIGNETTE = $null
     $values.LARP_DEPTH_OF_FIELD = $null
     if ($Trial -in 'Control','Throughput','Room','Atlas','Trace','FullHD') { $values.LARP_RESOLUTION = '1920x1080' }
+    if ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') {
+        $values.LARP_RESOLUTION = '1920x1080'
+        $values.LARP_INDIRECT_ADAPTIVE_SPLIT = [string][int]($Trial -eq 'Batch')
+        $values.LARP_CARD_MESH_PIPELINES = [string][int]$ProfileGpu.IsPresent
+        $values.PATRICK_MARKER_FILE = $null
+        if (!$PrepareShaders -and $Trial -in 'Inspect','Surface') {
+            $values.PATRICK_MARKER_FILE = Join-Path (Split-Path $RuntimeRoot -Parent) 'Capture\trace-ms.txt'
+        }
+    }
     if ($Trial -eq 'Scale') { $values.LARP_RESOLUTION = '1280x720' }
     if ($Trial -eq 'Focus') { $values.LARP_AIM_VIGNETTE = 'off' }
     if ($Trial -eq 'Depth') { $values.LARP_DEPTH_OF_FIELD = 'off' }

@@ -1,0 +1,97 @@
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Output)
+$ErrorActionPreference = 'Stop'
+& "$PSScriptRoot\..\test2\Analyze.ps1" -Output $Output
+$status = Join-Path $Output 'status.txt'
+$profileData = Get-Content "$Output/active-profile.txt" -Raw | ConvertFrom-StringData
+$res = Import-Csv "$Output/resolution.csv"
+if ($res.Internal -ne '1280x720') {
+    Add-Content $status "Check FSR input size. Observed $($res.Internal). Excluded from matched comparisons."
+}
+if (!(Test-Path "$Output/native.csv")) { return }
+$first = Import-Csv "$Output/native.csv" | Select-Object -First 1
+$last = Import-Csv "$Output/native.csv" | Select-Object -Last 1
+if (!$first -or !$last -or !$last.PSObject.Properties['surface_targets_total']) {
+    Add-Content $status 'INCOMPLETE: missing Test 3 counters.'
+    return
+}
+# Pool placement normally happens before the manual window. Retain run
+# totals too, so an active guard cannot look like a zero-hit experiment.
+$totals = [ordered]@{Trial=$profileData.Trial}
+foreach ($field in $last.PSObject.Properties.Name) {
+    if ($field -like '*_total') { $totals[$field] = $last.$field }
+}
+[pscustomobject]$totals | Export-Csv "$Output/probe-totals.csv" -NoTypeInformation
+if ($profileData.Trial -eq 'Surface') {
+    if (![long]$last.surface_targets_total) { Add-Content $status 'Surface did not isolate any eligible targets. Treat the visual comparison as inconclusive.' }
+    if ([long]$last.surface_denied_total) { Add-Content $status 'Surface reached its admission limit. Some eligible targets kept their normal placement.' }
+}
+if ($profileData.Trial -in 'Inspect','Surface') {
+    if ([long]$last.trace_overflow_total) { Add-Content $status 'Trace capacity or write limit reached. Review marker coverage.' }
+    if (!(Test-Path "$Output/marker-bindings.csv")) { Add-Content $status 'INCOMPLETE: no usable before/near marker pair.' }
+}
+if ($profileData.ProfileGpu -ne 'True' -or !(Test-Path "$Output/native.phases.csv")) { return }
+# Keep one record per timestamp interval. The parallel compute queue
+# overlaps graphics, and named gap breakdowns already belong to their parent.
+$origin = [double]$first.utc_ms - [double]$first.elapsed_us / 1000.0
+$windows = [Collections.Generic.List[object]]::new()
+$window = $null
+$prior = $null
+Import-Csv "$Output/native.phases.csv" | ForEach-Object {
+    $stamp = [long]$_.elapsed_us
+    if (!$window -or $stamp -ne $window.Stamp) {
+        if ($window) { $prior = $window.End }
+        $window = [pscustomobject]@{
+            Stamp=$stamp; Start=$prior; End=($origin + $stamp / 1000.0); Frames=[long]$_.frames
+            Main=0.0; Async=0.0; MeshCS=0.0; Raster=0.0; Compact=0.0; Prepare=0.0
+            Compute=0.0; Pass39=0.0; Pass22=0.0; Ambient=0.0; Pipelines=@{}
+        }
+        $windows.Add($window)
+    }
+    $name = $_.phase
+    $ms = [double]$_.ms_per_frame
+    if ($name.StartsWith('between lists:')) { return }
+    if ($name.EndsWith(' (compute queue)')) { $window.Async += $ms; return }
+    $window.Main += $ms
+    if ($name.StartsWith('mesh compute:') -or $name.StartsWith('mesh raster:')) {
+        $window.Pipelines[$name] += $ms
+    }
+    if ($name -eq 'mesh emulation compute' -or $name.StartsWith('mesh compute:')) { $window.MeshCS += $ms }
+    elseif ($name -eq 'mesh emulation raster' -or $name.StartsWith('mesh raster:')) { $window.Raster += $ms }
+    elseif ($name -eq 'mesh emulation compact') { $window.Compact += $ms }
+    elseif ($name -eq 'mesh emulation prepare') { $window.Prepare += $ms }
+    elseif ($name.StartsWith('compute ')) {
+        $window.Compute += $ms
+        if ($name.StartsWith('compute 39f0e9aeb156a61c')) { $window.Pass39 += $ms }
+        if ($name.StartsWith('compute 22f4971293b8fdcc')) { $window.Pass22 += $ms }
+    } elseif ($name.StartsWith('layer: ambient ')) { $window.Ambient += $ms }
+}
+foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory)) {
+    $dir = $part.FullName
+    if (!(Test-Path "$dir/capture-clock.txt")) { continue }
+    $clock = Get-Content "$dir/capture-clock.txt" -Raw | ConvertFrom-StringData
+    $begin = [DateTimeOffset]::Parse($clock.CaptureStartUTC).ToUnixTimeMilliseconds()
+    $finish = [DateTimeOffset]::Parse($clock.CaptureEndUTC).ToUnixTimeMilliseconds()
+    $inside = @($windows | Where-Object { $null -ne $_.Start -and $_.Start -ge $begin -and $_.End -le $finish -and $_.End -gt $_.Start -and $_.Frames -gt 0 })
+    if (!$inside.Count) { Add-Content $status "No full GPU intervals for $($part.Name)."; continue }
+    $frames = ($inside | Measure-Object Frames -Sum).Sum
+    $stats = [ordered]@{Windows=$inside.Count; Frames=$frames}
+    foreach ($k in 'Main','Async','MeshCS','Raster','Compact','Prepare','Compute','Pass39','Pass22','Ambient') {
+        $sum = 0.0
+        foreach ($w in $inside) { $sum += $w.$k * $w.Frames }
+        $stats[$k+'Ms'] = [math]::Round($sum / $frames,4)
+    }
+    $stats.MeshMs = [math]::Round($stats.MeshCSMs + $stats.RasterMs + $stats.CompactMs + $stats.PrepareMs,4)
+    [pscustomobject]$stats | Export-Csv "$dir/gpu-summary.csv" -NoTypeInformation
+    $inside | Select-Object Start,End,Frames,Main,Async,MeshCS,Raster,Compact,Prepare,Compute,Pass39,Pass22,Ambient |
+        Export-Csv "$dir/gpu-windows.csv" -NoTypeInformation
+    $pipelines = @{}
+    foreach ($w in $inside) {
+        foreach ($key in $w.Pipelines.Keys) { $pipelines[$key] += $w.Pipelines[$key] * $w.Frames }
+    }
+    if ($pipelines.Count) {
+        $pipelines.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 40 |
+            ForEach-Object { [pscustomobject]@{Stage=$_.Key; MsPerFrame=[math]::Round($_.Value / $frames,5)} } |
+            Export-Csv "$dir/mesh-pipelines.csv" -NoTypeInformation
+    }
+}

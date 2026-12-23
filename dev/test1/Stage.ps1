@@ -12,7 +12,7 @@ if ($Pin.sha256 -notmatch '^[a-f0-9]{64}$' -or $Pin.commit -notmatch '^[a-f0-9]{
 function Confirm-Archive([string]$Path) {
     return (Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-FileHash -LiteralPath $Path).Hash -eq $Pin.sha256
 }
-$generation = if ($Pin.generation -eq 2) { 2 } else { 1 }
+$generation = if ($Pin.generation -in 2,3) { [int]$Pin.generation } else { 1 }
 $name = "Patrick-102-T$generation-$($Pin.commit).zip"
 if (!$CandidateZip) {
     $CandidateZip = Join-Path $Packages $name
@@ -51,8 +51,14 @@ $metadata = @{}
 foreach ($line in (Get-Content -LiteralPath $report)) {
     if ($line -match '^(\w+)=(.+)$') { $metadata[$Matches[1]] = $Matches[2].Trim() }
 }
-if ($generation -eq 2 -and $metadata.PatrickTest2Patch -ne (Get-FileHash "$PSScriptRoot\..\test2\runtime.patch").Hash) {
+if ($generation -ge 2 -and $metadata.PatrickTest2Patch -ne (Get-FileHash "$PSScriptRoot\..\test2\runtime.patch").Hash) {
     throw 'Test 2 source patch differs from the pinned Windows build. Update the branch.'
+}
+if ($generation -eq 3) {
+    if ($metadata.PatrickPatch -ne (Get-FileHash "$PSScriptRoot\runtime.patch").Hash -or
+        $metadata.PatrickTest3Patch -ne (Get-FileHash "$PSScriptRoot\..\test3\runtime.patch").Hash) {
+        throw 'The local patch chain differs from the tested Windows build. Update the prerelease branch.'
+    }
 }
 $exe = Join-Path $target 'release\vodka.exe'
 if ($metadata.PatrickCommit -ne $Pin.commit -or $metadata.Tests -notlike 'passed*' -or

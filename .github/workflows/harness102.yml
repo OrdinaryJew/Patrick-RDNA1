@@ -2,7 +2,7 @@ name: Patrick 1.0.2 Windows harness
 on:
   push:
     branches: [prerelease-1.0.2]
-    paths: ['dev/test2/runtime.patch', 'dev/test2/build.json', 'dev/test1/runtime.patch', '**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
+    paths: ['dev/test3/build.json', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test2/build.json', 'dev/test1/runtime.patch', '**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
   workflow_dispatch:
 permissions:
   actions: read
@@ -25,6 +25,7 @@ jobs:
             if ($errors.Count) { throw "$($_.Name) $errors" }
           }
           & .\dev\test1\Verify.ps1
+          & .\dev\test3\Verify.ps1
       - name: Check active launcher and shader worker
         run: |
           dotnet build launcher/PatrickLauncher.Wpf.csproj -c Release -r win-x64

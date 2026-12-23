@@ -59,7 +59,10 @@ try {
             } | Copy-Item -Destination $segment
         }
     }
-    if ((Get-Content "$Output\active-profile.txt") -contains 'Generation=2') {
+    $metadata = Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
+    if ($metadata.Generation -eq '3') {
+        & "$PSScriptRoot\..\test3\Analyze.ps1" -Output $Output
+    } elseif ($metadata.Generation -eq '2') {
         & "$PSScriptRoot\..\test2\Analyze.ps1" -Output $Output
     }
     $summaries = @(Get-ChildItem $Output -Recurse -Filter scene-summary.csv)
@@ -82,6 +85,6 @@ try {
     } finally {
         if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial }
     }
-    Write-Host "Report: $Output.zip"
+    Write-Host "Upload the finished ZIP at $Output.zip"
     if (Test-Path $status) { Get-Content $status | Write-Host }
 }

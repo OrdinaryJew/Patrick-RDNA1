@@ -54,7 +54,9 @@ foreach ($segment in (Get-ChildItem $Output -Directory)) {
             if ($key -like '*_total') { $row[$key.Replace('_total','_delta')] = [long]$native[-1].$key - [long]$native[0].$key }
         }
         if ($row.native_present_ok_delta -gt 0) {
-            foreach ($name in 'mesh_batches','mesh_items','mesh_scoped_barriers','mesh_root_reuse','mesh_compute_reuse','depth_boundaries','dropped_draws') {
+            foreach ($name in 'mesh_batches','mesh_items','mesh_scoped_barriers','mesh_root_reuse','mesh_compute_reuse','depth_boundaries','dropped_draws',
+                'slot_conflicts','slot_remaps','cross_pso_skips','depth_flushes','camera_unhooked','camera_empty',
+                'camera_recovered','groups_39f0','groups_22f4','split_parts_avoided') {
                 if ($row.Contains($name+'_delta')) {
                     $row[$name+'_per_frame'] = [math]::Round($row[$name+'_delta'] / $row.native_present_ok_delta,3)
                 }
@@ -65,9 +67,10 @@ foreach ($segment in (Get-ChildItem $Output -Directory)) {
 }
 $trace = Join-Path $Output 'native.bindings.csv'
 if (!(Test-Path $trace)) {
-    if ((Get-Content "$Output/active-profile.txt") -contains 'Trial=Trace') { Add-Content $status 'INCOMPLETE: missing binding trace' }
+    if ($profile.Trial -in 'Trace','Inspect','Surface') { Add-Content $status 'INCOMPLETE: missing binding trace' }
     return
 }
+if (!(Test-Path "$Output/events.csv")) { Add-Content $status 'Missing event timestamps.'; return }
 $events = @(Import-Csv "$Output/events.csv")
 if (!$events.Count) { Add-Content $status 'No markers. Review the raw trace by UTC.'; return }
 # Stream once. Keep one count per shader/viewport/descriptor signature per
