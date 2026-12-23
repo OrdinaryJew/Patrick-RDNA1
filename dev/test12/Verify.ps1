@@ -78,7 +78,9 @@ $session=Join-Path $Root 'AMD mock'
 [void][IO.Directory]::CreateDirectory($session)
 Set-Content "$session\RadeonDeveloperPanelCLI.exe" 'fixture'
 $selected=& "$PSScriptRoot\Find-Profiler.ps1" -Roots @($session)
-if ($selected -ne "$session\RadeonDeveloperPanelCLI.exe") { throw 'CLI detection failed' }
+# Runner TEMP can use the DOS short path while Get-ChildItem emits long names.
+if (@($selected).Count -ne 1 -or (Split-Path $selected -Leaf) -ne 'RadeonDeveloperPanelCLI.exe' -or
+    (Get-Content -LiteralPath $selected -Raw).Trim() -ne 'fixture') { throw "CLI detection failed for '$selected' in '$session'" }
 & "$PSScriptRoot\CollectTrace.ps1" -Session $session -Output $out
 if (Test-Path "$out\Patrick T12 - AMD Profile.rgp") { throw 'Phantom trace' }
 # Minimal RDF3 fixture with two samples and request-weighted 75% hit rate.
