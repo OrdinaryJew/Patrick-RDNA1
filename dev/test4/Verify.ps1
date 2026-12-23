@@ -89,8 +89,8 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
         $old = New-TestCache 'fedcba987654-Retired' -Generation 4
         $wrong = New-TestCache 'fedcba987654-Other' -Generation 4
         [IO.File]::WriteAllText("$wrong\.patrick-cache",'Patrick-102-T5/fedcba987654-Other')
-        $owned = @(Get-TestCaches 4 | Select-Object -ExpandProperty Path)
-        if ($old -notin $owned -or $wrong -in $owned) { throw 'Retired profile ownership check failed' }
+        $owned = @(Get-TestCaches 4 | ForEach-Object { Split-Path -Leaf $_.Path })
+        if ('fedcba987654-Retired' -notin $owned -or 'fedcba987654-Other' -in $owned) { throw "Retired profile ownership check failed for $owned" }
     }
     # Verify the same schema under both capture modes. An unprofiled T4
     # retains the counters, unlike an unprofiled T3.
