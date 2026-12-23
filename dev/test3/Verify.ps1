@@ -31,6 +31,8 @@ $env:LARP_SKIP_SHADOW_MESH,$env:LARP_INDIRECT_ADAPTIVE_SPLIT,$env:PATRICK_MARKER
         if ((Get-Content "$runtime\probe.txt") -ne "$trial|1920x1080|fsr|off|$gpu|$gpu|768|1|1|0|$split|$mark") { throw "Wrong Test 3 environment for $trial" }
         if ($env:LARP_INDIRECT_ADAPTIVE_SPLIT -ne 'fixture') { throw 'Trial setting leaked' }
     }
+    & "$repo\Run-Patrick-Test16.ps1" -RuntimeRoot $runtime -ReleaseUserDataRoot "$root\UserData" -Trial Batch -TestCache $cache -ProfileGpu -CoarseGpu
+    if ((Get-Content "$runtime\probe.txt") -ne 'Batch|1920x1080|fsr|off|1|0|768|1|1|0|1|') { throw 'Coarse timing mode failed' }
     & "$PSScriptRoot\Clear-Caches.ps1" -Delete -Confirm:$false
     if ((Test-Path $cache) -or !(Test-Path $previous)) { throw 'Test 3 cleanup crossed generations' }
     $out = "$root\Patrick 1.0.2 T3 - Anchor - Driving - fixture"
@@ -86,6 +88,8 @@ $env:LARP_SKIP_SHADOW_MESH,$env:LARP_INDIRECT_ADAPTIVE_SPLIT,$env:PATRICK_MARKER
         "$_,$i,0,$(3*$i),$(5*$i),$(10*$i),$(20*$i),8,64,4194304,1048576,$i"
     } | Add-Content "$out\native.csv"
     & "$PSScriptRoot\Analyze.ps1" -Output $out
+    $nearby = @(Import-Csv "$out\marker-pipelines.csv")
+    if ($nearby.Count -ne 2 -or $nearby[0].Event -ne 'Geometry' -or $nearby[0].FromMarkerMs -ne '-4000') { throw 'GPU event neighborhood' }
     $pressure = Import-Csv "$part\workload-summary.csv"
     if ($pressure.FillPct -ne '75' -or $pressure.SpareRemapPct -ne '100' -or $pressure.RemapPct -ne '25' -or
         $pressure.ConflictResidual -ne '0' -or $pressure.BatchResidual -ne '0' -or $pressure.ItemResidual -ne '0' -or
@@ -96,6 +100,17 @@ $env:LARP_SKIP_SHADOW_MESH,$env:LARP_INDIRECT_ADAPTIVE_SPLIT,$env:PATRICK_MARKER
     $windows = @(Import-Csv "$part\workload-windows.csv")
     if ($windows.Count -ne 30 -or $windows[0].PresentFPS -ne '12' -or $windows[0].FromUtcMs -ne '1100') { throw 'Window alignment' }
     if (@(Import-Csv "$part\marker-workload.csv").Count -ne 2) { throw 'Geometry marker context missing' }
+    if (@(& "$PSScriptRoot\Compare.ps1" -ProfileGpu -Folder $root -WarningAction SilentlyContinue).Count) { throw 'Incomplete GPU timing admitted' }
+    $gpuSample = Import-Csv "$part\gpu-summary.csv"
+    $gpuSample.TimingStatus = 'OK'
+    $gpuSample.LostMarks = '0'
+    $gpuSample.CoveragePct = '99'
+    $gpuSample | Export-Csv "$part\gpu-summary.csv" -NoTypeInformation
+    $pressure.Checks = 'OK'
+    $pressure.gpu_marks_lost = '0'
+    $pressure | Export-Csv "$part\workload-summary.csv" -NoTypeInformation
+    $profileResults = @(& "$PSScriptRoot\Compare.ps1" -ProfileGpu -Folder $root)
+    if ($profileResults.Count -ne 1 -or $profileResults[0].Mode -ne 'Detailed' -or $profileResults[0].FillPct -ne '75') { throw 'Validated profile omitted' }
     ($meta + @('ReportVersion=2','ProfileGpu=False')) | Set-Content "$out\active-profile.txt"
     (@($baseFields) + $data) | Set-Content "$out\native.csv"
     & "$PSScriptRoot\Analyze.ps1" -Output $out

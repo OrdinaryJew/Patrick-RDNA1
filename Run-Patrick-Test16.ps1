@@ -12,6 +12,7 @@ param(
     [string]$Trial,
     [string]$TestCache,
     [switch]$ProfileGpu,
+    [switch]$CoarseGpu,
     [switch]$GpuTiming,
     [switch]$PrepareShaders,
     [string]$ReleaseUserDataRoot,
@@ -150,7 +151,7 @@ if ($Trial) {
     if ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') {
         $values.LARP_RESOLUTION = '1920x1080'
         $values.LARP_INDIRECT_ADAPTIVE_SPLIT = [string][int]($Trial -eq 'Batch')
-        $values.LARP_CARD_MESH_PIPELINES = [string][int]$ProfileGpu.IsPresent
+        $values.LARP_CARD_MESH_PIPELINES = [string][int]($ProfileGpu -and !$CoarseGpu)
         $values.PATRICK_MARKER_FILE = $null
         if (!$PrepareShaders -and $Trial -in 'Inspect','Surface') {
             $values.PATRICK_MARKER_FILE = Join-Path (Split-Path $RuntimeRoot -Parent) 'Capture\trace-ms.txt'

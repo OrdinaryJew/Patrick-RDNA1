@@ -1,6 +1,6 @@
 # One PresentMon process, exact QPC boundaries, and hotkeys scoped to this capture.
 [CmdletBinding()]
-param([switch]$MarkBindings,[switch]$SampleRam,[switch]$EventKeys,
+param([switch]$MeshKeys,[switch]$MarkBindings,[switch]$SampleRam,[switch]$EventKeys,
       [Parameter(Mandatory=$true)][string]$Session,
     [string]$PresentMon, [int]$GameId, [int]$Seconds=300, [switch]$Split, [switch]$Prearm)
 $ErrorActionPreference='Stop'
@@ -104,8 +104,13 @@ public static class PatrickSceneKeys {
 function Play-PatrickTone([int]$Pitch) {
     try { [Console]::Beep($Pitch,150) } catch { }
 }
-$lastKey = if ($EventKeys) { 4 } else { 1 }
+$lastKey = if ($EventKeys -and $MeshKeys) { 6 } elseif ($EventKeys) { 4 } else { 1 }
 $conflict = [PatrickSceneKeys]::Register($lastKey)
+if ($lastKey -eq 6 -and $conflict -ge 5) {
+    Write-Warning 'Optional mesh or hitch shortcut is in use. Continuing with Ctrl+Shift+0 through 4.'
+    $lastKey = 4
+    $conflict = [PatrickSceneKeys]::Register($lastKey)
+}
 if ($conflict -ge 0) { throw "Ctrl+Shift+$conflict is unavailable. Close the conflicting app and retry." }
 $pm = $null
 $trace = 'Patrick16-' + [guid]::NewGuid().ToString('N')
@@ -121,6 +126,7 @@ try {
     $pm = Start-Process -FilePath $PresentMon -ArgumentList ($target + @('--output_file',('"' + $raw + '"'),
         '--qpc_time','--no_console_stats','--terminate_on_proc_exit',
         '--session_name',$trace)) -NoNewWindow -PassThru -RedirectStandardError (Join-Path $Session 'presentmon-stderr.txt')
+    $null = $pm.Handle
     $timer = [Diagnostics.Stopwatch]::StartNew()
     while (!$pm.HasExited -and $timer.Elapsed.TotalSeconds -lt 15) {
         & "$env:SystemRoot\System32\logman.exe" query $trace -ets *> $null
@@ -131,6 +137,7 @@ try {
     if ($Prearm) { Set-Content $readyFile 'Ready' -Encoding ASCII }
     if ($EventKeys) {
         'Event,QPC,UTC' | Set-Content (Join-Path $Session 'events.csv') -Encoding ASCII
+        if ($lastKey -eq 6) { Write-Host 'Ctrl+Shift+5 Geometry / 6 Stutter. Mark as soon as you notice it.' }
         Write-Host 'Ctrl+Shift+2 Focus / 3 Lighting / 4 Shadow. Press once per glitch.'
     }
     $record = $null
@@ -142,7 +149,9 @@ try {
     if ($SampleRam) {
         $ramFile = Join-Path $Session 'process-memory.csv'
         $gamePath = Join-Path (Split-Path $Session -Parent) 'Runtime\vodka.exe'
-        'utc_ms,pid,working_set_bytes,private_bytes' | Set-Content $ramFile -Encoding ASCII
+        $header = 'utc_ms,pid,working_set_bytes,private_bytes'
+        if ($MeshKeys) { $header += ',obs_open,process_cpu_ms' }
+        $header | Set-Content $ramFile -Encoding ASCII
     }
     while (!$pm.HasExited -and !(Test-Path $stopFile)) {
         if ($SampleRam -and [Diagnostics.Stopwatch]::GetTimestamp() -ge $nextRam) {
@@ -152,7 +161,18 @@ try {
                     try {
                         if ($proc.MainModule.FileName -eq $gamePath) {
                             $stampMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-                            Add-Content $ramFile "$stampMs,$($proc.Id),$($proc.WorkingSet64),$($proc.PrivateMemorySize64)" -Encoding ASCII
+                            $sample = "$stampMs,$($proc.Id),$($proc.WorkingSet64),$($proc.PrivateMemorySize64)"
+                            if ($MeshKeys) {
+                                $obs = $false
+                                foreach ($imageName in 'obs64','obs32') {
+                                    foreach ($recorder in [Diagnostics.Process]::GetProcessesByName($imageName)) {
+                                        $obs = $true
+                                        $recorder.Dispose()
+                                    }
+                                }
+                                $sample += ",$([int]$obs),$([long]$proc.TotalProcessorTime.TotalMilliseconds)"
+                            }
+                            Add-Content $ramFile $sample -Encoding ASCII
                         }
                     } finally { $proc.Dispose() }
                 }
@@ -167,8 +187,8 @@ try {
             Play-PatrickTone 1400
         }
         $key = [PatrickSceneKeys]::Next()
-        if ($EventKeys -and $key -ge 2 -and $key -le 4) {
-            $label = @('Focus','Lighting','Shadow')[$key - 2]
+        if ($EventKeys -and $key -ge 2 -and $key -le $lastKey) {
+            $label = @('Focus','Lighting','Shadow','Geometry','Stutter')[$key - 2]
             $qpc = [Diagnostics.Stopwatch]::GetTimestamp()
             $markedAt = [datetimeoffset]::UtcNow
             Add-Content (Join-Path $Session 'events.csv') "$label,$qpc,$($markedAt.UtcDateTime.ToString('o'))" -Encoding ASCII
@@ -208,10 +228,12 @@ try {
             if (!$pm.WaitForExit(7000)) { $forced=$true; $pm.Kill() }
         }
         $pm.WaitForExit()
-        $pm.Refresh()
+        # Start-Process may return before .NET retains the process handle.
+        # A missing exit code should remain unknown, never an invented zero.
         $exitCode=$pm.ExitCode
         $pm.Dispose()
         @("PresentMonExit=$exitCode","ForcedStop=$forced","EndedUTC=$([datetime]::UtcNow.ToString('o'))") | Set-Content (Join-Path $Session 'capture-status.txt') -Encoding ASCII
-        if ($exitCode -ne 0 -or $forced) { Write-Warning "PresentMon exited with code $exitCode. Retaining data." }
+        if ($null -eq $exitCode) { Write-Warning 'PresentMon exit status unavailable. Check timestamp coverage.' }
+        elseif ($exitCode -ne 0 -or $forced) { Write-Warning "PresentMon exited with code $exitCode. Retaining data." }
     }
 }

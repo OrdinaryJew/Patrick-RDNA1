@@ -71,6 +71,27 @@ Import-Csv "$Output/native.phases.csv" | ForEach-Object {
         if ($name.StartsWith('compute 22f4971293b8fdcc')) { $window.Pass22 += $ms }
     } elseif ($name.StartsWith('layer: ambient ')) { $window.Ambient += $ms }
 }
+# A visual marker may come well after the automatic or manual segment.
+# Keep all overlapping full GPU intervals, with their actual boundaries.
+if (Test-Path "$Output/events.csv") {
+    $context = foreach ($event in (Import-Csv "$Output/events.csv")) {
+        $at = [DateTimeOffset]::Parse($event.UTC).ToUnixTimeMilliseconds()
+        foreach ($sample in $windows) {
+            if ($null -eq $sample.Start -or $sample.End -le ($at-2000) -or $sample.Start -ge ($at+2000)) { continue }
+            foreach ($kind in 'Pipelines','Programs') {
+                foreach ($entry in ($sample.$kind.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 5)) {
+                    [pscustomobject]@{
+                        Event=$event.Event; UTC=$event.UTC; FromMarkerMs=[math]::Round($sample.Start-$at)
+                        ToMarkerMs=[math]::Round($sample.End-$at); Frames=$sample.Frames; Group=$kind
+                        Label=$entry.Key; MsPerFrame=[math]::Round($entry.Value,5)
+                        RunLostMarks=$last.gpu_marks_lost_total; RunFailedStampAllocations=$last.gpu_stamp_alloc_failed_total
+                    }
+                }
+            }
+        }
+    }
+    if ($context) { $context | Export-Csv "$Output/marker-pipelines.csv" -NoTypeInformation }
+}
 foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory)) {
     $dir = $part.FullName
     if (!(Test-Path "$dir/capture-clock.txt")) { continue }

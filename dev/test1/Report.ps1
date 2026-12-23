@@ -32,8 +32,15 @@ try {
             $results = foreach ($event in $events) {
                 $time = [DateTimeOffset]::Parse($event.UTC).ToUnixTimeMilliseconds()
                 $near = @($frames | Where-Object { [math]::Abs([long]$_.utc_ms - $time) -le 2000 })
-                $row = [ordered]@{Event=$event.Event; UTC=$event.UTC; Frames=$near.Count}
+                $row = [ordered]@{Event=$event.Event; UTC=$event.UTC; Frames=$near.Count; MinNativeHeadroomMiB=$null}
                 if ($near.Count -ge 2) {
+                    $row.FromUtcMs = $near[0].utc_ms
+                    $row.ToUtcMs = $near[-1].utc_ms
+                    $vram = @($near | Where-Object { $_.local_budget_bytes -and $_.local_used_bytes })
+                    if ($vram.Count) {
+                        $margins = @($vram | ForEach-Object { ([long]$_.local_budget_bytes - [long]$_.local_used_bytes)/1MB })
+                        $row.MinNativeHeadroomMiB = [math]::Round(($margins | Measure-Object -Minimum).Minimum,1)
+                    }
                     $row.SpanMs = [long]$near[-1].utc_ms - [long]$near[0].utc_ms
                     $row.WorstMs = ( ($near | ForEach-Object { [double]$_.frame_us }) | Measure-Object -Maximum ).Maximum / 1000
                     foreach ($key in $near[0].PSObject.Properties.Name) {

@@ -13,7 +13,9 @@ function Confirm-Archive([string]$Path) {
     return (Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-FileHash -LiteralPath $Path).Hash -eq $Pin.sha256
 }
 $generation = if ($Pin.generation -in 2,3) { [int]$Pin.generation } else { 1 }
-$name = "Patrick-102-T$generation-$($Pin.commit).zip"
+$audit = $generation -eq 3 -and $Pin.kind -eq 'Profile'
+$tag = if ($audit) { '-Profile' } else { '' }
+$name = "Patrick-102-T$generation$tag-$($Pin.commit).zip"
 if (!$CandidateZip) {
     $CandidateZip = Join-Path $Packages $name
     if (!(Confirm-Archive $CandidateZip)) {
@@ -55,6 +57,10 @@ if ($generation -ge 2 -and $metadata.PatrickTest2Patch -ne (Get-FileHash "$PSScr
     throw 'Test 2 source patch differs from the pinned Windows build. Update the branch.'
 }
 if ($generation -eq 3) {
+    if ($audit -ne $metadata.ContainsKey('PatrickDiagnostics')) { throw 'Unexpected runtime instrumentation.' }
+    if ($audit -and $metadata.PatrickDiagnostics -ne (Get-FileHash "$PSScriptRoot\..\test3\diagnostics.patch").Hash) {
+        throw 'The Windows diagnostic probes differ from the local patch. Update the branch.'
+    }
     if ($metadata.PatrickPatch -ne (Get-FileHash "$PSScriptRoot\runtime.patch").Hash -or
         $metadata.PatrickTest3Patch -ne (Get-FileHash "$PSScriptRoot\..\test3\runtime.patch").Hash) {
         throw 'The local patch chain differs from the tested Windows build. Update the prerelease branch.'
