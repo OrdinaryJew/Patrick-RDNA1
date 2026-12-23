@@ -4,9 +4,9 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-All 1.0.2 experiments live on **prerelease-1.0.2**. Start with the [Test 2 guide](dev/test2/README.md). The standard output is 1920×1080, with a 1664×936 reference run. It covers the saved-game baseline, controlled rendering trials, diagnostic hotkeys and cache cleanup. The test runner requires a working 1.0.1 installation. It starts each trial from a private copy of the launcher save. Experimental progress stays in that copy.
+Use the [Test 3 guide](dev/test3/README.md) on **prerelease-1.0.2**. Start with Anchor and Batch on the same five-minute drive. All six trials keep the 1920×1080 output, FSR, full shadow mesh draws and the Test 2 Throughput mesh path. Each trial uses a separate cache and a private copy of your Patrick 1.0.1 save. Test progress stays in that copy.
 
-The figures below describe the published version. See [Test 1 hardware results](docs/development-log.md#test-1-hardware-findings-december-21) and the [previous run guide](dev/test1/README.md). The first Test 2 capture is documented in the development log.
+[Development log](docs/development-log.md#test-2-findings-and-test-3-design) · [Test 2 guide](dev/test2/README.md) · [Test 1 guide](dev/test1/README.md)
 
 ## Patrick 1.0.1
 

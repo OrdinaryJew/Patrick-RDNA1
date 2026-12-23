@@ -396,3 +396,31 @@ The reviewed driving runs kept at least 1,009 MiB of local budget headroom at th
 The runtime rejected 1600×900 and used the saved 1920×1080 output with 1280×720 internal rendering. The manual capture covered 268.2 of 300 seconds, averaging 13.12 FPS with 98.72% GPU busy time, 11.07 FPS over the slowest 30 seconds, 929 MiB minimum VRAM headroom and 13,238.6 MiB peak process working set. Keep this as diagnostic evidence only. All 7,014 missing camera events were absent lookups, and all 17,535 refused buffer views were UAVs. Neither observation proves a visual cause.
 
 Test 2 now explicitly requests 1920×1080 for Control, Throughput, Room, Atlas and Trace. FullHD remains a compatibility alias. The report excludes rejected resolution overrides even if the fallback happens to match the expected size. Repeat Control and Throughput over the same complete route before comparing.
+
+### Test 2 findings and Test 3 design
+
+December 22, 2026. RX 5500 XT 8 GB, 32 GB system RAM. Each driving result below uses the completed manual five-minute segment. The 268-second Control capture was excluded. The automatic opening interval includes loading. The maintainer started OBS after the measured drive. Visual clips are separate evidence.
+
+| Test 2 drive | Output | Mean FPS | Worst 30 s FPS | P95 frame time | Peak local VRAM | Minimum budget margin | Peak process working set |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control · 133d21 | 1920×1080 | 12.80 | 11.27 | 97.72 ms | 6,200 MiB | 968 MiB | 12.65 GiB |
+| Throughput · b29259 | 1920×1080 | 12.99 | 11.27 | 97.31 ms | 6,245 MiB | 864 MiB | 12.96 GiB |
+| Throughput with GPU timing · 9325e9 | 1920×1080 | 12.87 | 11.13 | 97.50 ms | 6,231 MiB | 871 MiB | Summary absent |
+| Reference · d4f3a8 | 1664×936 | 13.98 | 12.17 | 90.61 ms | 6,066 MiB | 1,033 MiB | 12.73 GiB |
+
+The maintainer reported clearer geometry and much less corruption. Throughput reused about 551 graphics bindings per frame and recorded zero exact cross-pipeline compute reuses. The 0.19 FPS difference from Control on one drive and unchanged sustained low leave the speed gain uncertain. Keep Throughput for its visual result. The lower output still showed focus corruption. Test 3 keeps 1080p, with the same 1280×720 FSR input observed at 1080p in Test 2.
+
+**Where the frame time went.** The profiled drive had 57 complete GPU intervals covering 3,811 frames inside the manual window. Frame-weighted graphics queue time was 77.64 ms. Mesh accounted for 30.33 ms, with 13.86 raster, 13.18 compute, 2.16 compact and 1.13 preparation. Other compute took 29.90 ms, including 3.80 ms on 39f0e9aeb156a61c and 3.45 ms on 22f4971293b8fdcc. The ambient layers accounted for 0.85 ms. Exclude parallel compute and nested wait breakdowns from graphics totals.
+
+The fastest and slowest sets of 14 intervals averaged 69.93 and 87.61 ms respectively. Mesh grew from 24.41 to 38.92 ms, about 82% of the difference. This is an association over one drive. The full 30 FPS budget is 33.33 ms, so improving mesh alone cannot close the measured gap.
+
+| Evidence | Test 3 response |
+| --- | --- |
+| Geometry improved at 1080p, with no decisive speed gain | Anchor keeps Throughput. Batch tests unused ring slots, compatible compute binding deltas, ordered index validation and bounded indirect dispatch splitting. GPU profiling attributes mesh work to individual pipelines. |
+| Room darkened the wall on the indoor pan. Camera reads were absent about twice per frame. | Steady resets on discontinuities and responds to brightness changes in both directions. Separate counters distinguish missing reader, empty sample, recovered sample and rejected projection. |
+| Atlas counted 28,077 depth boundaries, including possible empty flushes | Cascade runs that boundary treatment over Throughput and measures actual emitted flushes separately. Test against Anchor at the same camera position. |
+| The aim trace ended before both focus markers. Blocks remained at 1080p. | Inspect and Surface use rolling pre-event history. Only Surface separates eligible output-sized color textures. Always check hit counts before crediting a visual change. |
+
+See the [Test 3 run guide and upstream review](../dev/test3/README.md). All Test 3 performance, memory and image-quality outcomes await hardware captures.
+
+The [Test 3 native build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51211137806) at [aa312f34](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/aa312f34e3f206e93150ff5052988bf99377ef3e) verified the original source tree and 1,559 candidate files. Windows test summaries recorded 3,421 passes, zero failures and 79 ignored tests. [Windows fixtures and shader compilation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51211852913) passed. The [pinned archive and executable](../dev/test3/build.json) are prerelease test inputs. No published release files changed.
