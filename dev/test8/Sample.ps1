@@ -25,11 +25,14 @@ while (!$owner.HasExited -and !(Test-Path "$Session\capture-stop.txt")) {
     $mem=Read-PatrickCounter 'PerfOS_Memory'
     if ($game.HasExited) { break }
     $end=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    $Dedicated=if ($adapters.Count) { ($adapters | Measure-Object DedicatedUsage -Sum).Sum }
+    $Shared=if ($adapters.Count) { ($adapters | Measure-Object SharedUsage -Sum).Sum }
+    $Committed=if ($adapters.Count) { ($adapters | Measure-Object TotalCommitted -Sum).Sum }
     [pscustomobject]@{
         UTCms=$end; ReadMs=($end-$begin); ProcessId=$id; GpuInstances=$adapters.Count
-        DedicatedBytes=if ($adapters.Count) { ($adapters | Measure-Object DedicatedUsage -Sum).Sum }
-        SharedBytes=if ($adapters.Count) { ($adapters | Measure-Object SharedUsage -Sum).Sum }
-        CommittedBytes=if ($adapters.Count) { ($adapters | Measure-Object TotalCommitted -Sum).Sum }
+        DedicatedBytes=$Dedicated
+        SharedBytes=$Shared
+        CommittedBytes=$Committed
         ProcessCPUPercentAllCores=$cpu.PercentProcessorTime; ReadBytesPerSec=$cpu.IOReadBytesPersec
         FaultsPerSec=$cpu.PageFaultsPersec; SystemPagesInPerSec=$mem.PagesInputPersec
         FreeMiB=$mem.AvailableMBytes; CommitBytes=$mem.CommittedBytes; CommitLimit=$mem.CommitLimit

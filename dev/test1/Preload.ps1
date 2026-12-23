@@ -85,7 +85,7 @@ function Invoke-ShaderWarmup {
         Get-Content -LiteralPath $stderr -Tail 10 | Out-Host
         throw "Shader preparation failed or no containers found. Exit $code. See $stdout and $stderr"
     }
-    if ($lines -match ' (failed|driver_failed|deferred|skipped)=[1-9]| [1-9]\d* skipped|checks failed|checks deferred') {
+    if ($lines -match ' (failed|driver_failed|deferred|skipped|mesh_skipped)=[1-9]| [1-9]\d* skipped|checks failed|checks deferred') {
         Write-Warning "Partial preparation for $Name. See $record"
     }
     Write-Host "$Name scan finished in $([int]$watch.Elapsed.TotalSeconds)s." -ForegroundColor Green

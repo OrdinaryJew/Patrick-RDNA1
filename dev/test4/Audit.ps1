@@ -6,6 +6,11 @@ if (Test-Path "$Output\patrick-preload.txt") {
     $report = Get-Content "$Output\patrick-preload.txt"
     foreach ($line in $report) {
         if ($line -match '^(SeedInputs|SeedLocal|SeedUnique)=(\d+)$') { $row[$Matches[1]]=$Matches[2] }
+        if ($line -match '^Patrick local containers=(\d+) mesh_variants=(\d+) mesh_skipped=(\d+)') {
+            $row.LocalScan=$Matches[1]
+            $row.MeshPrepared=$Matches[2]
+            $row.MeshSkipped=$Matches[3]
+        }
         if ($line -match '^Patrick coverage requested=(\d+) matched=(\d+) unseen=(\d+) depth_ready=(\d+) depth_skipped=(\d+)$') {
             $row.RequestedVariants=$Matches[1]
             $row.MatchedVariants=$Matches[2]
@@ -23,7 +28,7 @@ if (Test-Path "$Output\patrick-preload.txt") {
         }
     }
     if ($report -contains 'ExitCode=0' -and [long]$row.BasePrepared -gt 0 -and $null -ne $row.Variants) {
-        $row.Preload = if ([int]$row.Skipped -or [int]$row.VariantFailures -or [int]$row.DriverFailures -or [int]$row.Deferred) { 'Partial' } else { 'Finished' }
+        $row.Preload = if ([int]$row.MeshSkipped -or [int]$row.Skipped -or [int]$row.VariantFailures -or [int]$row.DriverFailures -or [int]$row.Deferred) { 'Partial' } else { 'Finished' }
     }
 }
 if ($row.Preload -ne 'Finished') { Add-Content $status 'Check shader preload summary before comparing startup.' }
