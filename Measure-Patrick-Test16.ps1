@@ -68,6 +68,7 @@ $windows = foreach ($group in ($primary | Group-Object { [math]::Floor(($_.Time-
     $w = Measure-PatrickInterval $segment $group.Group
     $w | Add-Member NoteProperty LabelSource $(if ($scene -eq 'Opening') {'AutomaticOpening'} elseif ($scene) {'Manual'} elseif ($route) {'Schedule'} else {'None'})
     $w | Add-Member NoteProperty StartSecond $sec
+    $w | Add-Member NoteProperty FirstPresentMs $start
     if ($automatic) { $w | Add-Member NoteProperty TraceOffsetMs ([math]::Round($start)) }
     $span = $group.Group[-1].Time-$group.Group[0].Time
     $w | Add-Member NoteProperty ObservedMs ([math]::Round($span,1))

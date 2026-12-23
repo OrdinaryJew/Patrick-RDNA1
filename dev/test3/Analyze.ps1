@@ -44,7 +44,7 @@ Import-Csv "$Output/native.phases.csv" | ForEach-Object {
         $window = [pscustomobject]@{
             Stamp=$stamp; Start=$prior; End=($origin + $stamp / 1000.0); Frames=[long]$_.frames
             Main=0.0; Async=0.0; MeshCS=0.0; Raster=0.0; Compact=0.0; Prepare=0.0
-            Compute=0.0; Pass39=0.0; Pass22=0.0; Ambient=0.0; Pipelines=@{}
+            Compute=0.0; Pass39=0.0; Pass22=0.0; Ambient=0.0; Pipelines=@{}; Programs=@{}; Gaps=0.0; Draws=0.0
         }
         $windows.Add($window)
     }
@@ -53,6 +53,11 @@ Import-Csv "$Output/native.phases.csv" | ForEach-Object {
     if ($name.StartsWith('between lists:')) { return }
     if ($name.EndsWith(' (compute queue)')) { $window.Async += $ms; return }
     $window.Main += $ms
+    if ($name -eq 'between lists') { $window.Gaps += $ms }
+    if ($name.StartsWith('draws:')) { $window.Draws += $ms }
+    if ($name -match '^compute ([0-9a-fA-F]{16})( |$)') {
+        $window.Programs[$Matches[1]] += $ms
+    }
     if ($name.StartsWith('mesh compute:') -or $name.StartsWith('mesh raster:')) {
         $window.Pipelines[$name] += $ms
     }
@@ -76,22 +81,46 @@ foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory)) {
     if (!$inside.Count) { Add-Content $status "No full GPU intervals for $($part.Name)."; continue }
     $frames = ($inside | Measure-Object Frames -Sum).Sum
     $stats = [ordered]@{Windows=$inside.Count; Frames=$frames}
-    foreach ($k in 'Main','Async','MeshCS','Raster','Compact','Prepare','Compute','Pass39','Pass22','Ambient') {
+    foreach ($k in 'Main','Async','MeshCS','Raster','Compact','Prepare','Compute','Pass39','Pass22','Ambient','Gaps','Draws') {
         $sum = 0.0
         foreach ($w in $inside) { $sum += $w.$k * $w.Frames }
         $stats[$k+'Ms'] = [math]::Round($sum / $frames,4)
     }
     $stats.MeshMs = [math]::Round($stats.MeshCSMs + $stats.RasterMs + $stats.CompactMs + $stats.PrepareMs,4)
+    $stats.TimingStatus = 'Unverified'
+    if (Test-Path "$dir/workload-summary.csv") {
+        $work = Import-Csv "$dir/workload-summary.csv"
+        if ($work.DiagnosticCounters -eq 'True') {
+            $stats.TimingStatus = 'OK'
+            $stats.LostMarks = $work.gpu_marks_lost
+            $stats.CoveragePct = [math]::Round(100.0*$frames/[long]$work.NativePresents,2)
+            if ([long]$work.gpu_marks_lost -or [long]$work.gpu_stamp_alloc_failed -or
+                $stats.CoveragePct -lt 90 -or $stats.CoveragePct -gt 105 -or $work.Checks -ne 'OK') {
+                $stats.TimingStatus = 'Review'
+                Add-Content $status "Review GPU timing for $($part.Name) before comparing. See gpu-summary.csv and workload-summary.csv."
+            }
+        }
+    }
     [pscustomobject]$stats | Export-Csv "$dir/gpu-summary.csv" -NoTypeInformation
-    $inside | Select-Object Start,End,Frames,Main,Async,MeshCS,Raster,Compact,Prepare,Compute,Pass39,Pass22,Ambient |
+    $inside | Select-Object Start,End,Frames,Main,Async,MeshCS,Raster,Compact,Prepare,Compute,Pass39,Pass22,Ambient,Gaps,Draws |
         Export-Csv "$dir/gpu-windows.csv" -NoTypeInformation
+    # Rank compute programs over all in-range frames, including zero-cost windows.
+    $programs = @{}
+    foreach ($w in $inside) {
+        foreach ($key in $w.Programs.Keys) { $programs[$key] += $w.Programs[$key] * $w.Frames }
+    }
+    if ($programs.Count) {
+        $programs.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 40 |
+            ForEach-Object { [pscustomobject]@{Shader=$_.Key; MsPerFrame=[math]::Round($_.Value/$frames,5); TimingStatus=$stats.TimingStatus} } |
+            Export-Csv "$dir/compute-pipelines.csv" -NoTypeInformation
+    }
     $pipelines = @{}
     foreach ($w in $inside) {
         foreach ($key in $w.Pipelines.Keys) { $pipelines[$key] += $w.Pipelines[$key] * $w.Frames }
     }
     if ($pipelines.Count) {
         $pipelines.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 40 |
-            ForEach-Object { [pscustomobject]@{Stage=$_.Key; MsPerFrame=[math]::Round($_.Value / $frames,5)} } |
+            ForEach-Object { [pscustomobject]@{Stage=$_.Key; TimingStatus=$stats.TimingStatus; MsPerFrame=[math]::Round($_.Value / $frames,5)} } |
             Export-Csv "$dir/mesh-pipelines.csv" -NoTypeInformation
     }
 }

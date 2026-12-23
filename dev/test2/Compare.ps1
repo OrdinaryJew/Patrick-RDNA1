@@ -22,6 +22,12 @@ foreach ($run in (Get-ChildItem -LiteralPath $Folder -Directory -Filter "Patrick
             [long]$native.NativeSpanMs -lt 297000 -or [long]$native.present_nonzero_delta -ne 0 -or
             [int]$native.ProcessSamples -lt 250 -or
             [double]$summary.SampledSeconds -lt 270 -or [double]$summary.ObservedSec -lt 299)) { continue }
+        $work = $null
+        if ($Generation -eq 3 -and $meta.ReportVersion -eq '2') {
+            if (!(Test-Path "$dir/workload-summary.csv")) { continue }
+            $work = Import-Csv "$dir/workload-summary.csv"
+            if ($work.Checks -ne 'OK' -or $work.DiagnosticCounters -ne 'False' -or [long]$work.ObsKnownSamples -lt 250) { continue }
+        }
         [pscustomobject]@{
             Trial=$meta.Trial
             Scene=$Scene
@@ -44,6 +50,9 @@ foreach ($run in (Get-ChildItem -LiteralPath $Folder -Directory -Filter "Patrick
             ReusedBindingsPerFrame=$native.cross_pso_skips_per_frame
             DepthFlushesPerFrame=$native.depth_flushes_per_frame
             BarriersPerFrame=$native.mesh_scoped_barriers_per_frame
+            ItemsPerBatch=$work.ItemsPerBatch
+            RemapPct=$work.RemapPct
+            CaptureChecks=$(if ($work) { $work.Checks } else { 'Legacy' })
             Build=$meta.Native
             Segment=$part.Name
             Run=$run.Name

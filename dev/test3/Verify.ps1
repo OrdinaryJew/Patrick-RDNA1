@@ -64,6 +64,46 @@ $env:LARP_SKIP_SHADOW_MESH,$env:LARP_INDIRECT_ADAPTIVE_SPLIT,$env:PATRICK_MARKER
     if (@(& "$PSScriptRoot\Compare.ps1" -Folder $root).Count) { throw 'GPU diagnostics ranked' }
     ($meta + 'ProfileGpu=False') | Set-Content "$out\active-profile.txt"
     if (@(& "$PSScriptRoot\Compare.ps1" -Folder $root).Count -ne 1) { throw 'Complete route excluded' }
+    # Exercise the actual summary path on timestamped data. Only the
+    # later manual segment overlaps the simulated OBS launch.
+    ($meta + @('ReportVersion=2','ProfileGpu=True')) | Set-Content "$out\active-profile.txt"
+    @('PresentMonExit=0','ForcedStop=False') | Set-Content "$out\capture-status.txt"
+    @('Event,QPC,UTC','Geometry,0,1970-01-01T00:00:05Z') | Set-Content "$out\events.csv"
+    @('StartSecond,FirstPresentMs,FPS,GpuBusyPct,P99ms,Complete','0,80,12,99,112,True') | Set-Content "$part\frame-windows.csv"
+    @('elapsed_us,phase,total_ns,total_calls','1000000,mesh_batch_record,0,0','11000000,mesh_batch_record,100000000,800') |
+        Set-Content "$out\native.cpu.csv"
+    'utc_ms,pid,working_set_bytes,private_bytes,obs_open,process_cpu_ms' | Set-Content "$out\process-memory.csv"
+    1..302 | ForEach-Object { "$($_*1000),42,3145728,4194304,$([int]($_ -ge 301)),$($_*2000)" } | Add-Content "$out\process-memory.csv"
+    $baseFields = 'utc_ms,elapsed_us,surface_targets_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,mesh_batches_total,mesh_items_total,slot_conflicts_total,slot_remaps_total'
+    $extraFields = 'spare_conflict_total,limit_conflict_total,ring_full_conflict_total,batch_5_8_total,queued_direct_total,queued_indirect_total,ring_slots,batch_limit,slot_output_bytes,slot_compact_bytes,gpu_marks_lost_total'
+    $data = @(0..2999 | ForEach-Object {
+        $ms = 1000 + 100*$_
+        "$ms,$($ms*1000),4,$_,0,0,$(5*$_),$(30*$_),$(4*$_),$_"
+    })
+    "$baseFields,$extraFields" | Set-Content "$out\native.csv"
+    $data | ForEach-Object {
+        $i = [int]$_.Split(',')[3]
+        "$_,$i,0,$(3*$i),$(5*$i),$(10*$i),$(20*$i),8,64,4194304,1048576,$i"
+    } | Add-Content "$out\native.csv"
+    & "$PSScriptRoot\Analyze.ps1" -Output $out
+    $pressure = Import-Csv "$part\workload-summary.csv"
+    if ($pressure.FillPct -ne '75' -or $pressure.SpareRemapPct -ne '100' -or $pressure.RemapPct -ne '25' -or
+        $pressure.ConflictResidual -ne '0' -or $pressure.BatchResidual -ne '0' -or $pressure.ItemResidual -ne '0' -or
+        $pressure.ObsOpenSamples -ne '0' -or $pressure.MeanCpuCores -ne '2') { throw "Ring or recorder accounting $pressure" }
+    if ((Import-Csv "$part\gpu-summary.csv").TimingStatus -ne 'Review') { throw 'Missing timestamps accepted' }
+    if ((Import-Csv "$part\compute-pipelines.csv").MsPerFrame -ne '3') { throw 'Compute program timing' }
+    if ((Import-Csv "$part\cpu-phases.csv").CpuMsPerFrame -ne '1') { throw 'CPU sample weighting' }
+    $windows = @(Import-Csv "$part\workload-windows.csv")
+    if ($windows.Count -ne 30 -or $windows[0].PresentFPS -ne '12' -or $windows[0].FromUtcMs -ne '1100') { throw 'Window alignment' }
+    if (@(Import-Csv "$part\marker-workload.csv").Count -ne 2) { throw 'Geometry marker context missing' }
+    ($meta + @('ReportVersion=2','ProfileGpu=False')) | Set-Content "$out\active-profile.txt"
+    (@($baseFields) + $data) | Set-Content "$out\native.csv"
+    & "$PSScriptRoot\Analyze.ps1" -Output $out
+    if (@(& "$PSScriptRoot\Compare.ps1" -Folder $root).Count -ne 1) { throw 'OBS after segment affected score' }
+    '150000,42,3145728,4194304,1,300000' | Add-Content "$out\process-memory.csv"
+    & "$PSScriptRoot\Analyze.ps1" -Output $out
+    if (@(& "$PSScriptRoot\Compare.ps1" -Folder $root).Count) { throw 'OBS during segment admitted' }
+    ($meta + 'ProfileGpu=False') | Set-Content "$out\active-profile.txt"
     (Get-Content "$out\resolution.csv") -replace '1280x720','1109x624' | Set-Content "$out\resolution.csv"
     if (@(& "$PSScriptRoot\Compare.ps1" -Folder $root).Count) { throw 'Wrong FSR size ranked' }
 } finally {

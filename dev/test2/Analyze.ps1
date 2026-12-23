@@ -34,6 +34,12 @@ if (Test-Path "$Output/process-memory.csv") { $memory = @(Import-Csv "$Output/pr
 if (!$memory.Count) { Add-Content $status 'No process memory samples. RAM is unknown.' }
 $frames = @()
 if (Test-Path "$Output/native.csv") { $frames = @(Import-Csv "$Output/native.csv") }
+$cpuRows = @()
+$markers = @()
+if ($profile.Generation -eq '3') {
+    if (Test-Path "$Output/native.cpu.csv") { $cpuRows = @(Import-Csv "$Output/native.cpu.csv") }
+    if (Test-Path "$Output/events.csv") { $markers = @(Import-Csv "$Output/events.csv") }
+}
 foreach ($segment in (Get-ChildItem $Output -Directory)) {
     $clockFile = Join-Path $segment.FullName 'capture-clock.txt'
     if (!(Test-Path $clockFile)) { continue }
@@ -64,6 +70,9 @@ foreach ($segment in (Get-ChildItem $Output -Directory)) {
         }
     }
     [pscustomobject]$row | Export-Csv (Join-Path $segment.FullName 'native-summary.csv') -NoTypeInformation
+    if ($profile.Generation -eq '3') {
+        & "$PSScriptRoot\..\test3\Workload.ps1" -Dir $segment.FullName -Start $start -Frames $native -Ram $ram -Cpu $cpuRows -Events $markers -Trial $profile.Trial -Profiled ($profile.ProfileGpu -eq 'True') -Version2 ($profile.ReportVersion -eq '2')
+    }
 }
 $trace = Join-Path $Output 'native.bindings.csv'
 if (!(Test-Path $trace)) {
