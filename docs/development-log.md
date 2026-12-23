@@ -592,3 +592,35 @@ The next milestones are 66.67 ms per rendered frame for 15 FPS and 50 ms for 20 
 The Windows native suite recorded 3,438 passed, zero failed and 79 ignored. Hardware performance, artifact-free rendering, focus behavior and actual shader coverage on the game files remain to be verified.
 
 All nine [Windows harness jobs](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51321438035) passed after correcting a PowerShell 5.1 sampler parsing error. They exercised shader compilation, launcher and worker builds, staged runtime verification, the PresentMon download, three-profile queue, isolated save copies, fresh shader directories and synthetic time alignment. The launch fixture uses a mock game boundary. It cannot confirm driver behavior or the optional Windows counter providers on the target PC.
+
+### Test 8 results
+
+RX 5500 XT 8 GB, native 1920×1080. One profiled, five-minute manual drive per setting on December 23, 2026. OBS was closed for the measured drives. These exclude automatic startup. The separate recording helped check vegetation, traffic, water and bridge views. It does not contribute frames to the table.
+
+| Profile | Average FPS | 1% low FPS | Slowest 30 s FPS | Minimum local margin, MiB | Peak working set, MiB | Compute, ms | Mesh, ms | Pending mesh events |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| PatrickCore | 11.03 | 8.52 | 10.23 | +77 | 13,656 | 40.23 | 28.20 | 135 |
+| PatrickLean | 11.12 | 7.89 | 10.03 | +138 | 13,167 | 40.25 | 27.39 | 130 |
+| PatrickTune | 11.15 | 7.91 | 10.20 | −150 | 13,600 | 40.13 | 26.98 | 290 |
+
+None of the 90 complete ten-second windows reached 15 FPS. None held a 1,024 MiB margin throughout. Tune exceeded the local budget. A 0.12 FPS spread across different drives is too small to pick a speed winner. Keep Core's rendering settings. At about 90 ms per frame we need to recover roughly 23–24 ms for 15 FPS and 40 ms for 20 FPS.
+
+- GPU busy averaged close to 99%. In the slowest third of windows, combined mesh compute, indexing and raster timing rose about 7–9 ms over the fastest third. General compute changed by about 0.6–1.9 ms. CPU mesh recording rose from roughly 29–33 ms to 42–43 ms per present. CPU time overlaps GPU work and some timings nest inside others.
+- The 39f0 lighting program measured 7.22–7.30 ms. Three other programs, 8bbc, df11 and 2dc3, took about 2.7, 1.5 and 1.3 ms. Two had no direct calls in the counters. Track indirect work before interpreting those zeroes.
+- The shader scan reported 25,758 of 26,766 prepared, 1,008 skips, 1,013 variant failures and no driver failures. No shader misses were reported in the startup, world or manual windows. Lean still recorded 38 manual shader errors. Check failures and pipeline readiness separately. Of 103 distinct pending mesh identifiers, 58 recurred on at least two drives, including 31 across all three. These are potential visual gaps. Their timing does not explain the sustained slowdown.
+- The reserve frequently reached its 1,024 MiB ceiling. That ceiling controls streaming admission. It does not guarantee a corresponding amount of free VRAM.
+
+Across 169 complete GPU intervals, comparing the most and least expensive thirds separately per drive, the largest recurring increases included 39f0 (+0.68–0.77 ms), mesh compute ff2a (+0.39–0.49 ms) and mesh raster 0a2e (+0.37–0.43 ms). The three Boost targets together cost about 5.5 ms on average. Compaction and ambient resolve together accounted for about another 4.7–4.8 ms. Even eliminating these costs entirely would leave a substantial gap. GPU timing coverage was 97.15–99.13%, with zero lost marks. All three timing reports request review due to mesh submission warnings.
+
+## Test 9
+
+[Windows guide](../dev/test9/README.md) · [Native build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51343937289) · [Build identity](../dev/test9/build.json)
+
+All three profiles retain the native scale, focus workaround, lighting, shadows and scratch capacity. Test 9 hardware results are pending.
+
+- **Patrick Mesh** uses a bounded CPU index count for eligible ordered direct draws, avoiding indirect draw execution when the exact count is already known. PatrickTile tests one 128-thread group for both halves of an eligible 256-face meshlet. The two halves share vertex validation. Check paired coverage, triangle order, clipping and fallback behavior.
+- **Patrick Render** shares a 10×10 patch of reconstructed positions for an 8×8 tile, including the border. This reduces 320 source-level position evaluations to 100 on a full tile. It keeps the ambient occlusion samples and four probe taps, discards invalid neighbors individually and retains the earlier resolve if compilation fails. PatrickBoost changes compiler policy for 8bbc, df11 and 2dc3 only, relative to PatrickFlow.
+- **Patrick Pipeline** adds 58 route identities to the local history used for priority decisions. The runtime still has to find or create each matching state. No driver binaries are imported. The memory controller can withhold up to the smaller of a quarter of the current budget and 1,664 MiB from streaming. Watch texture arrival, residency churn and hitches as well as the minimum margin.
+- **Diagnostics** track direct draw avoidance, paired dispatch coverage, pipeline demand, queue depth, indirect work and reserve changes. Compare CPU phase deltas and GPU timing in the same windows, then repeat the most promising drive without detailed profiling. The console uses one padded progress row while the worker logs separately.
+
+The Windows x64 native build passed 3,443 tests with zero failures and 79 ignored. The [candidate](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51343937289) is pinned by source commit, archive SHA-256 and executable SHA-256. GitHub lists January 22, 2027 as the artifact expiration date. Separate CPU reference comparisons covered 625,664 face outputs, 100,000 bounded draw counts and 320 tile coordinate accesses. These checks do not validate the AMD driver, actual image quality or sustained frame rates.
