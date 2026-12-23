@@ -1,0 +1,365 @@
+diff --git a/crates/larp-gpu/src/ambient.rs b/crates/larp-gpu/src/ambient.rs
+index 938322e..35db6b9 100644
+--- a/crates/larp-gpu/src/ambient.rs
++++ b/crates/larp-gpu/src/ambient.rs
+@@ -1493,6 +1493,12 @@ void raise(uint3 at : SV_DispatchThreadID) {
+     // four is dithered a little.
+     uint2 grid = ready_grid();
+     float2 g = (float2(p) + 0.5) / size * float2(grid) - 0.5 + (noise - 0.5) * 0.5;
++#ifdef PATRICK_RENDER
++    // Remove stochastic tap motion near silhouettes. Preserve the normal
++    // and history paths, and keep the four-neighbour gather.
++    g = (float2(p) + 0.5) / size * float2(grid) - 0.5;
++    float invZ = rcp(max(c.z, 1e-6));
++#endif
+     int2 g0 = int2(floor(g));
+     float2 f = g - float2(g0);
+     float4 sr = 0, sg = 0, sb = 0;
+@@ -1507,7 +1513,14 @@ void raise(uint3 at : SV_DispatchThreadID) {
+         float z = seen(int2((float2(q) + 0.5) * size / float2(grid)), size).z;
+ #endif
+         float2 b = float2(k & 1 ? f.x : 1 - f.x, k >> 1 ? f.y : 1 - f.y);
++#ifdef PATRICK_RENDER
++        if (isnan(z) || isinf(z) || z <= 0.0) continue;
++        float dz = abs(z - c.z) * invZ;
++        // Suppress light bleeding across foreground depth discontinuities.
++        float w = (b.x * b.y + 1e-3) * rcp(0.02 + dz * (1.0 + min(dz * 8.0, 4.0)));
++#else
+         float w = (b.x * b.y + 1e-3) / (0.02 + abs(z - c.z) / c.z);
++#endif
+         uint at0 = (q.y * grid.x + q.x) * 3;
+         sr += w * points[at0];
+         sg += w * points[at0 + 1];
+@@ -1520,6 +1533,9 @@ void raise(uint3 at : SV_DispatchThreadID) {
+         }
+         sum += w;
+     }
++#ifdef PATRICK_RENDER
++    if (sum <= 1e-6 || !finite4(sr) || !finite4(sg) || !finite4(sb)) return;
++#endif
+     float3 total_light = float3(sr.w, sg.w, sb.w) / sum;
+     found = total_light + 1.2 * float3(dot(sr.xyz, n), dot(sg.xyz, n), dot(sb.xyz, n)) / sum;
+     found = clamp(found, 0.2 * total_light, 2.5 * total_light);
+@@ -1704,7 +1720,7 @@ fn turn_hold_enabled() -> bool {
+ fn make(device: &ID3D12Device, buffer: impl Fn(u64) -> Option<ID3D12Resource>) -> windows::core::Result<Pass> {
+     let mut root: Option<ID3D12RootSignature> = None;
+     let turn_hold_def = if turn_hold_enabled() { "#define TURN_HOLD\n" } else { "" };
+-    let stable = if crate::benchmark::experiment("Steady") { "#define PATRICK_STEADY 1\n" } else if crate::benchmark::experiment("Room") { "#define PATRICK_ROOM 1\n" } else if crate::benchmark::experiment("Light") { "#define PATRICK_LIGHT 1\n" } else { "" };
++    let stable = if crate::benchmark::experiment("PatrickRender") { "#define PATRICK_RENDER 1\n#define PATRICK_STEADY 1\n" } else if crate::benchmark::experiment("Steady") { "#define PATRICK_STEADY 1\n" } else if crate::benchmark::experiment("Room") { "#define PATRICK_ROOM 1\n" } else if crate::benchmark::experiment("Light") { "#define PATRICK_LIGHT 1\n" } else { "" };
+     let mut pipeline = |part: &str, entry| -> windows::core::Result<ID3D12PipelineState> {
+         let code = crate::host::compile(
+             &format!("#define {part}\n{stable}{turn_hold_def}#define HOLD {:?}\n#define FLOOR {:?}\n{SOURCE}", hold(), floor_level()),
+@@ -2480,6 +2496,7 @@ mod tests {
+     #[test]
+     fn the_passes_compile() {
+         let passes = [
++            ("RAISE\n#define PROBE_Z_CACHE\n#define FAST_RESOLVE\n#define PATRICK_STEADY\n#define PATRICK_RENDER", s!("raise")),
+             ("KEEP", s!("keep")),
+             ("KEEP", s!("mean")),
+             ("PLACE", s!("place")),
+diff --git a/crates/larp-gpu/src/benchmark.rs b/crates/larp-gpu/src/benchmark.rs
+index fc5b5b6..fa9f47f 100644
+--- a/crates/larp-gpu/src/benchmark.rs
++++ b/crates/larp-gpu/src/benchmark.rs
+@@ -14,6 +14,10 @@ pub(crate) fn probe(slot: usize, count: u64) {
+ }
+ 
+ fn enabled(mode: &str, name: &str) -> bool {
++    if matches!(mode, "NativeControl" | "PatrickMesh" | "PatrickRender") {
++        return name == mode || name == "Test7" ||
++            (name == "Mesh7" && mode != "NativeControl") || enabled("Continuity", name);
++    }
+     if matches!(mode, "Continuity" | "Geometry" | "Performance") {
+         return name == mode || name == "Test6" ||
+             (name == "Repair" && mode != "Continuity") || enabled("Combined", name);
+@@ -363,6 +367,16 @@ pub(crate) fn record(
+         }
+         let utc = std::time::SystemTime::now()
+             .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
++        if sample && experiment("Test7") {
++            if let Some(path) = std::env::var_os("PATRICK_SEGMENTS") {
++                if let Ok(markers) = std::fs::read_to_string(path) {
++                    if let Some(id) = markers.lines().rev().find(|s| s.starts_with("Start,Manual"))
++                        .and_then(|s| s.split(',').nth(2)).and_then(|s| s.parse::<u64>().ok()) {
++                        SEGMENT.store(id, Relaxed);
++                    }
++                }
++            }
++        }
+         if sample && (experiment("Inspect") || experiment("Surface")) {
+             checkpoint(utc);
+         }
+@@ -544,3 +558,18 @@ fn late_markers_preserve_both_sides_without_duplicates() {
+     assert_eq!(h.collect(305_000), vec!["later"]);
+     assert!(h.collect(305_000).is_empty());
+ }
++
++static SEGMENT: AtomicU64 = AtomicU64::new(0);
++pub(crate) fn segment() -> u64 { SEGMENT.load(Relaxed) }
++
++#[test]
++fn patrick_native_modes() {
++    for trial in ["NativeControl", "PatrickMesh", "PatrickRender"] {
++        for inherited in ["Test7", "Test6", "Combined", "Fusion", "Steady", "Atlas"] {
++            assert!(enabled(trial, inherited));
++        }
++        assert!(!enabled(trial, "Repair"));
++        assert!(!enabled(trial, "Performance"));
++        assert_eq!(enabled(trial, "Mesh7"), trial != "NativeControl");
++    }
++}
+diff --git a/crates/larp-gpu/src/cardmem.rs b/crates/larp-gpu/src/cardmem.rs
+index da952a5..45dcfbc 100644
+--- a/crates/larp-gpu/src/cardmem.rs
++++ b/crates/larp-gpu/src/cardmem.rs
+@@ -280,6 +280,11 @@ impl Headroom {
+         self.burst = (self.burst * 7 / 8).max(loss);
+         let predicted = room - self.burst as i64;
+         let (goal, maximum) = if final_rc { (1024, 1024) } else if release { (768, 768) } else { (288, 384) };
++        // Increase the lead before pressure, without increasing the existing
++        // cap on stream eviction or using the adapter size as a budget.
++        let goal = if final_rc && crate::benchmark::experiment("PatrickRender") {
++            ((f.budget >> 20) as i64 / 4).clamp(1024, 2048)
++        } else { goal };
+         let desired = (goal - predicted).clamp(0, maximum) as u64;
+         if desired > self.reserve {
+             self.reserve = desired.min(self.reserve + if final_rc && predicted < 256 { 128 } else if predicted < 0 { 128 } else if release { 64 } else { 32 });
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 5f9f3ba..4561e1e 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -6430,7 +6430,7 @@ impl State {
+     }
+ 
+     pub(crate) fn set_pipeline(&mut self, pipeline: This) {
+-        if self.pipeline != pipeline as usize && crate::benchmark::experiment("Repair") {
++        if self.pipeline != pipeline as usize && (crate::benchmark::experiment("Repair") || crate::benchmark::experiment("Mesh7")) {
+             crate::pipeline::begin_mesh_bind(pipeline);
+         }
+         self.pipeline = pipeline as usize;
+@@ -9131,6 +9131,18 @@ impl State {
+         if tracked { crate::cardzones::tracked_dispatch(list, Some([x, y, z]), 0); }
+         if let Some(s) = p.stages.first() {
+             let groups = (x as u64 * y as u64).saturating_mul(z as u64);
++            if crate::benchmark::experiment("Test7") && crate::cardzones::times() {
++                type Shapes = (u64, std::collections::HashSet<(String, u32, u32, u32)>);
++                static SHAPES: std::sync::OnceLock<std::sync::Mutex<Shapes>> = std::sync::OnceLock::new();
++                let segment = crate::benchmark::segment();
++                if let Ok(mut shapes) = SHAPES.get_or_init(Default::default).try_lock() {
++                    if shapes.0 != segment { shapes.0 = segment; shapes.1.clear(); }
++                    if shapes.1.len() < 512 && shapes.1.insert((s.shader.hash.to_string(), x, y, z)) {
++                        drop(shapes);
++                        tracing::info!(segment, shader = %s.shader.hash, x, y, z, "Patrick dispatch shape");
++                    }
++                }
++            }
+             let extra = match s.shader.hash.as_str() {
+                 "39f0e9aeb156a61c" => Some(104),
+                 "22f4971293b8fdcc" => Some(105),
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 166588a..663cb0b 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -1849,6 +1849,82 @@ void main(uint3 gtid : SV_DispatchThreadID, uint tid : SV_GroupIndex) {
+ }
+ "#;
+ 
++// Patrick Mesh. Preserve the ordered draw ABI, sentinel zero and all
++// primitive slots. Use a single position validation per vertex on tiles
++// contained in one meshlet. Irregular tiles have no shared-memory fence.
++const PATRICK_MESH: &str = r#"
++cbuffer Layout : register(b0) {
++    uint faces, bytesPerMesh, capacity, vertices, strideBytes, posOffset, directCount;
++};
++ByteAddressBuffer sourceMesh : register(t0);
++RWByteAddressBuffer indices : register(u0);
++groupshared uint valid[256];
++
++uint positionOK(uint addr) {
++    uint4 bits = sourceMesh.Load4(addr);
++    return all((bits & 0x7f800000u) != 0x7f800000u) ? 1u : 0u;
++}
++[numthreads(128,1,1)]
++void main(uint3 globalID : SV_DispatchThreadID, uint lane : SV_GroupIndex) {
++    uint face = globalID.x;
++    uint count = directCount ? directCount : indices.Load(20);
++    uint bound = faces ? min(count, capacity / 3u) : 0u;
++    if (face == 0u) {
++        if (directCount) {
++            indices.Store4(0u, uint4(bound * 3u,1u,0u,0u));
++            indices.Store3(16u,uint3(0u,count,0u));
++        } else indices.Store(0u,bound * 3u);
++    }
++    // Padded dispatch groups must not access position storage.
++    // Do not branch around a group fence on data from a UAV.
++    uint m, localFace;
++    if (faces == 128u) { m = face >> 7; localFace = lane; }
++    else if (faces == 256u) { m = face >> 8; localFace = face & 255u; }
++    else {
++        switch (faces) {
++            case 96u: m = face / 96u; break;
++            case 126u: m = face / 126u; break;
++            case 192u: m = face / 192u; break;
++            case 252u: m = face / 252u; break;
++            default: m = face / max(1u, faces); break;
++        }
++        localFace = face - m * faces;
++    }
++    uint baseAddr = m * bytesPerMesh;
++    uint pos = baseAddr + posOffset;
++    bool tiled = (faces == 128u || faces == 256u) && vertices <= 256u && strideBytes != 0u;
++    if (tiled) {
++        bool liveTile = (face - lane) < bound;
++        if (liveTile && lane < vertices) valid[lane] = positionOK(pos + lane * strideBytes);
++        if (liveTile && lane + 128u < vertices) valid[lane + 128u] = positionOK(pos + (lane + 128u) * strideBytes);
++        GroupMemoryBarrierWithGroupSync();
++    }
++    if (face >= bound) return;
++    uint packed = sourceMesh.Load(baseAddr + localFace * 4u);
++    uint3 v = uint3(packed, packed >> 10u, packed >> 20u) & 511u;
++    uint3 outIds = uint3(0,0,0);
++    [branch] if ((packed & 0x80000000u) == 0u && all(v < vertices)) {
++        uint ok = 1u;
++        [branch] if (tiled) ok = valid[v.x] & valid[v.y] & valid[v.z];
++        else if (strideBytes) {
++            uint3 a = pos + v * strideBytes;
++            ok = positionOK(a.x) & positionOK(a.y) & positionOK(a.z);
++        }
++        if (ok) outIds = m * vertices + 1u + v;
++    }
++    indices.Store3(32u + face * 12u, outIds);
++}
++"#;
++
++#[test]
++fn patrick_mesh_compiles() {
++    let source = PATRICK_MESH;
++    let mut code = None;
++    // SAFETY: source is immutable and alive throughout compilation.
++    unsafe { D3DCompile(source.as_ptr().cast(), source.len(), s!("patrick_mesh"), None, None,
++        s!("main"), s!("cs_5_1"), 0, 0, &mut code, None).unwrap(); }
++}
++
+ const ORDERED_INDEX_SOURCE: &str = r#"
+ cbuffer OrderedIndexArgs : register(b0) {
+     uint max_primitives;
+@@ -2197,7 +2273,13 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+         };
+         // T5 shared validation paid a workgroup barrier even on unsupported
+         // layouts. Performance validates only live triangles in registers.
+-        let pipeline = if crate::benchmark::experiment("Performance") {
++        let pipeline = if crate::benchmark::experiment("Mesh7") {
++            create_compact_pipeline(&h.device, PATRICK_MESH, 7).or_else(|| {
++                crate::benchmark::probe(114, 1);
++                tracing::warn!("Patrick Mesh unavailable, using shared validation");
++                create_compact_pipeline(&h.device, &format!("#define PATRICK_SHARED 1\n{source}"), 7)
++            })
++        } else if crate::benchmark::experiment("Performance") {
+             create_compact_pipeline(&h.device, &format!("#define PATRICK_SCALAR 1\n{source}"), 7)
+                 .or_else(|| {
+                     crate::benchmark::probe(114, 1);
+diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
+index 87d595e..cbf7ffc 100644
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -704,6 +704,8 @@ impl Pending {
+     }
+ 
+     fn make_with(&self, make: impl FnOnce(&Self)) {
++        let trace = crate::benchmark::experiment("Test7") && self.shaders.iter().any(|s| s.stage == "mesh");
++        if trace { mesh_event(self, "begin"); }
+         // OnceLock leaves an interrupted translation uninitialized. Publish
+         // a terminal result for this PSO only. Preserve any existing answer.
+         if let Err(panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| make(self))) {
+@@ -727,6 +729,9 @@ impl Pending {
+                 "host pipeline: compilation panicked, marking this pipeline failed"
+             );
+         }
++        if trace && let Some(result) = self.made.get() {
++            mesh_event(self, if result.is_some() { "complete" } else { "failed" });
++        }
+     }
+ 
+     /// Whether it is a compute pipeline.
+@@ -988,7 +993,15 @@ pub(crate) fn peek(p: &Arc<Pending>) -> Option<&HostPipeline> {
+ pub(super) fn hint_mesh(p: &Arc<Pending>) {
+     if p.made.get().is_some() || p.asked.load(Ordering::Relaxed) != u64::MAX
+         || !p.shaders.iter().any(|s| s.stage == "mesh") || !workers() { return; }
+-    if queue(p) { crate::benchmark::probe(125, 1); }
++    // A live bind is much stronger evidence than a speculative preload.
++    // Promote via the regular demand queue. No inline build or worker spin.
++    if crate::benchmark::experiment("Mesh7") {
++        if p.queue_state.load(Ordering::Relaxed) < REQUESTED {
++            mesh_event(p, "bind");
++            start(p, REQUESTED);
++            crate::benchmark::probe(125, 1);
++        }
++    } else if queue(p) { crate::benchmark::probe(125, 1); }
+ }
+ 
+ fn claim_poll(last: &AtomicU64, frame: u64) -> bool {
+@@ -1006,6 +1019,27 @@ fn mesh_repair_budget_is_shared_across_draws() {
+     assert!(!claim_poll(&last, 1));
+ }
+ 
++// Give each phase a separate key budget. Startup cannot consume a drive's
++// allocation. Never perform logging while holding the worker queue mutex.
++fn mesh_event(p: &Pending, phase: &'static str) {
++    type Events = (u64, std::collections::HashMap<&'static str, HashSet<String>>);
++    static EVENTS: OnceLock<Mutex<Events>> = OnceLock::new();
++    let Ok(mut events) = EVENTS.get_or_init(Default::default).try_lock() else { return };
++    let segment = crate::benchmark::segment();
++    if events.0 != segment {
++        events.0 = segment;
++        events.1.clear();
++    }
++    let keys = events.1.entry(phase).or_default();
++    let cap = if segment == 0 { 256 } else { 2048 };
++    if keys.len() >= cap || keys.contains(p.key()) { return; }
++    keys.insert(p.key().to_owned());
++    drop(events);
++    let us = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
++        .unwrap_or_default().as_micros() as u64;
++    tracing::info!(segment, us, phase, key = %p.key(), "Patrick pipeline");
++}
++
+ // Called after ready() requested the worker. Never retry terminal failures,
+ // compile inline, or bind a pipeline with a different layout.
+ pub(super) fn recover_mesh(p: &Arc<Pending>) -> Option<&HostPipeline> {
+@@ -1027,6 +1061,7 @@ pub(super) fn recover_mesh(p: &Arc<Pending>) -> Option<&HostPipeline> {
+             pending
+         }
+     };
++    if experiment("Test7") { mesh_event(p, state); }
+     let repair = experiment("Repair");
+     if repair && state == "making" && claim_poll(&LAST, frame) {
+         let started = Instant::now();
+@@ -1035,7 +1070,7 @@ pub(super) fn recover_mesh(p: &Arc<Pending>) -> Option<&HostPipeline> {
+         }
+         probe(121, started.elapsed().as_micros() as u64);
+     }
+-    let result = if repair { peek(p) } else { None };
++    let result = if repair || experiment("Mesh7") { peek(p) } else { None };
+     if result.is_some() { probe(120, 1); }
+     let first = SEEN.get_or_init(Default::default).try_lock().is_ok_and(|mut seen| {
+         seen.len() < 128 && seen.insert((p.key().to_owned(), state))
+@@ -1066,6 +1101,9 @@ fn ready_at(p: &Arc<Pending>, frame: u64) -> Option<&HostPipeline> {
+         return made.as_ref();
+     }
+     let made = first_ready(p, frame)?;
++    if crate::benchmark::experiment("Test7") && made.is_some() && p.shaders.iter().any(|s| s.stage == "mesh") {
++        mesh_event(p, "ready_at_use");
++    }
+     // SAFETY: only shared() enables this shortcut. SHARED keeps the Arc
+     // permanently and only retained, terminal results enter made.
+     unsafe { p.drawn.publish(made) };
+@@ -1828,6 +1866,9 @@ fn queue(p: &Arc<Pending>) -> bool {
+     }) {
+         return false;
+     }
++    if crate::benchmark::experiment("Test7") && p.shaders.iter().any(|s| s.stage == "mesh") {
++        mesh_event(p, "preload");
++    }
+     start(p, QUEUED);
+     true
+ }
