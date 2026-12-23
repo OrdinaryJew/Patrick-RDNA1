@@ -126,6 +126,9 @@ foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory)) {
     [pscustomobject]$stats | Export-Csv "$dir/gpu-summary.csv" -NoTypeInformation
     $inside | Select-Object Start,End,Frames,Main,Async,MeshCS,Raster,Compact,Prepare,Compute,Pass39,Pass22,Ambient,Gaps,Draws |
         Export-Csv "$dir/gpu-windows.csv" -NoTypeInformation
+    if ($profileData.Generation -eq '9') {
+        & "$PSScriptRoot/../test9/Hotspots.ps1" -Intervals $inside -Folder $dir -TimingStatus $stats.TimingStatus
+    }
     # Rank compute programs over all in-range frames, including zero-cost windows.
     $programs = @{}
     foreach ($w in $inside) {

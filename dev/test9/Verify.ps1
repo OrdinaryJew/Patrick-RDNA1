@@ -62,3 +62,12 @@ $start=[DateTimeOffset]::Parse('2026-01-01T00:00:00Z').ToUnixTimeMilliseconds()
 $t=Import-Csv "$dir\bottleneck-windows.csv"
 if ($t.Cpu_mesh_batch_record_ms -ne 35 -or $t.Cpu_mesh_batch_record_calls -ne 420 -or
     $t.PeakWorkingSetBytes -ne 1024 -or $t.PeakPrivateBytes -or $t.indirect_compute_calls_delta -ne 400) { throw "CPU time alignment failed $t" }
+$intervals=foreach ($i in 1..6) {
+    $p=@{}
+    if ($i -eq 6) { $p['mesh raster: fixture']=4.0 }
+    [pscustomobject]@{Main=$i; Frames=$i; Pipelines=$p; Programs=@{constant=1.0}}
+}
+& "$PSScriptRoot\Hotspots.ps1" -Intervals $intervals -Folder $dir -TimingStatus Review
+$hot=Import-Csv "$dir\gpu-hotspots.csv"
+if ($hot.Count -ne 2 -or $hot[0].Program -ne 'mesh raster: fixture' -or [double]$hot[0].SlowMinusFastMs -ne 2.18182 -or
+    $hot[0].FastIntervals -ne 0 -or $hot[1].SlowMinusFastMs -ne 0) { throw 'GPU interval weighting failed' }
