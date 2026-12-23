@@ -54,17 +54,17 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
     & "$PSScriptRoot\History.ps1" -Runtime $runtime -Cache $cache
     if (@(Get-Content "$cache\patrick-variants.csv").Count -ne 2) { throw 'Variant history failed' }
     Copy-Item "$cache\patrick-preload.txt" "$runtime\logs"
-    @('checkpoint="startup" shader_hits=24 shader_mis','ses=102 loaded_with_blob=900 made_without=17') | Set-Content "$runtime\logs\larp-demo.log"
+    @('checkpoint="startup" shader_hits=24 shader_mis','ses=102 loaded_with_blob=900 made_without=17','2026-12-23T01:28:38.88Z startup queue drained, switching to steady workers made=95207 skipped_with_blob=82330 preload_ram_skipped=0','2026-12-23T01:28:39.12Z hello') | Set-Content "$runtime\logs\larp-demo.log"
     & "$PSScriptRoot\Audit.ps1" -Output "$runtime\logs"
     $r = Import-Csv "$runtime\logs\shader-summary.csv"
-    if ($r.Preload -ne 'Finished' -or $r.Repeated -ne '1' -or $r.Invalid -ne '2' -or $r.Startup_shader_misses -ne '102') { throw "Shader report failed $r" }
+    if ($r.Preload -ne 'Finished' -or $r.Repeated -ne '1' -or $r.Invalid -ne '2' -or $r.Startup_shader_misses -ne '102' -or $r.Queue_preload_ram_skipped -ne '0') { throw "Shader report failed $r" }
     if (@(Get-TestCaches 4).Count -ne 2) { throw 'Cache isolation failed' }
     # Verify the same schema under both capture modes. An unprofiled T4
     # retains the counters, unlike an unprofiled T3.
     $out = "$root\Patrick 1.0.2 T4 - Fusion - Driving - fixture"
     $part = "$out\Manual01-1"
     [void][IO.Directory]::CreateDirectory($part)
-    $pin = [pscustomobject]@{commit="mock"}
+    $pin = Get-Content "$PSScriptRoot\build.json" -Raw | ConvertFrom-Json
     $meta = @('Generation=4','Trial=Fusion','Scene=Driving',"Native=$($pin.commit)",'ReportVersion=2','TraceBindings=False','CoarseGpu=False')
     "title's own renders at 1280x720 of a 1920x1080 output" | Set-Content "$out\larp-fixture.log"
     @('CaptureStartUTC=1970-01-01T00:00:01Z','CaptureEndUTC=1970-01-01T00:05:01Z','RequestedSeconds=300','Scene=Manual01') | Set-Content "$part\capture-clock.txt"
@@ -81,9 +81,9 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
         & "$PSScriptRoot\..\test3\Analyze.ps1" -Output $out
         $w = Import-Csv "$part\workload-summary.csv"
         if ($w.Checks -ne 'OK' -or $w.gfx_views_saved_per_frame -ne '2' -or $w.shader_misses -ne '299') { throw "T4 counter accounting $w" }
-        $result = @(& "$PSScriptRoot\..\test3\Compare.ps1" -Generation 4 -Folder $root -ProfileGpu:$profiled)
+        $result = @(& "$PSScriptRoot\Compare.ps1" -Folder $root -Clean:(!$profiled))
         if ($result.Count -ne 1 -or $result[0].Trial -ne 'Fusion') { throw "Missing T4 segment $profiled" }
-        if (@(& "$PSScriptRoot\..\test3\Compare.ps1" -Generation 4 -Folder $root -ProfileGpu:(!$profiled)).Count) { throw 'Cross-mode result' }
+        if (@(& "$PSScriptRoot\Compare.ps1" -Folder $root -Clean:$profiled).Count) { throw 'Cross-mode result' }
     }
 } finally {
     $env:LOCALAPPDATA = $original

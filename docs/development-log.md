@@ -441,3 +441,17 @@ Decide the next runtime changes from matched evidence.
 4. Repeat a mission after the targeted trials to cover camera cuts, indoor transitions, combat, traffic and streaming. Treat recorded missions as visual evidence and keep them separate from the clean driving comparison.
 
 The [Windows profiling build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51229739045) passed 3,422 native tests with 79 ignored. The new pressure test distinguishes full rings from conflicts with spare slots. Hardware measurements are still pending.
+
+## Test 4
+
+The Test 3 Anchor manual drive averaged 12.57 FPS with an 11.53 FPS worst sustained 30 seconds, 98.66% GPU busy, 6,248 MiB peak local usage, 751 MiB minimum local margin and 12.72 GiB peak working set. The 24,024,726 mesh items across 3,259,490 batches averaged 7.37 items per batch. The 3,068,059 slot conflicts include hard capacity limits. Only conflicts with spare slots are candidates for remapping. No paired Test 3 Batch capture was available to establish a gain.
+
+The two available Anchor startup checkpoints differed substantially. One recorded 3,085 translation misses and 58,346 pipeline creations without a driver blob. The other reported 7,906 translation misses, 939 creations without a blob, 11,684 quad-mask pipeline variants and zero queued creations lacking a stored shader. These counts describe different operations and can overlap. Neither establishes 24,000 absent shader files.
+
+The old prepare command used the translation-only default and omitted the gameplay console selection. All prerelease test runners now pass the selected console and request full preparation. Each generation supports -PreloadAll with sequential progress. Test 4 also prepares eligible pixel quad-mask translations and maintains per-build, per-trial hash lists for variants encountered during play. It preserves driver policy, unsupported hardware exclusions and crash deferrals. Some actual pipeline combinations still require a gameplay launch.
+
+[Replay and Fusion](../dev/test4/README.md) compare one instrumented build. Both retain the earlier RAM limits, 1080p output and triangle order. Both guard zero layouts and clamp the triangle count before multiplying. Fusion combines the Batch, Steady and Cascade paths. It specializes non-power-of-two mesh layouts of 96, 126, 192 and 252 primitives with a general fallback. It reuses unchanged graphics arguments only across compatible roots and stage layouts, rejects overlapping parameters and rebinds mesh output. The new probes track argument writes saved, layout rejections, transitions, UAV barriers, descriptor range and heap errors, shader variants, store failures and cache use. A request past the descriptor limit is a reason to inspect nearby events and footage.
+
+For Test 5, compare the paired drives by GPU phase, sustained frame times, dropped work, RAM and VRAM. Separate startup costs from measured gameplay. Use the measured distribution of primitive limits before expanding specialized code. Inspect binding traces around visual regressions before changing descriptor mapping. A bundled comparison cannot identify the effect of one individual optimization. Repeat the affected path in isolation before promoting a change. Hardware results are pending.
+
+The [Test 4 Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51233703616) passed 3,425 native tests with 79 ignored. The build verifies 1,559 source files before applying the Patrick patches. Staging checks the archive digest, executable and patch chain.

@@ -130,3 +130,11 @@ The [development log](../../docs/development-log.md#test-2-findings-and-test-3-d
 - [Bittersweet slot reuse](https://github.com/Dany0443/bittersweet/commit/1f3dab24e6529f0ae72cc082163bf00e009dc6c8) and [RDNA1 observations](https://github.com/Dany0443/bittersweet/commit/b55cb290653bce417ba011dbdd104b38312b8719) informed Batch. [Larp-Navi](https://github.com/kazin1898/Larp-Navi/commit/d7087b767c3a6c9b78497c88144a5b306f3c405d) uses different slot sizes. Patrick keeps the measured allocation and collects per-pipeline evidence before resizing.
 - [reMono](https://github.com/Vednix/reMono/commit/cc3f0a3327164cec18c424c657865fc7798c3357) informed the indoor lighting review. Patrick handles absent camera samples explicitly. [420port](https://github.com/Pokekids/420port/commit/8455a73e463c3ddbcf6fbf7c766ffe66854661c6) explored indexed watch lookups. The pinned source already narrows searches by bucket.
 - The original runtime host became unavailable. Test 3 fetches the [same pinned revision](https://github.com/LuckyVand/Vodka_AMD_Low_End_PC/commit/7fc1ea06e380a0159d895c24743615d24f23bcdc) through another public fork. The [Patrick recipe](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/5806dd798f8cc609c9e94d33e8e1f4915ab72b12) verifies the original Git tree and the [Legacy overlay](https://github.com/cgz12345/vodka-legacy/commit/5df866d324069c4991508f8d14d1492eebae852e) file ledger before applying the release, Test 1, Test 2 and Test 3 patch chain.
+
+## Prepare all Test 3 profiles
+
+From the updated prerelease checkout with the game closed, run the following command once to queue every profile in this generation. It shows scan progress, elapsed time and a summary per profile. Existing caches are retained. For the separate Test 3 diagnostic build, append -ProfileGpu. Older builds require their pinned ZIP or a cached copy.
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev\test3\Start.ps1 -PreloadAll
+~~~

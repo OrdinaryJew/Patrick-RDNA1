@@ -80,3 +80,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev\test2\Clear-Caches
 ~~~
 
 This previews recognized Test 2 cache directories. Add `-Delete` to confirm each removal, including downloaded packages if selected. The script leaves Test 1, global driver caches, the installed release and saved runs alone. Each invocation stores a runtime and private user data beneath `%LOCALAPPDATA%\Patrick\Prerelease-1.0.2\Test2\Runs`. Review disk use separately. See the [development log](../../docs/development-log.md) for earlier measurements.
+
+## Prepare all Test 2 profiles
+
+From the updated prerelease checkout with the game closed, run the following command once to queue every profile in this generation. It shows scan progress, elapsed time and a summary per profile. Existing caches are retained. Older builds require their pinned ZIP or a cached copy.
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev\test2\Start.ps1 -PreloadAll
+~~~

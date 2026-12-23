@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [build, profile]
+        variant: [build, profile, test4]
     env:
       VARIANT: ${{ matrix.variant }}
     runs-on: windows-latest
@@ -79,23 +79,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $pin = Get-Content "dev/test3/$env:VARIANT.json" -Raw | ConvertFrom-Json
+          $manifest = if ($env:VARIANT -eq 'test4') { 'dev/test4/build.json' } else { "dev/test3/$env:VARIANT.json" }
+          $pin = Get-Content $manifest -Raw | ConvertFrom-Json
           gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($pin.artifact)/zip" > "$env:RUNNER_TEMP\test3.zip"
-          if ($LASTEXITCODE) { throw 'Test 3 package unavailable' }
+          if ($LASTEXITCODE) { throw 'Test package unavailable' }
       - name: Validate isolated test runtime without game files
         shell: powershell
         run: |
-          $pin = Get-Content "dev/test3/$env:VARIANT.json" -Raw | ConvertFrom-Json
+          $manifest = if ($env:VARIANT -eq 'test4') { 'dev/test4/build.json' } else { "dev/test3/$env:VARIANT.json" }
+          $pin = Get-Content $manifest -Raw | ConvertFrom-Json
           $installed = "$env:LOCALAPPDATA\Patrick\Runtimes\Patrick-1.0.1-5806dd79"
           $target = "$env:RUNNER_TEMP\staged test\Runtime"
           New-Item -ItemType Directory -Path (Split-Path $target) | Out-Null
           & .\dev\test1\Stage.ps1 -Runtime $target -Installed $installed -Packages $env:RUNNER_TEMP -Pin $pin -CandidateZip "$env:RUNNER_TEMP\test3.zip"
           if (($pin.kind -eq 'Profile') -ne ($env:VARIANT -eq 'profile')) { throw 'Incorrect pin type' }
-          if ($pin.generation -ne 3) { throw 'Wrong generation' }
+          if ($env:VARIANT -eq 'test4') {
+              if ($pin.generation -ne 4 -or $pin.kind -ne 'Unified') { throw 'Wrong Test 4 generation' }
+              $usage = & "$target\vodka.exe" prepare-shaders --help | Out-String
+              if ($LASTEXITCODE -or $usage -notmatch '--prepare-mode' -or $usage -notmatch '--console') { throw 'Offline preparation CLI mismatch' }
+          } elseif ($pin.generation -ne 3) { throw 'Wrong generation' }
           if ((Get-FileHash "$target\vodka.exe").Hash -ne $pin.exe_sha256) { throw 'Wrong candidate' }
           if ((Get-FileHash "$installed\vodka.exe").Hash -ne '9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7') { throw 'Release modified' }
           if (!(Get-ChildItem "$target\shader-replace" -Recurse -File)) { throw 'Empty shader pack' }
-      - name: Exercise the Test 3 entry point with synthetic storage and a mock game boundary
+      - name: Exercise the prerelease entry point with synthetic storage and a mock game boundary
         shell: powershell
         run: |
           $sandbox = Join-Path $env:RUNNER_TEMP 'Test 3 entry'
@@ -113,6 +119,16 @@ jobs:
               Set-Content "$sandbox\fixture.exe" 'mock'
               @'
           param($Trial,$GameExe,$ReleaseUserDataRoot,$TestCache,$RuntimeRoot,$ProfileGpu,$Tuning,$DisplayMode,[switch]$PrepareShaders)
+          if ($env:VARIANT -eq 'test4') {
+              if (!$ProfileGpu -or !$PrepareShaders -or $Trial -notin 'Replay','Fusion') { throw 'Incorrect Test 4 mode' }
+              if ($TestCache -notlike "*\Test4\Caches\*-$Trial") { throw 'Unrecognized cache' }
+              if ((Get-Content "$RuntimeRoot\VERSION.txt") -ne 'patrick-1.0.2-test4') { throw 'Incorrect version' }
+              $slot = "$ReleaseUserDataRoot\data\7952987A\storage\slot"
+              if ((Get-Content $slot) -ne 'original') { throw 'Contaminated save' }
+              Set-Content $slot 'copy'
+              Add-Content "$PSScriptRoot\launched" $Trial
+              return
+          }
           if ([bool]$ProfileGpu -ne ($env:VARIANT -eq 'profile')) { throw 'Wrong profiling mode' }
           if (!$PrepareShaders -or $Trial -cne 'Anchor' -or $Tuning -ne 'Release') { throw 'Bad launch arguments' }
           if ($TestCache -notlike '*\Test3\Caches\*-Anchor') { throw 'Cache isolation failed' }
@@ -123,7 +139,12 @@ jobs:
           Set-Content "$PSScriptRoot\launched" 'ok'
           '@ | Set-Content "$sandbox\Run-Patrick-Test16.ps1"
               $useProfile = $env:VARIANT -eq 'profile'
-              & "$sandbox\dev\test3\Start.ps1" -ProfileGpu:$useProfile -GameExe "$sandbox\fixture.exe" -CandidateZip "$env:RUNNER_TEMP\test3.zip" -Preload
+              if ($env:VARIANT -eq 'test4') {
+                  & "$sandbox\dev\test4\Start.ps1" -GameExe "$sandbox\fixture.exe" -CandidateZip "$env:RUNNER_TEMP\test3.zip" -PreloadAll
+                  if (((Get-Content "$sandbox\launched") -join ',') -cne 'Replay,Fusion') { throw 'Wrong queue order' }
+              } else {
+                  & "$sandbox\dev\test3\Start.ps1" -ProfileGpu:$useProfile -GameExe "$sandbox\fixture.exe" -CandidateZip "$env:RUNNER_TEMP\test3.zip" -Preload
+              }
               if (!(Test-Path "$sandbox\launched") -or (Get-Content "$save\slot") -ne 'original') { throw 'Preload isolation failed' }
           } finally {
               $env:LOCALAPPDATA = $old

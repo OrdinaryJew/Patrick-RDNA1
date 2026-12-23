@@ -27,15 +27,21 @@ $log = Get-ChildItem -LiteralPath $Output -Filter 'larp-*.log' -File | Sort-Obje
 if ($log) {
     # PowerShell may wrap even in the middle of a number or a field name.
     $text = ((Get-Content -LiteralPath $log.FullName -TotalCount 50000) -join '') -replace '\x1b\[[0-9;]*m',''
-    $text = $text -replace '\s+',''
-    $checkpoint = [regex]::Match($text,'checkpoint="startup".{0,650}')
+    $text = $text -replace '\s+','' -replace '(?=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)','|'
+    $queue = [regex]::Match($text,'startupqueuedrained[^|]{0,500}')
+    if ($queue.Success) {
+        foreach ($key in 'made','skipped_with_blob','manifest_skipped','kept_compute','kept_preloaded','preload_ram_skipped') {
+            if ($queue.Value -match ($key+'=(\d+)')) { $row['Queue_'+$key]=$Matches[1] }
+        }
+    }
+    $checkpoint = [regex]::Match($text,'checkpoint="startup"[^|]{0,650}')
     if ($checkpoint.Success) {
         $row.DriverCheckpoint = 'Startup'
         foreach ($key in 'shader_hits','shader_misses','shader_store_failures','loaded_with_blob','made_without','no_entry','damaged','refused','written','pending_writes','write_failed','not_kept_no_room') {
             if ($checkpoint.Value -match ($key+'=(\d+)')) { $row['Startup_'+$key]=$Matches[1] }
         }
     }
-    foreach ($key in 'stored_shaders','quad_mask_variants','without_a_stored_shader','skipped_with_blob','preload_ram_skipped') {
+    foreach ($key in 'stored_shaders','quad_mask_variants','without_a_stored_shader') {
         if ($text -match ($key+'=(\d+)')) { $row[$key]=$Matches[1] }
     }
 }

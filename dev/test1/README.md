@@ -68,3 +68,11 @@ The first command previews paths and sizes. The second prompts per cache. Add -I
 Keep all new development on this branch. The [source patch](runtime.patch) applies after the pinned original recipe at 5806dd79. [Build.ps1](Build.ps1) uses a separate clean checkout of that revision and a fresh SourceRoot. Windows Actions supplies the toolchain. No legacy modules are restored to main. The native workflow tests and builds in parallel and only uploads a test candidate after the tests pass. GitHub Actions artifacts on a public repository may be accessible to other signed-in users. Never include user captures or game data.
 
 For a new candidate update build.json with the successful workflow run, source commit, artifact ID, ZIP digest, EXE hash and expiry. Re-run the Windows harness. Compare repeated non-profiled driving and mission segments with visual evidence and memory headroom. Do not promote a trial solely on average FPS. The existing root Build-Patrick.ps1 still packages **1.0.1**. Promote only verified changes, update the runtime pin, version and installer identity together, and test clean installation, upgrade, shader preparation and save preservation before release.
+
+## Prepare all Test 1 profiles
+
+From the updated prerelease checkout with the game closed, run the following command once to queue every profile in this generation. It shows scan progress, elapsed time and a summary per profile. Existing caches are retained. Older builds require their pinned ZIP or a cached copy.
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev\test1\Start.ps1 -PreloadAll
+~~~
