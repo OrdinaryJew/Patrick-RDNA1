@@ -4,22 +4,22 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-**[Test 11 guide](dev/test11/README.md)** · [Windows menu](Patrick-Test11.cmd) · [Test 10 measurements](docs/development-log.md#test-10-results)
+**[Test 12 guide](dev/test12/README.md)** · [Windows menu](Patrick-Test12.cmd) · [Test 11 measurements](docs/development-log.md#test-11-results)
 
-On `prerelease-1.0.2`, run `Patrick-Test11.cmd`. Choose **1** for local shader preparation and **2** for the drive. Patrick Unified uses one native 1920×1080 profile and starts with an isolated copy of the Patrick 1.0.1 save. Keep the working release installed. The first eight minutes record automatically. **Ctrl+Shift+1** starts a three-minute sample and **Ctrl+Shift+0** cancels it.
+On `prerelease-1.0.2`, run `Patrick-Test12.cmd`. Choose **1** for local shader preparation and **2** for the drive. Patrick Unified uses one native 1920×1080 profile and starts with an isolated copy of the Patrick 1.0.1 save. Keep the working release installed. The first eight minutes record automatically. **Ctrl+Shift+1** starts a three-minute sample and **Ctrl+Shift+0** cancels it.
 
-The Test 10 diagnostic drive averaged 87.60 ms per frame (11.42 FPS). Test 11 targets a **60 ms average** with 1 GiB of VRAM budget headroom. Option **2** collects AMD ADLX alongside PresentMon. Use **5** for a clean repeat and **P** for a separate automatic AMD GPU trace with an installed CLI. Test 11 performance still needs hardware measurements. Patrick Mesh, Render and Pipeline extend the credited upstream runtime.
+The Test 11 clean drive averaged 85.62 ms per frame (11.68 FPS). Test 12 targets **60 ms average** and 1 GiB of local GPU budget headroom. Choose **2** for diagnostics, **3** for a clean drive and **4** for a separate AMD Profile ZIP including the raw trace. Choose **5** only after testing to remove Test 12 shader caches. Patrick Mesh, Render and Pipeline extend the credited upstream runtime.
 
 | Branch area | Purpose |
 |---|---|
-| [Test 11](dev/test11/) | Current runtime changes, build identity, menu, cache selection, measurements and comparisons |
+| [Test 12](dev/test12/) | Current runtime changes, build identity, menu, cache selection, measurements and shader cleanup |
 | [Shared harness](dev/test1/) | Windows staging, save isolation, shader worker and report packaging |
 | [Development log](docs/development-log.md) | Decisions, prior measurements and known limitations |
-| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the Test 11 patch for current Patrick changes |
+| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the Test 12 patch for current Patrick changes |
 | [Launcher](launcher/) and [release instructions](docs/RELEASE-1.0.1.md) | Published 1.0.1 baseline and save location |
 | [Windows validation](.github/workflows/) | Native tests, shader compilation, packaging and isolated launch checks |
 
-Previous guides for [9](dev/test9/README.md), [8](dev/test8/README.md), [7](dev/test7/README.md), [6](dev/test6/README.md), [5](dev/test5/README.md), [4](dev/test4/README.md), [3](dev/test3/README.md), [2](dev/test2/README.md) and [1](dev/test1/README.md) document the earlier experiments. The Windows build applies their versioned patches in sequence. The root Test16 helpers still supply the shared launcher and capture interfaces.
+Previous guides for [11](dev/test11/README.md), [10](dev/test10/README.md), [9](dev/test9/README.md), [8](dev/test8/README.md), [7](dev/test7/README.md), [6](dev/test6/README.md), [5](dev/test5/README.md), [4](dev/test4/README.md), [3](dev/test3/README.md), [2](dev/test2/README.md) and [1](dev/test1/README.md) document the earlier experiments. The Windows build applies their versioned patches in sequence. The root Test16 helpers still supply the shared launcher and capture interfaces.
 
 ## Patrick 1.0.1
 

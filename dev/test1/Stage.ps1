@@ -12,7 +12,7 @@ if ($Pin.sha256 -notmatch '^[a-f0-9]{64}$' -or $Pin.commit -notmatch '^[a-f0-9]{
 function Confirm-Archive([string]$Path) {
     return (Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-FileHash -LiteralPath $Path).Hash -eq $Pin.sha256
 }
-$generation = if ($Pin.generation -in 2,3,4,5,6,7,8,9,10,11) { [int]$Pin.generation } else { 1 }
+$generation = if ($Pin.generation -in 2,3,4,5,6,7,8,9,10,11,12) { [int]$Pin.generation } else { 1 }
 $audit = $generation -eq 3 -and $Pin.kind -eq 'Profile'
 $tag = if ($audit) { '-Profile' } else { '' }
 $name = "Patrick-102-T$generation$tag-$($Pin.commit).zip"
@@ -57,7 +57,8 @@ if ($generation -ge 2 -and $metadata.PatrickTest2Patch -ne (Get-FileHash "$PSScr
     throw 'Test 2 source patch differs from the pinned Windows build. Update the branch.'
 }
 if ($generation -ge 3) {
-    if ($generation -eq 11 -and $metadata.PatrickTest11Patch -ne (Get-FileHash "$PSScriptRoot\..\test11\runtime.patch").Hash) { throw 'Test 11 patch mismatch' }
+    if ($generation -eq 12 -and $metadata.PatrickTest12Patch -ne (Get-FileHash "$PSScriptRoot\..\test12\runtime.patch").Hash) { throw 'Test 12 patch mismatch' }
+    if ($generation -ge 11 -and $metadata.PatrickTest11Patch -ne (Get-FileHash "$PSScriptRoot\..\test11\runtime.patch").Hash) { throw 'Test 11 patch mismatch' }
     if ($generation -ge 10 -and $metadata.PatrickTest10Patch -ne (Get-FileHash "$PSScriptRoot\..\test10\runtime.patch").Hash) { throw 'Patrick Test 10 runtime mismatch' }
     if ($generation -ge 9 -and $metadata.PatrickTest9Patch -ne (Get-FileHash "$PSScriptRoot\..\test9\runtime.patch").Hash) { throw 'Patrick Test 9 runtime mismatch' }
     if ($generation -ge 8 -and $metadata.PatrickTest8Patch -ne (Get-FileHash "$PSScriptRoot\..\test8\runtime.patch").Hash) { throw 'Patrick Test 8 runtime mismatch' }
@@ -97,7 +98,7 @@ foreach ($entry in $entries.PSObject.Properties) {
 foreach ($dep in 'Launch-LARP-NoMesh.ps1','SDL3.dll') {
     if (!(Test-Path -LiteralPath (Join-Path $Runtime $dep))) { throw "Missing $dep" }
 }
-if ($generation -eq 11) {
+if ($generation -ge 11) {
     $sampler = "$target\release\PatrickAmd.exe"
     if ($Pin.amd_sha256 -notmatch '^[a-f0-9]{64}$' -or (Get-FileHash -LiteralPath $sampler).Hash -ne $Pin.amd_sha256) { throw 'AMD sampler mismatch' }
     Copy-Item -LiteralPath $sampler,"$target\release\ADLX-LICENSE.txt" -Destination $Runtime

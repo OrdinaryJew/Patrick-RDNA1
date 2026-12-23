@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [switch]$Test12,
     [switch]$Test11,
     [string]$RgpCli,
     [ValidateRange(5,1000000)][int]$RgpFrame=5000,
@@ -12,7 +13,7 @@ param(
     [switch]$CoarseGpu,
     [switch]$Preload,
     [switch]$PreloadAll,
-    [ValidateRange(1,11)][int]$AllGeneration=1,
+    [ValidateRange(1,12)][int]$AllGeneration=1,
     [string]$CandidateZip
 )
 $ErrorActionPreference = 'Stop'
@@ -36,6 +37,7 @@ if ($PreloadAll) {
         9 { @('PatrickFlow','PatrickTile','PatrickBoost') }
         10 { @('PatrickUnified') }
         11 { @('PatrickUnified') }
+        12 { @('PatrickUnified') }
     }
     $index = 0
     try {
@@ -43,7 +45,7 @@ if ($PreloadAll) {
             $index++
             Write-Host "Test $AllGeneration | Profile $index of $($trials.Count) | $name" -ForegroundColor Cyan
             if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Status "$name ($index of $($trials.Count))" -PercentComplete (100*($index-1)/$trials.Count) }
-            & "$PSScriptRoot\Start.ps1" -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip
+            & "$PSScriptRoot\Start.ps1" -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip
         }
         Write-Host "Finished all $index profile scans." -ForegroundColor Green
     } finally { if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Completed } }
@@ -51,8 +53,8 @@ if ($PreloadAll) {
 }
 $Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified') | Where-Object { $_ -eq $Trial }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
-$generation = if ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
-if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 11.' }
+$generation = if ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
+if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 12.' }
 $diagnostic = $generation -eq 3 -and $ProfileGpu
 $manifest = if ($diagnostic) { 'profile.json' } else { 'build.json' }
 $pin = Get-Content "$repo\dev\test$generation\$manifest" -Raw | ConvertFrom-Json
@@ -72,6 +74,10 @@ $run = Join-Path $home102 "Runs\$stamp"
 $runtime = Join-Path $run 'Runtime'
 $data = Join-Path $run 'UserData'
 $session = Join-Path $run 'Capture'
+if ($generation -eq 12) {
+    $mode = if ($RgpCli) { 'AMD Profile' } elseif ($ProfileGpu) { 'Diagnostic' } else { 'Clean' }
+    $reportScene = "$reportScene - $mode"
+}
 $output = Join-Path ([Environment]::GetFolderPath('Desktop')) "Patrick 1.0.2 T$generation - $Trial - $reportScene - $stamp"
 $lock = [Threading.Mutex]::new($false,'Local\Patrick102Test1')
 try {
@@ -142,12 +148,12 @@ try {
     }
     $seconds = if ($generation -ge 10) { '180' } else { '300' }
     if ($generation -ge 10) {
-        $note += @('Scheduler=Patrick Pipeline','RouteKeys=292','TargetFrameMs=60','ManualSeconds=180',"CacheGeneration=$(Split-Path $cache -Leaf)")
+        $note += @('Scheduler=Patrick Pipeline',$(if ($generation -eq 12) { "RouteKeys=299" } else { "RouteKeys=292" }),'TargetFrameMs=60','ManualSeconds=180',"CacheGeneration=$(Split-Path $cache -Leaf)")
     }
     if ($generation -eq 9) {
         $note += @('Scheduler=Patrick Pipeline','RouteKeys=58',"CacheGeneration=$(Split-Path $cache -Leaf)")
     }
-    if ($generation -eq 11) {
+    if ($generation -ge 11) {
         $note += @("AMD=$ProfileGpu","Rgp=$([bool]$RgpCli)",'TargetMetric=MeanFrameMs')
     }
     $note | Set-Content "$runtime\active-profile.txt"
@@ -173,7 +179,7 @@ try {
             try { $sampler = Start-Process powershell.exe -ArgumentList $sampling -WindowStyle Hidden -PassThru }
             catch { Write-Warning "Optional Windows counters unavailable. $_" }
         }
-        if ($generation -eq 11 -and $ProfileGpu) {
+        if ($generation -ge 11 -and $ProfileGpu) {
             try {
                 $amd = Start-Process -FilePath "$runtime\PatrickAmd.exe" -ArgumentList "$PID" -WorkingDirectory $session -WindowStyle Hidden -PassThru
             } catch { Write-Warning "ADLX unavailable. $_" }
@@ -189,13 +195,13 @@ try {
             if (!$child) { continue }
             $kind = if ([object]::ReferenceEquals($child,$amd)) { 'ADLX' } else { 'RGP' }
             try {
-                if (!$child.WaitForExit(5000)) { $child.Kill(); [void]$child.WaitForExit(2000) }
+                if (!$child.WaitForExit($(if ($kind -eq 'RGP') { 20000 } else { 5000 }))) { $child.Kill(); [void]$child.WaitForExit(2000) }
                 if ($kind -eq 'RGP') { $rgpExit = $child.ExitCode }
                 Add-Content "$session\amd-status.txt" "$kind=$($child.ExitCode)"
             } catch { Write-Warning "$kind could not stop cleanly" }
             finally { $child.Dispose() }
         }
-        if ($rgp) {
+        if ($rgp -and $generation -eq 11) {
             $file = "$session\Patrick.rgp"
             if ((Test-Path $file) -and (Get-Item $file).Length -and $rgpExit -eq 0) {
                 Write-Host "AMD trace saved separately at $file"

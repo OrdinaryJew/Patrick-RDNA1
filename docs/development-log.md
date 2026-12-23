@@ -676,3 +676,27 @@ GPU results require review. Main queue timing was about 87.45 ms, compute 40.36 
 The [Vodka Legacy v0.8.11 notes](https://github.com/cgz12345/vodka-legacy/commit/4ea86be0286022ec0e94050defc0d7f1314b88f1) motivated a local adaptation of shared mesh storage. Patrick groups four disjoint output and compact index slices per resource, tracks barriers by resource and preserves individual dispatch arguments, maps and per-draw limits. A 20-slot attempt uses about 57 MiB more scratch than the full 16-slot layout. It must fit the existing allocation limits. Smaller and unshared layouts remain available if allocation fails. The descriptor pass advances through sorted writes with a lower-bound restart for out-of-order runs. New counters record physical arena counts, merged transitions and descriptor demand.
 
 The new Windows candidate includes a separate AMD ADLX sensor process. An optional, independently installed AMD CLI can trigger a driver trace. Reports separate 60 ms mean performance, tail latency and 1 GiB memory margin. This is a prerelease experiment. Hardware verification must check barrier cost, pressure, visibility, shadows, focus and driving performance.
+
+## Test 11 results
+
+Three 180-second manual runs at native 1920×1080 on the RX 5500 XT. The clean run had the lowest mean but still had ten missing mesh PSO events, so it is provisional.
+
+| Run | Mean ms | FPS | P99 ms | Minimum margin MiB | Mesh misses |
+|---|---:|---:|---:|---:|---:|
+| Diagnostic | 86.50 | 11.56 | 111.86 | 374 | 3 |
+| Clean | 85.62 | 11.68 | 107.42 | 397 | 10 |
+| AMD Profile | 87.67 | 11.41 | 115.23 | 307 | 0 |
+
+The diagnostic run used 20 slots and reported 270.83 ring conflicts per present, down from 337.76. Mesh measured 23.51 ms and general compute 40.35 ms. GPU timing was marked for review in this pass. The trace run measured 24.11 ms mesh and 40.91 ms compute. In both, 39f0 measured about 7.2 ms and increased on slow intervals. Two other expensive programs, 8bbc and 2dc3, used indirect dispatch. Zero direct groups alone would hide this work. All three startup reports logged 1,013 variant failures with no reported driver failures.
+
+The single AMD capture requested at frame 4750 contained 37,870 samples per derived counter. Summed hits divided by summed requests gave 91.87% instruction, 95.55% scalar, 71.44% L0, 16.39% L1 and 68.24% L2 cache hit rates. These numbers describe the captured workload only. They cannot identify a particular shader as the bottleneck.
+
+## Test 12 candidate
+
+[Guide](../dev/test12/README.md) · [Native build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51390648583)
+
+Patrick Mesh packs adjacent 128-face path triangles into 16-bit indices when the direct group count or conservative indirect cap guarantees all possible IDs fit below 65535. Zero remains the invalid vertex. Fused paths and larger or unrecognized layouts retain their existing format. Shared argument slices use distinct offsets and physical resource state tracking. Patrick Render skips four unused corner reconstructions in its ambient tile. The pipeline priority list adds seven observed requests. Diagnostic shape caching grows from 64 to 256 entries with a full shape comparison.
+
+Twelve native counters cover shared arguments, transition reductions, narrow and wide draws, direct payload savings, four named compute workloads, other direct groups and large dispatches. Four direct-group totals provide a cross-check against earlier counters. Reports add program timing sensitivity and a bounded decoder for the observed RDF3 cache counter layout. The AMD Profile ZIP includes the raw trace. Clean, Diagnostic and AMD Profile runs have separate labels. The shader deletion prompt is limited to generation folders under stamped Test 12 Patrick Unified caches.
+
+The target remains a clean 60 ms mean with at least 1,024 MiB of sampled budget margin. The Test 11 clean run requires a further 25.62 ms reduction. Hardware verification is pending.

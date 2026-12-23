@@ -1,0 +1,24 @@
+[CmdletBinding()]
+param(
+    [ValidateSet('PatrickUnified')]
+    [string]$Trial = 'PatrickUnified',
+    [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),
+    [ValidateSet('Driving','Quiet','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene = 'Driving',
+    [string]$RgpCli,
+    [ValidateRange(5,1000000)][int]$RgpFrame=5000,
+    [switch]$Clean,
+    [switch]$CoarseGpu,
+    [switch]$Preload,
+    [switch]$PreloadAll,
+    [string]$CandidateZip
+)
+$ErrorActionPreference = 'Stop'
+if (!(Test-Path -LiteralPath "$PSScriptRoot\build.json" -PathType Leaf)) { throw 'Test 12 has no verified Windows candidate in this checkout.' }
+[void]$PSBoundParameters.Remove('Clean')
+if ($Clean -and $CoarseGpu) { throw 'Coarse timing requires GPU profiling.' }
+$PSBoundParameters['ProfileGpu'] = !$Clean
+if ($PreloadAll) { $PSBoundParameters['AllGeneration'] = 12 }
+if ($RgpCli -and ($Clean -or $Preload -or $PreloadAll)) { throw 'RGP requires a diagnostic drive' }
+$PSBoundParameters['Test12']=$true
+$PSBoundParameters['Trial'] = $Trial
+& "$PSScriptRoot\..\test1\Start.ps1" @PSBoundParameters
