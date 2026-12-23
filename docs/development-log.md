@@ -452,6 +452,42 @@ The old prepare command used the translation-only default and omitted the gamepl
 
 [Replay and Fusion](../dev/test4/README.md) compare one instrumented build. Both retain the earlier RAM limits, 1080p output and triangle order. Both guard zero layouts and clamp the triangle count before multiplying. Fusion combines the Batch, Steady and Cascade paths. It specializes non-power-of-two mesh layouts of 96, 126, 192 and 252 primitives with a general fallback. It reuses unchanged graphics arguments only across compatible roots and stage layouts, rejects overlapping parameters and rebinds mesh output. The new probes track argument writes saved, layout rejections, transitions, UAV barriers, descriptor range and heap errors, shader variants, store failures and cache use. A request past the descriptor limit is a reason to inspect nearby events and footage.
 
-For Test 5, compare the paired drives by GPU phase, sustained frame times, dropped work, RAM and VRAM. Separate startup costs from measured gameplay. Use the measured distribution of primitive limits before expanding specialized code. Inspect binding traces around visual regressions before changing descriptor mapping. A bundled comparison cannot identify the effect of one individual optimization. Repeat the affected path in isolation before promoting a change. Hardware results are pending.
+For Test 5, compare the paired drives by GPU phase, sustained frame times, dropped work, RAM and VRAM. Separate startup costs from measured gameplay. Use the measured distribution of primitive limits before expanding specialized code. Inspect binding traces around visual regressions before changing descriptor mapping. A bundled comparison cannot identify the effect of one individual optimization. Repeat the affected path in isolation before promoting a change. Paired hardware results follow below.
 
 The [Test 4 Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51233703616) passed 3,425 native tests with 79 ignored. The build verifies 1,559 source files before applying the Patrick patches. Staging checks the archive digest, executable and patch chain.
+
+### Test 4 paired driving results
+
+Both manual windows covered five minutes without OBS at 1920×1080 output and 1280×720 FSR input. Raw PresentMon intervals agreed with native presents. GPU profiling was active. The drives were separate gameplay sessions, so repeat the route before attributing a change to one optimization.
+
+| Manual driving metric | Replay | Fusion |
+|---|---:|---:|
+| Rendered FPS | 12.36 | 13.88 |
+| Worst sustained 30 seconds, FPS | 10.93 | 12.20 |
+| 1% low FPS | 8.44 | 9.24 |
+| Frames above 100 ms | 271 | 23 |
+| Mesh stage total, ms per frame | 33.89 | 25.46 |
+| Non-mesh compute, ms per frame | 29.93 | 29.84 |
+| Occupied batch slots | 45.61% | 93.43% |
+| Peak local memory, MiB | 6,270 | 6,334 |
+| Minimum budget headroom, MiB | 732 | 683 |
+| Peak process working set, MiB | 13,849 | 13,803 |
+| Missing mesh pipeline events | 207 | 217 |
+
+The missing pipeline counts triggered review in both runs. Mesh timings are directional. Both runs reported 3,085 successful startup shader misses. Across the full sessions the two request lists contained 14,201 unique container and variant pairs, with 14,138 shared. Counts include failed attempts. The Fusion recording showed rectangular yellow and white artifacts during aiming around 2 minutes 20 seconds and 2 minutes 24 seconds. The exact faulty pass remains unconfirmed.
+
+## Test 5
+
+[Testing guide](../dev/test5/README.md) · [Native changes](../dev/test5/runtime.patch)
+
+Fusion needs about 22 ms less frame time to reach the 50 ms budget for 20 FPS. Keep 1080p output, FSR input, triangle order, full shadow mesh submission and the existing memory policy. Measure a matched driving route before making release decisions.
+
+- Foundation carries Fusion rendering settings. All profiles separate absent host pipelines from pipelines lacking emulation and record direct dispatch counts, dimensions and workload for five heavy compute shaders. Individual pipeline timings and marker traces remain available.
+- Compute extends the existing screen-probe pure-expression reuse pass to four more measured shader hashes. The original 39f0 pass remains active. All five hashes use the registered BalancedRemat profile, which can shorten the time temporary values occupy registers by recomputing selected expressions. The first Windows test run caught an unregistered switch. Routing selection through the existing per-shader registry keeps the cache audit intact. The new targets use source-based translation keys. This experiment preserves dispatch sizes and does not skip passes.
+- Combined adds group-shared finite-position validation on eligible 128- and 256-primitive layouts with up to 128 vertices. It retains the scalar path for other layouts and falls back to Fusion if shader compilation fails. A quad-mask variant lacking mesh emulation can use the valid original pipeline. Check edges for coverage changes.
+- Combined also isolates eligible aliased 1080p color targets with a 32 MiB admission budget and disables recognized vignette and dark-edge gradients during translation. The budget bounds candidate sizes rather than allocator overhead. This workaround changes scene-wide edge effects. Test normal aim, focus, release and camera motion before considering any of these changes permanent.
+- Preload merges only identifiers across profiles of one build and accepts two known Test 4 request streams from local ZIPs. It tries observed fallback variants even when base translation fails. New histories record successful translations. Each cache retains startup counters for same-profile comparisons. Existing offline driver checks and crash exclusions stay active.
+
+The three-profile design isolates the added compute pass. Combined bundles several changes, so a visual improvement there needs a follow-up comparison before its cause can be assigned. Hardware validation is pending.
+
+The [Windows renderer run](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51249398116) passed the native suite, including the shader registration check and shared index shader compilation. The [build manifest](../dev/test5/build.json) pins the archive and executable digests.

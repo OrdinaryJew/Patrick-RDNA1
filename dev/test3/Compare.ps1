@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([ValidateSet(3,4)][int]$Generation=3,[switch]$ProfileGpu,[string]$Folder = [Environment]::GetFolderPath('Desktop'),
+param([ValidateSet(3,4,5)][int]$Generation=3,[switch]$ProfileGpu,[string]$Folder = [Environment]::GetFolderPath('Desktop'),
       [ValidateSet('Driving','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene='Driving')
 $ErrorActionPreference = 'Stop'
 if (!$ProfileGpu) {
@@ -14,6 +14,7 @@ foreach ($run in (Get-ChildItem -LiteralPath $Folder -Directory -Filter "Patrick
     if ($meta.Scene -ne $Scene -or $meta.ProfileGpu -ne 'True' ) { continue }
     if ($Generation -eq 3 -and $meta.Trial -notin 'Anchor','Batch') { continue }
     if ($Generation -eq 4 -and ($meta.Generation -ne '4' -or $meta.Trial -notin 'Replay','Fusion' -or $meta.TraceBindings -ne 'False' -or $meta.ReportVersion -ne '2')) { continue }
+    if ($Generation -eq 5 -and ($meta.Generation -ne '5' -or $meta.Trial -notin 'Foundation','Compute','Combined' -or $meta.TraceBindings -ne 'False' -or $meta.ReportVersion -ne '2')) { continue }
     $res = Import-Csv "$path/resolution.csv"
     if ($res.Matched -ne 'True' -or $res.Internal -ne '1280x720' -or $res.Output -ne '1920x1080') { continue }
     foreach ($segment in (Get-ChildItem -LiteralPath $path -Directory -Filter 'Manual*')) {

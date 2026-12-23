@@ -4,9 +4,9 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-Use the [Test 4 guide](dev/test4/README.md) on **prerelease-1.0.2**. Prepare both profiles with one command, then compare Replay and Fusion on the same two five-minute drives. Both retain 1920×1080 output, FSR, separate caches and private copies of the Patrick 1.0.1 save. GPU profiling is on by default for these diagnostics.
+Follow the [Test 5 guide](dev/test5/README.md) on **prerelease-1.0.2**. Compare Fusion's settings in Foundation with Compute and Combined over the same five-minute drive. The target is 20 rendered FPS at 1920×1080 output with FSR. Test 4 Fusion measured 13.88 FPS in one profiled drive. Test 5 results are pending.
 
-[Development log](docs/development-log.md#test-4) · [Test 3 guide](dev/test3/README.md) · [Test 2 guide](dev/test2/README.md) · [Test 1 guide](dev/test1/README.md)
+[Development log](docs/development-log.md#test-5) · [Test 4 guide](dev/test4/README.md) · [Test 3 guide](dev/test3/README.md) · [Test 2 guide](dev/test2/README.md) · [Test 1 guide](dev/test1/README.md)
 
 ## Patrick 1.0.1
 

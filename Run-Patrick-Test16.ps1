@@ -8,7 +8,7 @@ param(
     [ValidateRange(0,1048576)][int]$CardBudget = 0,
     [ValidateSet('Standard','Indexed')][string]$MeshMode = 'Indexed',
     [ValidateSet('Release','Reference','Reserve','Spill','Control','Performance','Trace')][string]$Tuning = 'Release',
-    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion')]
+    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined')]
     [string]$Trial,
     [string]$TestCache,
     [switch]$ProfileGpu,
@@ -143,18 +143,27 @@ $values = @{
 if ($Trial) {
     # Identical Release settings except for one selected experiment.
     $values.PATRICK_TRIAL = $Trial
+    if ($Trial -in 'Foundation','Compute','Combined') {
+        # Identical per-shader profile selection during preload and gameplay.
+        # Let the translator register and fingerprint the resolved policies.
+        $values.LARP_SHADER_PROFILES = $null
+        if ($Trial -ne 'Foundation') {
+            $hot = '39f0e9aeb156a61c','22f4971293b8fdcc','776d835da5ffa646','fd46520032208bed','87df99711607dd60'
+            $values.LARP_SHADER_PROFILES = ($hot | ForEach-Object { "$_=balancedremat" }) -join ','
+        }
+    }
     $values.LARP_CARD_TIMES = [string][int]$ProfileGpu.IsPresent
     $values.LARP_BENCH_CPU = '1'
     $values.LARP_BENCH_CSV = Join-Path $RuntimeRoot 'logs\native.csv'
     $values.LARP_AIM_VIGNETTE = $null
     $values.LARP_DEPTH_OF_FIELD = $null
     if ($Trial -in 'Control','Throughput','Room','Atlas','Trace','FullHD') { $values.LARP_RESOLUTION = '1920x1080' }
-    if ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion') {
+    if ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined') {
         $values.LARP_RESOLUTION = '1920x1080'
-        $values.LARP_INDIRECT_ADAPTIVE_SPLIT = [string][int]($Trial -in 'Batch','Fusion')
+        $values.LARP_INDIRECT_ADAPTIVE_SPLIT = [string][int]($Trial -in 'Batch','Fusion','Foundation','Compute','Combined')
         $values.LARP_CARD_MESH_PIPELINES = [string][int]($ProfileGpu -and !$CoarseGpu)
         $values.PATRICK_MARKER_FILE = $null
-        if ($Trial -in 'Replay','Fusion') {
+        if ($Trial -in 'Replay','Fusion','Foundation','Compute','Combined') {
             $values.PATRICK_VARIANTS = Join-Path $cacheRoot 'patrick-variants.csv'
             $values.PATRICK_MISS_LOG = $null
             if (!$PrepareShaders) {

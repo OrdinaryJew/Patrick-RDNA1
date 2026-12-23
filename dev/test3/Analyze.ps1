@@ -22,7 +22,7 @@ foreach ($field in $last.PSObject.Properties.Name) {
     if ($field -like '*_total') { $totals[$field] = $last.$field }
 }
 [pscustomobject]$totals | Export-Csv "$Output/probe-totals.csv" -NoTypeInformation
-if ($profileData.Trial -eq 'Surface') {
+if ($profileData.Trial -in 'Surface','Combined') {
     if (![long]$last.surface_targets_total) { Add-Content $status 'Surface did not isolate any eligible targets. Treat the visual comparison as inconclusive.' }
     if ([long]$last.surface_denied_total) { Add-Content $status 'Surface reached its admission limit. Some eligible targets kept their normal placement.' }
 }

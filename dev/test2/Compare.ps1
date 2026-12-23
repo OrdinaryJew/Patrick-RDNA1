@@ -1,6 +1,6 @@
 # Read only completed manual segments from the uncompressed Desktop reports.
 [CmdletBinding()]
-param([ValidateSet(2,3,4)][int]$Generation=2,[string]$Folder = [Environment]::GetFolderPath('Desktop'),
+param([ValidateSet(2,3,4,5)][int]$Generation=2,[string]$Folder = [Environment]::GetFolderPath('Desktop'),
       [ValidateSet('Driving','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene='Driving')
 $ErrorActionPreference = 'Stop'
 foreach ($run in (Get-ChildItem -LiteralPath $Folder -Directory -Filter "Patrick 1.0.2 T$Generation - *" | Sort-Object Name)) {
@@ -12,6 +12,8 @@ foreach ($run in (Get-ChildItem -LiteralPath $Folder -Directory -Filter "Patrick
     if ($res.Matched -ne 'True') { Write-Warning "Check output size in $path"; continue }
     if ($Generation -eq 4 -and ($meta.Generation -ne '4' -or $meta.ReportVersion -ne '2' -or $meta.TraceBindings -ne 'False' -or
         $res.Output -ne '1920x1080' -or $res.Internal -ne '1280x720' -or $meta.Trial -notin 'Replay','Fusion')) { continue }
+    if ($Generation -eq 5 -and ($meta.Generation -ne '5' -or $meta.ReportVersion -ne '2' -or $meta.TraceBindings -ne 'False' -or
+        $res.Output -ne '1920x1080' -or $res.Internal -ne '1280x720' -or $meta.Trial -notin 'Foundation','Compute','Combined')) { continue }
     if ($Generation -eq 3 -and ($meta.Generation -ne '3' -or $res.Output -ne '1920x1080' -or
         $res.Internal -ne '1280x720' -or $meta.Trial -notin 'Anchor','Batch','Steady','Cascade')) { continue }
     foreach ($part in (Get-ChildItem -LiteralPath $path -Directory -Filter 'Manual*')) {
@@ -28,7 +30,7 @@ foreach ($run in (Get-ChildItem -LiteralPath $Folder -Directory -Filter "Patrick
         if ($Generation -ge 3 -and $meta.ReportVersion -eq '2') {
             if (!(Test-Path "$dir/workload-summary.csv")) { continue }
             $work = Import-Csv "$dir/workload-summary.csv"
-            if ($work.Checks -ne 'OK' -or ($work.DiagnosticCounters -eq 'True') -ne ($Generation -eq 4) -or [long]$work.ObsKnownSamples -lt 250) { continue }
+            if ($work.Checks -ne 'OK' -or ($work.DiagnosticCounters -eq 'True') -ne ($Generation -ge 4) -or [long]$work.ObsKnownSamples -lt 250) { continue }
         }
         [pscustomobject]@{
             Trial=$meta.Trial
