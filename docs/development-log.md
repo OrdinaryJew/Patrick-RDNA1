@@ -516,6 +516,40 @@ The 20 FPS target allows 50 ms per frame. Test 5 Combined took about 69.6 ms on 
 - **Geometry** hints eligible mesh work at bind time, then checks for late publication after a missed lookup. One worker already building a pipeline may receive a 200 microsecond polling window per frame across all threads. The driver safeguard stays active. No substitute geometry is drawn.
 - **Performance** adds specialized index math for 128 and 256 primitive layouts, register-based position validation and reuse of repeated vertex loads. It also tests arithmetic reuse and balanced rematerialization on 8bbcbda6008eaa37, 2dc364df5d3278b8 and 191ecaed66eea3b1. Compare individual pipeline costs before attributing a gain to one change.
 
-The three Test 5 request inventories contain 13,493 unique shader and variant pairs. Test 6 imports those identifiers from matching local reports, scans the installed files and attempts packed depth translation for eligible observed meshes. Logs track scan coverage, offline skips, startup misses, later translations and world wait time. A warm repeat measures persistence. Hardware results are pending.
+The three Test 5 request inventories contain 13,493 unique shader and variant pairs. Test 6 imports those identifiers from matching local reports, scans the installed files and attempts packed depth translation for eligible observed meshes. Logs track scan coverage, offline skips, startup misses, later translations and world wait time. A warm repeat measures persistence.
 
 The [Windows Test 6 run](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51266271509) passed 3,430 native tests with 79 ignored and zero failures. The [candidate manifest](../dev/test6/build.json) pins the executable, build commit and archive. The [shader check](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51266271670) compiled the new scalar path with the Windows SDK.
+
+## Test 7
+
+### What Test 6 measured
+
+The three five-minute driving captures on the RX 5500 XT used 1280×720 internal rendering and 1920×1080 output. Figures include diagnostic overhead. The slowest 1% uses elapsed time for the slowest frames. Minimum headroom uses the changing Windows local budget.
+
+| Test 6 profile | Average FPS | 1% low FPS | Worst 30 s FPS | Minimum spare MiB | World wait s |
+|---|---:|---:|---:|---:|---:|
+| Continuity | 14.04 | 9.71 | 12.17 | 688 | 30.95 |
+| Geometry | 14.34 | 9.73 | 12.50 | 643 | 33.33 |
+| Performance | 14.04 | 10.00 | 12.67 | 717 | 31.07 |
+
+Test 5 Combined measured 14.37 FPS on one drive and 13.97 on another. The Test 6 spread fits inside that range. GPU busy was roughly 99%. World preparation fell from about 89 seconds in the Combined capture to 31–33 seconds. All three Test 6 runs showed zero shader misses through world preparation. Shader translation and driver pipeline readiness are separate.
+
+The Test 6 reports showed 340 pending mesh misses across the drives, 268 in the request queue and 72 building. No late recovery or terminal failures were recorded. Performance averaged 14.91 items per 16-slot batch, about 353 full-ring conflicts and 1,832 compact capacity fallbacks per frame. Indirect record clipping was zero. These counters identify pressure points. They cannot estimate saved milliseconds or establish the cause of a visible defect. Treat individual GPU costs as directional where timing checks flagged overlap.
+
+### Native 1080p experiment
+
+Native resolution raises the pixel count by 2.25×. Reaching 20 FPS requires reducing approximately 70 ms per frame to 50 ms despite that increase. Reaching 30 FPS requires 33.3 ms. No frame generation or reduced internal resolution counts toward either result. Test 7 has three [profiles and a common route](../dev/test7/README.md).
+
+- **NativeControl** moves Continuity to a 1/1 internal scale with the title's own AA. All profiles retain Combined's edge suppression for focus, the texture reduction and the Test 6 offline depth and variant preload. Six verified inventories contain 13,504 distinct shader and variant pairs, 11 more than the three Test 5 inputs alone.
+- **Patrick Mesh** replaces the ordered index expansion shader, sharing position checks across 128 lanes for eligible 128/256 primitive layouts. Irregular layouts use scalar checks. The kernel keeps triangle order and sentinel zero and rejects invalid references and nonfinite positions. Shader creation can fall back to the earlier shared path. Demand at bind time promotes eligible work and checks for published pipelines without the timed spin. Keeping base pipelines has an 8 GiB free system memory guard.
+- **Patrick Mesh scratch allocation** tests up to 24 independent slots with 6 MiB plus a 64 KiB allowance for each index buffer. Eligible pools must fit 5% of the current local budget and leave 2 GiB at allocation time. Smaller choices and the legacy allocator remain available. Scratch can rise from 162 to 340.5 MiB. Check slot counts and minimum headroom during driving before keeping this change.
+- **Patrick Render** includes Patrick Mesh. It flushes rectangular depth atlas regions on viewport or scissor changes, uses a stable four-tap ambient gather with depth rejection and guards against invalid samples. It tests fast resolve and coherent gathering, and tunes compute shaders 39f0e9aeb156a61c and 22f4971293b8fdcc. The streaming controller aims for a quarter of local budget bounded to 1–2 GiB, with a 1 GiB reserve cap. This cannot guarantee spare memory. Check for texture pop-in, missing contact shadows and unstable highlights.
+- **Telemetry** records dispatch shapes and bounded first observations of mesh pipeline events by capture and key. The segment ID refreshes once per sample, so the first second can be incomplete. A missing phase can fall outside the capture or sampling limit. Ready at use is a lookup observation, not proof of a visible draw. Check the workload counters alongside the timeline. Mixed render sizes exclude a run. Clean repeats must pass coverage, pacing and memory gates before visual review.
+
+Patrick Mesh and Patrick Render name Patrick's changes within the existing VODKA NoMesh / Vodka Legacy runtime. The D3D12 backend, translator and upstream credits remain. The design review included [Vodka Legacy](https://github.com/cgz12345/vodka-legacy), [LumeGX RDNA1](https://github.com/gabztoo/LumeGX-RDNA1) and [Larp Navi Aishi](https://github.com/aishiteruwu/Larp-Navi-Aishi). The experiment keeps writable scratch independent and avoids changing the root constant layout. It does not import those forks wholesale.
+
+### Verification
+
+The [Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51293393271) recorded 3,433 native tests passed, zero failed and 79 ignored. The [Windows harness](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51294685209) checked shader compilation, synthetic captures, missing memory samples, mixed resolution and a slow ten-second window. The [manifest](../dev/test7/build.json) identifies the runtime. These checks cannot establish RX 5500 XT performance or image quality.
+
+Earlier recordings show bright horizontal blocks while aiming. The later focus samples look clear. Recheck focus transitions and inspect guardrails, road signs, bridge shadows and foreground lighting while rotating the camera. Footage was sampled, and the captures do not include a matched Xbox reference.

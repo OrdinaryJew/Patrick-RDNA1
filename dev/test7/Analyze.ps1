@@ -22,7 +22,7 @@ if ($log) {
         $res | Export-Csv "$Output\resolution.csv" -NoTypeInformation
         Add-Content "$Output\status.txt" "CHECK SIZE: multiple render sizes in session ($($pairs -join ', '))"
     }
-    $pattern = 'Patrick pipeline\s+segment=(\d+)\s+us=(\d+)\s+phase="?([a-z_]+)"?\s+key=([0-9a-f]{32})'
+    $pattern = 'Patrick\s+pipeline\s+segment=(\d+)\s+us=(\d+)\s+phase="?([a-z_]+)"?\s+key=([0-9a-f]{32})'
     foreach ($hit in [regex]::Matches($body,$pattern)) {
         $id = $hit.Groups[1].Value
         $key = $hit.Groups[4].Value

@@ -4,9 +4,9 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-Follow the [Test 6 guide](dev/test6/README.md) on **prerelease-1.0.2**. Test 5 Combined averaged 14.37 FPS over a five-minute drive. Test 6 keeps its focus workaround and 1080p output while testing mesh recovery and compute optimizations. The next target is 20 rendered FPS while driving.
+Follow the [Test 7 guide](dev/test7/README.md) on **prerelease-1.0.2**. Test 6 averaged 14.04–14.34 rendered FPS driving at 1280×720 internal and 1920×1080 output. Test 7 requests native 1920×1080 and compares Patrick Mesh and Patrick Render with a matched control. The targets are 20 FPS driving, 30 FPS in quiet areas and at least 1 GiB of local memory budget headroom. Hardware results are pending.
 
-[Development log](docs/development-log.md#test-6) · [Test 5 guide](dev/test5/README.md) · [Test 4 guide](dev/test4/README.md) · [Test 3 guide](dev/test3/README.md) · [Test 2 guide](dev/test2/README.md) · [Test 1 guide](dev/test1/README.md)
+[Development log](docs/development-log.md#test-7) · [Test 6 guide](dev/test6/README.md) · [Test 5 guide](dev/test5/README.md) · [Test 4 guide](dev/test4/README.md) · [Test 3 guide](dev/test3/README.md) · [Test 2 guide](dev/test2/README.md) · [Test 1 guide](dev/test1/README.md)
 
 ## Patrick 1.0.1
 
