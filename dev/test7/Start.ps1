@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [switch]$StartupCheck,
     [ValidateSet('NativeControl','PatrickMesh','PatrickRender')]
     [string]$Trial = 'NativeControl',
     [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),

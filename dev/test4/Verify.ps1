@@ -52,6 +52,7 @@ public static class OfflineFixture {
     @("ExeSHA256=$((Get-FileHash "$runtime\vodka.exe").Hash)",'BuildId=fixture') | Set-Content "$runtime\test16-runtime-build.txt"
     @'
 param($Console,$ShadowMode,$GameExe,$StreamBudget,$CardBudget,$DisplayMode)
+"$env:LARP_UPSCALER|$env:LARP_RENDER_SCALE|$env:LARP_UPSCALER_SCALE" | Set-Content "$PSScriptRoot\display.txt"
 "policy=$env:LARP_SHADER_PROFILES" | Set-Content "$PSScriptRoot\policy.txt"
 @($env:PATRICK_TRIAL,$env:LARP_RESOLUTION,$env:LARP_CARD_TIMES,$env:LARP_INDIRECT_ADAPTIVE_SPLIT,
 $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScriptRoot\probe.txt"
@@ -65,6 +66,11 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
         if ($Generation -ge 5) {
             $policy = Get-Content "$runtime\policy.txt" -Raw
             if (($policy -match '22f4971293b8fdcc=balanced(remat|sinkrematwide)') -ne ($name -ne 'Foundation')) { throw 'Shader policy mismatch' }
+        }
+        if ($name -eq 'NativeControl') {
+            if ((Get-Content "$runtime\display.txt") -ne 'off|1/1|1.0') { throw 'Native scale lost' }
+            & "$repo\Run-Patrick-Test16.ps1" @args4 -StartupCheck
+            if ((Get-Content "$runtime\display.txt") -ne 'fsr||') { throw 'Startup display settings changed' }
         }
         $split = [int]($name -ne 'Replay')
         if ((Get-Content "$runtime\probe.txt") -ne "$name|1920x1080|1|$split|$runtime\logs\shader-misses.csv|") { throw 'Wrong profile settings' }
@@ -192,6 +198,9 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
         "title's own renders at 1280x720 of a 1920x1080 output" | Add-Content "$out\larp-fixture.log"
         & "$dir\Analyze.ps1" -Output $out
         if ((Import-Csv "$out\test7-summary.csv").Status -ne 'Check resolution' -or @(& $comparison -Folder $root).Count) { throw 'Mixed render sizes accepted' }
+        'larp: unhandled exception 0xc0000005 at larp-image-example.dll+0xbfb84c (read 0xc)' | Add-Content "$out\larp-fixture.log"
+        & "$dir\Analyze.ps1" -Output $out
+        if (!(Select-String -Path "$out\status.txt" -SimpleMatch 'EXCEPTION: 0xc0000005')) { throw 'Crash signature lost' }
     }
 } finally {
     $env:LOCALAPPDATA = $original

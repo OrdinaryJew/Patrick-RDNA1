@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [switch]$StartupCheck,
     [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender')]
     [string]$Trial = 'Baseline',
     [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),
@@ -13,6 +14,11 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Storage.ps1"
+$reportScene = $Scene
+if ($StartupCheck) {
+    if ($Trial -ne 'NativeControl' -or $Preload -or $PreloadAll) { throw 'StartupCheck requires NativeControl without preload.' }
+    $reportScene = 'StartupCheck'
+}
 if ($PreloadAll) {
     if ($Preload) { throw 'Choose -PreloadAll or -Preload.' }
     $trials = switch ($AllGeneration) {
@@ -59,7 +65,7 @@ $run = Join-Path $home102 "Runs\$stamp"
 $runtime = Join-Path $run 'Runtime'
 $data = Join-Path $run 'UserData'
 $session = Join-Path $run 'Capture'
-$output = Join-Path ([Environment]::GetFolderPath('Desktop')) "Patrick 1.0.2 T$generation - $Trial - $Scene - $stamp"
+$output = Join-Path ([Environment]::GetFolderPath('Desktop')) "Patrick 1.0.2 T$generation - $Trial - $reportScene - $stamp"
 $lock = [Threading.Mutex]::new($false,'Local\Patrick102Test1')
 try {
     try { $taken = $lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $taken = $true }
@@ -76,6 +82,7 @@ try {
         RuntimeRoot=$runtime; GameExe=$GameExe; ReleaseUserDataRoot=$data; Trial=$Trial
         TestCache=$cache; ProfileGpu=$ProfileGpu; DisplayMode='borderless'; Tuning='Release'
     }
+    if ($StartupCheck) { $launch.StartupCheck = $true }
     if ($trace) { $launch.TraceBindings = $true }
     if ($CoarseGpu) { $launch.CoarseGpu = $true }
     $global:LASTEXITCODE = 0
@@ -86,7 +93,7 @@ try {
     }
     $pm = & "$repo\Get-Patrick-Test16.ps1" -Package PresentMon -PackageDirectory $packages
     $global:LASTEXITCODE = 0
-    $note = @("Generation=$generation","Tuning=$Trial","Trial=$Trial","Scene=$Scene","ProfileGpu=$ProfileGpu","Native=$($pin.commit)","LauncherSave=isolated-copy")
+    $note = @("Generation=$generation","Tuning=$Trial","Trial=$Trial","Scene=$reportScene","ProfileGpu=$ProfileGpu","Native=$($pin.commit)","LauncherSave=isolated-copy")
     if ($generation -ge 3) {
         $note += @('ReportVersion=2',"CoarseGpu=$CoarseGpu","RuntimeHash=$($pin.exe_sha256)")
     }
@@ -129,7 +136,7 @@ try {
                 catch { Write-Warning "Shader history unavailable. $_" }
             }
             & "$PSScriptRoot\Report.ps1" -Run $run -Output $output
-            if ($generation -ge 5 -and (Test-Path "$output\shader-summary.csv")) {
+            if (!$StartupCheck -and $generation -ge 5 -and (Test-Path "$output\shader-summary.csv")) {
                 $row = Import-Csv "$output\shader-summary.csv"
                 if ($row.DriverCheckpoint -eq 'Startup' -and $row.Startup_shader_misses -match '^\d+$') {
                     Assert-PlainPath $prior

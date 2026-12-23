@@ -13,9 +13,21 @@ if (Test-Path -LiteralPath "$Output\capture-status.txt") {
 $events = @{}
 if ($log) {
     $body = (Get-Content -LiteralPath $log.FullName -Raw) -replace '\x1b\[[0-9;]*m',''
+    if ($body -match 'larp: unhandled exception (0x[\da-f]+) at ([\w.-]+\+0x[\da-f]+)') {
+        Add-Content "$Output\status.txt" "EXCEPTION: $($Matches[1]) at $($Matches[2]). Excluded from scoring."
+        $res.Matched = 'False'
+        $res | Export-Csv "$Output\resolution.csv" -NoTypeInformation
+        return
+    }
     # Reject mixed-size sessions even if the last reported size is native.
     $sizes = [regex]::Matches($body,'renders\s+at\s+(\d+x\d+)\s+of\s+a\s+(\d+x\d+)\s+output')
     $pairs = @($sizes | ForEach-Object { "$($_.Groups[1].Value) -> $($_.Groups[2].Value)" } | Select-Object -Unique)
+    if ($profile.Scene -eq 'StartupCheck') {
+        Add-Content "$Output\status.txt" "Startup check only. Observed $($pairs -join ', '). Excluded from scoring."
+        $res.Matched = 'False'
+        $res | Export-Csv "$Output\resolution.csv" -NoTypeInformation
+        return
+    }
     if ($pairs.Count -gt 1) {
         $native = $false
         $res.Matched = 'False'

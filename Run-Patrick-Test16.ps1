@@ -1,6 +1,7 @@
 # Launch Patrick Test 16 with GeometryFine rendering and selectable memory policies.
 [CmdletBinding()]
 param(
+    [switch]$StartupCheck,
     [string]$RuntimeRoot = (Join-Path $env:LOCALAPPDATA 'Patrick\Runtimes\VodkaNoMesh'),
     [string]$GameExe = '',
     [ValidateSet('series-s','series-x')][string]$Console = 'series-s',
@@ -185,9 +186,15 @@ if ($Trial) {
             $values.LARP_KEEP_GRAPHICS_PIPELINES = 'base'
             $values.LARP_KEEP_MIN_FREE_MB = '8192'
         }
-        $values.LARP_UPSCALER = 'off'
-        $values.LARP_RENDER_SCALE = '1/1'
-        $values.LARP_UPSCALER_SCALE = '1.0'
+        if ($StartupCheck) {
+            if ($Trial -ne 'NativeControl' -or $PrepareShaders) { throw 'Invalid startup check' }
+            # Keep the Test 6 FSR defaults and remove inherited overrides for this child only.
+            $values.LARP_RENDER_SCALE = $null
+        } else {
+            $values.LARP_UPSCALER = 'off'
+            $values.LARP_RENDER_SCALE = '1/1'
+            $values.LARP_UPSCALER_SCALE = '1.0'
+        }
         $values.PATRICK_SEGMENTS = Join-Path (Split-Path $RuntimeRoot -Parent) 'Capture\markers.csv'
         if ($Trial -eq 'PatrickRender') {
             $values.LARP_AMBIENT_FAST_RESOLVE = '1'
@@ -238,7 +245,8 @@ try {
     $manifest = Join-Path $logDir "patrick-test16-profile-$stamp.txt"
     if ($values.ContainsKey('PATRICK_SEGMENTS')) {
         $manifest = Join-Path $logDir "patrick-test7-profile-$stamp.txt"
-        Write-Host "Patrick Test 7 | $Trial | 1920x1080 at 1:1 requested | verify resolution.csv"
+        if ($StartupCheck) { Write-Host 'Test 7 startup check | Test 6 display settings | exit after loading your save' }
+        else { Write-Host "Patrick Test 7 | $Trial | 1920x1080 at 1:1 requested | verify resolution.csv" }
     }
     $gpu = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'Basic Display|Microsoft' } | Select-Object -First 1
     $cpu = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -314,6 +322,9 @@ try {
         Add-Content -LiteralPath $manifest -Value @("FinishedLocal=$((Get-Date).ToString('o'))","ExitCode=$exitCode")
     }
     $global:LASTEXITCODE = $exitCode
+    if ($exitCode -ne 0 -and $values.ContainsKey('PATRICK_SEGMENTS')) {
+        throw "Test 7 $Trial exited with code $exitCode. Keep the Desktop ZIP for diagnosis."
+    }
     if ($exitCode -ne 0) { throw "Test 16 exited with code $exitCode. Run Collect for diagnostics." }
 }
 finally {

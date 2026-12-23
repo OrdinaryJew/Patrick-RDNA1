@@ -22,6 +22,16 @@ Wait for all three profiles. If download fails, get the matching artifact ZIP fr
 
 On a fresh cache, all six known reports should give **6/6 inputs and 13,504 unique requests**. Three Test 5 reports alone give 13,493. The importer checks inventory hashes and reads shader identifiers only. Missing reports still allow a local scan. Repeat preload after driving to include newly learned identifiers. A shader match can still need pipeline compilation at launch or in the world.
 
+## If NativeControl exits during startup
+
+Keep the preload and the original ZIP. Run this once to isolate the display changes using the same candidate and NativeControl cache.
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev\test7\Start.ps1 -Trial NativeControl -StartupCheck
+~~~
+
+This selects the Test 6 FSR defaults at 1920×1080 output. Exit normally once the save loads. Share the StartupCheck ZIP even if it fails. No manual drive is needed. Hold the remaining profiles pending diagnosis. A successful check alone cannot identify which setting caused the failure.
+
 ## 2. Run the three drives in order
 
 Run one command at a time. The first eight minutes record automatically, including loading. At the same checkpoint press **Ctrl+Shift+1** once and drive for five minutes. Keep the vehicle, camera, route, weather and traffic as similar as possible. Include a busy intersection and the highway. Wait for the double tone before opening OBS. Exit normally and wait for the Desktop report folder and ZIP.
