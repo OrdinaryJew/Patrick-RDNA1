@@ -68,12 +68,13 @@ try {
         }
     }
     $metadata = Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-    if ($metadata.Generation -in '3','4','5','6') {
+    if ($metadata.Generation -in '3','4','5','6','7') {
         & "$PSScriptRoot\..\test3\Analyze.ps1" -Output $Output
     } elseif ($metadata.Generation -eq '2') {
         & "$PSScriptRoot\..\test2\Analyze.ps1" -Output $Output
     }
-    if ($metadata.Generation -in '4','5','6') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
+    if ($metadata.Generation -in '4','5','6','7') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
+    if ($metadata.Generation -eq '7') { & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $Output }
     $summaries = @(Get-ChildItem $Output -Recurse -Filter scene-summary.csv)
     if (!$summaries.Count) { Add-Content $status 'INCOMPLETE: no scored segments' }
     else { Add-Content $status 'Review each segment duration. Opening means first 480 seconds, including initial loading.' }

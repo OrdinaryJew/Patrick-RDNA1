@@ -1,8 +1,8 @@
 # Synthetic containers and reports only. Run with Windows PowerShell 5.1.
-param([ValidateSet(4,5,6)][int]$Generation=4)
+param([ValidateSet(4,5,6,7)][int]$Generation=4)
 $ErrorActionPreference = 'Stop'
 $dir = "$PSScriptRoot\..\test$Generation"
-$profiles = if ($Generation -eq 6) { 'Continuity','Geometry','Performance' } elseif ($Generation -ge 5) { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
+$profiles = if ($Generation -eq 7) { 'NativeControl','PatrickMesh','PatrickRender' } elseif ($Generation -eq 6) { 'Continuity','Geometry','Performance' } elseif ($Generation -ge 5) { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
 $last = $profiles[-1]
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 $root = Join-Path $env:TEMP ("Patrick Test$Generation " + [guid]::NewGuid())
@@ -28,6 +28,11 @@ public static class OfflineFixture {
             !Directory.Exists(args[5]) || String.IsNullOrEmpty(Environment.GetEnvironmentVariable("PATRICK_VARIANTS"))) return 5;
         string trial = Environment.GetEnvironmentVariable("PATRICK_TRIAL");
         string profiles = Environment.GetEnvironmentVariable("LARP_SHADER_PROFILES") ?? "";
+        if (trial.StartsWith("Patrick") || trial=="NativeControl") {
+            if (Environment.GetEnvironmentVariable("LARP_RENDER_SCALE")!="1/1" || Environment.GetEnvironmentVariable("LARP_UPSCALER")!="off") return 12;
+            if (Environment.GetEnvironmentVariable("LARP_UPSCALER_SCALE")!="1.0" || profiles.Split(',').Length!=5) return 10;
+            if (profiles.Contains("39f0e9aeb156a61c=balancedsinkrematwide")!=(trial=="PatrickRender")) return 11;
+        }
         if (trial=="Foundation" && profiles.Length!=0) return 6;
         if ((trial=="Compute" || trial=="Combined") && (profiles.Split(',').Length!=5 ||
             !profiles.Contains("22f4971293b8fdcc=balancedremat"))) return 7;
@@ -59,7 +64,7 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
         & "$repo\Run-Patrick-Test16.ps1" @args4
         if ($Generation -ge 5) {
             $policy = Get-Content "$runtime\policy.txt" -Raw
-            if (($policy -match '22f4971293b8fdcc=balancedremat') -ne ($name -ne 'Foundation')) { throw 'Shader policy mismatch' }
+            if (($policy -match '22f4971293b8fdcc=balanced(remat|sinkrematwide)') -ne ($name -ne 'Foundation')) { throw 'Shader policy mismatch' }
         }
         $split = [int]($name -ne 'Replay')
         if ((Get-Content "$runtime\probe.txt") -ne "$name|1920x1080|1|$split|$runtime\logs\shader-misses.csv|") { throw 'Wrong profile settings' }
@@ -101,9 +106,27 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
     $out = "$root\Patrick 1.0.2 T$Generation - $last - Driving - fixture"
     $part = "$out\Manual01-1"
     [void][IO.Directory]::CreateDirectory($part)
-    $pin = Get-Content "$dir\build.json" -Raw | ConvertFrom-Json
+    # Isolate fixture identity from the candidate archive. The real
+    # manifest is checked independently by the staging matrix.
+    if ($Generation -eq 7) {
+        $demo = "$root\dev\test7"
+        [void][IO.Directory]::CreateDirectory($demo)
+        Copy-Item "$dir\Compare.ps1" $demo
+        foreach ($n in 2,3) {
+            $helper = "$root\dev\test$n"
+            [void][IO.Directory]::CreateDirectory($helper)
+            Copy-Item "$repo\dev\test$n\Compare.ps1" $helper
+        }
+        @{commit=('7'*40)} | ConvertTo-Json | Set-Content "$demo\build.json"
+        $comparison = "$demo\Compare.ps1"
+        $pin = Get-Content "$demo\build.json" -Raw | ConvertFrom-Json
+    } else {
+        $comparison = "$dir\Compare.ps1"
+        $pin = Get-Content "$dir\build.json" -Raw | ConvertFrom-Json
+    }
     $meta = @("Generation=$Generation","Trial=$last",'Scene=Driving',"Native=$($pin.commit)",'ReportVersion=2','TraceBindings=False','CoarseGpu=False')
-    "title's own renders at 1280x720 of a 1920x1080 output" | Set-Content "$out\larp-fixture.log"
+    $size = if ($Generation -eq 7) { "1920x1080" } else { "1280x720" }
+    "title's own renders at $size of a 1920x1080 output" | Set-Content "$out\larp-fixture.log"
     @('CaptureStartUTC=1970-01-01T00:00:01Z','CaptureEndUTC=1970-01-01T00:05:01Z','RequestedSeconds=300','Scene=Manual01') | Set-Content "$part\capture-clock.txt"
     @('Complete,AverageFPS,ObservedSec,SampledSeconds','True,12.34,299.9,286') | Set-Content "$part\scene-summary.csv"
     @('PresentMonExit=0','ForcedStop=False') | Set-Content "$out\capture-status.txt"
@@ -111,7 +134,7 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
     1..300 | ForEach-Object { "$($_*1000),42,3145728,4194304,0,$($_*2000)" } | Add-Content "$out\process-memory.csv"
     'utc_ms,elapsed_us,native_present_ok_total,generated_present_ok_total,present_nonzero_total,surface_targets_total,ring_slots,batch_limit,spare_conflict_total,shader_hits_total,gfx_views_saved_total,shader_misses_total,mesh_shared_unavailable_total,calls_22f4_total,groups_22f4_total' | Set-Content "$out\native.csv"
     1..300 | ForEach-Object { "$($_*1000),$($_*1000000),$_,0,0,0,16,16,0,$($_*4),$($_*2),$_,0,$_,$($_*32)" } | Add-Content "$out\native.csv"
-    if ($Generation -eq 6) {
+    if ($Generation -ge 6) {
         $names = 'mesh_unbound','mesh_pending','mesh_terminal','mesh_amd_policy','mesh_late_ready','mesh_recovered',
             'mesh_poll_us','mesh_missed_groups','mesh_missed_depth','mesh_missed_color','mesh_prewarm','mesh_queued','mesh_building','mesh_idle'
         $rows = Import-Csv "$out\native.csv"
@@ -125,18 +148,32 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
     }
     @('elapsed_us,frames,phase,ms_per_frame,stretches_per_frame,longest_ms',
         '1000000,1,mesh emulation raster,8,1,1','300000000,299,mesh emulation raster,9,1,1') | Set-Content "$out\native.phases.csv"
+    if ($Generation -eq 7) {
+        $hash = '12345678123456781234567812345678'
+        @("Patrick pipeline segment=0 us=1500000 phase=begin key=$hash",
+          "Patrick pipeline segment=1 us=2000000 phase=bind key=$hash",
+          "Patrick pipeline segment=1 us=2005000 phase=begin key=$hash",
+          "Patrick pipeline segment=1 us=2012500 phase=complete key=$hash",
+          "Patrick pipeline segment=1 us=301000000 phase=ready_at_use key=$hash") | Add-Content "$out\larp-fixture.log"
+    }
     foreach ($profiled in $false,$true) {
         ($meta + "ProfileGpu=$profiled") | Set-Content "$out\active-profile.txt"
         & "$PSScriptRoot\..\test3\Analyze.ps1" -Output $out
         $w = Import-Csv "$part\workload-summary.csv"
-        if ($Generation -eq 6 -and ($w.MeshResidual -ne '0' -or $w.mesh_recovered -ne '299')) { throw 'Mesh decision accounting failed' }
+        if ($Generation -ge 6 -and ($w.MeshResidual -ne '0' -or $w.mesh_recovered -ne '299')) { throw 'Mesh decision accounting failed' }
         if ($w.Checks -ne 'OK' -or $w.gfx_views_saved_per_frame -ne '2' -or $w.shader_misses -ne '299') { throw "Counter accounting $w" }
         if ($Generation -ge 5 -and $w.groups_22f4_per_call -ne '32') { throw 'Dispatch accounting failed' }
-        $result = @(& "$dir\Compare.ps1" -Folder $root -Clean:(!$profiled))
+        if ($Generation -eq 7) {
+            & "$dir\Analyze.ps1" -Output $out
+            $timeline = Import-Csv "$part\pipeline-lifecycle.csv"
+            if ([double]$timeline.BindToBeginMs -ne 5 -or [double]$timeline.BuildMs -ne 7.5 -or $timeline.ReadyAtUseUs) { throw 'Pipeline segment boundaries failed' }
+            if ((Import-Csv "$out\test7-summary.csv").Status -ne 'Review') { throw 'Missing VRAM data accepted' }
+        }
+        $result = @(& $comparison -Folder $root -Clean:(!$profiled))
         if ($result.Count -ne 1 -or $result[0].Trial -ne $last) { throw "Missing T$Generation segment $profiled" }
-        if ($Generation -eq 6 -and $result[0].Recovered -ne '299') { throw 'Comparison lost mesh outcomes' }
+        if ($Generation -ge 6 -and $result[0].Recovered -ne '299') { throw 'Comparison lost mesh outcomes' }
         if ($Generation -ge 5 -and [math]::Abs([double]$result[0].MsAbove50 - 31.04) -gt 0.01) { throw 'Frame budget check failed' }
-        if (@(& "$dir\Compare.ps1" -Folder $root -Clean:$profiled).Count) { throw 'Cross-mode result' }
+        if (@(& $comparison -Folder $root -Clean:$profiled).Count) { throw 'Cross-mode result' }
     }
 } finally {
     $env:LOCALAPPDATA = $original

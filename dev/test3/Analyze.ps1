@@ -5,8 +5,9 @@ $ErrorActionPreference = 'Stop'
 $status = Join-Path $Output 'status.txt'
 $profileData = Get-Content "$Output/active-profile.txt" -Raw | ConvertFrom-StringData
 $res = Import-Csv "$Output/resolution.csv"
-if ($res.Internal -ne '1280x720') {
-    Add-Content $status "Check FSR input size. Observed $($res.Internal). Excluded from matched comparisons."
+$wanted = if ($profileData.Generation -eq '7') { '1920x1080' } else { '1280x720' }
+if ($res.Internal -ne $wanted) {
+    Add-Content $status "Check internal render size. Observed $($res.Internal). Excluded from matched comparisons."
 }
 if (!(Test-Path "$Output/native.csv")) { return }
 $first = Import-Csv "$Output/native.csv" | Select-Object -First 1
@@ -22,7 +23,7 @@ foreach ($field in $last.PSObject.Properties.Name) {
     if ($field -like '*_total') { $totals[$field] = $last.$field }
 }
 [pscustomobject]$totals | Export-Csv "$Output/probe-totals.csv" -NoTypeInformation
-if ($profileData.Trial -in 'Surface','Combined','Continuity','Geometry','Performance') {
+if ($profileData.Trial -in 'Surface','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender') {
     if (![long]$last.surface_targets_total) { Add-Content $status 'Surface did not isolate any eligible targets. Treat the visual comparison as inconclusive.' }
     if ([long]$last.surface_denied_total) { Add-Content $status 'Surface reached its admission limit. Some eligible targets kept their normal placement.' }
 }

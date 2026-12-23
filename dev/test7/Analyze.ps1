@@ -1,0 +1,76 @@
+# Keep observed FPS separate from GPU timings and from release qualification.
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Output)
+$ErrorActionPreference = 'Stop'
+$profile = Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
+$res = Import-Csv -LiteralPath "$Output\resolution.csv"
+$native = $res.Matched -eq 'True' -and $res.Internal -eq '1920x1080' -and $res.Output -eq '1920x1080'
+$log = Get-ChildItem -LiteralPath $Output -Filter 'larp-*.log' -File | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+$events = @{}
+if ($log) {
+    $body = (Get-Content -LiteralPath $log.FullName -Raw) -replace '\x1b\[[0-9;]*m',''
+    $pattern = 'Patrick pipeline\s+segment=(\d+)\s+us=(\d+)\s+phase="?([a-z_]+)"?\s+key=([0-9a-f]{32})'
+    foreach ($hit in [regex]::Matches($body,$pattern)) {
+        $id = $hit.Groups[1].Value
+        $key = $hit.Groups[4].Value
+        if (!$events.ContainsKey($id)) { $events[$id] = @{} }
+        if (!$events[$id].ContainsKey($key)) { $events[$id][$key] = @{} }
+        $events[$id][$key][$hit.Groups[3].Value] = [long]$hit.Groups[2].Value
+    }
+}
+function Get-Delay($Row,$From,$To) {
+    if ($Row[$From] -and $Row[$To] -ge $Row[$From]) { [math]::Round(($Row[$To]-$Row[$From])/1000.0,3) }
+}
+$target = switch ($profile.Scene) { Driving { 20 } Quiet { 30 } default { 0 } }
+$summary = foreach ($dir in (Get-ChildItem -LiteralPath $Output -Directory -Filter 'Manual*')) {
+    if ($dir.Name -notmatch '^Manual\d+-(\d+)$') { continue }
+    $id = $Matches[1]
+    $path = $dir.FullName
+    if (!(Test-Path -LiteralPath "$path\scene-summary.csv")) { continue }
+    $s = Import-Csv -LiteralPath "$path\scene-summary.csv"
+    $w = if (Test-Path -LiteralPath "$path\workload-summary.csv") { Import-Csv -LiteralPath "$path\workload-summary.csv" }
+    $gpu = if (Test-Path -LiteralPath "$path\gpu-summary.csv") { Import-Csv -LiteralPath "$path\gpu-summary.csv" }
+    $clock = Get-Content -LiteralPath "$path\capture-clock.txt" -Raw | ConvertFrom-StringData
+    $start = ([DateTimeOffset]::Parse($clock.CaptureStartUTC)).ToUnixTimeMilliseconds()*1000
+    $end = ([DateTimeOffset]::Parse($clock.CaptureEndUTC)).ToUnixTimeMilliseconds()*1000
+    $keys = if ($events.ContainsKey($id)) { $events[$id].Keys }
+    $rows = @(foreach ($key in $keys) {
+        $r = $events[$id][$key]
+        foreach ($phase in @($r.Keys)) {
+            if ($r[$phase] -lt $start -or $r[$phase] -ge $end) { $r.Remove($phase) }
+        }
+        if (!$r.Count) { continue }
+        [pscustomobject]@{
+            Pipeline=$key; BindUs=$r.bind; PreloadUs=$r.preload; RequestedUs=$r.requested
+            QueuedUs=$r.queued; MakingUs=$r.making; BeginUs=$r.begin; CompleteUs=$r.complete
+            ReadyAtUseUs=$r.ready_at_use; FailedUs=$r.failed
+            BindToBeginMs=Get-Delay $r bind begin
+            BuildMs=Get-Delay $r begin complete
+            CompleteToUseMs=Get-Delay $r complete ready_at_use
+        }
+    })
+    if ($rows.Count) { $rows | Sort-Object Pipeline | Export-Csv "$path\pipeline-lifecycle.csv" -NoTypeInformation }
+    $windows = @()
+    if (Test-Path -LiteralPath "$path\frame-windows.csv") {
+        $windows = @(Import-Csv "$path\frame-windows.csv" | Where-Object { $_.Complete -eq 'True' -and $_.FPS })
+    }
+    $slow = @($windows | Where-Object { [double]$_.FPS -lt $target }).Count
+    $frameCoverage = @($windows | Select-Object -ExpandProperty StartSecond -Unique).Count
+    $enough = $s.Complete -eq 'True' -and [double]$s.SampledSeconds -ge 270 -and $s.MinHeadroomMiB -match '^-?\d+([.]\d+)?$'
+    $clean = $w.DiagnosticCounters -eq 'True' -and [long]$w.indirect_records_clipped -eq 0 -and $profile.ProfileGpu -eq 'False' -and $profile.TraceBindings -eq 'False' -and $w.Checks -eq 'OK' -and [int]$w.ObsKnownSamples -ge 250
+    $verdict = if (!$native) { 'Check resolution' } elseif (!$enough -or !$target -or $frameCoverage -lt 29 -or !$s.Worst30sFPS) { 'Review' }
+        elseif (!$clean) { 'Diagnostic only' }
+        elseif ($slow -or [double]$s.MinHeadroomMiB -lt 1024 -or [double]$s.Worst30sFPS -lt $target -or [double]$s.AverageFPS -lt $target) { 'Below target' }
+        else { 'Meets measured thresholds. Verify visuals and pacing.' }
+    [pscustomobject]@{
+        Profile=$profile.Trial; Scene=$profile.Scene; Segment=$dir.Name; Internal=$res.Internal; Output=$res.Output
+        AverageFPS=$s.AverageFPS; Worst30sFPS=$s.Worst30sFPS; Low1PctFPS=$s.SlowestOnePctFPS
+        P99ms=$s.P99ms; MinHeadroomMiB=$s.MinHeadroomMiB; TargetFPS=$target
+        Complete10sWindows=$frameCoverage; BelowTarget10sWindows=$slow
+        Slots=$w.RingSlots; IndexKiB=$w.SlotCompactKiB; FullPerFrame=$w.ring_full_conflict_per_frame
+        CapacityFallbacksPerFrame=$w.compact_too_large_per_frame; Clipped=$w.indirect_records_clipped
+        MeshChecks=$w.Checks; Model=$w.MeshValidation
+        RecordedKeys=$rows.Count; MeshMisses=$w.missing_mesh_pso; GpuTiming=$gpu.TimingStatus; Status=$verdict
+    }
+}
+if ($summary) { $summary | Export-Csv "$Output\test7-summary.csv" -NoTypeInformation }

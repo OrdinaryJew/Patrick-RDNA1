@@ -70,7 +70,7 @@ function Invoke-ShaderWarmup {
         $_ -match '^(prepared\s+|pipelines\s+|Patrick variants|Patrick coverage|timing\s+|Shader preparation:|canaries\s+)'
     })
     @("Trial=$Name","FinishedUTC=$([DateTime]::UtcNow.ToString('o'))","ExitCode=$code") + $lines | Set-Content -LiteralPath $record
-    if ($Name -in 'Foundation','Compute','Combined','Continuity','Geometry','Performance') {
+    if ($Name -in 'Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender') {
         $seed = Join-Path $Cache 'patrick-seed.txt'
         Assert-PlainPath $seed
         if (Test-Path -LiteralPath $seed -PathType Leaf) {
