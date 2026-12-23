@@ -1,0 +1,588 @@
+diff --git a/crates/larp-gpu/src/ambient.rs b/crates/larp-gpu/src/ambient.rs
+index 35db6b9..d105ab7 100644
+--- a/crates/larp-gpu/src/ambient.rs
++++ b/crates/larp-gpu/src/ambient.rs
+@@ -1443,15 +1443,37 @@ void raise_without_depth(uint3 at : SV_DispatchThreadID) {
+     light[p] = pack(max(was, estimate));
+ }
+ 
++#ifdef PATRICK_RENDER9
++// The exact same reconstructed coordinates, including the one-pixel halo.
++// Allocate only one tile per workgroup. Keep AO and all four probe taps.
++groupshared float3 cameraTile[100];
++#endif
+ [RootSignature(RS)]
+ [numthreads(8, 8, 1)]
+ void raise(uint3 at : SV_DispatchThreadID) {
+     float2 size = float2(width, height);
+-    if (at.x >= width || at.y >= height) return;
+     int2 p = int2(at.xy);
++#ifdef PATRICK_RENDER9
++    uint2 localXY = at.xy & 7u;
++    uint lane = localXY.y * 8u + localXY.x;
++    int2 origin = p - int2(localXY) - int2(1,1);
++    cameraTile[lane] = seen(origin + int2(lane%10u, lane/10u), size);
++    if (lane < 36u) {
++        uint extra = lane + 64u;
++        cameraTile[extra] = seen(origin + int2(extra%10u, extra/10u), size);
++    }
++    GroupMemoryBarrierWithGroupSync();
++    if (at.x >= width || at.y >= height) return;
++    uint centerAt = localXY.y * 10u + localXY.x + 11u;
++    float3 c = cameraTile[centerAt];
++    float3 l = cameraTile[centerAt-1u], r = cameraTile[centerAt+1u];
++    float3 u = cameraTile[centerAt-10u], d = cameraTile[centerAt+10u];
++#else
++    if (at.x >= width || at.y >= height) return;
+     float3 c = seen(p, size);
+     float3 l = seen(p + int2(-1, 0), size), r = seen(p + int2(1, 0), size);
+     float3 u = seen(p + int2(0, -1), size), d = seen(p + int2(0, 1), size);
++#endif
+     float3 dx = abs(l.z - c.z) < abs(r.z - c.z) ? c - l : r - c;
+     float3 dy = abs(u.z - c.z) < abs(d.z - c.z) ? c - u : d - c;
+     float3 n = normalize(cross(dy, dx) + float3(0, 0, -1e-9));
+@@ -1522,9 +1544,14 @@ void raise(uint3 at : SV_DispatchThreadID) {
+         float w = (b.x * b.y + 1e-3) / (0.02 + abs(z - c.z) / c.z);
+ #endif
+         uint at0 = (q.y * grid.x + q.x) * 3;
+-        sr += w * points[at0];
+-        sg += w * points[at0 + 1];
+-        sb += w * points[at0 + 2];
++        float4 tapR = points[at0], tapG = points[at0+1], tapB = points[at0+2];
++#ifdef PATRICK_RENDER9
++        // A malformed neighbour must not poison the other three.
++        if (!finite4(tapR) || !finite4(tapG) || !finite4(tapB)) continue;
++#endif
++        sr += w * tapR;
++        sg += w * tapG;
++        sb += w * tapB;
+         if (trace_valid) {
+             float relative_depth = abs(z - c.z) / max(c.z, 1e-6);
+             float compatible = 1.0 - smoothstep(0.03, 0.10, relative_depth);
+@@ -1770,7 +1797,13 @@ fn make(device: &ID3D12Device, buffer: impl Fn(u64) -> Option<ID3D12Resource>) -
+             if fast_resolve { raise_define.push_str("\n#define PROBE_Z_CACHE\n#define FAST_RESOLVE"); }
+             Ok(PerfPass {
+                 gather: pipeline(&gather_define, s!("gather"))?,
+-                raise: pipeline(&raise_define, s!("raise"))?,
++                raise: if crate::benchmark::experiment("Test9") {
++                    pipeline(&format!("{raise_define}\n#define PATRICK_RENDER9"), s!("raise"))
++                        .or_else(|_| {
++                            tracing::warn!("Patrick Render tile unavailable, using original resolve");
++                            pipeline(&raise_define, s!("raise"))
++                        })?
++                } else { pipeline(&raise_define, s!("raise"))? },
+                 probes,
+             })
+         })().inspect_err(|e| tracing::warn!(error=%e, "optimized probe pipelines not available; keeping original grid")).ok()
+diff --git a/crates/larp-gpu/src/benchmark.rs b/crates/larp-gpu/src/benchmark.rs
+index 7628f95..e955420 100644
+--- a/crates/larp-gpu/src/benchmark.rs
++++ b/crates/larp-gpu/src/benchmark.rs
+@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+ use std::time::{Duration, Instant};
+ 
+ // Cumulative, cross-thread diagnostics. No GPU readback or locks on draw paths.
+-static PROBES: [AtomicU64; 162] = [const { AtomicU64::new(0) }; 162];
++static PROBES: [AtomicU64; 189] = [const { AtomicU64::new(0) }; 189];
+ 
+ pub(crate) fn probe(slot: usize, count: u64) {
+     if capture_requested() {
+@@ -14,6 +14,9 @@ pub(crate) fn probe(slot: usize, count: u64) {
+ }
+ 
+ fn enabled(mode: &str, name: &str) -> bool {
++    if matches!(mode, "PatrickFlow" | "PatrickTile" | "PatrickBoost") {
++        return name == mode || name == "Test9" || enabled("PatrickCore", name);
++    }
+     if matches!(mode, "PatrickCore" | "PatrickLean" | "PatrickTune") {
+         return name == mode || name == "Test8" || enabled("PatrickRender", name);
+     }
+@@ -317,7 +320,7 @@ fn capture() -> Option<&'static Mutex<Capture>> {
+                 return None;
+             }
+         });
+-        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
++        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,direct_draw_bypass_total,direct_indices_total,paired_direct_total,paired_indirect_total,mesh_faces128_total,mesh_faces256_total,mesh_otherfaces_total,mesh_short_vertex_total,mesh_long_vertex_total,compact_direct_total,compact_indirect_total,priority_hint_total,priority_ready_total,priority_cold_total,queue_depth_samples_total,queue_depth_sum_total,queue_over64_total,dispatch_tiny_total,dispatch_medium_total,dispatch_large_total,dispatch_volume39_total,dispatch_volume8b_total,reserve_saturated_total,reserve_negative_total,reserve_safe_total,reserve_growth_total,reserve_return_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
+             tracing::warn!(?path, "benchmark CSV header could not be written");
+             return None;
+         }
+@@ -590,3 +593,15 @@ fn patrick_native_modes() {
+         assert_eq!(enabled(trial, "Mesh7"), trial != "NativeControl");
+     }
+ }
++
++#[test]
++fn patrick_nine_keeps_the_core_visual_path() {
++    for mode in ["PatrickFlow","PatrickTile","PatrickBoost"] {
++        for key in ["Test9","Test8","PatrickRender","Mesh7","Combined","Atlas","Steady"] {
++            assert!(enabled(mode,key));
++        }
++        assert_eq!(enabled(mode,"PatrickTile"), mode=="PatrickTile");
++        assert!(!enabled(mode,"PatrickLean"));
++    }
++    assert!(!enabled("PatrickCore","Test9"));
++}
+diff --git a/crates/larp-gpu/src/cardmem.rs b/crates/larp-gpu/src/cardmem.rs
+index bdf3c0f..33c48f7 100644
+--- a/crates/larp-gpu/src/cardmem.rs
++++ b/crates/larp-gpu/src/cardmem.rs
+@@ -248,6 +248,9 @@ pub(crate) fn final_headroom() -> bool {
+ 
+ fn reserve_limit(budget: u64, release: bool, final_rc: bool) -> u64 {
+     let (divisor, maximum) = if final_rc { (6, 1024) } else if release { (8, 768) } else { (16, 384) };
++    if final_rc && crate::benchmark::experiment("Test9") {
++        return patrick_stream_limit(budget);
++    }
+     (budget / divisor).min(maximum << 20)
+ }
+ 
+@@ -291,6 +294,9 @@ impl Headroom {
+         let goal = if final_rc && crate::benchmark::experiment("Test8") {
+             goal.max(1792).min((f.budget >> 20) as i64 / 3)
+         } else { goal };
++        let nine = final_rc && crate::benchmark::experiment("Test9");
++        let before = self.reserve;
++        let maximum = if nine { (patrick_stream_limit(f.budget) >> 20) as i64 } else { maximum };
+         let desired = (goal - predicted).clamp(0, maximum) as u64;
+         if desired > self.reserve {
+             self.reserve = desired.min(self.reserve + if final_rc && predicted < 256 { 128 } else if predicted < 0 { 128 } else if release { 64 } else { 32 });
+@@ -305,6 +311,14 @@ impl Headroom {
+             self.stable = 0;
+         }
+         self.reserve = self.reserve.min(reserve_limit(f.budget, release, final_rc) >> 20);
++        if nine {
++            use crate::benchmark::probe;
++            if self.reserve == maximum as u64 { probe(184, 1); }
++            if room < 0 { probe(185, 1); }
++            if room >= 1024 { probe(186, 1); }
++            if before < self.reserve { probe(187, self.reserve-before); }
++            if before > self.reserve { probe(188, before-self.reserve); }
++        }
+         self.reserve << 20
+     }
+ }
+@@ -2110,3 +2124,16 @@ pub(crate) fn pack_copies() -> bool {
+         }),
+     })
+ }
++
++// Cap the budget withheld from streaming. Never allocate this as scratch.
++fn patrick_stream_limit(budget: u64) -> u64 {
++    (budget / 4).min(1664 << 20)
++}
++
++#[test]
++fn patrick_nine_scales_its_ceiling_with_the_live_budget() {
++    for mib in [0u64, 1024, 4096, 6150, 6850, 8192, 16384] {
++        let cap = patrick_stream_limit(mib << 20);
++        assert!(cap <= 1664 << 20 && cap <= mib << 18);
++    }
++}
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 54c306d..6455b04 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -9134,6 +9134,17 @@ impl State {
+         if let Some(s) = p.stages.first() {
+             let groups = (x as u64 * y as u64).saturating_mul(z as u64);
+             if crate::benchmark::experiment("Test8") {
++                if crate::benchmark::experiment("Test9") && crate::cardzones::times() {
++                    let probe = crate::benchmark::probe;
++                    probe(match groups { 0..=16 => 179, 17..=1024 => 180, _ => 181 }, 1);
++                    if z > 1 {
++                        match s.shader.hash.as_str() {
++                            "39f0e9aeb156a61c" => probe(182, groups),
++                            "8bbcbda6008eaa37" => probe(183, groups),
++                            _ => {}
++                        }
++                    }
++                }
+                 crate::benchmark::probe(143, 1);
+                 crate::benchmark::probe(144, groups);
+                 let slot = match s.shader.hash.as_str() {
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 3b4b414..f543f9e 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -186,6 +186,7 @@ pub(crate) struct Buffers {
+     pub(crate) prep_fast_pso: ID3D12PipelineState,
+     prep_compact: Option<(ID3D12RootSignature, ID3D12PipelineState)>,
+     compact: Option<(ID3D12RootSignature, ID3D12PipelineState)>,
++    paired_tiles: bool,
+     pub(crate) ordered_index: Option<(ID3D12RootSignature, ID3D12PipelineState)>,
+     /// Permanent zeroed upload-heap (`GENERIC_READ`) buffer bound as the unused
+     /// `slot_map` SRV during direct dispatches and `single_fast` indirect draws
+@@ -258,6 +259,23 @@ pub(crate) fn conflict_reason(mask: u64, slots: usize, limit: usize) -> usize {
+     else { 39 }
+ }
+ 
++fn ordered_direct_count(groups: u32, faces: u32, bytes: u32) -> u32 {
++    groups.saturating_mul(faces).min(bytes / 12) * 3
++}
++
++#[test]
++fn patrick_nine_direct_draw_matches_the_gpu_argument() {
++    for bytes in [0, 32, 4096, (6 << 20) + 65536 - 32] {
++        for faces in [96, 126, 128, 192, 252, 256] {
++            for groups in [0, 1, 127, 128, 511, 2048, 65535] {
++                let n = ordered_direct_count(groups, faces, bytes);
++                assert_eq!(n, (groups * faces).min((bytes / 4) / 3) * 3);
++                assert!(n * 4 <= bytes);
++            }
++        }
++    }
++}
++
+ fn size_bucket(len: usize) -> usize {
+     match len { 1 => 43, 2..=4 => 44, 5..=8 => 45, 9..=16 => 46, _ => 47 }
+ }
+@@ -917,6 +935,7 @@ pub(crate) fn flush_batch(
+     let mut layouts = [0u64; 2];
+     let shared_limit = if crate::benchmark::experiment("Mesh7") { 256 } else { 128 };
+     let mut footprint = [0u64; 5];
++    let mut nine = [0u64; 7];
+     let detailed = crate::benchmark::experiment("Test8") && crate::cardzones::times();
+     let mut sums = [0u64; 9];
+     for item in items {
+@@ -935,6 +954,9 @@ pub(crate) fn flush_batch(
+                 footprint[1] += u64::from(bytes > (3 << 20) + (64 << 10));
+                 footprint[2] += u64::from(bytes > (6 << 20) + (64 << 10));
+                 footprint[3 + usize::from(!shared)] += faces;
++                nine[match item.max_primitives { 128 => 0, 256 => 1, _ => 2 }] += 1;
++                nine[3 + usize::from(item.max_vertices > 128)] += 1;
++                nine[5 + kind] += 1;
+             }
+         }
+         sums[kind] += u64::from(groups);
+@@ -947,6 +969,19 @@ pub(crate) fn flush_batch(
+     }
+     for (key, value) in [51,52,53,54,55,56,58,59,76].into_iter().zip(sums) { count(key, value); }
+     if detailed { for (i, n) in footprint.into_iter().enumerate() { count(151 + i, n); } }
++    if detailed && crate::benchmark::experiment("Test9") {
++        for (i, n) in nine.into_iter().enumerate() { count(166+i, n); }
++        if bufs.paired_tiles {
++            let mut tiles = [0u64; 2];
++            for item in items.iter().filter(|item| pair(item)) {
++                tiles[usize::from(item.direct_groups == 0)] += 1;
++            }
++            count(164, tiles[0]);
++            count(165, tiles[1]);
++        }
++    }
++    let direct_path = crate::benchmark::experiment("Test9");
++    let mut bypass = [0u64; 2];
+     count(112,layouts[0]);
+     count(113,layouts[1]);
+     for (i,n) in sizes.into_iter().enumerate() { count(89+i,n); }
+@@ -954,6 +989,9 @@ pub(crate) fn flush_batch(
+     let use_compact = compact != 0;
+     let has_compact_prep = compact & indirect != 0;
+     let ordered = |item: &PendingMeshDraw| ordered_mask & (1u64 << item.slot_index) != 0;
++    let pair = |item: &PendingMeshDraw| bufs.paired_tiles && ordered(item)
++        && item.max_primitives == 256 && item.max_vertices <= 256
++        && item.indexed_guard.is_some_and(|(stride,_)| stride != 0);
+     let indexed_draw = |item: &PendingMeshDraw| compact & (1u64 << item.slot_index) != 0;
+     let needs_prep = |item: &PendingMeshDraw| indirect & (1u64 << item.slot_index) != 0;
+     let needs_compact_prep = |item: &PendingMeshDraw| (compact & indirect) & (1u64 << item.slot_index) != 0;
+@@ -1009,7 +1047,7 @@ pub(crate) fn flush_batch(
+                 for item in items.iter().filter(|item| needs_compact_prep(item)) {
+                     let slot = bufs.slot(item.slot_index);
+                     let consts: [u32; 4] = [
+-                        item.cap,
++                        item.cap | (u32::from(pair(item)) << 31),
+                         item.max_primitives,
+                         item.args_off,
+                         item.direct_groups,
+@@ -1310,7 +1348,7 @@ pub(crate) fn flush_batch(
+                 ));
+                 if item.direct_groups != 0 {
+                     let total_prims = item.direct_groups.saturating_mul(item.max_primitives);
+-                    let groups = total_prims.div_ceil(128);
++                    let groups = if pair(item) { item.direct_groups } else { total_prims.div_ceil(128) };
+                     if groups > 0 {
+                         l.Dispatch(groups, 1, 1);
+                     }
+@@ -1444,6 +1482,13 @@ pub(crate) fn flush_batch(
+                 if item.fused_index_param.is_some() {
+                     crate::benchmark::mesh_fused_draw();
+                     l.DrawIndexedInstanced(item.direct_groups * item.max_primitives * 3, 1, 0, 0, 0);
++                } else if direct_path && ordered(item) && item.direct_groups != 0 {
++                    // Ordered indexing preserves the number of faces. The CPU
++                    // knows this argument exactly. Never apply to compacted lists.
++                    let n = ordered_direct_count(item.direct_groups, item.max_primitives, ib_bytes);
++                    bypass[0] += 1;
++                    bypass[1] += u64::from(n);
++                    l.DrawIndexedInstanced(n, 1, 0, 0, 0);
+                 } else {
+                 l.ExecuteIndirect(
+                     &bufs.draw_indexed_sig,
+@@ -1500,6 +1545,8 @@ pub(crate) fn flush_batch(
+         STAT_INDEXED_UNPACK.fetch_add(indexed_count, Ordering::Relaxed);
+         crate::benchmark::mesh_indexed_batch(indexed_count);
+     }
++    count(162, bypass[0]);
++    count(163, bypass[1]);
+     if prep_root_elided != 0 {
+         T12[4].fetch_add(prep_root_elided, Ordering::Relaxed);
+         STAT_PREP_ROOT_ELIDED.fetch_add(prep_root_elided, Ordering::Relaxed);
+@@ -1778,9 +1825,10 @@ void main() {
+     uint emitted = direct_groups;
+     if (emitted == 0u) {
+         uint gx = args_buf.Load(args_offset);
+-        emitted = (gx > 0u && gx <= 65535u) ? min(gx, group_cap) : 0u;
++        emitted = (gx > 0u && gx <= 65535u) ? min(gx, group_cap & 0x7fffffffu) : 0u;
+         uint total_prims = emitted * max_primitives;
+-        uint compact_groups = (total_prims + 127u) >> 7;
++        // The paired ordered kernel consumes one entire 256-face meshlet.
++        uint compact_groups = (group_cap >> 31) != 0u ? emitted : ((total_prims + 127u) >> 7);
+         out_ind.Store3(0, uint3(emitted, 1, 1));
+         out_ind.Store4(16, uint4(total_prims * 3u, 1, 0, 0));
+         out_ind.Store3(32, uint3(compact_groups, 1, 1));
+@@ -1872,6 +1920,14 @@ cbuffer Layout : register(b0) {
+ ByteAddressBuffer sourceMesh : register(t0);
+ RWByteAddressBuffer indices : register(u0);
+ groupshared uint valid[256];
++#ifdef PATRICK_PAIR
++uint3 validatedFace(uint word) {
++    uint3 v = uint3(word, word >> 10u, word >> 20u) & 511u;
++    [branch] if ((word & 0x80000000u) != 0u || any(v >= vertices)) return uint3(0,0,0);
++    uint3 ids = uint3(valid[v.x],valid[v.y],valid[v.z]);
++    return all(ids != 0u) ? ids : uint3(0,0,0);
++}
++#endif
+ 
+ uint positionOK(uint addr) {
+     uint4 bits = sourceMesh.Load4(addr);
+@@ -1888,6 +1944,29 @@ void main(uint3 globalID : SV_DispatchThreadID, uint lane : SV_GroupIndex) {
+             indices.Store3(16u,uint3(0u,count,0u));
+         } else indices.Store(0u,bound * 3u);
+     }
++#ifdef PATRICK_PAIR
++    // One group instead of two. Reuse the validated table for both halves.
++    // This branch depends only on constants shared by the entire dispatch.
++    [branch] if (faces == 256u && vertices <= 256u && strideBytes != 0u) {
++        uint block = globalID.x >> 7;
++        uint a = block * 256u + lane;
++        uint b = a + 128u;
++        uint base = block * bytesPerMesh;
++        uint lo = 0x80000000u, hi = 0x80000000u;
++        [branch] if (a < bound) lo = sourceMesh.Load(base + lane * 4u);
++        [branch] if (b < bound) hi = sourceMesh.Load(base + (lane + 128u) * 4u);
++        uint firstId = 1u + block * vertices;
++        uint addr = base + posOffset;
++        if (lane < vertices)
++            valid[lane] = positionOK(addr + lane * strideBytes) ? firstId + lane : 0u;
++        if (lane + 128u < vertices)
++            valid[lane+128u] = positionOK(addr + (lane+128u) * strideBytes) ? firstId + lane + 128u : 0u;
++        GroupMemoryBarrierWithGroupSync();
++        if (a < bound) indices.Store3(32u + a * 12u, validatedFace(lo));
++        if (b < bound) indices.Store3(32u + b * 12u, validatedFace(hi));
++        return;
++    }
++#endif
+     // Padded tiles join the fence without reading missing positions.
+     uint m, localFace;
+     if (faces == 128u) { m = face >> 7; localFace = lane; }
+@@ -1961,6 +2040,15 @@ void main(uint3 globalID : SV_DispatchThreadID, uint lane : SV_GroupIndex) {
+ }
+ "#;
+ 
++#[test]
++fn patrick_nine_paired_mesh_compiles() {
++    let source = format!("#define PATRICK_EIGHT 1\n#define PATRICK_PAIR 1\n{PATRICK_MESH}");
++    let mut code = None;
++    // SAFETY: source remains live for this compiler call.
++    unsafe { D3DCompile(source.as_ptr().cast(), source.len(), s!("patrick_mesh9"), None, None,
++        s!("main"), s!("cs_5_1"), 0, 0, &mut code, None).unwrap(); }
++}
++
+ #[test]
+ fn patrick_eight_mesh_compiles() {
+     let source = format!("#define PATRICK_EIGHT 1\n{PATRICK_MESH}");
+@@ -2365,6 +2453,7 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+         }
+         pipeline
+     } else { None };
++    let mut paired_tiles = false;
+     let ordered_index = if want_index && prep_compact.is_some() {
+         let source = if crate::benchmark::experiment("Mesh") || crate::benchmark::experiment("Throughput") {
+             let extra = if crate::benchmark::experiment("Throughput") { "#define PATRICK_THROUGHPUT 1\n" } else { "" };
+@@ -2379,10 +2468,13 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+         let pipeline = if crate::benchmark::experiment("Mesh7") {
+             let eight;
+             let kernel = if crate::benchmark::experiment("Test8") {
+-                eight = format!("#define PATRICK_EIGHT 1\n{PATRICK_MESH}");
++                let tile = if crate::benchmark::experiment("PatrickTile") { "#define PATRICK_PAIR 1\n" } else { "" };
++                eight = format!("{tile}#define PATRICK_EIGHT 1\n{PATRICK_MESH}");
+                 eight.as_str()
+             } else { PATRICK_MESH };
+-            create_compact_pipeline(&h.device, kernel, 7).or_else(|| {
++            let candidate = create_compact_pipeline(&h.device, kernel, 7);
++            paired_tiles = crate::benchmark::experiment("PatrickTile") && candidate.is_some();
++            candidate.or_else(|| {
+                 crate::benchmark::probe(114, 1);
+                 tracing::warn!("Patrick Mesh unavailable, using shared validation");
+                 create_compact_pipeline(&h.device, &format!("#define PATRICK_SHARED 1\n{source}"), 7)
+@@ -2446,6 +2538,7 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+         prep_compact,
+         compact,
+         ordered_index,
++        paired_tiles,
+         dummy_srv,
+         dummy_srv_va,
+         dispatch_sig,
+diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
+index 2a5d481..9cd2bb6 100644
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -503,6 +503,9 @@ impl Pending {
+             return false;
+         }
+         let tier = self.preload_tier();
++        if crate::benchmark::experiment("Test9") && tier == TIER_DRAWN && route_pipeline(self.key()) {
++            crate::benchmark::probe(173, 1);
++        }
+         if crate::benchmark::experiment("Test8") {
+             // Never pin all base PSOs. Protect actual demand and rely on disk
+             // warming for unseen work. Never reclaim a published, shared PSO.
+@@ -1102,6 +1105,12 @@ pub(super) fn recover_mesh(p: &Arc<Pending>) -> Option<&HostPipeline> {
+         Some(None) => { probe(117, 1); "terminal" }
+         None => {
+             probe(116, 1);
++        if experiment("Test9") {
++            let depth = waiting();
++            probe(176, 1);
++            probe(177, depth);
++            if depth > 64 { probe(178, 1); }
++        }
+             let pending = p.pending_state().unwrap_or("idle");
+             probe(match pending { "queued" | "requested" => 126, "making" => 127, _ => 128 }, 1);
+             pending
+@@ -1157,6 +1166,10 @@ fn ready_at(p: &Arc<Pending>, frame: u64) -> Option<&HostPipeline> {
+ }
+ 
+ fn first_ready(p: &Arc<Pending>, frame: u64) -> Option<&Option<HostPipeline>> {
++    if crate::benchmark::experiment("Test9") && p.asked.load(Ordering::Relaxed) == u64::MAX
++        && route_pipeline(p.key()) {
++        crate::benchmark::probe(if peek(p).is_some() { 174 } else { 175 }, 1);
++    }
+     if let Some(made) = p.made.get() {
+         if p.asked.load(Ordering::Relaxed) == u64::MAX {
+             if p.asked.compare_exchange(u64::MAX, frame, Ordering::Relaxed, Ordering::Relaxed).is_ok() {
+@@ -1946,7 +1959,13 @@ pub(super) fn lazy_pipelines() -> bool {
+ /// Mark it *before* either path can warm and discard a previously used PSO.
+ fn prior_draws() -> &'static HashSet<String> {
+     static DRAWN: OnceLock<HashSet<String>> = OnceLock::new();
+-    DRAWN.get_or_init(super::created::drawn)
++    DRAWN.get_or_init(|| {
++        let mut local = super::created::drawn();
++        if crate::benchmark::experiment("Test9") {
++            local.extend(PATRICK_ROUTE.iter().map(|k| (*k).to_owned()));
++        }
++        local
++    })
+ }
+ 
+ const MIN_COMPUTE_HISTORY: usize = 50;
+@@ -5877,3 +5896,77 @@ mod tests {
+         assert!(headroom_allows_preload(None, PRELOAD_UNSEEN_FLOOR_BYTES));
+     }
+ }
++
++// Patrick Pipeline: exact identities seen pending on at least two of the
++// three T8 manual drives. Identifiers only. The existing local pipeline
++// description, normal worker path and system-memory checks remain required.
++const PATRICK_ROUTE: &[&str] = &[
++    "06ba65ad98f8c462e33f8f6006340679",
++    "099ae88cc664f2f1ae03a9dccecd170f",
++    "0c563b00f2d0d8c0f05c42ffebadccf8",
++    "0d0576b23409121268ca7dd850356fee",
++    "1388d6d7fc595fab7775a394cc5979c6",
++    "195adad2d80ed9fb588b36ec880105b6",
++    "1d6f0236acbd13eb5b5382b41baf35c6",
++    "22231af78f01de9fefebe0334c380e4f",
++    "22b51939417c1621e92f46303b13ae43",
++    "23c2daeddc2380a3091a148926fc48fb",
++    "25d73ad945b2f7f202dd8d990bc49942",
++    "2ad274900e471e17483855c4e5a30e98",
++    "2aff525ba273b71c469f19e313012cd1",
++    "2e5d1e9cf8afeb70d5c301fda5f98508",
++    "319776ffb11d45c55c34252c26d50b5e",
++    "32369a7e20d5280e81e75db283523ad9",
++    "358a9374470f6b07ec959879a69993ec",
++    "3fc4cfc990bb9bd9639596edc25c99c7",
++    "46c6b6722b1ebb157d792d31e272e4af",
++    "4888256a35f21d2a6618efaabf3d24d8",
++    "4b19982d77e258f767fad894bcedde92",
++    "4d3cfa8c931ee2fc5cc05c886b753b72",
++    "4dbaa516bc63116c3b7134f123f7353e",
++    "51e9162df352840626f66450978cf359",
++    "5b646e403a3be50c4a47994d098b136f",
++    "68fc18f067e2c12a9dc3faa3b439a33b",
++    "728a097aa0852b64ae7c2c13cf954673",
++    "811ab3edfe8f5d9ad0d4dbc23d42cd0e",
++    "8a9a87a25cf684e42fab2a23f3b4fd17",
++    "8b4a34c88d5106dddb473e6ebe0526ec",
++    "9f2d1ac5f39bbb458c8964e1b65c669a",
++    "a41eae0afdf1b53df21cdae408ca79a6",
++    "ad904e37684c87f933f8a419130ba8b5",
++    "b28213dac6d9ed591fe4a190a1c168e4",
++    "b2951f0461280ba4f1fda9651dff91dc",
++    "b3d921083e95ebd1a8104ac010ef8cad",
++    "b60797daff2c7cb19b914994cf5cfef3",
++    "b652e7d37c2b3276a073b223cd307479",
++    "be6aa319ba095a6f988e01a63f93f8fb",
++    "c15861c8a5cb18de7413682885706c90",
++    "c3219aa7a1a2ba1706b9cdb809683a44",
++    "c587f97c92c244ae2005a0616ae7e941",
++    "ce1a8b3824e2c064936e2f6c84c32c6e",
++    "cede6767975e8b4b6bdfa24986cd83e3",
++    "d6c1aa8abe4f91efd0e6b827374a9b3a",
++    "d6c651544be9804c6855655483255d7f",
++    "d8c81a66fcc77eef501081ee06da2774",
++    "d9878628780b2c80873c4b15069cb040",
++    "db142ef6f77b2fdbcc9089116eaa167d",
++    "db45218fc1800fbd08e15314e3652d26",
++    "e104ecf8bab8e1e4e32f6accc7b9b975",
++    "ea3b7c15c8f94f6990be442ebde318d5",
++    "ec6290a0536a30e527796ac8586a7d03",
++    "ef1137b32f6e1eb8ea6b631d8eb502f4",
++    "f30db8f25798a72ec71cbe2ab0fbcc77",
++    "f3be70d1de888a30b63cb76b88c0dd31",
++    "f4a61d2ac0c4303a5d6dfc296774038b",
++    "fa72f2e3634476098730ce2139075e8a",
++];
++
++fn route_pipeline(key: &str) -> bool { PATRICK_ROUTE.binary_search(&key).is_ok() }
++
++#[test]
++fn patrick_nine_history_is_sorted_unique_and_bounded() {
++    assert!(PATRICK_ROUTE.len() <= 64);
++    assert!(PATRICK_ROUTE.windows(2).all(|p| p[0] < p[1]));
++    assert!(PATRICK_ROUTE.iter().all(|s| s.len()==32 && route_pipeline(s)));
++    assert!(!route_pipeline("unknown"));
++}
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -475,5 +475,5 @@
+ // the ordinary settings/reset handoff for every other launch.
+ fn patrick_native_request(trial: &str, backend: &str, scale: &str, output: &str) -> bool {
+-    matches!(trial, "NativeControl" | "PatrickMesh" | "PatrickRender" | "PatrickCore" | "PatrickLean" | "PatrickTune")
++    matches!(trial, "NativeControl" | "PatrickMesh" | "PatrickRender" | "PatrickCore" | "PatrickLean" | "PatrickTune" | "PatrickFlow" | "PatrickTile" | "PatrickBoost")
+         && backend == "off" && scale == "1/1" && output == "1920x1080"
+ }
+@@ -488,5 +488,5 @@
+         );
+         if pin {
+-            tracing::info!("Patrick Test 8 native sizing from first query");
++            tracing::info!("Patrick Test 9 native sizing from first query");
+         }
+         pin
+@@ -498,5 +498,5 @@
+ #[test]
+ fn patrick_startup_is_scoped_to_native_profiles() {
+-    for name in ["NativeControl", "PatrickMesh", "PatrickRender", "PatrickCore", "PatrickLean", "PatrickTune"] {
++    for name in ["NativeControl", "PatrickMesh", "PatrickRender", "PatrickCore", "PatrickLean", "PatrickTune", "PatrickFlow", "PatrickTile", "PatrickBoost"] {
+         assert!(patrick_native_request(name, "off", "1/1", "1920x1080"));
+         assert!(!patrick_native_request(name, "fsr", "", "1920x1080"));
