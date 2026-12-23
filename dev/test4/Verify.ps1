@@ -175,6 +175,24 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
         if ($Generation -ge 5 -and [math]::Abs([double]$result[0].MsAbove50 - 31.04) -gt 0.01) { throw 'Frame budget check failed' }
         if (@(& $comparison -Folder $root -Clean:$profiled).Count) { throw 'Cross-mode result' }
     }
+    if ($Generation -eq 7) {
+        ($meta + "ProfileGpu=False") | Set-Content "$out\active-profile.txt"
+        $w.indirect_records_clipped = '0'
+        $w | Export-Csv "$part\workload-summary.csv" -NoTypeInformation
+        @('Complete,AverageFPS,ObservedSec,SampledSeconds,MinHeadroomMiB,Worst30sFPS','True,21,300,298,1030,20') | Set-Content "$part\scene-summary.csv"
+        $windows = 0..29 | ForEach-Object { [pscustomobject]@{StartSecond=$_*10;Complete='True';FPS=21} }
+        $windows | Export-Csv "$part\frame-windows.csv" -NoTypeInformation
+        & "$dir\Analyze.ps1" -Output $out
+        if ((Import-Csv "$out\test7-summary.csv").Status -notlike 'Meets measured*') { throw 'Valid clean segment rejected' }
+        $windows[12].FPS = 19
+        $windows | Export-Csv "$part\frame-windows.csv" -NoTypeInformation
+        & "$dir\Analyze.ps1" -Output $out
+        if ((Import-Csv "$out\test7-summary.csv").Status -ne 'Below target') { throw 'Slow ten seconds overlooked' }
+        ($meta + "ProfileGpu=True") | Set-Content "$out\active-profile.txt"
+        "title's own renders at 1280x720 of a 1920x1080 output" | Add-Content "$out\larp-fixture.log"
+        & "$dir\Analyze.ps1" -Output $out
+        if ((Import-Csv "$out\test7-summary.csv").Status -ne 'Check resolution' -or @(& $comparison -Folder $root).Count) { throw 'Mixed render sizes accepted' }
+    }
 } finally {
     $env:LOCALAPPDATA = $original
     if (Test-Path $root) { Remove-Item -LiteralPath $root -Recurse -Force }

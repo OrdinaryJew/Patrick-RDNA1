@@ -6,9 +6,22 @@ $profile = Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertF
 $res = Import-Csv -LiteralPath "$Output\resolution.csv"
 $native = $res.Matched -eq 'True' -and $res.Internal -eq '1920x1080' -and $res.Output -eq '1920x1080'
 $log = Get-ChildItem -LiteralPath $Output -Filter 'larp-*.log' -File | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+$capture = @{}
+if (Test-Path -LiteralPath "$Output\capture-status.txt") {
+    $capture = Get-Content -LiteralPath "$Output\capture-status.txt" -Raw | ConvertFrom-StringData
+}
 $events = @{}
 if ($log) {
     $body = (Get-Content -LiteralPath $log.FullName -Raw) -replace '\x1b\[[0-9;]*m',''
+    # Reject mixed-size sessions even if the last reported size is native.
+    $sizes = [regex]::Matches($body,'renders\s+at\s+(\d+x\d+)\s+of\s+a\s+(\d+x\d+)\s+output')
+    $pairs = @($sizes | ForEach-Object { "$($_.Groups[1].Value) -> $($_.Groups[2].Value)" } | Select-Object -Unique)
+    if ($pairs.Count -gt 1) {
+        $native = $false
+        $res.Matched = 'False'
+        $res | Export-Csv "$Output\resolution.csv" -NoTypeInformation
+        Add-Content "$Output\status.txt" "CHECK SIZE: multiple render sizes in session ($($pairs -join ', '))"
+    }
     $pattern = 'Patrick pipeline\s+segment=(\d+)\s+us=(\d+)\s+phase="?([a-z_]+)"?\s+key=([0-9a-f]{32})'
     foreach ($hit in [regex]::Matches($body,$pattern)) {
         $id = $hit.Groups[1].Value
@@ -57,7 +70,10 @@ $summary = foreach ($dir in (Get-ChildItem -LiteralPath $Output -Directory -Filt
     $slow = @($windows | Where-Object { [double]$_.FPS -lt $target }).Count
     $frameCoverage = @($windows | Select-Object -ExpandProperty StartSecond -Unique).Count
     $enough = $s.Complete -eq 'True' -and [double]$s.SampledSeconds -ge 270 -and $s.MinHeadroomMiB -match '^-?\d+([.]\d+)?$'
-    $clean = $w.DiagnosticCounters -eq 'True' -and [long]$w.indirect_records_clipped -eq 0 -and $profile.ProfileGpu -eq 'False' -and $profile.TraceBindings -eq 'False' -and $w.Checks -eq 'OK' -and [int]$w.ObsKnownSamples -ge 250
+    $clean = $w.DiagnosticCounters -eq 'True' -and $w.indirect_records_clipped -eq '0' -and
+        $capture.ForcedStop -eq 'False' -and $capture.PresentMonExit -eq '0' -and
+        $profile.ProfileGpu -eq 'False' -and $profile.TraceBindings -eq 'False' -and
+        $w.Checks -eq 'OK' -and [int]$w.ObsKnownSamples -ge 250
     $verdict = if (!$native) { 'Check resolution' } elseif (!$enough -or !$target -or $frameCoverage -lt 29 -or !$s.Worst30sFPS) { 'Review' }
         elseif (!$clean) { 'Diagnostic only' }
         elseif ($slow -or [double]$s.MinHeadroomMiB -lt 1024 -or [double]$s.Worst30sFPS -lt $target -or [double]$s.AverageFPS -lt $target) { 'Below target' }
@@ -65,11 +81,13 @@ $summary = foreach ($dir in (Get-ChildItem -LiteralPath $Output -Directory -Filt
     [pscustomobject]@{
         Profile=$profile.Trial; Scene=$profile.Scene; Segment=$dir.Name; Internal=$res.Internal; Output=$res.Output
         AverageFPS=$s.AverageFPS; Worst30sFPS=$s.Worst30sFPS; Low1PctFPS=$s.SlowestOnePctFPS
+        Worst1sFPS=$s.Worst1sFPS; Peak1sFPS=$s.Peak1sFPS; GPUHeavyFPS=$s.GPUHeavyFPS
+        GpuBusyPct=$s.GpuBusyPct; Over100ms=$s.Over100ms; SampledSeconds=$s.SampledSeconds
         P99ms=$s.P99ms; MinHeadroomMiB=$s.MinHeadroomMiB; TargetFPS=$target
         Complete10sWindows=$frameCoverage; BelowTarget10sWindows=$slow
         Slots=$w.RingSlots; IndexKiB=$w.SlotCompactKiB; FullPerFrame=$w.ring_full_conflict_per_frame
         CapacityFallbacksPerFrame=$w.compact_too_large_per_frame; Clipped=$w.indirect_records_clipped
-        MeshChecks=$w.Checks; Model=$w.MeshValidation
+        MeshChecks=$w.Checks; RequestedModel=$w.MeshValidation
         RecordedKeys=$rows.Count; MeshMisses=$w.missing_mesh_pso; GpuTiming=$gpu.TimingStatus; Status=$verdict
     }
 }
