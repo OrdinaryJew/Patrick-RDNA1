@@ -5,6 +5,7 @@ param(
     [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),
     [ValidateSet('Driving','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene = 'Driving',
     [switch]$ProfileGpu,
+    [switch]$CoarseGpu,
     [switch]$Preload,
     [string]$CandidateZip
 )
@@ -13,7 +14,12 @@ $ErrorActionPreference = 'Stop'
 $Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface') | Where-Object { $_ -eq $Trial }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 $generation = if ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
-$pin = Get-Content "$repo\dev\test$generation\build.json" -Raw | ConvertFrom-Json
+if ($CoarseGpu -and (!$ProfileGpu -or $generation -ne 3)) { throw 'Use -CoarseGpu with Test 3 -ProfileGpu.' }
+$diagnostic = $generation -eq 3 -and $ProfileGpu
+$manifest = if ($diagnostic) { 'profile.json' } else { 'build.json' }
+$pin = Get-Content "$repo\dev\test$generation\$manifest" -Raw | ConvertFrom-Json
+if ($generation -eq 3 -and $diagnostic -ne ($pin.kind -eq 'Profile')) { throw 'Wrong Test 3 build type.' }
+if ($diagnostic) { Write-Host 'Instrumented GPU capture. Excluded from clean FPS comparisons.' }
 if ($generation -eq 3 -and $pin.generation -ne 3) { throw 'Wrong generation for Test 3.' }
 $patrick = Join-Path $env:LOCALAPPDATA 'Patrick'
 $installed = Join-Path $patrick 'Runtimes\Patrick-1.0.1-5806dd79'
@@ -40,6 +46,7 @@ try {
         RuntimeRoot=$runtime; GameExe=$GameExe; ReleaseUserDataRoot=$data; Trial=$Trial
         TestCache=$cache; ProfileGpu=$ProfileGpu; DisplayMode='borderless'; Tuning='Release'
     }
+    if ($CoarseGpu) { $launch.CoarseGpu = $true }
     $global:LASTEXITCODE = 0
     if ($Preload) {
         & "$repo\Run-Patrick-Test16.ps1" @launch -PrepareShaders
@@ -49,10 +56,14 @@ try {
     $pm = & "$repo\Get-Patrick-Test16.ps1" -Package PresentMon -PackageDirectory $packages
     $global:LASTEXITCODE = 0
     $note = @("Generation=$generation","Tuning=$Trial","Trial=$Trial","Scene=$Scene","ProfileGpu=$ProfileGpu","Native=$($pin.commit)","LauncherSave=isolated-copy")
+    if ($generation -eq 3) {
+        $note += @('ReportVersion=2',"CoarseGpu=$CoarseGpu","RuntimeHash=$($pin.exe_sha256)")
+    }
     $note | Set-Content "$runtime\active-profile.txt"
     $arguments = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $repo + '\Mark-Patrick-Test16.ps1"'),
         '-Session',('"' + $session + '"'),'-PresentMon',('"' + $pm + '"'),'-Seconds','300','-Prearm','-EventKeys')
     if ($generation -ge 2) { $arguments += '-SampleRam' }
+    if ($generation -eq 3) { $arguments += '-MeshKeys' }
     if ($Trial -in 'Inspect','Surface') { $arguments += '-MarkBindings' }
     $worker = Start-Process powershell.exe -ArgumentList $arguments -PassThru
     try {

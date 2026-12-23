@@ -424,3 +424,20 @@ The fastest and slowest sets of 14 intervals averaged 69.93 and 87.61 ms respect
 See the [Test 3 run guide and upstream review](../dev/test3/README.md). All Test 3 performance, memory and image-quality outcomes await hardware captures.
 
 The [Test 3 native build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51211137806) at [aa312f34](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/aa312f34e3f206e93150ff5052988bf99377ef3e) verified the original source tree and 1,559 candidate files. Windows test summaries recorded 3,421 passes, zero failures and 79 ignored tests. [Windows fixtures and shader compilation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51211852913) passed. The [pinned archive and executable](../dev/test3/build.json) are prerelease test inputs. No published release files changed.
+
+### December 22, 2026 — Test 3 Anchor and pre-redesign measurements
+
+The second Anchor session used the familiar checkpoint with OBS closed for Manual01. It recorded 3,771 present intervals over 299.83 seconds at 1920×1080 output and 1280×720 internal resolution. Mean 12.57 FPS, worst 30 seconds 11.53 FPS, slowest 1% 8.62 FPS, GPU busy 98.66%, peak local memory 6,248 MiB, minimum margin 751 MiB and peak working set 12.72 GiB. Later gameplay included recording and different scene loads. Keep its measurements separate.
+
+The checkpoint logged 24,024,726 mesh items in 3,259,490 batches, averaging 7.37 items with 16 slots reported by the active ring. The original 3,068,059 conflicts include unavoidable capacity flushes. Treating every conflict as removable overstates potential savings.
+
+The [profiling patch](../dev/test3/diagnostics.patch) separates ring capacity, batch limits, spare slots, mesh dispatch paths, submission failures and GPU timing loss. The clean Test 3 executable stays pinned for ordinary drives. The [measurement guide](../dev/test3/README.md#what-to-capture-before-the-renderer-redesign) covers the separate instrumented build, marker controls and when to repeat captures.
+
+Decide the next runtime changes from matched evidence.
+
+1. Compare clean Anchor and Batch across the same drive. Check pacing, working set, local budget, geometry and skipped draws alongside average FPS.
+2. Profile both configurations. If more items fit per batch without improving GPU time, investigate the expensive mesh shaders, raster work and non-mesh compute programs before increasing ring allocations.
+3. Correlate missing geometry with failed submissions, bounds, resource binding and index fallback counters. Inspect video at a matched camera angle. Preserve draw order and keep capacity safeguards until real indirect counts and geometry output can be verified.
+4. Repeat a mission after the targeted trials to cover camera cuts, indoor transitions, combat, traffic and streaming. Treat recorded missions as visual evidence and keep them separate from the clean driving comparison.
+
+The [Windows profiling build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51229739045) passed 3,422 native tests with 79 ignored. The new pressure test distinguishes full rings from conflicts with spare slots. Hardware measurements are still pending.

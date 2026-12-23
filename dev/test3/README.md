@@ -73,23 +73,48 @@ Film the same slow pan from the bedroom curtains past the fan to the orange wall
 
 Steady can recover camera samples from the same frame only. For missing camera data it stabilizes global ambient brightness in both directions and releases history on discontinuities. Check for dark walls, lingering brightness and visible jumps. Cascade applies the Atlas depth-only viewport and scissor treatment on top of Throughput. Compare depth_boundaries with depth_flushes to see whether the boundaries actually emitted pending work.
 
+## What to capture before the renderer redesign
+
+An existing clean Test 3 Anchor drive is still useful. Run the clean Batch drive next with the commands above. The clean executable and rendering settings are unchanged. New reports sample whether OBS is open once per second with the RAM readings. This records presence only. An open OBS process during the manual segment excludes that segment from the clean comparison. Opening OBS afterward is fine. Older reports are marked Legacy because they lack that check.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+Shift+1 | Begin a five-minute segment |
+| Ctrl+Shift+0 | Cancel the current manual segment |
+| Ctrl+Shift+2 / 3 / 4 | Mark focus, lighting or shadow defects |
+| Ctrl+Shift+5 | Mark missing, stretched, flickering or wrongly ordered geometry |
+| Ctrl+Shift+6 | Mark a hitch or visible pause |
+
+If another application owns 5 or 6 the recorder warns and keeps shortcuts 0 through 4. Use the top number row. Mark as soon as the issue is visible. The automatic eight-minute capture still starts from the first game present.
+
+After the timed drive, repeat any visible defect from the same save and camera angle with OBS. Include a few seconds of normal rendering before and after the issue and note the vehicle, location and approximate video time. Send the clip separately. For a mission recording choose -Scene Mission and press the marker keys as needed. The recorder keeps events after eight minutes until game exit. Visual evidence is needed to evaluate mesh accuracy. The probes cannot determine which pixels or triangles should have been visible.
+
 ## GPU diagnosis and reports
 
-Once clean drives are complete, repeat the route with -ProfileGpu to locate expensive mesh pipelines. It changes timing overhead. Compare profiled runs only with one another.
+After the clean and visual comparisons, profile Anchor and Batch on the same drive with OBS closed. The -ProfileGpu switch selects a [separate native build](profile.json) with its own cache. Do the corresponding preload once for each profile. Use Ctrl+Shift+1 at the usual checkpoint for each drive.
 
 ~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev\test3\Start.ps1 -Trial Anchor -Scene Driving -ProfileGpu -Preload
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev\test3\Start.ps1 -Trial Anchor -Scene Driving -ProfileGpu
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev\test3\Start.ps1 -Trial Batch -Scene Driving -ProfileGpu -Preload
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev\test3\Start.ps1 -Trial Batch -Scene Driving -ProfileGpu
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev\test3\Compare.ps1 -Scene Driving -ProfileGpu
 ~~~
 
-- Upload the completed **Patrick 1.0.2 T3** ZIP from the Desktop after the report finishes. Include the trial, scene, OBS timing and any short video separately. Logs can include local paths and hardware information. The report excludes save data.
-- Compare reads complete five-minute manual segments. It excludes profiles with GPU timing, binding traces, rejected or mismatched sizes, insufficient memory or native coverage, generated frames and nonzero present results. Check resolution.csv, status.txt and the per-segment summaries when a drive is missing.
-- gpu-summary.csv weights whole intervals by frame count. MainMs includes measured graphics queue work and gaps once. AsyncMs is separate. MeshMs includes preparation, compute, compaction and raster. Pass39Ms and Pass22Ms are subsets of ComputeMs. mesh-pipelines.csv ranks up to 40 measured mesh labels. gpu-windows.csv preserves interval detail. Direct dispatch group counts omit indirect work.
-- Batch can use a free slot in the existing ring when two requests collide. It retains ordering and full-capacity flushes. A partial compute root update requires matching signatures, auxiliary parameters and unique view slots. UAV outputs are rebound. The ordered index shader preserves finite checks and primitive order. Adaptive splitting uses the runtime's existing shader and resource layout checks. Review slot conflicts, remaps, skipped bindings and avoided split parts in native-summary.csv.
+Timing instrumentation adds CPU work and GPU timestamp queries. Use these drives to locate costs. Compare only matching build, scene and timing mode. If gpu-summary.csv reports lost marks, repeat **both** GPU runs with -ProfileGpu -CoarseGpu to turn off per-mesh-pipeline labels. Coarse mode keeps the batch counters and broad phase timings. If losses persist, leave attribution unresolved.
+
+### Reading the reports
+
+- **workload-summary.csv** separates collisions on a full ring, a configured batch limit and a ring with spare slots. SpareRemapPct measures successful remaps among spare-slot collisions. Check occupancy, flushes, stage changes and actual time saved. Indirect group caps and output reservations are upper bounds. They cannot establish GPU bandwidth, actual triangle counts or VRAM usage.
+- **workload-windows.csv** aligns ten-second PresentMon windows with native counts, mesh activity and memory pressure. **cpu-phases.csv** shows CPU recording costs per present over matched samples. Phases can overlap. Never add these to GPU milliseconds.
+- **event-windows.csv** retains run-wide counter changes within two seconds of every marker. **marker-workload.csv** separates before and after for events in a scored interval. **marker-pipelines.csv** lists costly mesh and compute work in neighboring GPU intervals when available. The intervals are wider than a frame and identify candidates for investigation.
+- **gpu-summary.csv** reports frame-weighted time in complete GPU intervals. MainMs counts graphics work and gaps once. AsyncMs is separate. Pass39Ms and Pass22Ms are included in ComputeMs. **mesh-pipelines.csv** and **compute-pipelines.csv** rank costs across all covered frames. **gpu-windows.csv** retains individual intervals. Review low coverage, missed marks and timestamp allocation failures before drawing conclusions.
+- **native-summary.csv**, **probe-totals.csv** and raw CSVs retain failures, skipped work, resource bindings and group counts. A nonindexed fallback or absent optional guard is a lead, not proof of a rendering error. Duplicate slots, failed submissions or an unexpected change in dropped work deserve an immediate visual check.
+- Keep the Desktop report folders for Compare. Send the finished ZIP after PowerShell exits. The report excludes the save but may contain local paths and hardware information. The standard comparison filters wrong sizes, partial runs, generated frames, traces, instrumented runs, incomplete sampling and detected recorder interference.
 
 ## Recovery and maintenance
 
-If the automatic download fails, sign in to the [native build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51211137806), download the Patrick-102-T3 artifact and keep its original ZIP in Downloads. Alternatively pass -CandidateZip "D:\path\candidate.zip" on every invocation. The [build record](build.json) lists the expiration, archive and executable hashes. The runner checks the archive, all three patches, the executable and the test ledger before launch.
+For clean runs use the [native build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51211137806). For -ProfileGpu use the [diagnostic build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51229739045). If automatic retrieval fails, download the matching original artifact ZIP into Downloads and keep its filename. Alternatively pass -CandidateZip "D:\path\candidate.zip" on every invocation. The [clean record](build.json) or [profile record](profile.json) lists the expiration, archive and executable hashes. The runner checks the archive, the applicable patch chain, the executable and the test ledger before launch.
 
 ~~~powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\dev\test3\Clear-Caches.ps1
