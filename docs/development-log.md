@@ -488,6 +488,34 @@ Fusion needs about 22 ms less frame time to reach the 50 ms budget for 20 FPS. K
 - Combined also isolates eligible aliased 1080p color targets with a 32 MiB admission budget and disables recognized vignette and dark-edge gradients during translation. The budget bounds candidate sizes rather than allocator overhead. This workaround changes scene-wide edge effects. Test normal aim, focus, release and camera motion before considering any of these changes permanent.
 - Preload merges only identifiers across profiles of one build and accepts two known Test 4 request streams from local ZIPs. It tries observed fallback variants even when base translation fails. New histories record successful translations. Each cache retains startup counters for same-profile comparisons. Existing offline driver checks and crash exclusions stay active.
 
-The three-profile design isolates the added compute pass. Combined bundles several changes, so a visual improvement there needs a follow-up comparison before its cause can be assigned. Hardware validation is pending.
+The three-profile design isolates the added compute pass. Combined bundles several changes, so a visual improvement there needs a follow-up comparison before its cause can be assigned. The first driving results follow below.
 
 The [Windows renderer run](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51249398116) passed the native suite, including the shader registration check and shared index shader compilation. The [build manifest](../dev/test5/build.json) pins the archive and executable digests.
+
+### Test 5 driving results
+
+Each row uses one five-minute manual drive with OBS closed on the RX 5500 XT. A separate Combined recording averaged 13.97 FPS. Route and traffic differences limit comparisons.
+
+| Profile | Mean FPS | 1% low | Slowest 30 s | Frames over 100 ms | Peak local MiB | Minimum headroom MiB | Missing host events |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Foundation | 14.02 | 9.89 | 12.57 | 17 | 6177 | 759 | 178 |
+| Compute | 14.11 | 9.12 | 12.30 | 38 | 6327 | 617 | 143 |
+| Combined | 14.37 | 10.23 | 12.53 | 6 | 6249 | 677 | 110 |
+
+All 431 missing pipeline events occurred before mesh emulation selection. No quad fallback occurred in those drives. GPU times were flagged for review. Combined spent about 25.15 ms per frame on mesh work and 27.92 ms on compute. The 22f4 pass fell from about 3.45 ms in Foundation to 2.57 ms in Combined. The focus clip showed activation and release without the previous rectangular corruption. The responsible change remains uncertain.
+
+All three logs showed pipeline cache entries increasing from 60,627 to 83,495 during world loading. Each reported 3,085 startup shader misses and 13,247 cumulative misses through render-phase preparation. Combined waited about 88.95 seconds at the render-phase barrier. These counts measure different work. The 22,868 entry increase alone does not establish that many shaders need translation.
+
+## Test 6
+
+[Testing guide](../dev/test6/README.md) · [Renderer changes](../dev/test6/runtime.patch)
+
+The 20 FPS target allows 50 ms per frame. Test 5 Combined took about 69.6 ms on average. All profiles inherit Combined's 1080p FSR output and focus workaround. The workaround still suppresses recognized edge effects globally. The new counters classify failed direct mesh lookups, identify depth-only work, measure recovery costs and sample up to 128 distinct pipeline and reason pairs in the runtime log.
+
+- **Continuity** keeps Combined's rendering behavior with the new instrumentation and preload.
+- **Geometry** hints eligible mesh work at bind time, then checks for late publication after a missed lookup. One worker already building a pipeline may receive a 200 microsecond polling window per frame across all threads. The driver safeguard stays active. No substitute geometry is drawn.
+- **Performance** adds specialized index math for 128 and 256 primitive layouts, register-based position validation and reuse of repeated vertex loads. It also tests arithmetic reuse and balanced rematerialization on 8bbcbda6008eaa37, 2dc364df5d3278b8 and 191ecaed66eea3b1. Compare individual pipeline costs before attributing a gain to one change.
+
+The three Test 5 request inventories contain 13,493 unique shader and variant pairs. Test 6 imports those identifiers from matching local reports, scans the installed files and attempts packed depth translation for eligible observed meshes. Logs track scan coverage, offline skips, startup misses, later translations and world wait time. A warm repeat measures persistence. Hardware results are pending.
+
+The [Windows Test 6 run](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51266271509) passed 3,430 native tests with 79 ignored and zero failures. The [candidate manifest](../dev/test6/build.json) pins the executable, build commit and archive. The [shader check](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51266271670) compiled the new scalar path with the Windows SDK.

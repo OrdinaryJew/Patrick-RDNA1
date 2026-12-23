@@ -1,8 +1,8 @@
 # Synthetic containers and reports only. Run with Windows PowerShell 5.1.
-param([ValidateSet(4,5)][int]$Generation=4)
+param([ValidateSet(4,5,6)][int]$Generation=4)
 $ErrorActionPreference = 'Stop'
 $dir = "$PSScriptRoot\..\test$Generation"
-$profiles = if ($Generation -eq 5) { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
+$profiles = if ($Generation -eq 6) { 'Continuity','Geometry','Performance' } elseif ($Generation -ge 5) { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
 $last = $profiles[-1]
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 $root = Join-Path $env:TEMP ("Patrick Test$Generation " + [guid]::NewGuid())
@@ -31,6 +31,9 @@ public static class OfflineFixture {
         if (trial=="Foundation" && profiles.Length!=0) return 6;
         if ((trial=="Compute" || trial=="Combined") && (profiles.Split(',').Length!=5 ||
             !profiles.Contains("22f4971293b8fdcc=balancedremat"))) return 7;
+        if ((trial=="Continuity" || trial=="Geometry") && profiles.Split(',').Length!=5) return 8;
+        if (trial=="Performance" && (profiles.Split(',').Length!=8 || !profiles.Contains("8bbcbda6008eaa37=balancedremat"))) return 9;
+        Console.WriteLine("Patrick coverage requested=3 matched=2 unseen=1 depth_ready=1 depth_skipped=0");
         Console.WriteLine("containers   scanning for shaders (files scanned: 4, unique shaders: 2, processed: 1)");
         System.Threading.Thread.Sleep(1300);
         Console.WriteLine("PROGRESS 1/2");
@@ -54,7 +57,7 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
         & "$repo\Run-Patrick-Test16.ps1" @args4 -PrepareShaders
         if (!(Test-Path "$cache\patrick-preload.txt")) { throw 'Missing preload record' }
         & "$repo\Run-Patrick-Test16.ps1" @args4
-        if ($Generation -eq 5) {
+        if ($Generation -ge 5) {
             $policy = Get-Content "$runtime\policy.txt" -Raw
             if (($policy -match '22f4971293b8fdcc=balancedremat') -ne ($name -ne 'Foundation')) { throw 'Shader policy mismatch' }
         }
@@ -68,14 +71,15 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
     & "$PSScriptRoot\History.ps1" -Runtime $runtime -Cache $cache
     if (@(Get-Content "$cache\patrick-variants.csv").Count -ne 2) { throw 'Variant history failed' }
     Copy-Item "$cache\patrick-preload.txt" "$runtime\logs"
-    @('checkpoint="startup" shader_hits=24 shader_mis','ses=102 loaded_with_blob=900 made_without=17','2026-12-23T01:28:38.88Z startup queue drained, switching to steady workers made=95207 skipped_with_blob=82330 preload_ram_skipped=0','2026-12-23T01:28:39.12Z hello') | Set-Content "$runtime\logs\larp-demo.log"
-    @('Misses=105','WithoutBlob=7') | Set-Content "$runtime\logs\patrick-previous.txt"
+    @('checkpoint="startup" shader_hits=24 shader_mis','ses=102 loaded_with_blob=900 made_without=17','2026-12-23T01:28:38.88Z startup queue drained, switching to steady workers made=95207 skipped_with_blob=82330 preload_ram_skipped=0','2026-12-23T01:28:39.12Z checkpoint="render phases" shader_misses=130','2026-12-23T01:28:40.12Z render phases are built queued_at_its_start=100 ms=3500','pipeline cache entries 60627, pipeline cache entries 83495 (+22868)') | Set-Content "$runtime\logs\larp-demo.log"
+    @('Misses=105','WithoutBlob=7','WaitMs=4000','WorldMisses=140') | Set-Content "$runtime\logs\patrick-previous.txt"
     & "$PSScriptRoot\Audit.ps1" -Output "$runtime\logs"
     $r = Import-Csv "$runtime\logs\shader-summary.csv"
+    if ($r.LargestPipelineSampleIncrease -ne '22868' -or $r.WorldWaitChangeMs -ne '-500' -or $r.WorldMissChange -ne '-10' -or $r.Added_shader_misses -ne '28' -or $r.WorldWaitMs -ne '3500' -or $r.UnseenVariants -ne '1') { throw 'World preload accounting failed' }
     if ($r.StartupMissChange -ne '-3' -or $r.Preload -ne 'Finished' -or $r.Repeated -ne '1' -or $r.Invalid -ne '2' -or $r.Startup_shader_misses -ne '102' -or $r.Queue_preload_ram_skipped -ne '0') { throw "Shader report failed $r" }
-    if ($Generation -eq 5) {
-        $target = Join-Path (Get-TestCacheRoot 5) '0123456789ab-Foundation'
-        $unrelated = New-TestCache '9876543210ab-Compute' -Generation 5
+    if ($Generation -ge 5) {
+        $target = Join-Path (Get-TestCacheRoot $Generation) "0123456789ab-$($profiles[0])"
+        $unrelated = New-TestCache "9876543210ab-$($profiles[1])" -Generation $Generation
         "$key,0" | Set-Content "$unrelated\patrick-variants.csv"
         foreach ($n in 1,2) {
             & "$dir\Seed.ps1" -Cache $target -Prefix '0123456789ab' -Folder $root
@@ -107,17 +111,31 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
     1..300 | ForEach-Object { "$($_*1000),42,3145728,4194304,0,$($_*2000)" } | Add-Content "$out\process-memory.csv"
     'utc_ms,elapsed_us,native_present_ok_total,generated_present_ok_total,present_nonzero_total,surface_targets_total,ring_slots,batch_limit,spare_conflict_total,shader_hits_total,gfx_views_saved_total,shader_misses_total,mesh_shared_unavailable_total,calls_22f4_total,groups_22f4_total' | Set-Content "$out\native.csv"
     1..300 | ForEach-Object { "$($_*1000),$($_*1000000),$_,0,0,0,16,16,0,$($_*4),$($_*2),$_,0,$_,$($_*32)" } | Add-Content "$out\native.csv"
+    if ($Generation -eq 6) {
+        $names = 'mesh_unbound','mesh_pending','mesh_terminal','mesh_amd_policy','mesh_late_ready','mesh_recovered',
+            'mesh_poll_us','mesh_missed_groups','mesh_missed_depth','mesh_missed_color','mesh_prewarm','mesh_queued','mesh_building','mesh_idle'
+        $rows = Import-Csv "$out\native.csv"
+        foreach ($row in $rows) {
+            foreach ($field in $names) {
+                $value = if ($field -in 'mesh_pending','mesh_recovered','mesh_building') { $row.native_present_ok_total } else { 0 }
+                Add-Member -InputObject $row -NotePropertyName ($field+'_total') -NotePropertyValue $value
+            }
+        }
+        $rows | Export-Csv "$out\native.csv" -NoTypeInformation
+    }
     @('elapsed_us,frames,phase,ms_per_frame,stretches_per_frame,longest_ms',
         '1000000,1,mesh emulation raster,8,1,1','300000000,299,mesh emulation raster,9,1,1') | Set-Content "$out\native.phases.csv"
     foreach ($profiled in $false,$true) {
         ($meta + "ProfileGpu=$profiled") | Set-Content "$out\active-profile.txt"
         & "$PSScriptRoot\..\test3\Analyze.ps1" -Output $out
         $w = Import-Csv "$part\workload-summary.csv"
+        if ($Generation -eq 6 -and ($w.MeshResidual -ne '0' -or $w.mesh_recovered -ne '299')) { throw 'Mesh decision accounting failed' }
         if ($w.Checks -ne 'OK' -or $w.gfx_views_saved_per_frame -ne '2' -or $w.shader_misses -ne '299') { throw "Counter accounting $w" }
-        if ($Generation -eq 5 -and $w.groups_22f4_per_call -ne '32') { throw 'Dispatch accounting failed' }
+        if ($Generation -ge 5 -and $w.groups_22f4_per_call -ne '32') { throw 'Dispatch accounting failed' }
         $result = @(& "$dir\Compare.ps1" -Folder $root -Clean:(!$profiled))
         if ($result.Count -ne 1 -or $result[0].Trial -ne $last) { throw "Missing T$Generation segment $profiled" }
-        if ($Generation -eq 5 -and [math]::Abs([double]$result[0].MsAbove50 - 31.04) -gt 0.01) { throw 'Frame budget check failed' }
+        if ($Generation -eq 6 -and $result[0].Recovered -ne '299') { throw 'Comparison lost mesh outcomes' }
+        if ($Generation -ge 5 -and [math]::Abs([double]$result[0].MsAbove50 - 31.04) -gt 0.01) { throw 'Frame budget check failed' }
         if (@(& "$dir\Compare.ps1" -Folder $root -Clean:$profiled).Count) { throw 'Cross-mode result' }
     }
 } finally {

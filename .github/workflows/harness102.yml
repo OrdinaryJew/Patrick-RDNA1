@@ -2,7 +2,7 @@ name: Patrick 1.0.2 Windows harness
 on:
   push:
     branches: [prerelease-1.0.2]
-    paths: ['dev/test5/build.json', 'dev/test5/runtime.patch', 'dev/test4/build.json', 'dev/test4/runtime.patch', 'dev/test3/profile.json', 'dev/test3/diagnostics.patch', 'dev/test3/build.json', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test2/build.json', 'dev/test1/runtime.patch', '**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
+    paths: ['dev/test6/build.json', 'dev/test6/runtime.patch', 'dev/test5/build.json', 'dev/test5/runtime.patch', 'dev/test4/build.json', 'dev/test4/runtime.patch', 'dev/test3/profile.json', 'dev/test3/diagnostics.patch', 'dev/test3/build.json', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test2/build.json', 'dev/test1/runtime.patch', '**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
   workflow_dispatch:
 permissions:
   actions: read
@@ -28,6 +28,7 @@ jobs:
           & .\dev\test3\Verify.ps1
           & .\dev\test4\Verify.ps1
           & .\dev\test4\Verify.ps1 -Generation 5
+          & .\dev\test4\Verify.ps1 -Generation 6
       - name: Check active launcher and shader worker
         run: |
           dotnet build launcher/PatrickLauncher.Wpf.csproj -c Release -r win-x64
@@ -58,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [build, profile, test4, test5]
+        variant: [build, profile, test4, test5, test6]
     env:
       VARIANT: ${{ matrix.variant }}
     runs-on: windows-latest
@@ -80,21 +81,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $manifest = if ($env:VARIANT -in 'test4','test5') { "dev/$env:VARIANT/build.json" } else { "dev/test3/$env:VARIANT.json" }
+          $manifest = if ($env:VARIANT -in 'test4','test5','test6') { "dev/$env:VARIANT/build.json" } else { "dev/test3/$env:VARIANT.json" }
           $pin = Get-Content $manifest -Raw | ConvertFrom-Json
           gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($pin.artifact)/zip" > "$env:RUNNER_TEMP\test3.zip"
           if ($LASTEXITCODE) { throw 'Test package unavailable' }
       - name: Validate isolated test runtime without game files
         shell: powershell
         run: |
-          $manifest = if ($env:VARIANT -in 'test4','test5') { "dev/$env:VARIANT/build.json" } else { "dev/test3/$env:VARIANT.json" }
+          $manifest = if ($env:VARIANT -in 'test4','test5','test6') { "dev/$env:VARIANT/build.json" } else { "dev/test3/$env:VARIANT.json" }
           $pin = Get-Content $manifest -Raw | ConvertFrom-Json
           $installed = "$env:LOCALAPPDATA\Patrick\Runtimes\Patrick-1.0.1-5806dd79"
           $target = "$env:RUNNER_TEMP\staged test\Runtime"
           New-Item -ItemType Directory -Path (Split-Path $target) | Out-Null
           & .\dev\test1\Stage.ps1 -Runtime $target -Installed $installed -Packages $env:RUNNER_TEMP -Pin $pin -CandidateZip "$env:RUNNER_TEMP\test3.zip"
           if (($pin.kind -eq 'Profile') -ne ($env:VARIANT -eq 'profile')) { throw 'Incorrect pin type' }
-          if ($env:VARIANT -in 'test4','test5') {
+          if ($env:VARIANT -in 'test4','test5','test6') {
               if ("test$($pin.generation)" -ne $env:VARIANT -or $pin.kind -ne 'Unified') { throw 'Wrong generation' }
               $usage = & "$target\vodka.exe" prepare-shaders --help | Out-String
               if ($LASTEXITCODE -or $usage -notmatch '--prepare-mode' -or $usage -notmatch '--console') { throw 'Offline preparation CLI mismatch' }
@@ -120,8 +121,8 @@ jobs:
               Set-Content "$sandbox\fixture.exe" 'mock'
               @'
           param($Trial,$GameExe,$ReleaseUserDataRoot,$TestCache,$RuntimeRoot,$ProfileGpu,$Tuning,$DisplayMode,[switch]$PrepareShaders)
-          if ($env:VARIANT -in 'test4','test5') {
-              $trials = if ($env:VARIANT -eq 'test5') { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
+          if ($env:VARIANT -in 'test4','test5','test6') {
+              $trials = if ($env:VARIANT -eq 'test6') { 'Continuity','Geometry','Performance' } elseif ($env:VARIANT -eq 'test5') { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
               if (!$ProfileGpu -or !$PrepareShaders -or $Trial -notin $trials) { throw 'Incorrect unified mode' }
               if ($TestCache -notlike "*\$env:VARIANT\Caches\*-$Trial") { throw 'Unrecognized cache' }
               if ((Get-Content "$RuntimeRoot\VERSION.txt") -ne "patrick-1.0.2-$env:VARIANT") { throw 'Incorrect version' }
@@ -141,9 +142,9 @@ jobs:
           Set-Content "$PSScriptRoot\launched" 'ok'
           '@ | Set-Content "$sandbox\Run-Patrick-Test16.ps1"
               $useProfile = $env:VARIANT -eq 'profile'
-              if ($env:VARIANT -in 'test4','test5') {
+              if ($env:VARIANT -in 'test4','test5','test6') {
                   & "$sandbox\dev\$env:VARIANT\Start.ps1" -GameExe "$sandbox\fixture.exe" -CandidateZip "$env:RUNNER_TEMP\test3.zip" -PreloadAll
-                  $expected = if ($env:VARIANT -eq 'test5') { 'Foundation,Compute,Combined' } else { 'Replay,Fusion' }
+                  $expected = if ($env:VARIANT -eq 'test6') { 'Continuity,Geometry,Performance' } elseif ($env:VARIANT -eq 'test5') { 'Foundation,Compute,Combined' } else { 'Replay,Fusion' }
                   if (((Get-Content "$sandbox\launched") -join ',') -cne $expected) { throw 'Wrong queue order' }
               } else {
                   & "$sandbox\dev\test3\Start.ps1" -ProfileGpu:$useProfile -GameExe "$sandbox\fixture.exe" -CandidateZip "$env:RUNNER_TEMP\test3.zip" -Preload

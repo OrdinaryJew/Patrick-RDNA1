@@ -16,7 +16,8 @@ $obsSamples = @($Ram | Where-Object obs_open -eq '1').Count
 $known = @($Ram | Where-Object { $_.obs_open -in '0','1' }).Count
 if ($obsSamples) { $issues.Add('OBS open during capture') }
 if ($Version2 -and (!$known -or $known -lt $Ram.Count)) { $issues.Add('Recorder sampling incomplete') }
-$five = $Trial -in 'Foundation','Compute','Combined'
+$six = $Trial -in 'Continuity','Geometry','Performance'
+$five = $six -or $Trial -in 'Foundation','Compute','Combined'
 $four = $five -or $Trial -in 'Replay','Fusion'
 if ($four -and (!$audit -or !$first.PSObject.Properties['shader_hits_total'])) { $issues.Add('Incomplete Test 4 schema') }
 if ($Version2 -and !$four -and $Profiled -ne $audit) { $issues.Add('Probe schema mismatch') }
@@ -80,12 +81,24 @@ if ($audit) {
     }
     foreach ($k in 'duplicate_slots','direct_failed','indirect_failed','missing_mesh_pso','indirect_records_clipped',
         'resolve_cs_failed','resolve_gfx_failed','shadow_skips','gpu_marks_lost','gpu_stamp_alloc_failed') { $stats[$k] = $delta[$k] }
+    if ($six) {
+        foreach ($key in 'mesh_unbound','mesh_pending','mesh_terminal','mesh_amd_policy','mesh_late_ready','mesh_recovered',
+                'mesh_poll_us','mesh_missed_groups','mesh_missed_depth','mesh_missed_color','mesh_prewarm','mesh_queued','mesh_building','mesh_idle') {
+            if (!$delta.ContainsKey($key)) { $issues.Add("Missing Test 6 probe $key") }
+            $stats[$key] = $delta[$key]
+        }
+        $stats.MeshPollMsPerFrame = [math]::Round([double]$delta.mesh_poll_us / (1000*$measured),5)
+        $stats.MeshValidation = if ($Trial -eq 'Performance') { 'Scalar' } else { 'Shared' }
+        $stats.MeshResidual = [long]$delta.mesh_pending + $delta.mesh_terminal + $delta.mesh_unbound + $delta.mesh_amd_policy +
+            $delta.mesh_late_ready - $delta.mesh_recovered - $delta.mesh_host_absent
+        if ([math]::Abs($stats.MeshResidual) -gt 2) { $issues.Add('Check mesh outcome totals') }
+    }
     if ($five) {
         if (!$delta.ContainsKey('mesh_shared_unavailable')) { $issues.Add('Missing Test 5 probes') }
         foreach ($key in 'mesh_host_absent','mesh_without_emulation','mesh_quad_fallback','mesh_shared_layout','mesh_scalar_layout') {
             $stats[$key] = $delta[$key]
         }
-        if ([long]$last.mesh_shared_unavailable_total) { $issues.Add('Shared shader unavailable') }
+        if ([long]$last.mesh_shared_unavailable_total) { $issues.Add('Mesh validation shader unavailable') }
         foreach ($key in '39f0','22f4','776d','fd46','87df') {
             $calls = [long]$delta['calls_'+$key]
             $stats['calls_'+$key+'_per_frame'] = [math]::Round($calls/$measured,4)
@@ -146,6 +159,7 @@ function Get-MeshInterval($Rows, $Tag) {
         'compact_too_large','ordered_no_guard','nonindexed_items','direct_failed','indirect_failed','duplicate_slots','gpu_marks_lost',
         'gfx_partial','gfx_views_saved','gfx_constants_saved','gfx_layout_reject','mesh_transition_calls','mesh_transitions',
         'mesh_scoped_uavs','mesh_global_barriers','descriptor_draw_oob','descriptor_write_oob','descriptor_wrong_heap',
+        'mesh_pending','mesh_amd_policy','mesh_terminal','mesh_recovered','mesh_missed_depth','mesh_missed_color',
         'mesh_host_absent','mesh_without_emulation','mesh_quad_fallback','mesh_shared_layout','mesh_scalar_layout',
         'calls_39f0','calls_22f4','calls_776d','groups_776d','calls_fd46','groups_fd46','calls_87df','groups_87df',
         'shader_hits','shader_misses','shader_errors','mesh_pow2','mesh_special','mesh_other') {

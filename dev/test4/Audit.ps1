@@ -6,6 +6,13 @@ if (Test-Path "$Output\patrick-preload.txt") {
     $report = Get-Content "$Output\patrick-preload.txt"
     foreach ($line in $report) {
         if ($line -match '^(SeedInputs|SeedLocal|SeedUnique)=(\d+)$') { $row[$Matches[1]]=$Matches[2] }
+        if ($line -match '^Patrick coverage requested=(\d+) matched=(\d+) unseen=(\d+) depth_ready=(\d+) depth_skipped=(\d+)$') {
+            $row.RequestedVariants=$Matches[1]
+            $row.MatchedVariants=$Matches[2]
+            $row.UnseenVariants=$Matches[3]
+            $row.DepthPrepared=$Matches[4]
+            $row.DepthSkipped=$Matches[5]
+        }
         if ($line -match '^prepared\s+(\d+)/(\d+) shaders \((\d+) cached, (\d+) newly translated, (\d+) pipelines, (\d+) skipped') {
             $row.BasePrepared=$Matches[1]; $row.Containers=$Matches[2]; $row.WarmHits=$Matches[3]
             $row.WarmTranslations=$Matches[4]; $row.PipelineChecks=$Matches[5]; $row.Skipped=$Matches[6]
@@ -42,6 +49,29 @@ if ($log) {
             if ($checkpoint.Value -match ($key+'=(\d+)')) { $row['Startup_'+$key]=$Matches[1] }
         }
     }
+    # These counters are cumulative. Keep world-load PSOs separate from translations.
+    $entries = [regex]::Matches($text,'pipelinecacheentries(\d+)(?:\(\+(\d+)\))?')
+    if ($entries.Count) { $row.FirstPipelineSample=$entries[0].Groups[1].Value }
+    $growth = 0L
+    foreach ($sample in $entries) {
+        if ($sample.Groups[2].Success) { $growth = [math]::Max($growth,[long]$sample.Groups[2].Value) }
+    }
+    if ($entries.Count -gt 1) { $row.LargestPipelineSampleIncrease=$growth }
+    $world = [regex]::Match($text,'checkpoint="renderphases"[^|]{0,650}')
+    if ($world.Success) {
+        foreach ($key in 'shader_hits','shader_misses','loaded_with_blob','made_without','written','pending_writes') {
+            if ($world.Value -match ($key+'=(\d+)')) {
+                $row['World_'+$key]=$Matches[1]
+                if ($row.Contains('Startup_'+$key) -and $key -ne 'pending_writes') {
+                    $row['Added_'+$key]=[long]$row['World_'+$key] - [long]$row['Startup_'+$key]
+                }
+            }
+        }
+    }
+    if ($text -match 'renderphasesarebuilt[^|]{0,220}?queued_at_its_start=(\d+)ms=(\d+)') {
+        $row.WorldQueued=$Matches[1]
+        $row.WorldWaitMs=$Matches[2]
+    }
     foreach ($key in 'stored_shaders','quad_mask_variants','without_a_stored_shader') {
         if ($text -match ($key+'=(\d+)')) { $row[$key]=$Matches[1] }
     }
@@ -56,6 +86,12 @@ if (Test-Path "$Output\probe-totals.csv") {
 }
 if (Test-Path "$Output\patrick-previous.txt") {
     $previous = Get-Content "$Output\patrick-previous.txt" -Raw | ConvertFrom-StringData
+    if ($previous.WaitMs -match '^\d+$' -and $row.WorldWaitMs -match '^\d+$') {
+        $row.WorldWaitChangeMs = [long]$row.WorldWaitMs - [long]$previous.WaitMs
+    }
+    if ($previous.WorldMisses -match '^\d+$' -and $row.World_shader_misses -match '^\d+$') {
+        $row.WorldMissChange = [long]$row.World_shader_misses - [long]$previous.WorldMisses
+    }
     if ($previous.Misses -match '^\d+$' -and $row.Startup_shader_misses -match '^\d+$') {
         $row.PreviousStartupMisses = $previous.Misses
         $row.StartupMissChange = [long]$row.Startup_shader_misses - [long]$previous.Misses
@@ -65,5 +101,8 @@ if (Test-Path "$Output\patrick-previous.txt") {
         $row.PreviousWithoutBlob = $previous.WithoutBlob
         $row.WithoutBlobChange = [long]$row.Startup_made_without - [long]$previous.WithoutBlob
     }
+}
+if ($row.WorldWaitMs) {
+    Write-Host "World preparation | $($row.WorldQueued) queued | $($row.WorldWaitMs) ms wait | additional shader misses $($row.Added_shader_misses)"
 }
 [pscustomobject]$row | Export-Csv "$Output\shader-summary.csv" -NoTypeInformation

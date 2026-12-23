@@ -1,7 +1,7 @@
 # Read only completed manual segments from the uncompressed Desktop reports.
 [CmdletBinding()]
-param([ValidateSet(2,3,4,5)][int]$Generation=2,[string]$Folder = [Environment]::GetFolderPath('Desktop'),
-      [ValidateSet('Driving','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene='Driving')
+param([ValidateSet(2,3,4,5,6)][int]$Generation=2,[string]$Folder = [Environment]::GetFolderPath('Desktop'),
+      [ValidateSet('Driving','Quiet','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene='Driving')
 $ErrorActionPreference = 'Stop'
 foreach ($run in (Get-ChildItem -LiteralPath $Folder -Directory -Filter "Patrick 1.0.2 T$Generation - *" | Sort-Object Name)) {
     $path = $run.FullName
@@ -14,6 +14,8 @@ foreach ($run in (Get-ChildItem -LiteralPath $Folder -Directory -Filter "Patrick
         $res.Output -ne '1920x1080' -or $res.Internal -ne '1280x720' -or $meta.Trial -notin 'Replay','Fusion')) { continue }
     if ($Generation -eq 5 -and ($meta.Generation -ne '5' -or $meta.ReportVersion -ne '2' -or $meta.TraceBindings -ne 'False' -or
         $res.Output -ne '1920x1080' -or $res.Internal -ne '1280x720' -or $meta.Trial -notin 'Foundation','Compute','Combined')) { continue }
+    if ($Generation -eq 6 -and ($meta.Generation -ne '6' -or $meta.ReportVersion -ne '2' -or $meta.TraceBindings -ne 'False' -or
+        $res.Output -ne '1920x1080' -or $res.Internal -ne '1280x720' -or $meta.Trial -notin 'Continuity','Geometry','Performance')) { continue }
     if ($Generation -eq 3 -and ($meta.Generation -ne '3' -or $res.Output -ne '1920x1080' -or
         $res.Internal -ne '1280x720' -or $meta.Trial -notin 'Anchor','Batch','Steady','Cascade')) { continue }
     foreach ($part in (Get-ChildItem -LiteralPath $path -Directory -Filter 'Manual*')) {

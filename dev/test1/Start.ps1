@@ -1,14 +1,14 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined')]
+    [ValidateSet('Baseline','Scale','Mesh','Light','Shadow','Focus','Depth','Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance')]
     [string]$Trial = 'Baseline',
     [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),
-    [ValidateSet('Driving','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene = 'Driving',
+    [ValidateSet('Driving','Quiet','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene = 'Driving',
     [switch]$ProfileGpu,
     [switch]$CoarseGpu,
     [switch]$Preload,
     [switch]$PreloadAll,
-    [ValidateRange(1,5)][int]$AllGeneration=1,
+    [ValidateRange(1,6)][int]$AllGeneration=1,
     [string]$CandidateZip
 )
 $ErrorActionPreference = 'Stop'
@@ -21,6 +21,7 @@ if ($PreloadAll) {
         3 { @('Anchor','Batch','Steady','Cascade','Inspect','Surface') }
         4 { @('Replay','Fusion') }
         5 { @('Foundation','Compute','Combined') }
+        6 { @('Continuity','Geometry','Performance') }
     }
     $index = 0
     try {
@@ -34,10 +35,10 @@ if ($PreloadAll) {
     } finally { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Completed }
     return
 }
-$Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined') | Where-Object { $_ -eq $Trial }
+$Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance') | Where-Object { $_ -eq $Trial }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
-$generation = if ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
-if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 5.' }
+$generation = if ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
+if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 6.' }
 $diagnostic = $generation -eq 3 -and $ProfileGpu
 $manifest = if ($diagnostic) { 'profile.json' } else { 'build.json' }
 $pin = Get-Content "$repo\dev\test$generation\$manifest" -Raw | ConvertFrom-Json
@@ -65,8 +66,8 @@ try {
     Assert-PlainPath $run
     $packages = New-TestCache 'Packages' -Generation $generation
     $cache = New-TestCache "$($pin.commit.Substring(0,12))-$Trial" -Generation $generation
-    if ($generation -eq 5 -and $Preload) {
-        & "$repo\dev\test5\Seed.ps1" -Cache $cache -Prefix $pin.commit.Substring(0,12)
+    if ($generation -ge 5 -and $Preload) {
+        & "$repo\dev\test$generation\Seed.ps1" -Cache $cache -Prefix $pin.commit.Substring(0,12)
     }
     Copy-TestSave (Join-Path $patrick 'UserData') $data
     & "$PSScriptRoot\Stage.ps1" -Runtime $runtime -Installed $installed -Packages $packages -Pin $pin -CandidateZip $CandidateZip
@@ -95,7 +96,7 @@ try {
         if (Test-Path -LiteralPath $pre) { Copy-Item -LiteralPath $pre -Destination $runtime }
         else { Write-Warning 'No full preload record found for this profile.' }
     }
-    if ($generation -eq 5) {
+    if ($generation -ge 5) {
         $prior = Join-Path $cache 'patrick-startup.txt'
         Assert-PlainPath $prior
         if (Test-Path -LiteralPath $prior -PathType Leaf) {
@@ -127,11 +128,11 @@ try {
                 catch { Write-Warning "Shader history unavailable. $_" }
             }
             & "$PSScriptRoot\Report.ps1" -Run $run -Output $output
-            if ($generation -eq 5 -and (Test-Path "$output\shader-summary.csv")) {
+            if ($generation -ge 5 -and (Test-Path "$output\shader-summary.csv")) {
                 $row = Import-Csv "$output\shader-summary.csv"
                 if ($row.DriverCheckpoint -eq 'Startup' -and $row.Startup_shader_misses -match '^\d+$') {
                     Assert-PlainPath $prior
-                    @("Misses=$($row.Startup_shader_misses)","WithoutBlob=$($row.Startup_made_without)") | Set-Content -LiteralPath $prior
+                    @("Misses=$($row.Startup_shader_misses)","WithoutBlob=$($row.Startup_made_without)","WaitMs=$($row.WorldWaitMs)","WorldMisses=$($row.World_shader_misses)") | Set-Content -LiteralPath $prior
                 }
             }
         } else { Write-Warning "Recorder still active. Run Report.ps1 -Run '$run' -Output '$output' after it exits." }

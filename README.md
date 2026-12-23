@@ -4,9 +4,9 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-Follow the [Test 5 guide](dev/test5/README.md) on **prerelease-1.0.2**. Compare Fusion's settings in Foundation with Compute and Combined over the same five-minute drive. The target is 20 rendered FPS at 1920×1080 output with FSR. Test 4 Fusion measured 13.88 FPS in one profiled drive. Test 5 results are pending.
+Follow the [Test 6 guide](dev/test6/README.md) on **prerelease-1.0.2**. Test 5 Combined averaged 14.37 FPS over a five-minute drive. Test 6 keeps its focus workaround and 1080p output while testing mesh recovery and compute optimizations. The next target is 20 rendered FPS while driving.
 
-[Development log](docs/development-log.md#test-5) · [Test 4 guide](dev/test4/README.md) · [Test 3 guide](dev/test3/README.md) · [Test 2 guide](dev/test2/README.md) · [Test 1 guide](dev/test1/README.md)
+[Development log](docs/development-log.md#test-6) · [Test 5 guide](dev/test5/README.md) · [Test 4 guide](dev/test4/README.md) · [Test 3 guide](dev/test3/README.md) · [Test 2 guide](dev/test2/README.md) · [Test 1 guide](dev/test1/README.md)
 
 ## Patrick 1.0.1
 
