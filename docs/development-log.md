@@ -626,3 +626,37 @@ All three profiles retain the native scale, focus workaround, lighting, shadows 
 The Windows x64 native build passed 3,443 tests with zero failures and 79 ignored. The [candidate](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51343937289) is pinned by source commit, archive SHA-256 and executable SHA-256. GitHub lists January 22, 2027 as the artifact expiration date. Separate CPU reference comparisons covered 625,664 face outputs, 100,000 bounded draw counts and 320 tile coordinate accesses. These checks do not validate the AMD driver, actual image quality or sustained frame rates.
 
 All ten [Windows harness jobs](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51345432919) passed on the pinned build. Coverage includes shader compilation, the launcher and worker, PowerShell 5.1 fixtures, the verified archive, profile order, save isolation, separate shader directories, report calculations and the progress row width. The runner used a simulated game boundary. Confirm progress display and gameplay on the target machine.
+
+### Test 9 results
+
+December 23, 2026. RX 5500 XT 8 GB. Native 1920×1080 manual driving, one profiled run per setting. The first 180 seconds of each manual segment provide a comparison for Test 10. To reconstruct the shorter segments, use the QPC start marker and frequency, omit the boundary-crossing first interval and divide the frame count by summed frame durations. Automatic startup is excluded.
+
+| Run | 5 min FPS | 3 min FPS | 3 min mean ms | 3 min peak ms | 3 min intervals ≤60 ms | 5 min min margin MiB | 5 min mesh ms | 5 min compute ms | 5 min mesh misses |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Flow | 11.19 | 11.62 | 86.09 | 130.28 | 3 / 2,090 | 7 | 26.74 | 40.15 | 56 |
+| Tile | 11.25 | 11.62 | 86.08 | 114.59 | 16 / 2,090 | 48 | 26.39 | 40.14 | 43 |
+| Boost | 10.98 | 11.35 | 88.08 | 144.75 | 0 / 2,043 | 11 | 27.28 | 40.95 | 21 |
+
+GPU busy measured 98.75–98.98%. Timing reports flag mesh submission failures for review. All three drives reported zero manual shader misses and zero manual shader errors. Startup still reported errors and skipped variants. One run per profile cannot establish causal gains. No full ten-second interval in the manual drives held 15 FPS. The 1 GiB headroom counter recorded zero qualifying ticks during the measured manual windows.
+
+- About 6,008–6,102 ordered 128-face submissions per present and zero 256-face submissions explain why the paired kernel had no coverage. Avoid inferring a Tile advantage. Flow's visible settings and direct draw optimization remain the basis for the unified build.
+- CPU batch recording rose from about 27–31 ms per present to 43–46 ms in the slowest third. Heap selection rose from roughly 9 ms to 12–14 ms. CPU times overlap GPU work. Raster and mesh compute each slowed substantially. General compute is the largest sustained cost. The 2dc3 indirect gather used six host submissions per call.
+- The Test 9 priority checks saw 50–55 ready and no cold checks per run among the original 58 hints. The checked subset varies by drive. Forty additional pipeline keys appeared in pending states during the manual segments. Repeated startup demand adds 194 other keys. These identifiers guide admission and scheduling only.
+
+## Test 10
+
+[Guide](../dev/test10/README.md) · [Native build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51364568546) · [Verified artifact identity](../dev/test10/build.json)
+
+Patrick Unified combines changes in one native 1080p profile. Measure the maximum interval between presents, mean, P99, number above 60 ms and fraction at or below 60 ms. Keep the 480-second automatic capture separate. Manual segments now last 180 seconds. Averages alone cannot qualify a run. A clean qualification additionally requires measured memory coverage, 18 full windows, valid first-query resolution, complete recorder status and an adequate local budget margin. Hardware performance is pending.
+
+| Area | Implementation | Next evidence |
+|---|---|---|
+| Patrick Mesh | One group per eligible 128-face meshlet, masked shared reads, bounded index stores and reduced argument traffic. Reuse unchanged auxiliary bindings only with matching root and stage bindings. | Check actual path coverage, output volume, ring pressure, CPU recording and edge geometry. |
+| Patrick Render | Skip unnecessary resolve work if lighting is unavailable or the reconstructed center is invalid. Unroll four taps and skip history reads beyond the depth cutoff. Keep the shadow atlas, focus workaround and AO samples. | Inspect lighting and reflections while rotating the camera. Check depth rejection and overdraw in a separate GPU capture. |
+| Patrick Compute | Allow the validated 1080/1088 padded texture pair only for a matching 120×68 grid and exact gather list extent. Track validation and fallback. Cache repeated shape observations per recording thread. | Compare 2dc3 submissions and time. Review 39f0, 8bbc and df11 for occupancy, register pressure and stalls. |
+| Patrick Pipeline | 292 known state identities. Move these ahead of ordinary drawn preload work. Keep live demand ahead of preload and respect memory checks. | Compare promotions, ready checks, misses, errors and startup latency. |
+| Memory and scheduling | Hold the existing adaptive reserve during low-margin recovery. Preserve scratch limits and resource barriers. Add CPU, transfer, pressure and barrier context to peak windows. | Use memory traces for allocation lifetimes and bandwidth. Investigate heap selection, batching and queue overlap. |
+
+Reusing geometry across frames, culling additional objects, fusing passes and moving GPU work to parallel queues remain investigations. The logs do not establish resource immutability, visibility, ordering or safe synchronization for these changes. The optional AMD tools workflow keeps external driver captures separate. No claims about actual wave occupancy, register spills, cache hit rates or bandwidth come from PresentMon.
+
+The native suite recorded 3,447 passes, zero failures and 79 ignored tests. Separate CPU reference comparisons covered 327,680 faces, including out-of-range indices and invalid positions. The candidate is pinned to c9450bb2ec61 with separate archive and executable digests. The Actions artifact is scheduled to expire January 22, 2027.

@@ -30,7 +30,7 @@ $f | Export-Csv "$dir\scene-summary.csv" -NoTypeInformation
 @('Profile,Matched,Internal,Output','PatrickUnified,True,1920x1080,1920x1080') | Set-Content "$out\resolution.csv"
 @('Patrick Test 10 native sizing from first query','title renders at 1920x1080 of a 1920x1080 output') | Set-Content "$out\larp-test.log"
 @('priority_first_ready_total,indirect_compute_calls_total','98,50') | Set-Content "$out\probe-totals.csv"
-@('Complete,native_present_ok_delta,priority_enqueued_delta','True,100,25') | Set-Content "$dir\bottleneck-windows.csv"
+@('Complete,native_present_ok_delta,priority_enqueued_delta,StartSecond,ring_full_conflict_delta','True,100,25,0,2100') | Set-Content "$dir\bottleneck-windows.csv"
 & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $out
 & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $out
 & "$PSScriptRoot\Analyze.ps1" -Output $out
@@ -38,3 +38,6 @@ $r=Import-Csv "$out\test10-summary.csv"
 $b=Import-Csv "$out\test10-budget.csv"
 if ($r.Status -ne 'Below target' -or $r.Complete10sWindows -ne 18 -or $b.AllFramesWithin60Windows -ne 17 -or
     [double]$b.priority_enqueued_per_present -ne 0.25 -or $b.tile128_direct_per_present) { throw "Bad 180s gate $r $b" }
+
+$peak=Import-Csv "$dir\peak-windows.csv"
+if ($peak.PeakMs -ne 70 -or $peak.ring_full_conflict_per_present -ne 21 -or $peak.residency_us_p95) { throw 'Bad peak window join' }
