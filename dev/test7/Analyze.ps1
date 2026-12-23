@@ -16,7 +16,7 @@ if ($log) {
     # Keep evidence even if the process exited before PresentMon captured a frame.
     $sizes = [regex]::Matches($body,'renders\s+at\s+(\d+x\d+)\s+of\s+a\s+(\d+x\d+)\s+output')
     $pairs = @($sizes | ForEach-Object { "$($_.Groups[1].Value) -> $($_.Groups[2].Value)" } | Select-Object -Unique)
-    $generation = if ($profile.Generation -in '8','9','10','11') { [int]$profile.Generation } else { 7 }
+    $generation = if ($profile.Generation -in '8','9','10','11','12') { [int]$profile.Generation } else { 7 }
     $pinned = $body -match "Patrick\s+Test\s+$generation\s+native\s+sizing\s+from\s+first\s+query"
     $res | Add-Member NoteProperty FirstQueryPin $pinned -Force
     $res | Add-Member NoteProperty FirstInternal $(if ($sizes.Count) { $sizes[0].Groups[1].Value } else { 'unknown' }) -Force
@@ -51,12 +51,12 @@ if ($log) {
 function Get-Delay($Row,$From,$To) {
     if ($Row[$From] -and $Row[$To] -ge $Row[$From]) { [math]::Round(($Row[$To]-$Row[$From])/1000.0,3) }
 }
-$eleven=$profile.Generation -eq '11'
-$ten=$profile.Generation -in '10','11'
+$eleven=$profile.Generation -in '11','12'
+$ten=$profile.Generation -in '10','11','12'
 $requiredSeconds=if ($ten) { 162 } else { 270 }
 $requiredSamples=if ($ten) { 150 } else { 250 }
 $requiredWindows=if ($ten) { 18 } else { 29 }
-$target = switch ($profile.Scene) { Driving { if ($ten) { 1000.0/60 } elseif ($profile.Generation -in '8','9','10','11') { 15 } else { 20 } } Quiet { 30 } default { 0 } }
+$target = switch ($profile.Scene) { Driving { if ($ten) { 1000.0/60 } elseif ($profile.Generation -in '8','9','10','11','12') { 15 } else { 20 } } Quiet { 30 } default { 0 } }
 $summary = foreach ($dir in (Get-ChildItem -LiteralPath $Output -Directory -Filter 'Manual*')) {
     if ($dir.Name -notmatch '^Manual\d+-(\d+)$') { continue }
     $id = $Matches[1]
