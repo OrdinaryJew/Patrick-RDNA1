@@ -44,6 +44,7 @@ function Measure-PatrickInterval($Name,$Records) {
         P95ms=[math]::Round($times[[int][math]::Ceiling(0.95*$n)-1],2)
         SlowestOnePctFPS=$(if ($slowMs -gt 0) { [math]::Round(1000.0 * $slowCount / $slowMs,2) })
         P99ms=[math]::Round($times[[int][math]::Ceiling(0.99*$n)-1],2)
+        MeanWithin60=($sum -le (60.0*$n))
         MeanFrameMs=[math]::Round($sum/$n,4)
         PeakFrameMs=[math]::Round($times[-1],6)
         Over60ms=@($times | Where-Object { $_ -gt 60 }).Count
@@ -124,6 +125,7 @@ if ($scene) {
         P99ms=$total.P99ms
         P95ms=$total.P95ms
         Frames=$total.Frames
+        MeanWithin60=$total.MeanWithin60
         MeanFrameMs=$total.MeanFrameMs
         PeakFrameMs=$total.PeakFrameMs
         Within60msPct=$total.Within60msPct

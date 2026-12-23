@@ -11,7 +11,7 @@ try {
     foreach ($name in 'active-profile.txt','BUILD-ID.txt','test16-runtime-build.txt') {
         Copy-Item -LiteralPath (Join-Path $runtime $name) -Destination $Output
     }
-    foreach ($name in 'hardware.csv','hardware-status.txt','continuous.csv','process-memory.csv','events.csv','markers.csv','opening-anchor.csv','presentmon-stderr.txt','capture-status.txt') {
+    foreach ($name in 'amd-adlx.csv','amd-status.txt','hardware.csv','hardware-status.txt','continuous.csv','process-memory.csv','events.csv','markers.csv','opening-anchor.csv','presentmon-stderr.txt','capture-status.txt') {
         $file = Join-Path $session $name
         if (Test-Path -LiteralPath $file) { Copy-Item -LiteralPath $file -Destination $Output }
     }
@@ -20,6 +20,9 @@ try {
         Get-ChildItem -LiteralPath "$runtime\logs" -File | Where-Object {
             $_.Name -match '^(shader-misses\.csv|native(\.cpu|\.bindings|\.phases)?\.csv|larp-.*\.log|patrick-.*\.txt)$'
         } | Copy-Item -Destination $Output
+    }
+    if ((Get-Content "$Output\active-profile.txt") -contains 'Generation=11' -and (Test-Path "$Output\native.csv")) {
+        & "$repo\dev\test11\Validate.ps1" -Output $Output
     }
     if (!(Test-Path "$Output\native.csv")) { Add-Content $status 'INCOMPLETE: native probes missing' }
     if (!(Test-Path "$Output\continuous.csv")) { Add-Content $status 'INCOMPLETE: no PresentMon CSV' }
@@ -68,16 +71,19 @@ try {
         }
     }
     $metadata = Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-    if ($metadata.Generation -in '3','4','5','6','7','8','9','10') {
+    if ($metadata.Generation -in '3','4','5','6','7','8','9','10','11') {
         & "$PSScriptRoot\..\test3\Analyze.ps1" -Output $Output
     } elseif ($metadata.Generation -eq '2') {
         & "$PSScriptRoot\..\test2\Analyze.ps1" -Output $Output
     }
-    if ($metadata.Generation -in '4','5','6','7','8','9','10') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
-    if ($metadata.Generation -in '8','9','10') {
+    if ($metadata.Generation -in '4','5','6','7','8','9','10','11') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
+    if ($metadata.Generation -in '8','9','10','11') {
         & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $Output
         & "$PSScriptRoot\..\test8\Analyze.ps1" -Output $Output -Session $session
-        if ($metadata.Generation -in '9','10') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
+        if ($metadata.Generation -in '9','10','11') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
+    }
+    if ($metadata.Generation -eq '11') {
+        & "$PSScriptRoot\..\test11\Analyze.ps1" -Output $Output
     }
     if ($metadata.Generation -eq '10') {
         & "$PSScriptRoot\..\test10\Analyze.ps1" -Output $Output

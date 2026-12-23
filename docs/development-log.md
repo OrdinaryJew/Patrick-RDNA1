@@ -662,3 +662,17 @@ Reusing geometry across frames, culling additional objects, fusing passes and mo
 The native suite recorded 3,447 passes, zero failures and 79 ignored tests. Separate CPU reference comparisons covered 327,680 faces, including out-of-range indices and invalid positions. The candidate is pinned to c9450bb2ec61 with separate archive and executable digests. The Actions artifact is scheduled to expire January 22, 2027.
 
 All 11 [Windows checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51366853878) passed. Staging verified the pinned package and PresentMon 2.6.0, selected PatrickUnified as profile 1 of 1 and used isolated storage. The synthetic recording test checked automatic and manual boundaries, cancellation and rejection of one 70 ms frame in a three-minute sample. These checks use a simulated game boundary. Actual driver performance, lighting and geometry still require an RX 5500 XT drive.
+
+## Test 10 results
+
+The native 1920×1080 Patrick Unified manual drive on December 23, 2026 recorded 2,054 intervals in three minutes. The diagnostic capture averaged **87.6015 ms (11.42 FPS)** with 108.10 ms P99, a 145.0935 ms peak and 2 intervals at or below 60 ms. The slowest 30 seconds averaged 10.67 FPS. GPU busy averaged 99.1%. Minimum local budget headroom was 497 MiB. The first three minutes of Test 9 Flow averaged 86.09 ms. Different scenes, traffic and tool overhead limit the comparison.
+
+GPU results require review. Main queue timing was about 87.45 ms, compute 40.36 ms and combined mesh stages 24.66 ms, including 12.70 ms raster, 8.74 ms mesh compute, 2.64 ms compact and 0.57 ms preparation. Timings can overlap. Across 18 windows, mesh compute varied from 5.51 to 11.79 ms. The 16-slot pool hit roughly 338 full-ring conflicts per present. Four color mesh pipeline misses affected 37 groups. The manual interval recorded zero shader misses or clipped indirect records. The truncated last native row invalidated session totals in the original report. The last intact row showed 254 ready checks and two cold checks.
+
+## Test 11 candidate
+
+[Guide](../dev/test11/README.md) · [Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51375101531)
+
+The [Vodka Legacy v0.8.11 notes](https://github.com/cgz12345/vodka-legacy/commit/4ea86be0286022ec0e94050defc0d7f1314b88f1) motivated a local adaptation of shared mesh storage. Patrick groups four disjoint output and compact index slices per resource, tracks barriers by resource and preserves individual dispatch arguments, maps and per-draw limits. A 20-slot attempt uses about 57 MiB more scratch than the full 16-slot layout. It must fit the existing allocation limits. Smaller and unshared layouts remain available if allocation fails. The descriptor pass advances through sorted writes with a lower-bound restart for out-of-order runs. New counters record physical arena counts, merged transitions and descriptor demand.
+
+The new Windows candidate includes a separate AMD ADLX sensor process. An optional, independently installed AMD CLI can trigger a driver trace. Reports separate 60 ms mean performance, tail latency and 1 GiB memory margin. This is a prerelease experiment. Hardware verification must check barrier cost, pressure, visibility, shadows, focus and driving performance.

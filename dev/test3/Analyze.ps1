@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $status = Join-Path $Output 'status.txt'
 $profileData = Get-Content "$Output/active-profile.txt" -Raw | ConvertFrom-StringData
 $res = Import-Csv "$Output/resolution.csv"
-$wanted = if ($profileData.Generation -in '7','8','9','10') { '1920x1080' } else { '1280x720' }
+$wanted = if ($profileData.Generation -in '7','8','9','10','11') { '1920x1080' } else { '1280x720' }
 if ($res.Internal -ne $wanted) {
     Add-Content $status "Check internal render size. Observed $($res.Internal). Excluded from matched comparisons."
 }
@@ -126,7 +126,7 @@ foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory)) {
     [pscustomobject]$stats | Export-Csv "$dir/gpu-summary.csv" -NoTypeInformation
     $inside | Select-Object Start,End,Frames,Main,Async,MeshCS,Raster,Compact,Prepare,Compute,Pass39,Pass22,Ambient,Gaps,Draws |
         Export-Csv "$dir/gpu-windows.csv" -NoTypeInformation
-    if ($profileData.Generation -in '9','10') {
+    if ($profileData.Generation -in '9','10','11') {
         & "$PSScriptRoot/../test9/Hotspots.ps1" -Intervals $inside -Folder $dir -TimingStatus $stats.TimingStatus
     }
     # Rank compute programs over all in-range frames, including zero-cost windows.

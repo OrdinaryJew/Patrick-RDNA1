@@ -264,8 +264,9 @@ try {
     $manifest = Join-Path $logDir "patrick-test16-profile-$stamp.txt"
     if ($values.ContainsKey('PATRICK_SEGMENTS')) {
         if ($Trial -eq 'PatrickUnified') {
-            $manifest = Join-Path $logDir "patrick-test10-profile-$stamp.txt"
-            Write-Host "Patrick Unified | Test 10 | native 1920x1080"
+            $unified = if ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test11') { 11 } else { 10 }
+            $manifest = Join-Path $logDir "patrick-test$unified-profile-$stamp.txt"
+            Write-Host "Patrick Unified | Test $unified | native 1920x1080"
         } elseif ($nine) {
             $manifest = Join-Path $logDir "patrick-test9-profile-$stamp.txt"
             Write-Host "Patrick Render + Patrick Mesh + Patrick Pipeline | Test 9 | $Trial | native 1920x1080"

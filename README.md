@@ -4,18 +4,18 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-**[Test 10 guide](dev/test10/README.md)** · [Windows menu](Patrick-Test10.cmd) · [Test 9 measurements](docs/development-log.md#test-9-results)
+**[Test 11 guide](dev/test11/README.md)** · [Windows menu](Patrick-Test11.cmd) · [Test 10 measurements](docs/development-log.md#test-10-results)
 
-On `prerelease-1.0.2`, run `Patrick-Test10.cmd`. Choose **1** for local shader preparation and **2** for the drive. Patrick Unified uses one native 1920×1080 profile and starts with an isolated copy of the Patrick 1.0.1 save. Keep the working release installed. The first eight minutes record automatically. **Ctrl+Shift+1** starts a three-minute sample and **Ctrl+Shift+0** cancels it.
+On `prerelease-1.0.2`, run `Patrick-Test11.cmd`. Choose **1** for local shader preparation and **2** for the drive. Patrick Unified uses one native 1920×1080 profile and starts with an isolated copy of the Patrick 1.0.1 save. Keep the working release installed. The first eight minutes record automatically. **Ctrl+Shift+1** starts a three-minute sample and **Ctrl+Shift+0** cancels it.
 
-Test 9 measured 10.98–11.25 FPS over five minutes. Test 10 targets a maximum of 60 ms between presents during the manual drive with 1 GiB of budget headroom. Hardware results are pending. Patrick Mesh, Render and Pipeline extend the credited upstream runtime.
+The Test 10 diagnostic drive averaged 87.60 ms per frame (11.42 FPS). Test 11 targets a **60 ms average** with 1 GiB of VRAM budget headroom. Option **2** collects AMD ADLX alongside PresentMon. Use **5** for a clean repeat and **P** for a separate automatic AMD GPU trace with an installed CLI. Test 11 performance still needs hardware measurements. Patrick Mesh, Render and Pipeline extend the credited upstream runtime.
 
 | Branch area | Purpose |
 |---|---|
-| [Test 10](dev/test10/) | Current runtime changes, build identity, menu, cache selection, measurements and comparisons |
+| [Test 11](dev/test11/) | Current runtime changes, build identity, menu, cache selection, measurements and comparisons |
 | [Shared harness](dev/test1/) | Windows staging, save isolation, shader worker and report packaging |
 | [Development log](docs/development-log.md) | Decisions, prior measurements and known limitations |
-| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the Test 10 patch for current Patrick changes |
+| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the Test 11 patch for current Patrick changes |
 | [Launcher](launcher/) and [release instructions](docs/RELEASE-1.0.1.md) | Published 1.0.1 baseline and save location |
 | [Windows validation](.github/workflows/) | Native tests, shader compilation, packaging and isolated launch checks |
 
