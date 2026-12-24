@@ -7,8 +7,19 @@ $root="$env:LOCALAPPDATA\Patrick\Prerelease-1.0.2\Test13\Caches\$prefix-PatrickU
 . "$PSScriptRoot\..\test8\Cache.ps1"
 while ($true) {
     $ready=$false
-    try { $ready=[bool](Get-PatrickGeneration $root) } catch { Write-Warning $_.Exception.Message }
-    $state=if ($ready) { 'Prepared' } else { 'Preload required' }
+    $state='Preload required'
+    try {
+        $local=Get-PatrickGeneration $root
+        if ($local) {
+            $record=Get-Content -LiteralPath "$local\patrick-preload.txt"
+            $ready=$record -contains 'ExitCode=0'
+            if ($ready) {
+                $state=if ($record -match ' (failed|driver_failed|deferred|skipped|mesh_skipped)=[1-9]') {
+                    'Preload finished with skips'
+                } else { 'Prepared' }
+            }
+        }
+    } catch { Write-Warning $_.Exception.Message }
     Write-Host ''
     Write-Host "  PATRICK    1.0.2    /    TEST 13    /    $prefix" -ForegroundColor Cyan
     Write-Host "  Patrick Unified    1920 x 1080 native    $state"

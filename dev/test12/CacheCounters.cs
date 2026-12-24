@@ -65,7 +65,7 @@ public static class PatrickCacheCounters {
         var lines = new List<string> { windows ?
             "Counter,Window,StartSample,Samples,Requests,Hits,Misses,WeightedHitPct,PeakRequests,PeakMisses" :
             "Counter,Samples,Requests,Hits,Misses,WeightedHitPct" };
-        var names = new HashSet<string>();
+        var names = new List<string>();
         long samples = 0;
         foreach (var parent in records.Values) {
             if (parent.Children.Length != 3 || !parent.Name.EndsWith(" cache hit", StringComparison.Ordinal)) continue;
@@ -77,8 +77,9 @@ public static class PatrickCacheCounters {
                     hits.Total >= 0 && miss.Total >= 0 && req.Total == hits.Total + miss.Total && !Double.IsInfinity(req.Total));
             if (Array.IndexOf(new [] {"L0 cache hit","L1 cache hit","L2 cache hit","Scalar cache hit","Instruction cache hit"},parent.Name) < 0) continue;
             if (windows) {
-                Require(names.Add(parent.Name) && parent.Samples == req.Samples &&
+                Require(!names.Contains(parent.Name) && parent.Samples == req.Samples &&
                         (samples == 0 || samples == req.Samples));
+                names.Add(parent.Name);
                 samples = req.Samples;
                 AddWindows(lines, parent, req, hits, miss);
                 continue;

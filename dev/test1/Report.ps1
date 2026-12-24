@@ -127,4 +127,10 @@ try {
     }
     Write-Host "Upload the finished ZIP at $Output.zip"
     if (Test-Path $status) { Get-Content $status | Write-Host }
+    if ($flags -contains 'Generation=13' -and (Test-Path "$Output\test13-summary.csv")) {
+        foreach ($row in (Import-Csv "$Output\test13-summary.csv")) {
+            Write-Host "$($row.Mode) $($row.Segment)    $($row.AverageFPS) FPS    Mean $($row.MeanFrameMs) ms    P99 $($row.P99ms) ms    Peak $($row.PeakFrameMs) ms"
+            Write-Host "At least 80 ms = $($row.AtLeast80ms)    At least 100 ms = $($row.AtLeast100ms)    $($row.Status)"
+        }
+    }
 }

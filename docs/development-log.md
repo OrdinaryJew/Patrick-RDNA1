@@ -700,3 +700,34 @@ Patrick Mesh packs adjacent 128-face path triangles into 16-bit indices when the
 Twelve native counters cover shared arguments, transition reductions, narrow and wide draws, direct payload savings, four named compute workloads, other direct groups and large dispatches. Four direct-group totals provide a cross-check against earlier counters. Reports add program timing sensitivity and a bounded decoder for the observed RDF3 cache counter layout. The AMD Profile ZIP includes the raw trace. Clean, Diagnostic and AMD Profile runs have separate labels. The shader deletion prompt is limited to generation folders under stamped Test 12 Patrick Unified caches.
 
 The target remains a clean 60 ms mean with at least 1,024 MiB of sampled budget margin. The Test 11 clean run requires a further 25.62 ms reduction. Hardware verification is pending.
+
+## Test 12 results
+
+Both available Patrick Unified manual segments cover the same 180-second benchmark at native 1920×1080. The clean session closed before the result archive was generated. The duplicate AMD ZIP represents one capture. No clean Test 12 baseline is available.
+
+| Manual drive | Intervals | Mean | FPS | P99 | Peak | ≥80 ms | ≥100 ms | Minimum local margin |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Diagnostic | 2,063 | 87.18 ms | 11.47 | 110.22 ms | 189.37 ms | 1,565 | 218 | 561 MiB |
+| AMD Profile | 2,029 | 88.67 ms | 11.28 | 110.18 ms | 465.04 ms | 1,589 | 280 | 431 MiB |
+
+The AMD profiler can perturb pacing. Keep that 465 ms peak in the trace record and compare performance using clean runs. The old mode suffix on the scene name caused the summary to show a zero FPS target. Test 13 stores the mode separately and recognizes those older labels.
+
+**GPU timing.** Diagnostic samples covered 95.64% of the manual interval set and require review. Compute averaged 40.46 ms, including 7.30 ms for ActivateRays (`39f0`). Mesh averaged 24.04 ms, comprising 8.54 compute, 12.28 raster, 2.72 compaction and 0.50 preparation. The AMD run covered 98.62% and reported 41.04 ms compute and 24.82 ms mesh. The slowest third of diagnostic ten-second windows spent 9.36 ms more on the main queue than the fastest third. Mesh compute, raster and compaction together accounted for 5.63 ms of that difference. The 128-face path handled about 5,732 candidate draws per present. About 40% of ordered draws used narrow indices.
+
+**Peak diagnosis.** The worst diagnostic interval ended near 172.14 seconds. At its completion, the native frame recorded 105.83 ms of accumulated submission preparation, with zero reported submission or pipeline wait. The single missing mesh color pipeline occurred earlier, around 144.77 seconds. Across diagnostic intervals at least 100 ms long, median GPU busy time was 93.67 ms and median preparation time was 11.72 ms. Under 80 ms those figures were 80.37 and 2.60 ms. The intervals and worker counters overlap. The finer timers in Test 13 can help separate the causes.
+
+**Cache and preload.** The AMD trace contained 35,768 samples per derived counter. Request-weighted L1 and L2 hit rates were 17.60% and 69.38%. Using 256-sample groups, the L2 window with the most requests had 99.27% hits while the largest miss burst had 33.48% hits. Neither window identifies a specific shader. The local scan prepared 25,758 of 26,766 base containers, skipped 1,008 and reported 1,013 extra variant failures. The manual diagnostic drive showed zero new shader translation errors and zero shader cache misses. The prior logs cannot tell how many failed variants shared failed base containers.
+
+## Test 13 candidate
+
+[Testing guide](../dev/test13/README.md) · [Windows candidate](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51551543779) · [Source patch](../dev/test13/runtime.patch)
+
+- **Patrick Mesh** handles eligible 128-face meshlets with 64 lanes. Each lane fetches two adjacent triangles and validates up to two positions. The shader retains triangle order, index bounds and both 16-bit and 32-bit output formats. Unsupported layouts and failed pipeline creation fall back to the earlier kernel.
+- **Compute** skips group prefix scans and synchronization for single-record dispatch clamps. The multi-record path uses direct saturation when the group exceeds the remaining budget. Count masking, dispatch bounds and the six-part gather fallback remain intact. A targeted non-wide compiler policy shortens temporary lifetimes on `39f0` during both preparation and gameplay. The earlier broad compute experiment is disabled.
+- **Patrick Render** shares a 3×3 neighborhood of depth and directional light samples within each 8×8 workgroup. It uses the existing camera tile barrier, retains four taps and the ambient occlusion settings, and reads the original buffer for samples outside the shared neighborhood.
+- **Diagnostics** add 28 native counters, including six submission preparation phases, settle time, list counts, mesh coverage, lighting initialization, two compute workloads and seven reasons for rejecting the fast gather layout. Shader preparation retains rejection summaries and counts failed variants whose base also failed. Manual results cross-check precise peak thresholds and report frame-level attribution, timing bands and mesh and compute sensitivity. AMD reports separate cache traffic from miss bursts.
+- **Workflow** keeps one profile, the 480-second startup capture and 180-second manual drive. Menu option 6 salvages surviving raw logs after an interrupted run. Recovery never generates a score.
+
+The immediate goal is a clean three-minute peak below 100 ms, ideally below 80 ms. Report P99, the number of late frames, the 60 ms mean goal and 1 GiB margin alongside the worst frame. Test 13 has no measured RX 5500 XT result yet.
+
+**Windows build verification.** The native candidate at [99bf0ec5](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/99bf0ec5a06eb81a1ff881f48292ae83e104961f) passed 3,452 tests with zero failures and 79 ignored. This includes the mesh ownership tests, Windows shader compilation and dispatch budget boundary cases. The [manifest](../dev/test13/build.json) pins the archive, runtime and AMD sampler digests. The candidate does not replace the published 1.0.1 launcher.

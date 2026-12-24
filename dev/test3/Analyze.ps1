@@ -45,7 +45,7 @@ Import-Csv "$Output/native.phases.csv" | ForEach-Object {
         $window = [pscustomobject]@{
             Stamp=$stamp; Start=$prior; End=($origin + $stamp / 1000.0); Frames=[long]$_.frames
             Main=0.0; Async=0.0; MeshCS=0.0; Raster=0.0; Compact=0.0; Prepare=0.0
-            Compute=0.0; Pass39=0.0; Pass22=0.0; Ambient=0.0; Pipelines=@{}; Programs=@{}; Gaps=0.0; Draws=0.0
+            Compute=0.0; Pass39=0.0; Pass22=0.0; Ambient=0.0; Pipelines=@{}; Programs=@{}; Spans=@{}; Longest=@{}; Gaps=0.0; Draws=0.0
         }
         $windows.Add($window)
     }
@@ -56,11 +56,19 @@ Import-Csv "$Output/native.phases.csv" | ForEach-Object {
     $window.Main += $ms
     if ($name -eq 'between lists') { $window.Gaps += $ms }
     if ($name.StartsWith('draws:')) { $window.Draws += $ms }
+    $groupKey=$null
     if ($name -match '^compute ([0-9a-fA-F]{16})( |$)') {
-        $window.Programs[$Matches[1]] += $ms
-    }
-    if ($name.StartsWith('mesh compute:') -or $name.StartsWith('mesh raster:')) {
+        $groupKey=$Matches[1]
+        $window.Programs[$groupKey] += $ms
+    } elseif ($name.StartsWith('mesh compute:') -or $name.StartsWith('mesh raster:')) {
+        $groupKey=$name
         $window.Pipelines[$name] += $ms
+    }
+    if ($groupKey -and $profileData.Generation -eq '13' -and $_.stretches_per_frame -match '^\d+(\.\d+)?$') {
+        $window.Spans[$groupKey] += [double]$_.stretches_per_frame
+        if ($_.longest_ms -match '^\d+(\.\d+)?$') {
+            $window.Longest[$groupKey]=[math]::Max([double]$window.Longest[$groupKey],[double]$_.longest_ms)
+        }
     }
     if ($name -eq 'mesh emulation compute' -or $name.StartsWith('mesh compute:')) { $window.MeshCS += $ms }
     elseif ($name -eq 'mesh emulation raster' -or $name.StartsWith('mesh raster:')) { $window.Raster += $ms }
@@ -131,6 +139,9 @@ foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory)) {
     }
     if ($profileData.Generation -in '12','13') {
         & "$PSScriptRoot/../test12/Compute.ps1" -Intervals $inside -Folder $dir -TimingStatus $stats.TimingStatus
+    }
+    if ($profileData.Generation -eq '13') {
+        & "$PSScriptRoot/../test12/Compute.ps1" -Intervals $inside -Folder $dir -TimingStatus $stats.TimingStatus -Mesh
     }
     # Rank compute programs over all in-range frames, including zero-cost windows.
     $programs = @{}

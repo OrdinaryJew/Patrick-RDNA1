@@ -144,11 +144,11 @@ $summary = foreach ($part in $parts) {
     $over80 = @($times | Where-Object { $_ -ge 80.0 }).Count
     $over100 = @($times | Where-Object { $_ -ge 100.0 }).Count
     $worst = $primary | Sort-Object Ms -Descending | Select-Object -First 1
-    $spikes = @(foreach ($f in $primary) {
-        if ($f.Ms -lt 80.0 -and $f.Raw.TimeInQPC -ne $worst.Raw.TimeInQPC) { continue }
+    $alignedFrames = @(foreach ($f in $primary) {
         $index = if ($ambiguous) { 'Ambiguous swap chain' } else { Get-PatrickPair $f }
         $aligned = $index -is [int]
         $entry = [ordered]@{
+            Band=$(if ($f.Ms -ge 100) { 'AtLeast100' } elseif ($f.Ms -ge 80) { '80ToUnder100' } else { 'Under80' })
             TimeInQPC=$f.Raw.TimeInQPC; OffsetMs=$f.Time; ProcessID=$f.Raw.ProcessID; SwapChainAddress=$f.Raw.SwapChainAddress
             MsBetweenPresents=$f.Raw.MsBetweenPresents; AtLeast80ms=($f.Ms -ge 80.0); AtLeast100ms=($f.Ms -ge 100.0)
             MsInPresentAPI=$f.Api; NativeMatch=$(if ($aligned) { 'Aligned' } else { $index })
@@ -176,6 +176,29 @@ $summary = foreach ($part in $parts) {
         }
         [pscustomobject]$entry
     })
+    # Compare ordinary and late intervals on the same drive. Each median
+    # reports its own denominator. CPU and GPU measurements can overlap.
+    $stats=foreach ($group in ($alignedFrames | Group-Object Band)) {
+        $members=$group.Group
+        $row=[ordered]@{Band=$group.Name; Frames=$members.Count; CompleteDrive=$complete
+            NativeMatches=@($members | Where-Object NativeMatch -eq 'Aligned').Count}
+        foreach ($name in 'MsBetweenPresents','MsGPUBusy','MsCPUBusy','MsInPresentAPI','submission_prepare_us',
+            'submission_wait_us','pso_wait_us','residency_us','mesh_items_delta','prep_lists_us_delta',
+            'prep_copy_us_delta','prep_upload_us_delta','prep_objects_us_delta','prep_card_us_delta','prep_close_us_delta') {
+            $v=[double[]]@(foreach ($member in $members) {
+                if ($null -ne $member.$name -and [string]$member.$name -ne '') { [double]$member.$name }
+            })
+            $row[$name+'_samples']=$v.Length
+            $row[$name+'_median']=if ($v.Length) {
+                [array]::Sort($v)
+                $mid=$v.Length -shr 1
+                if ($v.Length % 2) { $v[$mid] } else { ($v[$mid-1]+$v[$mid])/2.0 }
+            }
+        }
+        [pscustomobject]$row
+    }
+    $stats | Export-Csv -LiteralPath "$($part.FullName)\frame-bands.csv" -NoTypeInformation -Encoding UTF8
+    $spikes = @($alignedFrames | Where-Object { $_.AtLeast80ms -or $_.TimeInQPC -eq $worst.Raw.TimeInQPC })
     $spikes | Sort-Object { [double]$_.MsBetweenPresents } -Descending |
         Export-Csv -LiteralPath "$($part.FullName)\peak-frames.csv" -NoTypeInformation -Encoding UTF8
     $matched = @($spikes | Where-Object NativeMatch -eq 'Aligned').Count

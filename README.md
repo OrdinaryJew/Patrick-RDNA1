@@ -4,22 +4,24 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-**[Test 12 guide](dev/test12/README.md)** · [Windows menu](Patrick-Test12.cmd) · [Test 11 measurements](docs/development-log.md#test-11-results)
+**[Test 13 guide](dev/test13/README.md)** · [Windows menu](Patrick-Test13.cmd) · [Test 12 measurements](docs/development-log.md#test-12-results)
 
-On `prerelease-1.0.2`, run `Patrick-Test12.cmd`. Choose **1** for local shader preparation and **2** for the drive. Patrick Unified uses one native 1920×1080 profile and starts with an isolated copy of the Patrick 1.0.1 save. Keep the working release installed. The first eight minutes record automatically. **Ctrl+Shift+1** starts a three-minute sample and **Ctrl+Shift+0** cancels it.
+Use `prerelease-1.0.2` and launch `Patrick-Test13.cmd`. Keep Patrick 1.0.1 installed. Each run uses an isolated copy of its save, one Patrick Unified profile and native 1920×1080. Choose **1** to generate local shaders, **2** to diagnose a drive, **3** to measure performance and **4** for a separate AMD trace. **6** recovers surviving logs from an interrupted Test 13 run.
 
-The Test 11 clean drive averaged 85.62 ms per frame (11.68 FPS). Test 12 targets **60 ms average** and 1 GiB of local GPU budget headroom. Choose **2** for diagnostics, **3** for a clean drive and **4** for a separate AMD Profile ZIP including the raw trace. Choose **5** only after testing to remove Test 12 shader caches. Patrick Mesh, Render and Pipeline extend the credited upstream runtime.
+The first eight minutes record automatically. Press **Ctrl+Shift+1** at the checkpoint for a three-minute drive and **Ctrl+Shift+0** to cancel a manual recording. Keep the console windows open until the Desktop ZIP is ready.
+
+Test 12’s diagnostic drive averaged 87.18 ms with a 189.37 ms peak. Its clean run was lost. Test 13 targets a clean drive with every interval **below 100 ms**, ideally **below 80 ms**. Track the 60 ms mean and 1 GiB local budget margin separately. These are engineering goals awaiting hardware results.
 
 | Branch area | Purpose |
 |---|---|
-| [Test 12](dev/test12/) | Current runtime changes, build identity, menu, cache selection, measurements and shader cleanup |
+| [Test 13](dev/test13/) | Current runtime changes, build identity, menu, cache selection, measurements and shader cleanup |
 | [Shared harness](dev/test1/) | Windows staging, save isolation, shader worker and report packaging |
 | [Development log](docs/development-log.md) | Decisions, prior measurements and known limitations |
-| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the Test 12 patch for current Patrick changes |
+| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the Test 13 patch for current Patrick changes |
 | [Launcher](launcher/) and [release instructions](docs/RELEASE-1.0.1.md) | Published 1.0.1 baseline and save location |
 | [Windows validation](.github/workflows/) | Native tests, shader compilation, packaging and isolated launch checks |
 
-Previous guides for [11](dev/test11/README.md), [10](dev/test10/README.md), [9](dev/test9/README.md), [8](dev/test8/README.md), [7](dev/test7/README.md), [6](dev/test6/README.md), [5](dev/test5/README.md), [4](dev/test4/README.md), [3](dev/test3/README.md), [2](dev/test2/README.md) and [1](dev/test1/README.md) document the earlier experiments. The Windows build applies their versioned patches in sequence. The root Test16 helpers still supply the shared launcher and capture interfaces.
+Previous guides for [12](dev/test12/README.md), [11](dev/test11/README.md), [10](dev/test10/README.md), [9](dev/test9/README.md), [8](dev/test8/README.md), [7](dev/test7/README.md), [6](dev/test6/README.md), [5](dev/test5/README.md), [4](dev/test4/README.md), [3](dev/test3/README.md), [2](dev/test2/README.md) and [1](dev/test1/README.md) document the earlier experiments. The Windows build applies their versioned patches in sequence. The root Test16 helpers still supply the shared launcher and capture interfaces.
 
 ## Patrick 1.0.1
 

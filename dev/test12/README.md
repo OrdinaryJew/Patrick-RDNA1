@@ -5,12 +5,12 @@ One Patrick Unified configuration at native 1920×1080. Keep Patrick 1.0.1 insta
 ## Start
 
 ~~~powershell
-Set-Location "$env:USERPROFILEDocumentsGitHubPatrick-102" -ErrorAction Stop
+Set-Location "$env:USERPROFILE\Documents\GitHub\Patrick-102" -ErrorAction Stop
 git switch prerelease-1.0.2
 if ($LASTEXITCODE) { throw 'Check the branch and local changes.' }
 git pull --ff-only origin prerelease-1.0.2
 if ($LASTEXITCODE) { throw 'Update failed.' }
-.Patrick-Test12.cmd
+.\Patrick-Test12.cmd
 ~~~
 
 The default executable is under Desktop\GTA VI Game Files\game_scarlett_master.exe. For a custom location the Start.ps1 entry point still accepts -GameExe. The [manifest](build.json) identifies the Windows candidate. If the mirror fails, save the original Patrick-102-T12 ZIP from [GitHub Actions](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51390648583) in Downloads without renaming it or unpacking it. Retry option 1 before the artifact expires.

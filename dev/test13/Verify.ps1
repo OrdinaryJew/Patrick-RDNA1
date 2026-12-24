@@ -46,6 +46,11 @@ foreach ($k in $keys) { $probe[$k]=1 }
 & "$PSScriptRoot\Analyze.ps1" -Output $out
 $r=Import-Csv "$out\test13-summary.csv"
 if ($r.Scene -ne 'Driving' -or [double]$r.TargetFPS -lt 16.6 -or $r.Status -ne 'Peak at or above 100 ms') { throw "Bad Test 13 peak qualification $r" }
+$bands=@(Import-Csv "$dir\frame-bands.csv")
+$high=$bands | Where-Object Band -eq 'AtLeast100'
+$low=$bands | Where-Object Band -eq 'Under80'
+if ($bands.Count -ne 3 -or $high.Frames -ne 1 -or $high.MsBetweenPresents_median -ne 100 -or
+    $low.MsBetweenPresents_median -ne 50 -or $low.prep_close_us_delta_median) { throw 'Incorrect band medians' }
 $a=Import-Csv "$out\test13-paths.csv"
 if ($a.PairedPct -ne 80 -or [double]$a.PairedNarrowPct -ne 37.5 -or $a.SingleClampPct) { throw "Bad clean counter coverage $a" }
 @('Generation=13','Trial=PatrickUnified','Scene=Driving','ProfileGpu=True','CaptureMode=Diagnostic') | Set-Content "$out\active-profile.txt"
@@ -62,3 +67,14 @@ foreach ($folder in $keep,$owned) {
 }
 & "$PSScriptRoot\..\test12\Clear-Caches.ps1" -Generation 13 -Confirm:$false
 if ((Test-Path "$owned\active.txt") -or !(Test-Path "$keep\active.txt")) { throw 'Cross-generation cleanup' }
+
+# A high-cost program can rise while all other work stays flat.
+$windows=1..3 | ForEach-Object {
+    [pscustomobject]@{ Frames=2; Main=10+$_; Pipelines=@{ drawn=[double]$_ }
+        Spans=@{drawn=4}; Longest=@{drawn=[double]$_/2} }
+}
+& "$PSScriptRoot\..\test12\Compute.ps1" -Intervals $windows -Folder $out -TimingStatus OK -Mesh
+$fit=Import-Csv "$out\mesh-sensitivity.csv"
+if ($fit.UsPerSpan -ne 500 -or [double]$fit.LongestSpanMs -ne 1.5 -or $fit.CorrelationWithOtherWork) {
+    throw "Mesh interval weighting failed $fit"
+}
