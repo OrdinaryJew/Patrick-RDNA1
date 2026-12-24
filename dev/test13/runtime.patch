@@ -12,7 +12,7 @@ index eb4f079..4685cda 100644
          "timing       wall_ms={} scan_ms={} dedup_ms={} enqueue_ms={} shader_worker_ms={} pipeline_worker_ms={} workers={threads} mode={mode:?} history_ms={}",
          start.elapsed().as_millis(),
 diff --git a/crates/larp-gpu/src/ambient.rs b/crates/larp-gpu/src/ambient.rs
-index cddf7a0..1e629f9 100644
+index cddf7a0..5617b4b 100644
 --- a/crates/larp-gpu/src/ambient.rs
 +++ b/crates/larp-gpu/src/ambient.rs
 @@ -1447,6 +1447,12 @@ void raise_without_depth(uint3 at : SV_DispatchThreadID) {
@@ -94,7 +94,7 @@ index cddf7a0..1e629f9 100644
  #ifdef PATRICK_RENDER9
          // A malformed neighbour must not poison the other three.
          if (!finite4(tapR) || !finite4(tapG) || !finite4(tapB)) continue;
-@@ -1816,11 +1855,18 @@ fn make(device: &ID3D12Device, buffer: impl Fn(u64) -> Option<ID3D12Resource>) -
+@@ -1816,11 +1855,17 @@ fn make(device: &ID3D12Device, buffer: impl Fn(u64) -> Option<ID3D12Resource>) -
              Ok(PerfPass {
                  gather: pipeline(&gather_define, s!("gather"))?,
                  raise: if crate::benchmark::experiment("Test9") {
@@ -104,13 +104,12 @@ index cddf7a0..1e629f9 100644
 -                            pipeline(&raise_define, s!("raise"))
 -                        })?
 +                    let tiled = format!("{raise_define}\n#define PATRICK_RENDER9{}", if crate::benchmark::experiment("Test10") { "\n#define PATRICK_RENDER10" } else { "" });
-+                    let old = || pipeline(&tiled, s!("raise"));
 +                    let shader = if fast_resolve && crate::benchmark::experiment("Test13") {
 +                        let shared = pipeline(&format!("{tiled}\n#define PATRICK_RENDER13"), s!("raise"));
 +                        crate::benchmark::probe(if shared.is_ok() { 257 } else { 258 }, 1);
 +                        tracing::info!(shared_probes = shared.is_ok(), "Patrick Render 13");
-+                        shared.or_else(|_| old())
-+                    } else { old() };
++                        shared.or_else(|_| pipeline(&tiled, s!("raise")))
++                    } else { pipeline(&tiled, s!("raise")) };
 +                    shader.or_else(|_| {
 +                        tracing::warn!("Patrick Render tile unavailable, using original resolve");
 +                        pipeline(&raise_define, s!("raise"))
@@ -530,7 +529,7 @@ index a76faf1..03567b9 100644
      fn split_records_fit_the_host_signature_and_scratch() {
          assert_eq!(PART, 65_535);
 diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
-index 827564a..e53113e 100644
+index 827564a..98d1673 100644
 --- a/crates/larp-gpu/src/mesh_emu.rs
 +++ b/crates/larp-gpu/src/mesh_emu.rs
 @@ -212,6 +212,7 @@ pub(crate) struct Buffers {
@@ -617,7 +616,7 @@ index 827564a..e53113e 100644
      }
      let narrow = |item: &PendingMeshDraw| narrow_mask & (1u64 << item.slot_index) != 0;
      let pair = |item: &PendingMeshDraw| bufs.paired_tiles && ordered(item)
-@@ -1394,8 +1442,11 @@ pub(crate) fn flush_batch(
+@@ -1394,8 +1442,12 @@ pub(crate) fn flush_batch(
              let mut bindings = PrepBindings::<7>::new();
              for item in items.iter().filter(|item| indexed_draw(item) && item.fused_index_param.is_none()) {
                  let is_ordered = ordered(item);
@@ -626,12 +625,13 @@ index 827564a..e53113e 100644
 +                let paired = pair128_mask & (1u64 << item.slot_index) != 0;
 +                if previous_ordered != Some((is_ordered, paired)) {
 +                    let (root, pso) = if paired {
-+                        bufs.pair128.as_ref().unwrap()
++                        let (root, pso) = bufs.pair128.as_ref().unwrap();
++                        (root, pso)
 +                    } else if is_ordered {
                          let (root, pso) = bufs.ordered_index.as_ref().unwrap();
                          (root, pso)
                      } else {
-@@ -1404,7 +1455,7 @@ pub(crate) fn flush_batch(
+@@ -1404,7 +1456,7 @@ pub(crate) fn flush_batch(
                      };
                      l.SetComputeRootSignature(root);
                      l.SetPipelineState(pso);
@@ -640,7 +640,7 @@ index 827564a..e53113e 100644
                      bindings.reset();
                  }
                  let slot = bufs.slot(item.slot_index);
-@@ -2001,8 +2052,12 @@ cbuffer Layout : register(b0) {
+@@ -2001,8 +2053,12 @@ cbuffer Layout : register(b0) {
  };
  ByteAddressBuffer sourceMesh : register(t0);
  RWByteAddressBuffer indices : register(u0);
@@ -654,7 +654,7 @@ index 827564a..e53113e 100644
  uint3 validatedFace(uint word) {
      uint3 v = uint3(word, word >> 10u, word >> 20u) & 511u;
      [branch] if ((word & 0x80000000u) != 0u || any(v >= vertices)) return uint3(0,0,0);
-@@ -2023,6 +2078,46 @@ uint positionOK(uint addr) {
+@@ -2023,6 +2079,46 @@ uint positionOK(uint addr) {
      uint4 bits = sourceMesh.Load4(addr);
      return all((bits & 0x7f800000u) != 0x7f800000u) ? 1u : 0u;
  }
@@ -701,7 +701,7 @@ index 827564a..e53113e 100644
  [numthreads(128,1,1)]
  void main(uint3 globalID : SV_DispatchThreadID, uint lane : SV_GroupIndex) {
      uint face = globalID.x;
-@@ -2160,8 +2255,22 @@ void main(uint3 globalID : SV_DispatchThreadID, uint lane : SV_GroupIndex) {
+@@ -2160,8 +2256,22 @@ void main(uint3 globalID : SV_DispatchThreadID, uint lane : SV_GroupIndex) {
      }
      indices.Store3(32u + face * 12u, outIds);
  }
@@ -724,7 +724,7 @@ index 827564a..e53113e 100644
  #[test]
  fn patrick_ten_mesh_compiles() {
      let source = format!("#define PATRICK_EIGHT 1\n#define PATRICK_128 1\n{PATRICK_MESH}");
-@@ -2658,6 +2767,13 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+@@ -2658,6 +2768,13 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
          }
          pipeline
      } else { None };
@@ -738,7 +738,7 @@ index 827564a..e53113e 100644
      let (dummy_srv, dummy_srv_va) = create_dummy_srv(&h.device)?;
      let dispatch_sig = create_command_signature(&h.device, D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH, 12)?;
      let draw_sig = create_command_signature(&h.device, D3D12_INDIRECT_ARGUMENT_TYPE_DRAW, 16)?;
-@@ -2680,6 +2796,7 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+@@ -2680,6 +2797,7 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
          compact = compact.is_some(),
          prep_ready = prep_compact.is_some(),
          indexed_ready = ordered_index.is_some(),
@@ -746,7 +746,7 @@ index 827564a..e53113e 100644
          root_delta = root_delta_enabled(),
          fast,
          out_va_range = format_args!("{out_va_min:#x}..{out_va_max:#x}"),
-@@ -2699,6 +2816,7 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+@@ -2699,6 +2817,7 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
          compact,
          ordered_index,
          tile128,
