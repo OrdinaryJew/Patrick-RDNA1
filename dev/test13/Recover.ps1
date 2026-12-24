@@ -1,0 +1,141 @@
+# Keep interrupted captures separate from the scored reports. Never rerun -Split on a live session.
+[CmdletBinding()]
+param([string]$Desktop = [Environment]::GetFolderPath('Desktop'))
+$ErrorActionPreference='Stop'
+. "$PSScriptRoot\..\test1\Storage.ps1"
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+function Get-PatrickRecoveryStatus($Files) {
+    'INCOMPLETE | Recovered Test 13 diagnostics only. No benchmark score.'
+    'Raw rows may be truncated. Spans include gaps and do not prove continuous coverage.'
+    $exitInfo = if ($Files['capture-status.txt']) { Get-Content -LiteralPath $Files['capture-status.txt'] }
+    if ($exitInfo -notcontains 'PresentMonExit=0' -or $exitInfo -notcontains 'ForcedStop=False') {
+        'Clean PresentMon exit unconfirmed.'
+    }
+    if (!$Files['native.csv']) { 'Missing native frame probes.' }
+    if (!$Files['continuous.csv']) { 'Missing PresentMon CSV.'; return }
+    try {
+        $chain = Import-Csv -LiteralPath $Files['continuous.csv'] |
+            Where-Object { $_.Application -eq 'vodka.exe' -and $_.TimeInQPC -match '^\d{1,18}$' } |
+            Group-Object -Property ProcessID,SwapChainAddress | Sort-Object Count -Descending | Select-Object -First 1
+        if (!$chain) { 'No usable game timestamps.'; return }
+        $ticks = @($chain.Group | ForEach-Object { [long]$_.TimeInQPC } | Sort-Object)
+        "Most frequent game swap chain has $($ticks.Count) timestamped rows."
+        if ($Files['opening-anchor.csv']) {
+            $anchor = Import-Csv -LiteralPath $Files['opening-anchor.csv'] | Select-Object -First 1
+            if ($anchor.Frequency -match '^[1-9]\d{0,11}$') {
+                $span = [math]::Round(($ticks[-1] - $ticks[0]) / [double]$anchor.Frequency, 2)
+                "Observed session span $span s. Opening target 480 s."
+            } else { 'Invalid opening clock.' }
+        } else { 'Missing opening clock.' }
+        if (!$Files['markers.csv']) { 'Missing manual markers.'; return }
+        $marks = @(Import-Csv -LiteralPath $Files['markers.csv'])
+        foreach ($m in $marks) {
+            if ($m.Event -ne 'Start' -or $m.Scene -notmatch '^Manual\d+$') { continue }
+            $events = @($marks | Where-Object { $_.Scene -eq $m.Scene -and $_.StartQPC -eq $m.StartQPC })
+            if ($events.Event -contains 'Cancel') { "$($m.Scene) cancelled."; continue }
+            $state = if ($events.Event -contains 'End') { 'end recorded' } else { 'start only' }
+            if ($m.Frequency -notmatch '^[1-9]\d{0,11}$' -or $m.StartQPC -notmatch '^\d{1,18}$' -or $m.Seconds -ne '180') {
+                "$($m.Scene) $state. Invalid timing metadata."
+                continue
+            }
+            $start = [long]$m.StartQPC
+            $stop = $start + [long]$m.Frequency * 180
+            $window = @($ticks | Where-Object { $_ -ge $start -and $_ -lt $stop })
+            if ($window.Count -lt 2) { "$($m.Scene) $state. Insufficient timestamps."; continue }
+            $span = [math]::Round(($window[-1] - $window[0]) / [double]$m.Frequency, 2)
+            "$($m.Scene) $state. Observed span $span s of 180 s requested."
+        }
+    } catch { 'Incomplete timing metadata. Review the raw files.' }
+}
+
+$runs = Join-Path $env:LOCALAPPDATA 'Patrick\Prerelease-1.0.2\Test13\Runs'
+$lock = [Threading.Mutex]::new($false,'Local\Patrick102Test1')
+$taken = $false
+try {
+    try { $taken=$lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $taken=$true }
+    if (!$taken) { throw 'Another Patrick operation is active.' }
+    if (Get-Process -Name vodka,PresentMon-2.6.0-x64,PatrickAmd,RadeonDeveloperPanelCLI -ErrorAction SilentlyContinue) {
+        throw 'Exit the game and wait for recording and profiling to finish before recovery.'
+    }
+    Assert-PlainPath $runs
+    Assert-PlainPath $Desktop
+    if (!(Test-Path -LiteralPath $Desktop -PathType Container)) { throw 'Desktop folder unavailable.' }
+    if (!(Test-Path -LiteralPath $runs -PathType Container)) { Write-Warning 'No Test 13 runs found.'; return }
+    $candidates = Get-ChildItem -LiteralPath $runs -Directory |
+        Where-Object { $_.Name -match '^\d{8}-\d{6}-\d{3}-[a-f0-9]{6}$' } | Sort-Object Name -Descending
+    foreach ($run in $candidates) {
+        $stamp = $run.Name
+        $session = Join-Path $run.FullName 'Capture'
+        $runtime = Join-Path $run.FullName 'Runtime'
+        $logs = Join-Path $runtime 'logs'
+        $profileFile = Join-Path $runtime 'active-profile.txt'
+        $done = Join-Path $session 'recovery-saved.txt'
+        Assert-PlainPath $session
+        if (!(Test-Path -LiteralPath $session -PathType Container) -or (Test-Path -LiteralPath $done)) { continue }
+        if (Test-Path -LiteralPath (Join-Path $session 'report-complete.txt')) { continue }
+        if (Get-ChildItem -LiteralPath $Desktop -File -Filter "Patrick 1.0.2 T13 - * - $stamp.zip") { continue }
+        Assert-PlainPath $profileFile
+        if (!(Test-Path -LiteralPath $profileFile -PathType Leaf)) { continue }
+        $flags = @(Get-Content -LiteralPath $profileFile)
+        if ($flags -notcontains 'Generation=13' -or $flags -notcontains 'Trial=PatrickUnified') { continue }
+        $mode = if ($flags -contains 'Rgp=True') { 'AMD Profile' } elseif ($flags -contains 'ProfileGpu=True') { 'Diagnostic' } else { 'Clean' }
+
+        # Only known telemetry. Never copy UserData, shader caches or unrelated files.
+        $files = @{}
+        $sources = @{
+            $session = 'continuous.csv','markers.csv','events.csv','opening-anchor.csv','capture-status.txt','presentmon-stderr.txt',
+                'process-memory.csv','hardware.csv','hardware-status.txt','amd-adlx.csv','amd-status.txt'
+            $runtime = 'active-profile.txt','BUILD-ID.txt','test16-runtime-build.txt','patrick-preload.txt'
+            $logs = 'native.csv','native.cpu.csv','native.phases.csv','native.bindings.csv','shader-misses.csv','patrick-previous.txt'
+        }
+        if ($mode -eq 'AMD Profile') { $sources[$session] += 'Patrick.rgp' }
+        Assert-PlainPath $logs
+        if (Test-Path -LiteralPath $logs -PathType Container) {
+            $sources[$logs] += @(Get-ChildItem -LiteralPath $logs -File | Where-Object {
+                $_.Name -match '^(larp-\d{8}-\d{6}\.log|patrick-test13-profile-\d{8}-\d{6}-\d{3}\.txt)$'
+            } | Select-Object -ExpandProperty Name)
+        }
+        foreach ($folder in $sources.Keys) {
+            foreach ($name in $sources[$folder]) {
+                $path = Join-Path $folder $name
+                if (!(Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+                Assert-PlainPath $path
+                if ((Get-Item -LiteralPath $path).Length) { $files[$name] = $path }
+            }
+        }
+        if (!$files['continuous.csv'] -and !$files['native.csv'] -and !$files['Patrick.rgp'] -and !$files['native.phases.csv']) { continue }
+        $status = @(Get-PatrickRecoveryStatus $files)
+        if ($mode -eq 'AMD Profile') {
+            if ($files['Patrick.rgp']) { $status += 'AMD trace completeness is unverified. Review before sharing.' }
+            else { $status += 'AMD trace missing or empty.' }
+        }
+        $zip = Join-Path $Desktop "Patrick 1.0.2 T13 - RECOVERED INCOMPLETE - $mode - $stamp.zip"
+        $temp = Join-Path $Desktop ("Patrick-T13-" + [guid]::NewGuid().ToString('N') + '.partial')
+        $archive = [IO.Compression.ZipFile]::Open($temp, [IO.Compression.ZipArchiveMode]::Create)
+        try {
+            try {
+                foreach ($name in $files.Keys) {
+                    $target = if ($name -eq 'Patrick.rgp') { 'Patrick T13 - AMD Profile.rgp' } else { $name }
+                    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$files[$name],$target,[IO.Compression.CompressionLevel]::Fastest)
+                }
+                $writer = [IO.StreamWriter]::new($archive.CreateEntry('status.txt').Open())
+                try { foreach ($line in $status) { $writer.WriteLine($line) } } finally { $writer.Dispose() }
+            } finally { $archive.Dispose() }
+            $check = [IO.Compression.ZipFile]::OpenRead($temp)
+            try { if ($check.Entries.Count -ne ($files.Count + 1)) { throw 'Recovery archive incomplete.' } }
+            finally { $check.Dispose() }
+            [IO.File]::Move($temp,$zip)
+        } finally { if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) } }
+        try { [IO.File]::Open($done,[IO.FileMode]::CreateNew).Dispose() }
+        catch { Write-Warning 'ZIP saved but the local recovery marker could not be recorded.' }
+        $status | Write-Host
+        Write-Host "Recovered raw diagnostics at $zip"
+        return
+    }
+    Write-Warning 'No unreported Test 13 captures with saved telemetry.'
+} finally {
+    if ($taken) { $lock.ReleaseMutex() }
+    $lock.Dispose()
+}

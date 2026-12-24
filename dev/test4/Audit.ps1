@@ -6,6 +6,9 @@ if (Test-Path "$Output\patrick-preload.txt") {
     $report = Get-Content "$Output\patrick-preload.txt"
     foreach ($line in $report) {
         if ($line -match '^(SeedInputs|SeedLocal|SeedUnique)=(\d+)$') { $row[$Matches[1]]=$Matches[2] }
+        if ($line -match '^Patrick variants .*failed_with_base=(\d+)$') {
+            $row.VariantFailedWithBase=[long]$Matches[1]
+        }
         if ($line -match '^Patrick local containers=(\d+) mesh_variants=(\d+) mesh_skipped=(\d+)') {
             $row.LocalScan=$Matches[1]
             $row.MeshPrepared=$Matches[2]

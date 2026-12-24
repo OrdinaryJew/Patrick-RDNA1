@@ -1,0 +1,194 @@
+# PresentMon timestamps the start of Present. The runtime records the frame after it returns.
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Output)
+$ErrorActionPreference = 'Stop'
+$inv = [Globalization.CultureInfo]::InvariantCulture
+$status = Join-Path $Output 'status.txt'
+$parts = @(Get-ChildItem -LiteralPath $Output -Directory | Where-Object Name -match '^Manual\d+-\d+$')
+if (!$parts.Count) { return }
+foreach ($file in 'markers.csv','continuous.csv') {
+    if (!(Test-Path -LiteralPath "$Output\$file" -PathType Leaf)) {
+        Add-Content -LiteralPath $status -Value "Manual frame diagnosis unavailable. Missing $file."
+        return
+    }
+}
+$flags = @(if (Test-Path "$Output\active-profile.txt") { Get-Content "$Output\active-profile.txt" })
+$profiled = if ($flags -contains 'ProfileGpu=True') { $true } elseif ($flags -contains 'ProfileGpu=False') { $false }
+$mode = ($flags -match '^CaptureMode=' | Select-Object -First 1) -replace '^CaptureMode=', ''
+$exitInfo = @(if (Test-Path "$Output\capture-status.txt") { Get-Content "$Output\capture-status.txt" })
+$normalExit = $exitInfo -contains 'PresentMonExit=0' -and $exitInfo -contains 'ForcedStop=False'
+$marks = @(Import-Csv -LiteralPath "$Output\markers.csv")
+$game = @(Import-Csv -LiteralPath "$Output\continuous.csv" | Where-Object {
+    $_.Application -eq 'vodka.exe' -and $_.TimeInQPC -match '^\d{1,18}$'
+} | Sort-Object { [long]$_.TimeInQPC })
+
+$pmFields = 'MsGPUBusy','MsGPUWait','MsGPULatency','MsGPUTime','MsCPUBusy','MsCPUWait','MsRenderPresentLatency','MsUntilDisplayed'
+$timings = 'frame_us','present_call_us','submission_prepare_us','submission_pre_prepare_us','submission_wait_us',
+    'heapfeed_us','pso_wait_us','residency_us','thin_wait_us','pacer_wait_us','reflex_wait_us','framegen_call_us'
+$prep = 'prep_lists_us','prep_copy_us','prep_upload_us','prep_objects_us','prep_card_us','prep_close_us'
+$deltas = $prep + @('prep_settle_us','prep_submissions','prep_list_count','pressure_peer_wait_us','pressure_paging',
+    'missing_mesh_pso','pso_build_us','shader_misses','mesh_batches','mesh_items','single_dispatch_clamps','multi_dispatch_clamps')
+$columns = @('utc_ms','window','native_present_ok_total') + $timings + @($deltas | ForEach-Object { $_ + '_total' })
+$native = @(if (Test-Path -LiteralPath "$Output\native.csv") {
+    Import-Csv -LiteralPath "$Output\native.csv" | Select-Object -Property $columns
+})
+# Index once. Preserve raw row order and refuse duplicate/ambiguous UTC stamps.
+$byTime = @{}
+for ($i = 0; $i -lt $native.Count; $i++) {
+    if ($native[$i].utc_ms -notmatch '^\d{1,16}$') { continue }
+    $key = [long]$native[$i].utc_ms
+    if ($byTime.ContainsKey($key)) { $byTime[$key] = -1 } else { $byTime[$key] = $i }
+}
+function Read-PatrickMilliseconds($Value) {
+    $n = 0.0
+    if ([double]::TryParse([string]$Value, [Globalization.NumberStyles]::Float, $inv, [ref]$n) -and
+        $n -ge 0 -and ![double]::IsInfinity($n) -and ![double]::IsNaN($n)) { return $n }
+}
+
+function Find-PatrickCompletion($Sample) {
+    if ($null -eq $Sample.Api) { return 'Missing API time' }
+    $target = $origin + $Sample.Time + $Sample.Api
+    if ($target -lt $origin -or $target -ge $end) { return 'Outside manual window' }
+    $center = [long][math]::Round($target)
+    $index = $null
+    for ($d = -3; $d -le 3; $d++) {
+        $key = [long]($center + $d)
+        if (!$byTime.ContainsKey($key) -or [math]::Abs($key - $target) -gt 3.0) { continue }
+        if ($null -ne $index -or $byTime[$key] -lt 0) { return 'Ambiguous UTC' }
+        $index = $byTime[$key]
+    }
+    if ($null -eq $index) { return 'No native row within 3 ms' }
+    $n = $native[$index]
+    if ([long]$n.utc_ms -lt $origin -or [long]$n.utc_ms -ge $end) { return 'Outside manual window' }
+    if ($n.present_call_us -match '^\d+$' -and [math]::Abs([double]$n.present_call_us/1000 - $Sample.Api) -gt 3) {
+        return 'Present duration mismatch'
+    }
+    return $index
+}
+
+function Get-PatrickPair($Frame) {
+    if (!$native.Count) { return 'Missing native data' }
+    if (!$Frame.Continuous) { return 'No adjacent present on this chain' }
+    $current = Find-PatrickCompletion $Frame
+    if ($current -is [string]) { return $current }
+    $prior = Find-PatrickCompletion $Frame.Previous
+    if ($prior -is [string]) { return "Previous present - $prior" }
+    $a = $native[$prior]
+    $b = $native[$current]
+    if (!$b.window -or $b.window -ne $a.window) { return 'Native window changed or unknown' }
+    if ($current -ne ($prior + 1) -or $a.native_present_ok_total -notmatch '^\d{1,18}$' -or
+        $b.native_present_ok_total -notmatch '^\d{1,18}$' -or
+        ([long]$b.native_present_ok_total - [long]$a.native_present_ok_total) -ne 1) { return 'Native sequence gap' }
+    $elapsed = $Frame.Ms + $Frame.Api - $Frame.Previous.Api
+    if ($b.frame_us -notmatch '^\d+$' -or $elapsed -le 0 -or [math]::Abs([double]$b.frame_us/1000 - $elapsed) -gt 3) {
+        return 'Native interval missing or mismatched'
+    }
+    return $current
+}
+
+$summary = foreach ($part in $parts) {
+    $label = $part.Name
+    $scene,$keyQpc = $label -split '-'
+    $events = @($marks | Where-Object { $_.Scene -eq $scene -and $_.StartQPC -eq $keyQpc })
+    if ($events.Event -contains 'Cancel') { continue }
+    $starts = @($events | Where-Object Event -eq 'Start')
+    $date = [datetimeoffset]::MinValue
+    if ($starts.Count -ne 1 -or $keyQpc -notmatch '^\d{1,18}$' -or $starts[0].Frequency -notmatch '^[1-9]\d{0,11}$' -or
+        $starts[0].Seconds -ne '180' -or $starts[0].StartUTC -notmatch '(Z|[+-]\d\d:\d\d)$' -or
+        ![datetimeoffset]::TryParse($starts[0].StartUTC,$inv,[Globalization.DateTimeStyles]::None,[ref]$date)) {
+        Add-Content $status "$label missing or ambiguous manual clock. Frame diagnosis skipped."
+        continue
+    }
+    $origin = ($date.UtcDateTime.Ticks - 621355968000000000L) / 10000.0
+    $end = $origin + 180000.0
+    $start = [long]$keyQpc
+    $hz = [long]$starts[0].Frequency
+    $stop = $start + 180*$hz
+    $previous = @{}
+    $intervals = @(foreach ($r in $game) {
+        $q = [long]$r.TimeInQPC
+        if ($q -lt $start -or $q -ge $stop -or !$r.SwapChainAddress -or $r.ProcessID -notmatch '^\d+$') { continue }
+        $chain = "$($r.ProcessID)/$($r.SwapChainAddress)"
+        $time = 1000.0*($q - $start)/$hz
+        $api = Read-PatrickMilliseconds $r.MsInPresentAPI
+        $dt = Read-PatrickMilliseconds $r.MsBetweenPresents
+        $prev = $previous[$chain]
+        $previous[$chain] = [pscustomobject]@{Time=$time;Api=$api}
+        # Mirror the recorder's half-open slice and reject intervals crossing the start.
+        if ($dt -le 0 -or $dt -gt $time) { continue }
+        [pscustomobject]@{Chain=$chain;Raw=$r;Time=$time;Ms=$dt;Api=$api;Previous=$prev
+            Continuous=($null -ne $prev -and [math]::Abs($time - $prev.Time - $dt) -le 0.05)}
+    })
+    if (!$intervals.Count) { Add-Content $status "$label has no valid manual intervals."; continue }
+    $groups = @($intervals | Group-Object Chain | Sort-Object Count -Descending)
+    $primary = @($groups[0].Group | Sort-Object Time)
+    $ambiguous = $groups.Count -gt 1 -and $groups[0].Count -eq $groups[1].Count
+    $times = [double[]]@($primary | ForEach-Object { $_.Ms })
+    [array]::Sort($times)
+    $count = $times.Length
+    $peak = $times[-1]
+    $total = ($times | Measure-Object -Sum).Sum
+    $span = $primary[-1].Time - $primary[0].Time
+    $gaps = @($primary | Where-Object { !$_.Continuous }).Count
+    $ends = @($events | Where-Object Event -eq 'End')
+    $finished = $ends.Count -eq 1 -and $ends[0].Seconds -eq '180' -and
+        $ends[0].Frequency -eq $starts[0].Frequency -and $ends[0].StartUTC -eq $starts[0].StartUTC
+    $complete = $normalExit -and $finished -and !$ambiguous -and !$gaps -and
+        $span -ge 179000 -and [math]::Abs($span + $primary[0].Ms - $total) -lt 250
+    $sceneFile = Join-Path $part.FullName 'scene-summary.csv'
+    if (Test-Path -LiteralPath $sceneFile) {
+        $score = Import-Csv -LiteralPath $sceneFile | Select-Object -First 1
+        if ($score.Complete -ne 'True' -or $score.Frames -ne [string]$count) { $complete = $false }
+    }
+    if (!$complete) { Add-Content $status "$label incomplete or ambiguous frame coverage. Strict peak checks withheld." }
+    $over80 = @($times | Where-Object { $_ -ge 80.0 }).Count
+    $over100 = @($times | Where-Object { $_ -ge 100.0 }).Count
+    $worst = $primary | Sort-Object Ms -Descending | Select-Object -First 1
+    $spikes = @(foreach ($f in $primary) {
+        if ($f.Ms -lt 80.0 -and $f.Raw.TimeInQPC -ne $worst.Raw.TimeInQPC) { continue }
+        $index = if ($ambiguous) { 'Ambiguous swap chain' } else { Get-PatrickPair $f }
+        $aligned = $index -is [int]
+        $entry = [ordered]@{
+            TimeInQPC=$f.Raw.TimeInQPC; OffsetMs=$f.Time; ProcessID=$f.Raw.ProcessID; SwapChainAddress=$f.Raw.SwapChainAddress
+            MsBetweenPresents=$f.Raw.MsBetweenPresents; AtLeast80ms=($f.Ms -ge 80.0); AtLeast100ms=($f.Ms -ge 100.0)
+            MsInPresentAPI=$f.Api; NativeMatch=$(if ($aligned) { 'Aligned' } else { $index })
+            NativeUtcMs=$null; NativeWindow=$null; ClockErrorMs=$null; PrepComplete=$null
+        }
+        foreach ($field in $pmFields) { $entry[$field] = Read-PatrickMilliseconds $f.Raw.$field }
+        foreach ($field in $timings) { $entry[$field] = $null }
+        foreach ($field in $deltas) { $entry[$field+'_delta'] = $null }
+        if ($aligned) {
+            $a = $native[$index-1]
+            $b = $native[$index]
+            $entry.NativeUtcMs = $b.utc_ms
+            $entry.NativeWindow = $b.window
+            $entry.ClockErrorMs = [math]::Round([long]$b.utc_ms - ($origin + $f.Time + $f.Api), 3)
+            foreach ($field in $timings) { if ($b.$field -match '^\d+$') { $entry[$field] = $b.$field } }
+            if ($profiled) {
+                $entry.PrepComplete = $true
+                foreach ($field in $deltas) {
+                    $key = $field + '_total'
+                    if ($a.$key -match '^\d{1,18}$' -and $b.$key -match '^\d{1,18}$' -and [long]$b.$key -ge [long]$a.$key) {
+                        $entry[$field+'_delta'] = [long]$b.$key - [long]$a.$key
+                    } elseif ($field -in $prep) { $entry.PrepComplete = $false }
+                }
+            }
+        }
+        [pscustomobject]$entry
+    })
+    $spikes | Sort-Object { [double]$_.MsBetweenPresents } -Descending |
+        Export-Csv -LiteralPath "$($part.FullName)\peak-frames.csv" -NoTypeInformation -Encoding UTF8
+    $matched = @($spikes | Where-Object NativeMatch -eq 'Aligned').Count
+    $withPrep = if ($profiled) { @($spikes | Where-Object { $_.PrepComplete -eq $true }).Count }
+    if ($matched -lt $spikes.Count -or ($profiled -and $withPrep -lt $matched)) {
+        Add-Content $status "$label aligned $matched of $($spikes.Count) selected intervals. Blank timings or counters are unavailable."
+    }
+    [pscustomobject]@{
+        Segment=$label; CaptureMode=$mode; ProfileGpu=$profiled; Chain=$primary[0].Chain; Frames=$count; Complete=$complete
+        MeanMs=($total/$count).ToString('G17',$inv); P99ms=$times[[int][math]::Ceiling(0.99*$count)-1].ToString('G17',$inv)
+        PeakMs=$peak.ToString('G17',$inv); AtLeast80ms=$over80; AtLeast100ms=$over100
+        Below80ms=$(if ($complete) { $peak -lt 80.0 }); Below100ms=$(if ($complete) { $peak -lt 100.0 })
+        SelectedFrames=$spikes.Count; NativeMatches=$matched; WithPrepDeltas=$withPrep; Gaps=$gaps
+    }
+}
+if ($summary) { $summary | Export-Csv -LiteralPath "$Output\test13-peaks.csv" -NoTypeInformation -Encoding UTF8 }

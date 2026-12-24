@@ -87,7 +87,7 @@ function Invoke-ShaderWarmup {
         $proc.Dispose()
     }
     $lines = @(Get-Content -LiteralPath $stdout,$stderr | Where-Object {
-        $_ -match '^(prepared\s+|pipelines\s+|Patrick local|Patrick variants|Patrick coverage|timing\s+|Shader preparation:|canaries\s+)'
+        $_ -match '^(prepared\s+|skipped\s+|pipelines\s+|Patrick local|Patrick variants|Patrick coverage|timing\s+|Shader preparation:|canaries\s+)'
     })
     @("Trial=$Name","FinishedUTC=$([DateTime]::UtcNow.ToString('o'))","ExitCode=$code") + $lines | Set-Content -LiteralPath $record
     if ($Name -in 'Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender') {

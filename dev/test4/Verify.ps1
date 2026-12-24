@@ -1,5 +1,5 @@
 # Synthetic containers and reports only. Run with Windows PowerShell 5.1.
-param([ValidateSet(4,5,6,7,8,9,10,11,12)][int]$Generation=4)
+param([ValidateSet(4,5,6,7,8,9,10,11,12,13)][int]$Generation=4)
 $ErrorActionPreference = 'Stop'
 $dir = "$PSScriptRoot\..\test$Generation"
 $profiles = if ($Generation -ge 10) { @('PatrickUnified') } elseif ($Generation -eq 9) { 'PatrickFlow','PatrickTile','PatrickBoost' } elseif ($Generation -eq 8) { 'PatrickCore','PatrickLean','PatrickTune' } elseif ($Generation -eq 7) { 'NativeControl','PatrickMesh','PatrickRender' } elseif ($Generation -eq 6) { 'Continuity','Geometry','Performance' } elseif ($Generation -ge 5) { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
@@ -18,6 +18,7 @@ try {
     [void][IO.Directory]::CreateDirectory($game)
     Set-Content "$game\game.exe" 'mock'
     'supported' | Set-Content "$runtime\.patrick-test16-v080-candidate"
+    if ($Generation -ge 10) { "patrick-1.0.2-test$Generation" | Set-Content "$runtime\VERSION.txt" }
     'fixture' | Set-Content "$runtime\BUILD-ID.txt"
     Add-Type -OutputAssembly "$runtime\vodka.exe" -OutputType ConsoleApplication -TypeDefinition @'
 using System;
@@ -38,7 +39,7 @@ public static class OfflineFixture {
         if (trial=="PatrickCore" || trial=="PatrickLean" || trial=="PatrickTune" || trial=="PatrickFlow" || trial=="PatrickTile" || trial=="PatrickBoost" || trial=="PatrickUnified") {
             if (Environment.GetEnvironmentVariable("LARP_KEEP_GRAPHICS_PIPELINES")!="off" ||
                 Environment.GetEnvironmentVariable("LARP_AMBIENT_COHERENT_GATHER")!="1" ||
-                !profiles.Contains("39f0e9aeb156a61c="+(trial=="PatrickTune" ? "balanced," : "balancedremat,"))) return 13;
+                !profiles.Contains("39f0e9aeb156a61c="+(trial=="PatrickTune" ? "balanced," : (File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"VERSION.txt")) && File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"VERSION.txt")).Trim()=="patrick-1.0.2-test13" ? "balancedsinkremat," : "balancedremat,")))) return 13;
             Console.WriteLine("Patrick local containers=10 mesh_variants=6 mesh_skipped=0");
         }
         if (trial=="Foundation" && profiles.Length!=0) return 6;
@@ -73,6 +74,7 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
         & "$repo\Run-Patrick-Test16.ps1" @args4
         if ($Generation -ge 5) {
             $policy = Get-Content "$runtime\policy.txt" -Raw
+            if (($policy -match '39f0e9aeb156a61c=balancedsinkremat,') -ne ($Generation -eq 13)) { throw 'Unexpected compute policy' }
             if (($policy -match '22f4971293b8fdcc=balanced(remat|sinkrematwide)') -ne ($name -ne 'Foundation')) { throw 'Shader policy mismatch' }
         }
         if ($name -eq 'NativeControl') {

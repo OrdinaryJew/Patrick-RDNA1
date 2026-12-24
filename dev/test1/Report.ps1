@@ -21,7 +21,7 @@ try {
             $_.Name -match '^(shader-misses\.csv|native(\.cpu|\.bindings|\.phases)?\.csv|larp-.*\.log|patrick-.*\.txt)$'
         } | Copy-Item -Destination $Output
     }
-    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=1[12]$' -and (Test-Path "$Output\native.csv")) {
+    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=1[123]$' -and (Test-Path "$Output\native.csv")) {
         & "$repo\dev\test11\Validate.ps1" -Output $Output
     }
     if (!(Test-Path "$Output\native.csv")) { Add-Content $status 'INCOMPLETE: native probes missing' }
@@ -71,16 +71,19 @@ try {
         }
     }
     $metadata = Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-    if ($metadata.Generation -in '3','4','5','6','7','8','9','10','11','12') {
+    if ($metadata.Generation -in '3','4','5','6','7','8','9','10','11','12','13') {
         & "$PSScriptRoot\..\test3\Analyze.ps1" -Output $Output
     } elseif ($metadata.Generation -eq '2') {
         & "$PSScriptRoot\..\test2\Analyze.ps1" -Output $Output
     }
-    if ($metadata.Generation -in '4','5','6','7','8','9','10','11','12') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
-    if ($metadata.Generation -in '8','9','10','11','12') {
+    if ($metadata.Generation -in '4','5','6','7','8','9','10','11','12','13') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
+    if ($metadata.Generation -in '8','9','10','11','12','13') {
         & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $Output
         & "$PSScriptRoot\..\test8\Analyze.ps1" -Output $Output -Session $session
-        if ($metadata.Generation -in '9','10','11','12') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
+        if ($metadata.Generation -in '9','10','11','12','13') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
+    }
+    if ($metadata.Generation -eq '13') {
+        & "$PSScriptRoot\..\test13\Analyze.ps1" -Output $Output
     }
     if ($metadata.Generation -eq '12') {
         & "$PSScriptRoot\..\test12\Analyze.ps1" -Output $Output
@@ -101,8 +104,8 @@ try {
 } finally {
     if (Test-Path "$Output\active-profile.txt") {
         $flags=Get-Content "$Output\active-profile.txt"
-        if ($flags -contains 'Generation=12' -and $flags -contains 'Rgp=True') {
-            try { & "$PSScriptRoot\..\test12\CollectTrace.ps1" -Session $session -Output $Output }
+        if ($flags -match '^Generation=1[23]$' -and $flags -contains 'Rgp=True') {
+            try { & "$PSScriptRoot\..\test12\CollectTrace.ps1" -Session $session -Output $Output -Generation $(if ($flags -contains 'Generation=13') { 13 } else { 12 }) }
             catch { Add-Content $status "AMD capture warning. $($_.Exception.Message)" }
         }
     }
@@ -116,6 +119,9 @@ try {
             if ($archive.Entries.Count -ne @(Get-ChildItem $Output -File -Recurse -Force).Count) { throw 'Report archive incomplete' }
         } finally { $archive.Dispose() }
         [IO.File]::Move($partial,"$Output.zip")
+        if ($flags -contains 'Generation=13') {
+            Set-Content -LiteralPath (Join-Path $session 'report-complete.txt') -Value 'Published' -Encoding ASCII -ErrorAction Continue
+        }
     } finally {
         if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial }
     }

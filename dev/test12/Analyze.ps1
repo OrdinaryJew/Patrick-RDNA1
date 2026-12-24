@@ -1,18 +1,18 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Output)
+param([Parameter(Mandatory)][string]$Output,[string[]]$ExtraCounters=@())
 $ErrorActionPreference='Stop'
 $meta=Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
 if (!(Test-Path "$Output\probe-totals.csv")) { return }
 $totals=Import-Csv "$Output\probe-totals.csv" | Select-Object -Last 1
 if (!$totals.PSObject.Properties['priority_first_ready_total']) {
-    Add-Content "$Output\status.txt" 'INCOMPLETE: Test 12 counters unavailable'
+    Add-Content "$Output\status.txt" "INCOMPLETE: Test $($meta.Generation) counters unavailable"
     return
 }
 [pscustomobject]@{
     RouteKeys=$meta.RouteKeys; Enqueued=$totals.priority_enqueued_total; Promoted=$totals.priority_promoted_total
     ReadyChecks=$totals.priority_first_ready_total; ColdChecks=$totals.priority_first_cold_total
     AdmissionDenials=$totals.pso_admission_denied_total; ShaderErrors=$totals.shader_errors_total
-} | Export-Csv "$Output\test12-pipeline.csv" -NoTypeInformation
+} | Export-Csv "$Output\test$($meta.Generation)-pipeline.csv" -NoTypeInformation
 $rows=foreach ($part in (Get-ChildItem $Output -Directory -Filter 'Manual*')) {
     $path=$part.FullName
     if (!(Test-Path "$path\scene-summary.csv") -or !(Test-Path "$path\bottleneck-windows.csv")) { continue }
@@ -27,13 +27,13 @@ $rows=foreach ($part in (Get-ChildItem $Output -Directory -Filter 'Manual*')) {
             'GpuPass39Ms','GpuAmbientMs','GpuDrawsMs','GpuGapsMs','Cpu_mesh_batch_record_ms','Cpu_heap_pick_pass_ms',
             'Cpu_submission_ms','submission_wait_us_p95','residency_us_p95','pso_wait_us_p95','missing_mesh_pso_delta',
             'pressure_paging_delta','PeakSharedBytes','CpuSamples','GpuWindows','OsSamples') { $entry[$key]=$win.$key }
-        foreach ($field in 'mesh_scoped_barriers','mesh_global_barriers','ring_full_conflict','slot_remaps',
+        foreach ($field in ($ExtraCounters + @('mesh_scoped_barriers','mesh_global_barriers','ring_full_conflict','slot_remaps',
             'arena_batches','arena_output','arena_index','arena_transitions_saved','arg_arenas','arg_transitions_saved','narrow_direct','narrow_indirect',
             'narrow_direct_bytes_saved','wide_ordered','pass39_groups','pass8b_groups','pass2d_groups','passdf_groups',
             'other_compute_groups','broad_dispatches','heap_candidates','heap_written',
-            'limit_only_flush','direct_output_bytes','mesh_direct_output_bytes','pso_build_us','pressure_peer_wait_us') {
+            'limit_only_flush','direct_output_bytes','mesh_direct_output_bytes','pso_build_us','pressure_peer_wait_us'))) {
             $key=$field+'_delta'
-            $entry[$field+'_per_present']=if (($meta.ProfileGpu -eq 'True' -or $field -notmatch 'groups$|broad_dispatches') -and $win.$key -match '^\d+$') {
+            $entry[$field+'_per_present']=if (($meta.ProfileGpu -eq 'True' -or $field -notmatch 'groups$|broad_dispatches|^prep_|^pass(19|91)_|^gather_.*(missing|mismatch)|_dispatch_clamps$') -and $win.$key -match '^\d+$') {
                 [math]::Round([double]$win.$key/[double]$win.native_present_ok_delta,4)
             }
         }
@@ -49,18 +49,18 @@ $rows=foreach ($part in (Get-ChildItem $Output -Directory -Filter 'Manual*')) {
         FullWindows=$frame.Count; AllFramesWithin60Windows=@($frame | Where-Object Over60ms -eq '0').Count}
     if ($all.Count) {
         $n=($all | Measure-Object native_present_ok_delta -Sum).Sum
-        foreach ($field in 'tile128_direct','tile128_indirect','mesh_direct_candidates','mesh_indirect_candidates',
+        foreach ($field in ($ExtraCounters + @('tile128_direct','tile128_indirect','mesh_direct_candidates','mesh_indirect_candidates',
             'mesh_direct_output_bytes','mesh_aux_reuse','gather_layout_checks','gather_layout_matches','gather_layout_padded',
             'priority_enqueued','priority_promoted','priority_first_ready','priority_first_cold','small_dispatches','empty_dispatches',
             'arena_batches','arena_output','arena_index','arena_transitions_saved','arg_arenas','arg_transitions_saved','narrow_direct','narrow_indirect',
             'narrow_direct_bytes_saved','wide_ordered','pass39_groups','pass8b_groups','pass2d_groups','passdf_groups',
             'other_compute_groups','broad_dispatches','heap_candidates','heap_written',
             'large_dispatches','shape_cache_hits','shape_cache_misses','reserve_held','reserve_released_mb','pressure_paging',
-            'pressure_refused','pressure_peer_wait_us','missing_mesh_pso') {
+            'pressure_refused','pressure_peer_wait_us','missing_mesh_pso'))) {
             $key=$field+'_delta'
             $valid=@($all | Where-Object { $_.$key -match '^\d+$' })
             $row[$field+'_per_present']=if ($valid.Count -eq $all.Count -and
-                ($meta.ProfileGpu -eq 'True' -or $field -notmatch '^(mesh_direct|mesh_indirect|tile128|shape_|pass39_groups|pass8b_groups|pass2d_groups|passdf_groups|other_compute_groups|broad_dispatches|small_|empty_|large_)')) {
+                ($meta.ProfileGpu -eq 'True' -or $field -notmatch '^(prep_|pass19_|pass91_|gather_.*(missing|mismatch)|single_dispatch_clamps|multi_dispatch_clamps|mesh_direct|mesh_indirect|tile128|shape_|pass39_groups|pass8b_groups|pass2d_groups|passdf_groups|other_compute_groups|broad_dispatches|small_|empty_|large_)')) {
                 [math]::Round(($valid | Measure-Object $key -Sum).Sum/$n,5)
             }
         }
@@ -75,7 +75,7 @@ $rows=foreach ($part in (Get-ChildItem $Output -Directory -Filter 'Manual*')) {
     }
     [pscustomobject]$row
 }
-if ($rows) { $rows | Export-Csv "$Output\test12-budget.csv" -NoTypeInformation }
+if ($rows) { $rows | Export-Csv "$Output\test$($meta.Generation)-budget.csv" -NoTypeInformation }
 
 if ($meta.ProfileGpu -ne 'True') { return }
 $sensors=@()

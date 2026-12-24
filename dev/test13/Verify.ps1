@@ -1,0 +1,64 @@
+param([Parameter(Mandatory)][string]$Root)
+$ErrorActionPreference='Stop'
+if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike 'Patrick Test13 *') { throw 'Expected isolated fixture' }
+& "$PSScriptRoot\Verify-Recovery.ps1"
+& "$PSScriptRoot\Verify-PeakFrames.ps1"
+& "$PSScriptRoot\Verify-CacheWindows.ps1"
+
+$repo=(Resolve-Path "$PSScriptRoot\..\..").Path
+$out="$Root\session"
+$dir="$out\Manual01-1000"
+[void][IO.Directory]::CreateDirectory($dir)
+@('Event,Scene,StartQPC,Frequency,Seconds,StartUTC',
+    'Start,Manual01,1000,1000,180,2026-01-01T00:00:00Z',
+    'End,Manual01,1000,1000,180,2026-01-01T00:00:00Z') | Set-Content "$out\markers.csv"
+@('QPC,Frequency,UTC','1000,1000,2026-01-01T00:00:00Z') | Set-Content "$out\opening-anchor.csv"
+# Two boundary ties and an otherwise steady 50 ms stream.
+$records=foreach ($i in 0..3598) {
+    $q=1000+50*$i
+    if ($i -ge 10) { $q+=30 }
+    if ($i -ge 20) { $q+=50 }
+    $ms=if ($i -eq 10) { 80 } elseif ($i -eq 20) { 100 } else { 50 }
+    "vodka.exe,77,0x1,$q,$ms,48,1"
+}
+@('Application,ProcessID,SwapChainAddress,TimeInQPC,MsBetweenPresents,MsGPUBusy,MsInPresentAPI')+$records | Set-Content "$out\continuous.csv"
+& "$repo\Mark-Patrick-Test16.ps1" -Session $out -Split
+& "$repo\Measure-Patrick-Test16.ps1" -Csv "$dir\Patrick-Test16-PresentMon.csv" -Output $dir
+$f=Import-Csv "$dir\scene-summary.csv"
+if ($f.Complete -ne 'True' -or $f.PeakFrameMs -ne 100 -or $f.AtLeast80ms -ne 2 -or $f.AtLeast100ms -ne 1) { throw "Boundary intervals $f" }
+$f | Add-Member NoteProperty SampledSeconds 176
+$f | Add-Member NoteProperty MinHeadroomMiB 1200
+$f | Export-Csv "$dir\scene-summary.csv" -NoTypeInformation
+@('Generation=13','Trial=PatrickUnified','Scene=Driving - Clean','ProfileGpu=False','TraceBindings=False','RouteKeys=299') | Set-Content "$out\active-profile.txt"
+@('ForcedStop=False','PresentMonExit=0') | Set-Content "$out\capture-status.txt"
+@('DiagnosticCounters,Checks,ObsKnownSamples,indirect_records_clipped','True,OK,175,0') | Set-Content "$dir\workload-summary.csv"
+@('Profile,Matched,Internal,Output','PatrickUnified,True,1920x1080,1920x1080') | Set-Content "$out\resolution.csv"
+@('Patrick Test 13 native sizing from first query','title renders at 1920x1080 of a 1920x1080 output') | Set-Content "$out\larp-test.log"
+$header=(Select-String -LiteralPath "$PSScriptRoot\runtime.patch" -Pattern '^\+.*"elapsed_us,window,frame_us' | Select-Object -First 1).Line
+$keys=[regex]::Match($header,'broad_dispatches_total,(.*?),shader_hits_total').Groups[1].Value.Split(',')
+if ($keys.Count -ne 28 -or ($keys | Select-Object -Unique).Count -ne 28) { throw 'Bad native counter header' }
+$probe=[ordered]@{priority_first_ready_total=77}
+foreach ($k in $keys) { $probe[$k]=1 }
+[pscustomobject]$probe | Export-Csv "$out\probe-totals.csv" -NoTypeInformation
+@('Complete,native_present_ok_delta,StartSecond,mesh_pair128_direct_draws_delta,mesh_pair128_indirect_draws_delta,mesh_pair128_fallback_draws_delta,mesh_pair128_narrow_draws_delta,single_dispatch_clamps_delta,multi_dispatch_clamps_delta,gather_flags_mismatch_delta,prep_card_us_delta',
+    'True,100,0,20,60,20,30,35,15,44,2100') | Set-Content "$dir\bottleneck-windows.csv"
+& "$PSScriptRoot\..\test7\Analyze.ps1" -Output $out
+& "$PSScriptRoot\Analyze.ps1" -Output $out
+$r=Import-Csv "$out\test13-summary.csv"
+if ($r.Scene -ne 'Driving' -or [double]$r.TargetFPS -lt 16.6 -or $r.Status -ne 'Peak at or above 100 ms') { throw "Bad Test 13 peak qualification $r" }
+$a=Import-Csv "$out\test13-paths.csv"
+if ($a.PairedPct -ne 80 -or [double]$a.PairedNarrowPct -ne 37.5 -or $a.SingleClampPct) { throw "Bad clean counter coverage $a" }
+@('Generation=13','Trial=PatrickUnified','Scene=Driving','ProfileGpu=True','CaptureMode=Diagnostic') | Set-Content "$out\active-profile.txt"
+& "$PSScriptRoot\Analyze.ps1" -Output $out
+$a=Import-Csv "$out\test13-paths.csv"
+if ($a.GatherFailure -ne 'gather_flags_mismatch' -or $a.LargestPrepBucket -ne 'prep_card_us' -or $a.SingleClampPct -ne 70) { throw "Diagnostic path accounting $a" }
+
+. "$PSScriptRoot\..\test1\Storage.ps1"
+$keep=New-TestCache '123456789abc-PatrickUnified' -Generation 12
+$owned=New-TestCache '123456789abc-PatrickUnified' -Generation 13
+foreach ($folder in $keep,$owned) {
+    [void][IO.Directory]::CreateDirectory("$folder\local-112233445566")
+    [IO.File]::WriteAllText("$folder\active.txt",'local-112233445566')
+}
+& "$PSScriptRoot\..\test12\Clear-Caches.ps1" -Generation 13 -Confirm:$false
+if ((Test-Path "$owned\active.txt") -or !(Test-Path "$keep\active.txt")) { throw 'Cross-generation cleanup' }

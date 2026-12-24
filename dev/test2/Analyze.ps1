@@ -15,7 +15,7 @@ $log = Get-ChildItem -Path $Output -File -Filter 'larp-*.log' | Sort-Object Last
 if ($log) {
     $startup = ((Get-Content -LiteralPath $log.FullName -TotalCount 5000) -join ' ') -replace '\x1b\[[0-9;]*m',''
     $rejected = $startup -match 'LARP_RESOLUTION=\S+\s+is not a value this option takes'
-    if ($profile.Generation -in '7','8','9','10','11','12') {
+    if ($profile.Generation -in '7','8','9','10','11','12','13') {
         # The title can report a default before its first frame reset.
         # Use the last pair in the startup sample.
         $sizes = @([regex]::Matches($startup,'renders\s+at\s+(\d+x\d+)\s+of\s+a\s+(\d+x\d+)\s+output'))
@@ -44,7 +44,7 @@ $frames = @()
 if (Test-Path "$Output/native.csv") { $frames = @(Import-Csv "$Output/native.csv") }
 $cpuRows = @()
 $markers = @()
-if ($profile.Generation -in '3','4','5','6','7','8','9','10','11','12') {
+if ($profile.Generation -in '3','4','5','6','7','8','9','10','11','12','13') {
     if (Test-Path "$Output/native.cpu.csv") { $cpuRows = @(Import-Csv "$Output/native.cpu.csv") }
     if (Test-Path "$Output/events.csv") { $markers = @(Import-Csv "$Output/events.csv") }
 }
@@ -78,7 +78,7 @@ foreach ($segment in (Get-ChildItem $Output -Directory)) {
         }
     }
     [pscustomobject]$row | Export-Csv (Join-Path $segment.FullName 'native-summary.csv') -NoTypeInformation
-    if ($profile.Generation -in '3','4','5','6','7','8','9','10','11','12') {
+    if ($profile.Generation -in '3','4','5','6','7','8','9','10','11','12','13') {
         & "$PSScriptRoot\..\test3\Workload.ps1" -Dir $segment.FullName -Start $start -Frames $native -Ram $ram -Cpu $cpuRows -Events $markers -Trial $profile.Trial -Profiled ($profile.ProfileGpu -eq 'True') -Version2 ($profile.ReportVersion -eq '2')
     }
 }

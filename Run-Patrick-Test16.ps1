@@ -145,6 +145,8 @@ $values = @{
 }
 if ($Trial) {
     # Identical Release settings except for one selected experiment.
+    $test13 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
+        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test13'
     $values.PATRICK_TRIAL = $Trial
     if ($Trial -in 'Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified') {
         # Identical per-shader profile selection during preload and gameplay.
@@ -206,6 +208,12 @@ if ($Trial) {
             $values.LARP_AMBIENT_COHERENT_GATHER = '1'
             $values.LARP_STREAM_PRESSURE_MARGIN_PCT = '16'
             $values.LARP_COPY_ADMIT_RESERVE_MB = '1024'
+            if ($test13) {
+                # Shorten live ranges on ActivateRays without enabling wide loads.
+                # The same keyed policy is sent to both prepare-shaders and play.
+                $values.LARP_SHADER_PROFILES = $values.LARP_SHADER_PROFILES.Replace(
+                    '39f0e9aeb156a61c=balancedremat','39f0e9aeb156a61c=balancedsinkremat')
+            }
             if ($Trial -eq 'PatrickBoost') {
                 # Keep 39f0 stable. Target the next three measured compute programs.
                 $values.LARP_SHADER_PROFILES += ',8bbcbda6008eaa37=balancedremat,df11dcd012cd7382=balancedremat,2dc364df5d3278b8=balancedremat'
@@ -264,7 +272,7 @@ try {
     $manifest = Join-Path $logDir "patrick-test16-profile-$stamp.txt"
     if ($values.ContainsKey('PATRICK_SEGMENTS')) {
         if ($Trial -eq 'PatrickUnified') {
-            $unified = if ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test12') { 12 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test11') { 11 } else { 10 }
+            $unified = if ($test13) { 13 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test12') { 12 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test11') { 11 } else { 10 }
             $manifest = Join-Path $logDir "patrick-test$unified-profile-$stamp.txt"
             Write-Host "Patrick Unified | Test $unified | native 1920x1080"
         } elseif ($nine) {

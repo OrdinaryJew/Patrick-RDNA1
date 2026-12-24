@@ -2,7 +2,7 @@ name: Patrick 1.0.2 Windows harness
 on:
   push:
     branches: [prerelease-1.0.2]
-    paths: ['dev/test12/**', 'Patrick-Test12.cmd', 'dev/test11/**', 'Patrick-Test11.cmd', 'dev/test10/runtime.patch', 'dev/test10/build.json', 'Patrick-Test10.cmd', 'dev/test9/runtime.patch', 'dev/test9/build.json', 'Patrick-Test9.cmd', 'dev/test8/runtime.patch', 'dev/test8/build.json', 'Patrick-Test8.cmd', 'dev/test7/startup.patch', 'dev/test7/build.json', 'dev/test7/runtime.patch', 'dev/test6/build.json', 'dev/test6/runtime.patch', 'dev/test5/build.json', 'dev/test5/runtime.patch', 'dev/test4/build.json', 'dev/test4/runtime.patch', 'dev/test3/profile.json', 'dev/test3/diagnostics.patch', 'dev/test3/build.json', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test2/build.json', 'dev/test1/runtime.patch', '**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
+    paths: ['dev/test13/**', 'Patrick-Test13.cmd', 'dev/test12/**', 'Patrick-Test12.cmd', 'dev/test11/**', 'Patrick-Test11.cmd', 'dev/test10/runtime.patch', 'dev/test10/build.json', 'Patrick-Test10.cmd', 'dev/test9/runtime.patch', 'dev/test9/build.json', 'Patrick-Test9.cmd', 'dev/test8/runtime.patch', 'dev/test8/build.json', 'Patrick-Test8.cmd', 'dev/test7/startup.patch', 'dev/test7/build.json', 'dev/test7/runtime.patch', 'dev/test6/build.json', 'dev/test6/runtime.patch', 'dev/test5/build.json', 'dev/test5/runtime.patch', 'dev/test4/build.json', 'dev/test4/runtime.patch', 'dev/test3/profile.json', 'dev/test3/diagnostics.patch', 'dev/test3/build.json', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test2/build.json', 'dev/test1/runtime.patch', '**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
   workflow_dispatch:
 permissions:
   actions: read
@@ -27,6 +27,7 @@ jobs:
           & .\dev\test4\Verify.ps1 -Generation 10
           & .\dev\test4\Verify.ps1 -Generation 11
           & .\dev\test4\Verify.ps1 -Generation 12
+          & .\dev\test4\Verify.ps1 -Generation 13
           & .\dev\test4\Verify.ps1 -Generation 9
           & .\dev\test1\Verify.ps1
           & .\dev\test3\Verify.ps1

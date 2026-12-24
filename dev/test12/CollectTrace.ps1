@@ -1,7 +1,7 @@
-param([Parameter(Mandatory)][string]$Session,[Parameter(Mandatory)][string]$Output)
+param([Parameter(Mandatory)][string]$Session,[Parameter(Mandatory)][string]$Output,[ValidateSet(12,13)][int]$Generation=12)
 $ErrorActionPreference='Stop'
 $source=Join-Path $Session 'Patrick.rgp'
-$dest=Join-Path $Output 'Patrick T12 - AMD Profile.rgp'
+$dest=Join-Path $Output "Patrick T$Generation - AMD Profile.rgp"
 $status=Join-Path $Output 'status.txt'
 if (!(Test-Path -LiteralPath $source -PathType Leaf) -or (Get-Item -LiteralPath $source).Length -lt 32) {
     Add-Content $status 'AMD Profile trace missing or empty. Inspect rgp.err and rgp.out in the local Capture folder.'
@@ -15,6 +15,9 @@ Write-Host "AMD Profile trace included in report at $dest"
 try {
     if (!('PatrickCacheCounters' -as [type])) { Add-Type -Path "$PSScriptRoot\CacheCounters.cs" }
     [IO.File]::WriteAllLines((Join-Path $Output 'amd-cache-counters.csv'),[PatrickCacheCounters]::Read($dest))
+    if ($Generation -eq 13) {
+        [IO.File]::WriteAllLines((Join-Path $Output 'amd-cache-windows.csv'),[PatrickCacheCounters]::ReadWindows($dest))
+    }
 } catch {
     Add-Content $status "AMD counter summary unavailable. Raw trace retained for review. $($_.Exception.Message)"
 }
