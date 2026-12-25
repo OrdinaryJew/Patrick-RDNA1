@@ -121,6 +121,7 @@ try {
             $inputs17 = Get-PatrickInputs17 $GameExe $pin.commit
             $plan17 = Resolve-PatrickCache17 $cache $inputs17 -Rescan:$Rescan17
             if ($plan17.Ready) {
+                Move-PatrickPipelines17 $plan17.Path
                 Write-Host 'Prepared files found. No new work detected. Returning to the menu.' -ForegroundColor Green
                 return
             }
@@ -177,6 +178,7 @@ try {
             $inventory = [Patrick.Test17.CacheIndex]::Scan($cache,$false)
             if ($inventory.Shaders -and $inventory.Assets) {
                 $inventory.Save("$cache\patrick-index17.txt",(Get-PatrickStamp17 $cache $inputs17))
+                Move-PatrickPipelines17 $cache
             }
         }
         if ($generation -ge 16) { Show-PatrickAssets16 $cache }

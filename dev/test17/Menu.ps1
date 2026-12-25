@@ -30,7 +30,7 @@ while ($true) {
         $count=(Get-PatrickLayouts17 $local).Assets
         Write-Host "  Local asset files (including indexed shaders)    $count"
     }
-    Write-Host '  1   Check cache and prepare missing shaders and layouts'
+    Write-Host '  1   Check cache, move compatible pipelines and prepare missing files'
     Write-Host '  2   Diagnostic drive    GPU timing + AMD sensors'
     Write-Host '  3   Clean drive         Performance check'
     Write-Host '  4   AMD Profile         Automatic GPU trace'

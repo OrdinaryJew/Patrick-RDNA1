@@ -9,7 +9,8 @@ try {
     $env:PATRICK_T17_FULL_REPLAY=$null
     $root="$base\repo"
     foreach ($file in 'dev\test17\Cache.ps1','dev\test17\CacheIndex.cs','dev\test17\Start.ps1','dev\test17\build.json',
-        'dev\test1\Start.ps1','dev\test1\Storage.ps1','dev\test8\Cache.ps1','dev\test16\Assets.ps1','Run-Patrick-Test16.ps1') {
+        'dev\test1\Start.ps1','dev\test1\Storage.ps1','dev\test8\Cache.ps1','dev\test16\Assets.ps1',
+        'dev\test16\build.json','Run-Patrick-Test16.ps1') {
         [void][IO.Directory]::CreateDirectory((Split-Path "$root\$file" -Parent))
         Copy-Item -LiteralPath "$repo\$file" -Destination "$root\$file"
     }
@@ -28,8 +29,9 @@ try {
     $cache=New-PatrickGeneration $parent
     $shader="$cache\shaders\ab\$('c'*62)"
     $layout="$cache\PatrickLayouts16\de\$('f'*62)"
-    $warm="$cache\shaders\warmed-pipelines-v1-abc.bin"
-    $blob="$cache\pipelines\blobs\aa\existing"
+    $warmFile="warmed-pipelines-v1-$('0'*64).bin"
+    $warm="$cache\shaders\$warmFile"
+    $blob="$cache\pipelines\blobs\aa\$('d'*30)"
     foreach ($file in $shader,$layout,$warm,$blob) {
         [void][IO.Directory]::CreateDirectory((Split-Path $file -Parent))
         [IO.File]::WriteAllBytes($file,[byte[]]::new(128))
@@ -42,11 +44,47 @@ try {
         Set-Content "$cache\patrick-preload.txt"
     Set-PatrickGeneration $parent $cache
     $partial=New-PatrickGeneration $parent
+    # The older driver cache has one usable key, a collision, an invalid file
+    # and a capture. The next folder has a different driver and must stay put.
+    $oldPin=Get-Content "$root\dev\test16\build.json" -Raw | ConvertFrom-Json
+    $oldParent=New-TestCache ($oldPin.commit.Substring(0,12)+'-PatrickUnified') -Generation 16
+    $old=New-PatrickGeneration $oldParent
+    $other=New-PatrickGeneration $oldParent
+    $header=[byte[]]::new(128)
+    [Text.Encoding]::ASCII.GetBytes('VICBLOB1').CopyTo($header,0)
+    [BitConverter]::GetBytes([long]96).CopyTo($header,8)
+    $key="pipelines\blobs\ac\$('1'*30)"
+    foreach ($donor in $old,$other) {
+        [void][IO.Directory]::CreateDirectory("$donor\shaders")
+        [void][IO.Directory]::CreateDirectory("$donor\pipelines\blobs\ac")
+        [IO.File]::WriteAllBytes("$donor\$key",$header)
+        Copy-Item -LiteralPath "$cache\patrick-preload.txt" -Destination $donor
+    }
+    [IO.File]::WriteAllBytes("$old\shaders\$warmFile",[byte[]]::new(128))
+    [IO.File]::WriteAllBytes("$other\shaders\warmed-pipelines-v1-$('1'*64).bin",[byte[]](@(17)*128))
+    $foreign="pipelines\blobs\ac\$('8'*30)"
+    [IO.File]::WriteAllBytes("$other\$foreign",$header)
+    [void][IO.Directory]::CreateDirectory("$old\pipelines\blobs\aa")
+    [void][IO.Directory]::CreateDirectory("$old\pipelines\blobs-pix\ac")
+    $capture="pipelines\blobs-pix\ac\$('3'*30)"
+    $clash="$old\pipelines\blobs\aa\$('d'*30)"
+    $bad="pipelines\blobs\ac\$('b'*30)"
+    [IO.File]::WriteAllBytes("$old\$capture",$header)
+    [IO.File]::WriteAllBytes($clash,$header)
+    [IO.File]::WriteAllBytes("$old\$bad",[byte[]]::new(128))
+    $expected=(Get-FileHash "$old\$key").Hash
+    $original=(Get-FileHash $blob).Hash
     $start="$root\dev\test17\Start.ps1"
     $runs="$env:LOCALAPPDATA\Patrick\Prerelease-1.0.2\Test17\Runs"
     # No staging script exists yet. Repeated Option 1 must return early.
     & $start -GameExe $game -Preload
     if (!(Test-Path "$cache\patrick-index17.txt")) { throw 'Failed to adopt pre-index cache.' }
+    if ((Test-Path "$old\$key") -or (Get-FileHash "$cache\$key").Hash -ne $expected -or
+        !(Test-Path $clash) -or (Get-FileHash $blob).Hash -ne $original -or
+        !(Test-Path "$other\$foreign") -or (Test-Path "$cache\$foreign") -or
+        !(Test-Path "$old\$capture") -or !(Test-Path "$old\$bad") -or (Test-Path "$cache\$bad") -or
+        !(Test-Path "$old\shaders\$warmFile")) { throw 'Incorrect driver pipeline migration.' }
+    Write-Host 'Moved missing pipeline only. Kept collisions, invalid headers, captures and different drivers.'
     Remove-Item -LiteralPath "$parent\active.txt"
     [IO.File]::WriteAllBytes("$cache\shaders\ab\$('e'*62)",[byte[]]::new(128))
     & $start -GameExe $game -Preload

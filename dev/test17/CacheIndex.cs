@@ -52,6 +52,97 @@ namespace Patrick.Test17
             return true;
         }
 
+        // The native warm bucket covers the adapter, driver, console, wave
+        // mode and stub shader. Never guess between multiple driver versions.
+        public static string DriverBucket(string root)
+        {
+            const string prefix = "warmed-pipelines-v1-";
+            var dir = new DirectoryInfo(Path.Combine(root, "shaders"));
+            if (!dir.Exists || Redirected(dir)) return null;
+            string bucket = null;
+            foreach (var f in dir.EnumerateFiles(prefix + "*.bin"))
+            {
+                if (bucket != null || Redirected(f) || f.Length < 96 ||
+                    f.Length > (1048576L + 2) * 32 || f.Length % 32 != 0 ||
+                    f.Name.Length != prefix.Length + 64 + 4) return null;
+                bucket = f.Name.Substring(prefix.Length, 64);
+                if (!Hex(bucket, 64)) return null;
+                using (var reader = new BinaryReader(f.OpenRead()))
+                {
+                    var bytes = reader.ReadBytes(32);
+                    if (BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant() != bucket)
+                        return null;
+                }
+            }
+            return bucket;
+        }
+
+        static bool Redirected(FileSystemInfo item)
+        {
+            return (item.Attributes & FileAttributes.ReparsePoint) != 0;
+        }
+
+        static bool PipelineHeader(FileInfo f)
+        {
+            if (f.Length <= 32 || Redirected(f)) return false;
+            using (var reader = new BinaryReader(f.OpenRead()))
+            {
+                return Encoding.ASCII.GetString(reader.ReadBytes(8)) == "VICBLOB1"
+                    && reader.ReadUInt64() == (ulong)(f.Length - 32)
+                    && reader.ReadBytes(16).Length == 16;
+            }
+        }
+
+        public sealed class Transfer
+        {
+            public int Moved, Existing, Skipped;
+            public long Bytes;
+        }
+
+        // Call under the launcher mutex, with both parents checked for links.
+        // Only move the ordinary Windows cache. Never import replay manifests,
+        // PIX captures, driver fingerprint lists or any shader/layout files.
+        public static Transfer MovePipelines(string source, string target, string bucket)
+        {
+            var result = new Transfer();
+            var from = new DirectoryInfo(Path.Combine(source, "pipelines", "blobs"));
+            var to = new DirectoryInfo(Path.Combine(target, "pipelines", "blobs"));
+            if (!from.Exists || Redirected(from) || Redirected(from.Parent) ||
+                (to.Parent.Exists && Redirected(to.Parent)) || (to.Exists && Redirected(to)) ||
+                !String.Equals(from.Root.FullName, to.Root.FullName, StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(from.FullName, to.FullName, StringComparison.OrdinalIgnoreCase) ||
+                String.IsNullOrEmpty(bucket) || DriverBucket(source) != bucket || DriverBucket(target) != bucket)
+                return result;
+
+            foreach (var shard in from.EnumerateDirectories())
+            {
+                if (!Hex(shard.Name, 2) || Redirected(shard)) continue;
+                var dest = new DirectoryInfo(Path.Combine(to.FullName, shard.Name));
+                if (dest.Exists && Redirected(dest)) { result.Skipped++; continue; }
+                foreach (var f in shard.EnumerateFiles())
+                {
+                    if (!Hex(f.Name, 30)) continue;
+                    string path = Path.Combine(dest.FullName, f.Name);
+                    if (File.Exists(path)) { result.Existing++; continue; }
+                    try
+                    {
+                        // A native lookup still verifies the complete shader/state
+                        // key, payload checksum and D3D driver acceptance.
+                        if (!PipelineHeader(f)) { result.Skipped++; continue; }
+                        long bytes = f.Length;
+                        if (!dest.Exists) { dest.Create(); dest.Refresh(); }
+                        if (Redirected(dest)) { result.Skipped++; break; }
+                        File.Move(f.FullName, path); // same volume, no overwrite
+                        result.Moved++;
+                        result.Bytes += bytes;
+                    }
+                    catch (IOException) { result.Skipped++; }
+                    catch (UnauthorizedAccessException) { result.Skipped++; }
+                }
+            }
+            return result;
+        }
+
         public static CacheIndex Scan(string root, bool assetsOnly)
         {
             var result = new CacheIndex();
@@ -83,7 +174,8 @@ namespace Patrick.Test17
                     result.Warm++;
                 else
                 {
-                    if (parts.Length >= 3 && Array.IndexOf(parts,"blobs") >= 0 && f.Length > 0) result.Blobs++;
+                    if (parts.Length == 4 && parts[0] == "pipelines" && parts[1] == "blobs"
+                        && Hex(parts[2], 2) && Hex(f.Name, 30) && f.Length > 32) result.Blobs++;
                     continue;
                 }
                 result.entries.Add(relative + "|" + f.Length + "|" + f.LastWriteTimeUtc.Ticks);

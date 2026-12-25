@@ -19,7 +19,9 @@ Check that the menu says **TEST 17 / 25a47b05a72c**. The default game path is `D
 
 ### Reuse and repair
 
-Option 1 lists shader, layout and driver-cache counts under the current build in `%LOCALAPPDATA%\Patrick\Prerelease-1.0.2\Test17\Caches`. Keep the existing files. The active folder takes priority over a second, unfinished preparation. If the selector was lost, a completed folder can be reselected. Files from other builds, profiles and system-wide caches stay separate.
+Option 1 lists shader, layout and driver-cache counts under the current build in `%LOCALAPPDATA%\Patrick\Prerelease-1.0.2\Test17\Caches`. Keep the existing files. The active folder takes priority over a second, unfinished preparation. If the selector was lost, a completed folder can be reselected. Shaders and layouts stay in their own build. The launcher never scans the system-wide driver cache.
+
+Option 1 also looks for Windows driver pipeline files in completed PatrickUnified caches from the pinned builds of Tests 10 through 17. It runs after a successful preparation or a cache hit. A source and destination must have the same unambiguous native hardware and driver fingerprint. Patrick checks each missing file's key format, header and length, then moves it on the same drive without overwriting anything. Pressing 1 again can resume an interrupted move. The runtime only loads exact pipeline keys and verifies their checksums and driver compatibility. An older test may recompile a moved pipeline if you reopen it. The reported MiB are data relocated. Existing duplicates, other profiles, captures and replay lists are left alone.
 
 Patrick checks game file metadata, driver identity when available, shader requests, observed pairs and a list of prepared files. Extra runtime files are allowed. Older completed Test 17 caches lack a file-by-file inventory. The first check uses the saved summary, file counts, sizes and timestamps to establish one. This quick check cannot prove the contents of every entry. Expected unsupported shaders and skips remain visible. When the check finds no work it returns before staging a runtime, copying a save or invoking preparation.
 

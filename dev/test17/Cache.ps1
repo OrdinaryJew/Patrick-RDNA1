@@ -106,6 +106,64 @@ function Resolve-PatrickCache17([string]$Root,$Inputs,[switch]$Rescan) {
     return $pick
 }
 
+# Invoked only for a selected, prepared Test 17 destination. The checked
+# profile markers and pinned runtime names keep this local to Patrick tests.
+function Move-PatrickPipelines17([string]$Target) {
+    Assert-PlainPath "$Target\pipelines\blobs"
+    Assert-PlainPath "$Target\shaders"
+    try { $bucket=[Patrick.Test17.CacheIndex]::DriverBucket($Target) }
+    catch { Write-Warning "Cannot inspect pipeline fingerprint. $_"; return }
+    if (!$bucket) {
+        Write-Host 'Pipeline move skipped. No unambiguous driver fingerprint in this cache.'
+        return
+    }
+    $checked=0
+    $moved=0
+    $bytes=0L
+    $existing=0
+    $skipped=0
+    $targetPath=[IO.Path]::GetFullPath($Target)
+    foreach ($number in 17..10) {
+        # Only these tests use PatrickUnified. Leave other profiles, arbitrary
+        # folders, the release and system-wide driver caches alone.
+        $pinFile="$PSScriptRoot\..\test$number\build.json"
+        if (![IO.File]::Exists($pinFile)) { continue }
+        try {
+            $build=Get-Content -LiteralPath $pinFile -Raw | ConvertFrom-Json
+            if ($build.generation -ne $number -or $build.kind -ne 'Unified' -or
+                $build.commit -cnotmatch '^[a-f0-9]{40}$') { continue }
+            $leaf=$build.commit.Substring(0,12)+'-PatrickUnified'
+            $parent=Join-Path (Get-TestCacheRoot $number) $leaf
+            $tag=Join-Path $parent '.patrick-cache'
+            if (![IO.File]::Exists($tag)) { continue }
+            Assert-PlainPath $tag
+            if ([IO.File]::ReadAllText($tag) -cne "Patrick-102-T$number/$leaf") { continue }
+            foreach ($dir in (Get-ChildItem -LiteralPath $parent -Directory -Force)) {
+                if ($dir.Name -cnotmatch '^local-[a-f0-9]{12}$' -or $dir.FullName -eq $targetPath) { continue }
+                $src=$dir.FullName
+                if (![IO.Directory]::Exists("$src\pipelines\blobs")) { continue }
+                Assert-PlainPath "$src\pipelines\blobs"
+                Assert-PlainPath "$src\shaders"
+                $record="$src\patrick-preload.txt"
+                Assert-PlainPath $record
+                if (![IO.File]::Exists($record)) { continue }
+                $lines=[IO.File]::ReadAllLines($record)
+                if ($lines -cnotcontains 'Trial=PatrickUnified' -or $lines -cnotcontains 'ExitCode=0') { continue }
+                $checked++
+                if ([Patrick.Test17.CacheIndex]::DriverBucket($src) -cne $bucket) { continue }
+                Write-Host "Checking matching Test $number pipelines in $src"
+                $result=[Patrick.Test17.CacheIndex]::MovePipelines($src,$Target,$bucket)
+                $moved+=$result.Moved
+                $bytes+=$result.Bytes
+                $existing+=$result.Existing
+                $skipped+=$result.Skipped
+            }
+        } catch { Write-Warning "Skipping Test $number pipeline source. $_" }
+    }
+    Write-Host ("Pipeline folders checked {0}    moved {1} ({2:N1} MiB)    already present {3}    skipped {4}" -f
+        $checked,$moved,($bytes / 1MB),$existing,$skipped)
+}
+
 function Publish-PatrickRepair17([string]$Cache,[string]$Stage) {
     Assert-PlainPath $Cache
     Assert-PlainPath $Stage
