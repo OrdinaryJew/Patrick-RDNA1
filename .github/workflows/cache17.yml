@@ -1,0 +1,30 @@
+name: Patrick Test 17 cache check
+on:
+  push:
+    branches: [prerelease-1.0.2]
+    paths:
+      - '.github/workflows/cache17.yml'
+      - 'dev/test17/Cache.ps1'
+      - 'dev/test17/CacheIndex.cs'
+      - 'dev/test17/Verify-Cache.ps1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cache:
+    runs-on: windows-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify repeat preloads and driver cache selection with synthetic files
+        shell: powershell
+        run: |
+          foreach ($file in 'Run-Patrick-Test16.ps1','dev/test1/Start.ps1','dev/test17/Start.ps1',
+              'dev/test17/Menu.ps1','dev/test17/Cache.ps1','dev/test17/Verify-Cache.ps1') {
+              $tokens=$errors=$null
+              [void][Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path,[ref]$tokens,[ref]$errors)
+              if ($errors.Count) { throw "$file $errors" }
+          }
+          & .\dev\test17\Verify-Cache.ps1
