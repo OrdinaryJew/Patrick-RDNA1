@@ -2,7 +2,7 @@ name: Patrick 1.0.2 Test 17 renderer
 on:
   push:
     branches: [prerelease-1.0.2]
-    paths: ['dev/test17/runtime.patch', 'dev/test16/runtime.patch', 'dev/test16/assets.patch', 'dev/test15/hybrid.patch', 'dev/test15/runtime.patch', 'dev/test14/runtime.patch', 'dev/test13/runtime.patch', 'dev/test12/runtime.patch', 'dev/test11/runtime.patch', 'dev/test11/PatrickAmd.cpp', 'dev/test10/runtime.patch', 'dev/test9/runtime.patch', 'dev/test8/runtime.patch', 'dev/test7/startup.patch', 'dev/test7/runtime.patch', 'dev/test6/runtime.patch', 'dev/test5/runtime.patch', 'dev/test4/runtime.patch', 'dev/test3/diagnostics.patch', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test1/runtime.patch', 'dev/test1/Build.ps1', '.github/workflows/native102.yml']
+    paths: ['dev/test17/cache.patch', 'dev/test17/runtime.patch', 'dev/test16/runtime.patch', 'dev/test16/assets.patch', 'dev/test15/hybrid.patch', 'dev/test15/runtime.patch', 'dev/test14/runtime.patch', 'dev/test13/runtime.patch', 'dev/test12/runtime.patch', 'dev/test11/runtime.patch', 'dev/test11/PatrickAmd.cpp', 'dev/test10/runtime.patch', 'dev/test9/runtime.patch', 'dev/test8/runtime.patch', 'dev/test7/startup.patch', 'dev/test7/runtime.patch', 'dev/test6/runtime.patch', 'dev/test5/runtime.patch', 'dev/test4/runtime.patch', 'dev/test3/diagnostics.patch', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test1/runtime.patch', 'dev/test1/Build.ps1', '.github/workflows/native102.yml']
   workflow_dispatch:
 permissions:
   contents: read
