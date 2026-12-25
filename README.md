@@ -6,7 +6,7 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 **[Test 16 guide](dev/test16/README.md)** · [Windows menu](Patrick-Test16.cmd) · [Test 15 measurements](docs/development-log.md#test-15-results) · [Implementation](docs/development-log.md#test-16-implementation)
 
-On `prerelease-1.0.2`, launch `Patrick-Test16.cmd` with Patrick 1.0.1 installed. **1** prepares shaders and generates local mesh layouts. Use **2** for Diagnostic, **3** for Clean and **4** for AMD Profile. Each run uses an isolated copy of the same save, one Patrick Unified profile and native 1920×1080. If the Clean report shows accepted layouts, **8** repeats Clean with those layouts disabled. **6** can recover surviving logs from an interrupted run.
+On `prerelease-1.0.2`, launch `Patrick-Test16.cmd` with Patrick 1.0.1 installed. **1** prepares shaders and generates local mesh layouts. Run it once for the [revised Patrick Assets build](docs/development-log.md#test-16-asset-revision), even if the earlier build finished. It checks 882 recorded mesh and pixel pairs and reports why individual variants were accepted or skipped. Use **2** for Diagnostic, **3** for Clean and **4** for AMD Profile. Each run uses an isolated copy of the same save, one Patrick Unified profile and native 1920×1080. If the Clean report shows accepted layouts, **8** repeats Clean with all generated assets disabled. **6** can recover surviving logs from an interrupted run.
 
 The first eight minutes record automatically. Press **Ctrl+Shift+1** at the checkpoint for a three-minute drive and **Ctrl+Shift+0** to cancel a manual recording. Keep the console windows open until the Desktop ZIP is ready.
 

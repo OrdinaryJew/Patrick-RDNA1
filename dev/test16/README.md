@@ -2,7 +2,7 @@
 
 Use **Patrick Unified at native 1920×1080**. This build tests whether smaller mesh outputs, fewer GPU preparation commands and shared lighting work improve driving. It retains the focus workaround and starts each run from an isolated copy of the Patrick 1.0.1 save. Keep the same checkpoint and visual settings. [Test 15 results](../../docs/development-log.md#test-15-results) · [Implementation and limits](../../docs/development-log.md#test-16-implementation)
 
-**Run option 1 once for this build.** It scans local game shader data, prepares shaders and builds compatible mesh layouts under `PatrickLayouts16` inside the selected Test 16 cache. The game files stay in place. No old shader cache, separate asset pack, BIOS changes or manual cache deletion are required. A clean launch uses the prepared generation with a fresh in-process cache. Keep the Test 15 ZIPs.
+**Check that the menu shows `bb0857654f53`. Run option 1 once for this build, even after preparing `09979d005d7f`.** It scans local game shader data, prepares shaders and builds compatible mesh layouts under `PatrickLayouts16` inside the selected Test 16 cache. The game files stay in place. No old shader cache, separate asset pack, BIOS changes or manual cache deletion are required. A clean launch uses the prepared generation with a fresh in-process cache. Leave the old cache intact until the comparison is complete. Keep the same prepared generation throughout the drives.
 
 ## Start on Windows
 
@@ -23,7 +23,7 @@ Option 1 checks the package cache and Downloads, then tries the GitHub CLI when 
 
 ### If the mirror times out or returns HTTP 504
 
-1. Sign in to GitHub in your browser and [download the Test 16 ZIP](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51736869667/artifacts/17830111910). On the [build page](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51736869667), the artifact is named `Patrick-102-T16-09979d005d7fbeef35dfec2cad4354d817c7c374`.
+1. Sign in to GitHub in your browser and [download the Test 16 ZIP](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51743714149/artifacts/17832995045). On the [build page](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51743714149), the artifact is named `Patrick-102-T16-bb0857654f5339ad260b77683a347a704e745909`.
 2. Leave the ZIP unopened in Downloads. Browser duplicates such as ` (1).zip` are supported. If option 1 has opened the browser, wait for the download to finish and press Enter in Patrick. You can also paste the full ZIP path at that prompt. If you already returned to the menu, choose 1 again.
 3. Wait for the local shader scan to finish. Patrick keeps a verified copy of the ZIP for subsequent launches. A 504 during the runtime download occurs before shader compilation and does not require clearing existing caches.
 
@@ -35,11 +35,11 @@ Option 1 checks the package cache and Downloads, then tries the GitHub CLI when 
 | **2** | Diagnostic | Drive the usual route. Record a manual sample and mark any geometry, lighting or pacing issues. GPU timings, Windows counters and available AMD sensors run automatically. |
 | **3** | Clean | Repeat the route without extra GPU timing or AMD polling. This is the performance check. |
 | **4** | AMD Profile | Repeat the drive and keep driving through frame 4,750. The AMD CLI requests one GPU trace automatically. |
-| **5** | Delete shaders and layouts | After testing, review the paths and confirm only if you want to remove Test 16 shader generations including their generated layouts. Saves, result ZIPs and downloaded packages stay in place. |
+| **5** | Delete shaders and layouts | After testing, review the paths and confirm only if you want to remove Test 16 shader generations including their generated layouts. The list of observed pair IDs, saves, result ZIPs and downloaded packages stay in place. |
 | **6** | Recover | After closing the game and recorders, collect the newest unreported Test 16 session with surviving telemetry. The ZIP is labeled `RECOVERED INCOMPLETE`. |
 | **7** | Exit | Close the menu after the ZIP is ready. |
-| **8** | Optional Clean comparison | If option 3 reports accepted pipelines above zero, repeat the same route with layout lookup disabled. This leaves the cache intact. |
-| **9** | Delete layouts only | Remove the active build’s generated layouts after confirmation. Option 1 regenerates them. |
+| **8** | Optional Clean comparison | If option 3 reports compact pipelines or pruned writes, repeat the route with generated assets disabled. With only standard or indexed shaders accepted, this mainly checks startup costs. This leaves the cache intact. |
+| **9** | Delete generated assets only | Remove the active build’s generated layouts and unpack shaders after confirmation. Option 1 regenerates them. |
 
 The first **480 seconds** from the first game present record automatically and include loading. At the usual checkpoint press **Ctrl+Shift+1** once using the number row. Drive for **180 seconds**. **Ctrl+Shift+0** cancels only the active manual segment. Wait for both recordings and the AMD trace if requested. Exit through the game. Keep both PowerShell windows open until packaging finishes.
 
@@ -51,9 +51,28 @@ Send the three Desktop ZIPs labeled **Diagnostic**, **Clean** and **AMD Profile*
 
 Recovery cannot reconstruct missing rows or recreate a clean benchmark. It skips completed reports, existing ZIPs and previous recoveries. It does not read saves or shader caches.
 
+## Check the preload before driving
+
+The first Test 16 scan found 58 candidate variants and made no files. The [revised generator](assets.patch) joins **882 observed mesh and pixel pairs** with shaders found on your PC. A pair can have multiple translations. The menu counts files including unpack shaders. Use the summary to interpret the result.
+
+| Preload message | What it measures |
+|---|---|
+| `pairs` / `matched` | Requested combinations and combinations for which both stages were found. A match is only a candidate. |
+| Smaller records | Layouts that reduce the bytes requested for each mesh group. |
+| Fewer writes | Layouts that skip writes to unused components without shrinking the record. |
+| Standard / indexed shaders | Prepared vertex shaders for reading the records. These can reduce work during pipeline setup, even for a full-size record. |
+| `input_limit` / `report_failed` | Inputs excluded by size limits and whether the preload could write the audit. |
+
+If both layout counts are zero, **keep the cache**. Run option 2 once. Share its ZIP and the lines starting with `Patrick assets16` before doing comparison drives. For a failed launch, use option 6 if needed. The audit next to `patrick-preload.txt` is named `patrick-assets16.csv`. It records which input was unavailable, linkage and translation failures, size limits and file errors.
+
+Diagnostic and AMD drives record runtime decisions in `native.assets.csv`. New exact mesh and pixel ID pairs are saved for a future option 1, up to 4,096 total pairs. The comparison uses a fixed list throughout the current generation. Neither the audits nor the ID list contain the compiled shader programs. Keep local cache files on your machine.
+
 ## Did the new paths run?
 
-- **Local assets.** The menu shows the number of files. `test16-assets.csv` distinguishes variants considered, generated and reused during preparation from lookups and accepted pipelines during gameplay. A zero count is possible. An accepted pipeline means Patrick could use a smaller output layout. `LayoutReductionPct` compares the summed original and packed per-group sizes of accepted pipelines. It cannot establish how many bytes crossed the memory bus or how many milliseconds were saved.
+- **Local assets.** Compare preload counts with runtime pipeline acceptance in `test16-assets.csv`. Check `test16-decisions.csv` for rejection reasons and distinct pairs per reason. Some pairs occur in several categories. `LayoutReductionPct` compares summed group strides of accepted color pipelines before and after packing. A smaller stride alone does not establish a frame-time improvement.
+- **Where to optimize.** Open `asset-pair-costs.csv` in a profiled manual folder. Start with high mean time and an OK timing status. Each row covers one shader pair and stage. The session may have accepted one pipeline and rejected another for the same pair. Check all the decision codes. Mesh-only rows have no pixel pairing.
+- **Manual drive.** In `test16-impact.csv`, compare compact and pruned requests from complete windows. Estimated direct bytes avoided use the original and selected sizes times the requested groups. An indirect maximum is not an actual group count. These estimates cannot measure memory bus traffic or VRAM savings.
+- **Test 17 evidence.** Profiled manual folders include `geometry-survey.csv` when there are usable counter windows. Compare repeat intervals, changes in bindings, unresolved inputs and overlapping writes. Repeated locations cannot prove static geometry. `compute-shapes.csv` separates selected programs by queue, direct dimensions or indirect limit when GPU timestamps are available. Check timing coverage before ranking them.
 - **Mesh and memory.** `test16-impact.csv` uses complete manual windows. Check record counts, grouped dispatches, avoided barrier calls and fallback batches. When the counters agree, records equal dispatches plus dispatches saved. Compare combined growth refusals with Test 15, since some refusals now happen earlier.
 - **Frame pacing.** `test16-deadlines.csv` counts misses and longest streaks for 60 ms, 50 ms, 30 FPS, 40 FPS and 60 FPS. Its timing verdict requires a qualified Clean run. Review the raw display intervals and visual markers separately. **60 ms is 16.67 FPS. 60 FPS requires 16.67 ms.**
 - **Shader costs.** The manual folder's `route-costs.csv` matches 29 mesh and pixel pairs in two stages and six compute programs with the [Test 15 AMD reference](route-costs.csv). The difference is current minus reference in milliseconds. A negative number means less measured time. Check spans per frame and scene content. Missing programs, Diagnostic runs, incomplete segments and failed timing checks leave the difference blank. These timings describe the entire program including draws that used the original path.
