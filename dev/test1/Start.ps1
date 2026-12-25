@@ -1,5 +1,7 @@
 [CmdletBinding()]
 param(
+    [switch]$Test21,
+    [switch]$AmdProfile,
     [switch]$Test20,
     [switch]$Test19,
     [switch]$Test18,
@@ -21,7 +23,7 @@ param(
     [switch]$CoarseGpu,
     [switch]$Preload,
     [switch]$PreloadAll,
-    [ValidateRange(1,20)][int]$AllGeneration=1,
+    [ValidateRange(1,21)][int]$AllGeneration=1,
     [switch]$BrowserFallback,
     [string]$CandidateZip
 )
@@ -55,6 +57,7 @@ if ($PreloadAll) {
         18 { @('PatrickUnified') }
         19 { @('PatrickUnified') }
         20 { @('PatrickUnified') }
+        21 { @('PatrickUnified') }
     }
     $index = 0
     try {
@@ -62,7 +65,7 @@ if ($PreloadAll) {
             $index++
             Write-Host "Test $AllGeneration | Profile $index of $($trials.Count) | $name" -ForegroundColor Cyan
             if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Status "$name ($index of $($trials.Count))" -PercentComplete (100*($index-1)/$trials.Count) }
-            & "$PSScriptRoot\Start.ps1" -Test20:($AllGeneration -eq 20) -Test19:($AllGeneration -eq 19) -Test18:($AllGeneration -eq 18) -Test17:($AllGeneration -eq 17) -Test16:($AllGeneration -eq 16) -Test15:($AllGeneration -eq 15) -Test14:($AllGeneration -eq 14) -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
+            & "$PSScriptRoot\Start.ps1" -Test21:($AllGeneration -eq 21) -Test20:($AllGeneration -eq 20) -Test19:($AllGeneration -eq 19) -Test18:($AllGeneration -eq 18) -Test17:($AllGeneration -eq 17) -Test16:($AllGeneration -eq 16) -Test15:($AllGeneration -eq 15) -Test14:($AllGeneration -eq 14) -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
         }
         Write-Host "Finished all $index profile scans." -ForegroundColor Green
     } finally { if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Completed } }
@@ -70,10 +73,12 @@ if ($PreloadAll) {
 }
 $Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified') | Where-Object { $_ -eq $Trial }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
+if ($Test21 -and $Trial -ne 'PatrickUnified') { throw 'Test 21 requires Patrick Unified.' }
+if ($AmdProfile -and (!$Test21 -or !$ProfileGpu -or $Preload)) { throw 'Use the AMD window on a Test 21 profiling drive.' }
 if ($Test20 -and $Trial -ne 'PatrickUnified') { throw 'Test 20 requires Patrick Unified.' }
 if ($Test19 -and $Trial -ne 'PatrickUnified') { throw 'Test 19 requires Patrick Unified.' }
-$generation = if ($Test20) { 20 } elseif ($Test19) { 19 } elseif ($Test18 -and $Trial -eq 'PatrickUnified') { 18 } elseif ($Test17 -and $Trial -eq 'PatrickUnified') { 17 } elseif ($Test16 -and $Trial -eq 'PatrickUnified') { 16 } elseif ($Test15 -and $Trial -eq 'PatrickUnified') { 15 } elseif ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
-if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 20.' }
+$generation = if ($Test21) { 21 } elseif ($Test20) { 20 } elseif ($Test19) { 19 } elseif ($Test18 -and $Trial -eq 'PatrickUnified') { 18 } elseif ($Test17 -and $Trial -eq 'PatrickUnified') { 17 } elseif ($Test16 -and $Trial -eq 'PatrickUnified') { 16 } elseif ($Test15 -and $Trial -eq 'PatrickUnified') { 15 } elseif ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
+if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 21.' }
 $diagnostic = $generation -eq 3 -and $ProfileGpu
 $manifest = if ($diagnostic) { 'profile.json' } else { 'build.json' }
 $pin = Get-Content "$repo\dev\test$generation\$manifest" -Raw | ConvertFrom-Json
@@ -94,9 +99,13 @@ $runtime = Join-Path $run 'Runtime'
 $data = Join-Path $run 'UserData'
 $session = Join-Path $run 'Capture'
 if ($generation -ge 12) {
-    $mode = if ($RgpCli) { 'AMD Profile' } elseif ($ProfileGpu) { 'Diagnostic' } else { 'Clean' }
+    $mode = if ($RgpCli -or $AmdProfile) { 'AMD Profile' } elseif ($ProfileGpu) { 'Diagnostic' } else { 'Clean' }
     $reportName = "$reportScene - $mode"
     if ($generation -ge 16 -and $env:PATRICK_ASSET16_DISABLE -eq '1') { $reportName += ' - Layouts Off' }
+    elseif ($generation -eq 21) {
+        if ($RgpCli) { $reportName += ' - RGP' }
+        if ($env:PATRICK_TOPOLOGY17 -eq '1') { $reportName += ' - Topology On' }
+    }
     elseif ($generation -ge 17 -and $env:PATRICK_TOPOLOGY17 -eq '0') { $reportName += ' - Topology Off' }
 } else { $reportName=$reportScene }
 # Only drives write a Desktop report. Preload needs the game and local cache only.
@@ -145,7 +154,9 @@ try {
             if ($generation -ge 18) {
                 . "$repo\dev\test18\Cache.ps1"
             } else { Import-PatrickHistory17 $cache $generation }
-            $inputs17 = if ($generation -eq 20) {
+            $inputs17 = if ($generation -eq 21) {
+                Get-PatrickInputs17 $GameExe $pin.commit '8523f210258129c0ad18449b60a7a429a88c66fa'
+            } elseif ($generation -eq 20) {
                 Get-PatrickInputs17 $GameExe $pin.commit '9a21601ea512294168c3d2c69f0f089377e36760'
             } else { Get-PatrickInputs17 $GameExe $pin.commit }
             $plan17 = Resolve-PatrickCache17 $cache $inputs17 $generation
@@ -153,9 +164,9 @@ try {
     }
     # A matched inventory already accounts for game inputs, driver, keys
     # and receipts. Do not stage the executable for a no-op preparation.
-    if ($generation -eq 20 -and $Preload -and $plan17.Active -and $plan17.Ready -and
-        ![IO.File]::Exists("$cache\transfer19.txt") -and !$CandidateZip) {
-        Write-Host 'Test 20 inventory unchanged. No download, payload reread or compilation required.' -ForegroundColor Green
+    if ($generation -ge 20 -and $Preload -and $plan17.Active -and $plan17.Ready -and
+        ![IO.File]::Exists("$cache\transfer$($generation-1).txt") -and !$CandidateZip) {
+        Write-Host "Test $generation inventory unchanged. No download, payload reread or compilation required." -ForegroundColor Green
         return
     }
     $packages = New-TestCache 'Packages' -Generation $generation
@@ -343,17 +354,17 @@ try {
         Assert-PlainPath $migration
         if ([IO.File]::Exists($migration)) {
             foreach ($line in [IO.File]::ReadLines($migration)) {
-                if ($line -cmatch '^(Migration=(Checked|NoSingleFingerprint)|Method=(Prepare|Rename)|(PreviousFolderRemoved|FreeSpaceGain|ReuseSeconds|TransferredEntries|FinalEntries|MatchingFolders|PipelinesMoved|PipelineBytesMoved|AlreadyPresent|Skipped|Removed|BytesFreed|LinkedShaders|LinkedLayouts|VerifiedBlobs)=\d{1,20})$') {
+                if ($line -cmatch '^(Migration=(Checked|NoSingleFingerprint)|Method=(Prepare|Rename)|Verification=(Inventory|Native|Resumed)|(PreviousFolderRemoved|FreeSpaceGain|ReuseSeconds|TransferredEntries|FinalEntries|MatchingFolders|PipelinesMoved|PipelineBytesMoved|AlreadyPresent|Skipped|Removed|BytesFreed|LinkedShaders|LinkedLayouts|VerifiedBlobs)=\d{1,20})$') {
                     $note += "Cache$line"
                 }
             }
         }
-        $note += @('PipelineReplay=Full','WaitForFirstUse=True','PreloadNoDepth=All','CacheValidation=Native')
+        $note += @('PipelineReplay=Full','WaitForFirstUse=True','PreloadNoDepth=All',$(if ($generation -eq 21) { 'CacheValidation=InventoryAndRuntime' } else { 'CacheValidation=Native' }))
         if ($generation -ge 19) {
             $note += @('BuiltInPairs=5732','StallKeys=295','ExtraBuildKeys=67','LocalKeyLimit=128',
                 'SpeculativeShadowMax=4096','SpeculativeOtherMax=829','SpeculativeFloorMiB=8192',
                 'MultistreamRequested=True','StaticGeometryReuse=False',"GroupedIndexRequested=$($env:PATRICK_GROUP19 -ne '0')")
-            if ($RgpCli) { $note += @('AmdWindowSeconds=300','AmdTrigger=SustainedGeometry') }
+            if ($RgpCli -or $AmdProfile) { $note += @('AmdWindowSeconds=300','AmdTrigger=SustainedGeometry') }
         } elseif ($generation -eq 18) {
             $note += @('BuiltInPairs=5723','StallKeys=295','SpeculativeShadowMax=4096','SpeculativeOtherMax=1024',
                 'SpeculativeFloorMiB=8192','MultistreamRequested=True','StaticGeometryReuse=False')
@@ -371,13 +382,17 @@ try {
         }
         $note+="LocalPriorityEntries=$count"
     }
-    if ($generation -eq 20) {
+    if ($generation -eq 21) {
+        $note += @('StaticCatalogue=RecurringSources','GeometryReplay=False',
+            "RawTraceOptIn=$([bool]$RgpCli)","HardwareBreadcrumbs=$([bool]$RgpCli)")
+    }
+    if ($generation -ge 20) {
         $note += @('AssetUsage=RecordedCommands','StaticSurvey=SourceCohorts','ShaderABI=19')
     }
     $note | Set-Content "$runtime\active-profile.txt"
     $arguments = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $repo + '\Mark-Patrick-Test16.ps1"'),
         '-Session',('"' + $session + '"'),'-PresentMon',('"' + $pm + '"'),'-Seconds',$seconds,'-Prearm','-EventKeys')
-    if ($generation -ge 19 -and $RgpCli) { $arguments += '-AmdWindow' }
+    if ($generation -ge 19 -and ($RgpCli -or $AmdProfile)) { $arguments += '-AmdWindow' }
     if ($generation -ge 2) { $arguments += '-SampleRam' }
     if ($generation -ge 3) { $arguments += '-MeshKeys' }
     if ($Trial -in 'Inspect','Surface' -or $trace) { $arguments += '-MarkBindings' }

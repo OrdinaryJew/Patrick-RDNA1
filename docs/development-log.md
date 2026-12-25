@@ -1063,3 +1063,36 @@ The final preload took 252.46 seconds, including 96.62 seconds of scanning, desp
 - **Pipeline.** Reuse successful DXIL validation for matching generated programs in a bounded process-local cache. Keep adaptive priority and complete driver replay. Driver acceptance remains required.
 - **Assets.** Carry generated program selection into recorded commands and attribute completed GPU timing spans. Track repeating bindings, constants and indirect argument locations separately from write evidence. Keep geometry replay disabled until a limited set of objects can be validated through writes, streaming, LOD changes and resource replacement.
 - **Measurement.** Add 33 counters, per-drive asset evidence and comparisons to the matching Test 19 mode. The AMD recorder signals time remaining at manual completion and gives three low tones at five minutes. Performance, visual correctness and disk savings require a hardware run.
+
+## Test 20 driving results
+
+Five Patrick Unified captures on the 8 GB RX 5500 XT at native 1920×1080. The figures use the manual PresentMon segments, including stalls. Average FPS is the reciprocal of mean frame time. Headroom is the lowest sampled local budget minus usage during the segment. Each configuration has one recording and traffic was uncontrolled.
+
+| Mode | Seconds | Mean ms | FPS | P99 ms | Peak ms | Headroom MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| Diagnostic | 179.86 | 87.14 | 11.48 | 111.44 | 122.54 | 601 |
+| Clean, layouts and triangle reuse | 179.88 | 90.39 | 11.06 | 115.53 | 2600.82 | 638 |
+| Clean, both off | 179.82 | 85.83 | 11.65 | 107.64 | 114.20 | 740 |
+| Clean, layouts on and triangle reuse off | 179.80 | 84.53 | 11.83 | 105.93 | 132.87 | 754 |
+| AMD Profile, interrupted and excluded | 111.42 | 87.66 | 11.41 | 111.01 | 494.90 | 583 |
+
+The default Clean capture has a native sampling gap above two seconds. Its mean includes the 2.6-second stall. With triangle reuse off, layouts coincided with a 1.30 ms lower mean, 119 intervals at or above 100 ms versus 155, and a higher single worst frame. The difference is too small to establish causality in one pair of drives. The fastest Clean recording still needs a 24.53 ms reduction to reach the 60 ms target and 270 MiB more minimum headroom to reach 1 GiB.
+
+**AMD interruption.** The runtime reported a GPU hang (`0x887A0006`) on graphics submission 39349, fence 40655, with 12 submissions pending. DRED was off. The ZIP retained 1,272 manual rows, 214 sensor samples and an RGP file. The stall near the estimated snapshot frame and the subsequent hang do not establish a root cause. Exclude the partial session from route references.
+
+**GPU costs.** Diagnostic covered 2,035 frames at 98.55% timing coverage. The main interval averaged 87.11 ms, including 40.67 ms in compute, 24.00 ms in mesh, 12.95 ms in other draws, 1.78 ms in ambient lighting and 4.41 ms in gaps. Mesh included 12.37 ms of raster work, 7.96 ms of compute, 2.81 ms of compaction and 0.86 ms of preparation. Compute programs `39f0` and `8bbc` alone averaged 7.22 and 3.21 ms. Small changes confined to mesh setup cannot close the full gap.
+
+**Assets.** The Diagnostic recording selected generated code on 8,553,060 of 12,070,433 mesh commands (70.86%), including 8,217,443 paired commands. GPU timing recorded 2,258,331 generated compute spans and 2,379,512 reader spans. The layouts-only Clean run showed 71.02% command coverage and the disabled control showed zero. Logical traffic savings are separate from VRAM residency. Only 923 of 13,118 live triangle blocks matched. Only 606 of 5,842,051 recurring source observations also matched the full set of surveyed bindings. Matching addresses alone cannot establish that the contents stayed unchanged.
+
+**Preparation.** Migration moved 214,171 entries including 77,640 driver blobs and removed Test 19. The logged transfer took 173 seconds. This motivates reusing a valid inventory receipt on the next transfer.
+
+## Test 21 implementation
+
+[Guide](../dev/test21/README.md) · [Native build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51819254525) · [Test 20 Diagnostic reference](../dev/test21/reference.csv)
+
+- **Baseline.** Use native 1080p, generated layouts and full pipeline replay. Disable triangle reuse by default. Keep controls for layouts off and triangle reuse on.
+- **Compute and Render.** Use a 16×16 shared lighting tile with a halo, grouped four-cell gathers and an ordered tail. Keep a smaller fallback, guard stencil mask dimensions and formats and log the initial binding layouts of eight expensive compute programs during profiling.
+- **Mesh and Assets.** Remove a synchronization step from grouped index preparation. Share survey work and track recurring inputs across recent presents, including rotating tables and incomplete dependencies. Report up to 64 candidate shader pairs. Keep static output replay off until resource identity, writes, LOD and instance dependencies can be verified.
+- **Pipeline and memory.** Measure first-use readiness for replayed, shadow and other pipelines. Use one memory snapshot for physical and commit admission checks. Preserve both safety floors.
+- **Cache.** Check the previous receipt and inventory before reading all payloads. Preserve full verification and repair for changed inputs. Retire only the owned Test 20 folder after migration, with guards for interrupted work and unexpected paths.
+- **Recording.** Separate five-minute sensor recording from the opt-in RGP snapshot. Retain partial data and classify incomplete recordings, GPU hangs and timing gaps. Compare eligible Diagnostic GPU costs against Test 20 and flag the changed triangle setting. Test 21 hardware results are pending.

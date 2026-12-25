@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Off
 $meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -notin '19','20') { return }
+if ($meta.Generation -notin '19','20','21') { return }
 $gen=[int]$meta.Generation
 $folder="$PSScriptRoot\..\test$gen"
 $prev=$gen-1
@@ -74,7 +74,10 @@ $activity | Export-Csv -LiteralPath $execution -NoTypeInformation -Encoding UTF8
 # categories overlap their constituent programs. Do not add these rows.
 if ($meta.ProfileGpu -ne 'True' -or $mode -notin 'Diagnostic','AMD Profile') { return }
 $prior=@(Import-Csv -LiteralPath "$folder\reference.csv" | Where-Object Mode -eq $mode)
-$note=if ($gen -eq 20) { "T19 $mode. Route uncontrolled." }
+if ($gen -eq 21 -and $mode -ne 'Diagnostic') { return } # Test 20 AMD hung before the drive ended.
+$eligibility=if ($gen -eq 21) { @(Read-Table19 "$Output\test21-capture.csv") }
+$note=if ($gen -eq 21) { "T20 Diagnostic. Triangle reuse switched off. Traffic uncontrolled." }
+    elseif ($gen -eq 20) { "T19 $mode. Route uncontrolled." }
     elseif ($mode -eq 'Diagnostic') { 'T18 high-traffic detour. Route uncontrolled.' }
     else { 'T18 AMD Profile. Trace timing changed. Route uncontrolled.' }
 $number='^\d{1,12}(\.\d+)?([Ee][-+]?\d{1,2})?$'
@@ -83,7 +86,7 @@ $native=$res.Count -eq 1 -and $res[0].Matched -eq 'True' -and $res[0].FirstQuery
     $res[0].Internal -eq '1920x1080' -and $res[0].FirstInternal -eq '1920x1080' -and $res[0].Output -eq '1920x1080'
 $same=$native -and $meta.Trial -eq 'PatrickUnified' -and $meta.Scene -eq 'Driving' -and
     $meta.CoarseGpu -eq 'False' -and $meta.FrameGeneration -eq 'Off' -and $meta.ManualSeconds -eq '180' -and
-    $meta.LayoutsEnabled -eq 'True' -and $meta.TopologyRequested -eq 'True' -and
+    $meta.LayoutsEnabled -eq 'True' -and $meta.TopologyRequested -eq [string]($gen -lt 21) -and
     $meta.Rgp -eq [string]($mode -eq 'AMD Profile')
 $peaks=@(Read-Table19 "$Output\test$gen-peaks.csv")
 
@@ -110,6 +113,10 @@ foreach ($r in (Read-Table19 "$Output\test$gen-compute-compilations.csv")) {
     foreach ($key in $stats) { if ($item.First.$key -ne $r.$key) { $item.Varies=$true } }
 }
 $results=foreach ($part in $manual) {
+    if ($gen -eq 21) {
+        $receipt=@($eligibility | Where-Object Segment -eq $part.Name)
+        if ($receipt.Count -ne 1 -or $receipt[0].BenchmarkEligible -ne 'True') { continue }
+    }
     $path=$part.FullName
     $gpu=@(Read-Table19 "$path\gpu-summary.csv")
     $summary=$gpu[0]

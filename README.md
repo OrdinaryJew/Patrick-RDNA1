@@ -4,24 +4,24 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-**[Test 20 guide](dev/test20/README.md)** · [Windows menu](Patrick-Test20.cmd) · [Test 19 results](docs/development-log.md#test-19-driving-results) · [Test 20 changes](docs/development-log.md#test-20-implementation)
+**[Test 21 guide](dev/test21/README.md)** · [Windows menu](Patrick-Test21.cmd) · [Test 20 results](docs/development-log.md#test-20-driving-results) · [Test 21 changes](docs/development-log.md#test-21-implementation)
 
-Run `Patrick-Test20.cmd` on `prerelease-1.0.2` with Patrick 1.0.1 installed. Keep the Test 19 cache. **Option 1 migrates compatible files and deletes the old Test 19 folder, including its local run copies, after verified transfer.** Save any local-only results first. The launcher save and Desktop ZIPs stay separate.
+Run `Patrick-Test21.cmd` on `prerelease-1.0.2` with Patrick 1.0.1 installed. Keep the Test 20 cache. **Option 1 moves compatible files and can delete the entire old Test 20 folder, including local run copies, after verified migration.** Save any local-only results first. The launcher save and Desktop ZIPs stay separate.
 
-Choose **2** for Diagnostic, **3** for Clean and **4** for AMD Profile. Each drive uses an isolated launcher save at native 1920×1080. The first eight minutes record automatically. At the checkpoint press **Ctrl+Shift+1** for a three-minute drive. **Ctrl+Shift+0** cancels the manual segment. In AMD Profile wait for the five-minute completion message or three low tones as well. Quit normally and leave the terminals open until the Desktop ZIP is ready.
+Choose **2** for Diagnostic, **3** for Clean and **4** for five minutes of AMD telemetry. At the same checkpoint press **Ctrl+Shift+1** for a three-minute drive. **Ctrl+Shift+0** cancels. Let the automatic eight-minute recording and any AMD window finish, then quit and wait for the Desktop ZIP. Skip the optional raw trace in **9** during normal testing.
 
-Test 19 Clean averaged **88.36 ms (11.32 FPS)** with a minimum recorded **354 MiB** of local memory headroom. Test 20 measures generated asset use on recorded commands and completed GPU timing regions, targets compute and pipeline overhead, and keeps full replay. The immediate targets are **60 ms per frame (16.67 FPS)** and **1 GiB of headroom**. Test 20 hardware results are pending.
+The fastest Test 20 Clean drive averaged **84.53 ms (11.83 FPS)** with **754 MiB** minimum local budget headroom at native 1920×1080. Test 21 adopts that configuration with generated layouts on, triangle reuse off and full pipeline replay. The immediate targets remain **60 ms per frame (16.67 FPS)** and **1 GiB of headroom**. Test 21 hardware results are pending.
 
 | Branch area | Purpose |
 |---|---|
-| [Test 20](dev/test20/) and [test plan](dev/test20/README.md) | Current runtime changes, build identity, menu, cache selection, measurements and cache repair |
+| [Test 21](dev/test21/) and [test plan](dev/test21/README.md) | Current runtime changes, build identity, menu, cache selection, measurements and cache repair |
 | [Shared harness](dev/test1/) | Windows staging, save isolation, shader worker and report packaging |
 | [Development log](docs/development-log.md) | Decisions, prior measurements and known limitations |
-| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the [Test 20 patch](dev/test20/runtime.patch) for the latest changes |
+| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the [Test 21 patch](dev/test21/runtime.patch) for the latest changes |
 | [Launcher](launcher/) and [release instructions](docs/RELEASE-1.0.1.md) | Published 1.0.1 baseline and save location |
 | [Windows validation](.github/workflows/) | Native tests, shader compilation, packaging and isolated launch checks |
 
-Previous guides for [19](dev/test19/README.md), [18](dev/test18/README.md), [17](dev/test17/README.md), [16](dev/test16/README.md), [15](dev/test15/README.md), [14](dev/test14/README.md), [13](dev/test13/README.md), [12](dev/test12/README.md), [11](dev/test11/README.md), [10](dev/test10/README.md), [9](dev/test9/README.md), [8](dev/test8/README.md), [7](dev/test7/README.md), [6](dev/test6/README.md), [5](dev/test5/README.md), [4](dev/test4/README.md), [3](dev/test3/README.md), [2](dev/test2/README.md) and [1](dev/test1/README.md) document the earlier experiments. The Windows build applies their versioned patches in sequence. The root Test16 helpers still supply the shared launcher and capture interfaces.
+Previous guides for [20](dev/test20/README.md), [19](dev/test19/README.md), [18](dev/test18/README.md), [17](dev/test17/README.md), [16](dev/test16/README.md), [15](dev/test15/README.md), [14](dev/test14/README.md), [13](dev/test13/README.md), [12](dev/test12/README.md), [11](dev/test11/README.md), [10](dev/test10/README.md), [9](dev/test9/README.md), [8](dev/test8/README.md), [7](dev/test7/README.md), [6](dev/test6/README.md), [5](dev/test5/README.md), [4](dev/test4/README.md), [3](dev/test3/README.md), [2](dev/test2/README.md) and [1](dev/test1/README.md) document the earlier experiments. The Windows build applies their versioned patches in sequence. The root Test16 helpers still supply the shared launcher and capture interfaces.
 
 ## Patrick 1.0.1
 

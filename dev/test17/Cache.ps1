@@ -1,4 +1,4 @@
-# Tests 17 through 20 share this index format. Start.ps1 holds the existing launch/cache mutex during
+# Tests 17 through 21 share this index format. Start.ps1 holds the existing launch/cache mutex during
 # selection, preparation and publication. Other tests keep their cold policy.
 function Initialize-PatrickIndex17 {
     if (!('Patrick.Test17.CacheIndex' -as [type])) {
@@ -35,7 +35,7 @@ function Get-PatrickStamp17([string]$Cache,$Inputs) {
     return $parts -join '/'
 }
 
-function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(17,18,19,20)][int]$Version=17,
+function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(17,18,19,20,21)][int]$Version=17,
     [switch]$Verified,[string]$PreparedIn,[switch]$ReadOnly) {
     $metadata=if ($PreparedIn) { $PreparedIn } else { $Cache }
     $record = Join-Path $metadata 'patrick-preload.txt'
@@ -58,7 +58,7 @@ function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Ob
     if ($Inventory.AssetBytes -lt [long]$Matches[1]) { return 'missing layout data' }
     $known = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($id in (Read-PatrickPairs16 "$metadata\patrick-pairs16.csv" $Version)) { [void]$known.Add($id) }
-    if ($Version -eq 20 -and $Observed.Count -gt 0 -and !$known.IsSupersetOf([string[]]$Observed)) {
+    if ($Version -ge 20 -and $Observed.Count -gt 0 -and !$known.IsSupersetOf([string[]]$Observed)) {
         # A recorded pair can already be covered by an embedded layout.
         foreach ($row in [IO.File]::ReadLines($report)) {
             if ($row -cmatch '^([0-9a-f]{16},[0-9a-f]{16}),[0-9]+,') { [void]$known.Add($Matches[1]) }
@@ -79,7 +79,7 @@ function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Ob
     return 'missing index, changed inputs or missing files'
 }
 
-function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19,20)][int]$Version=17) {
+function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19,20,21)][int]$Version=17) {
     Assert-PlainPath $Root
     $leaf = Split-Path $Root -Leaf
     $tag = Join-Path $Root '.patrick-cache'
@@ -88,7 +88,7 @@ function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19,20)]
     Assert-PlainPath $pointer
     if ($leaf -cnotmatch '^[0-9a-f]{12}-PatrickUnified$' -or
         [IO.File]::ReadAllText($tag) -cne "Patrick-102-T$Version/$leaf") { throw 'Wrong cache owner' }
-    if ($Version -eq 20) {
+    if ($Version -ge 20) {
         . "$PSScriptRoot\..\test20\Cache.ps1"
         Restore-PatrickTransfer20 $Root
     }
@@ -106,7 +106,7 @@ function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19,20)]
         Assert-PlainPath $dir.FullName
         # An interrupted cold start can leave an unselected, empty folder.
         # It is not a partial preparation and must not bypass whole-cache reuse.
-        if ($Version -eq 20 -and !$active -and ![IO.Directory]::GetFileSystemEntries($dir.FullName).Length) { continue }
+        if ($Version -ge 20 -and !$active -and ![IO.Directory]::GetFileSystemEntries($dir.FullName).Length) { continue }
         $index = [Patrick.Test17.CacheIndex]::Scan($dir.FullName,$false)
         $reason = Get-PatrickCacheIssue17 $dir.FullName $index $Inputs $observed $Version
         $selected = $dir.Name -ceq $active
@@ -217,7 +217,7 @@ function Import-PatrickHistory17([string]$Root,[ValidateSet(17,18)][int]$Version
     }
 }
 
-function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18,19,20)][int]$Version=17,[switch]$IndexedOnly) {
+function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18,19,20,21)][int]$Version=17,[switch]$IndexedOnly) {
     $current=Split-Path $Target -Parent
     $roots=@()
     $old=$null

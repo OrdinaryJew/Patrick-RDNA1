@@ -11,8 +11,8 @@ function Get-PatrickHeader18([string]$File,[string]$Fingerprint) {
 }
 
 function Initialize-PatrickReuse18($Plan,[string]$Cache,[string]$Runtime,[string]$GameExe,$Inputs,$Check,
-    [ValidateSet(18,19,20)][int]$Version=18) {
-    if ($Version -eq 20) {
+    [ValidateSet(18,19,20,21)][int]$Version=18) {
+    if ($Version -ge 20) {
         . "$PSScriptRoot\..\test20\Cache.ps1"
         return Initialize-PatrickReuse20 $Plan $Cache $Runtime $Inputs
     }
@@ -93,7 +93,7 @@ function Initialize-PatrickReuse18($Plan,[string]$Cache,[string]$Runtime,[string
 
 function Complete-PatrickReuse18($Result,[string]$Cache) {
     if ($Result.Complete) { return }
-    if ($Result.Version -eq 20) {
+    if ($Result.Version -ge 20) {
         . "$PSScriptRoot\..\test20\Cache.ps1"
         Complete-PatrickReuse20 $Result $Cache
         return
@@ -142,7 +142,7 @@ function Read-PatrickCompute19([string]$Record) {
 }
 
 function Invoke-PatrickPreload18($Launch,[string]$Repo,[string]$Cache,[string]$Runtime,$Inputs,$Reuse,
-    [ValidateSet(18,19,20)][int]$Version=18) {
+    [ValidateSet(18,19,20,21)][int]$Version=18) {
     $index=Join-Path $Cache 'patrick-index17.txt'
     Assert-PlainPath $index
     $prior=Get-PatrickStamp17 $Cache $Inputs
