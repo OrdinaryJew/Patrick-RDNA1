@@ -1,5 +1,5 @@
 diff --git a/crates/larp-gpu/src/benchmark.rs b/crates/larp-gpu/src/benchmark.rs
-index a9b7f56..1232164 100644
+index a9b7f56..6989724 100644
 --- a/crates/larp-gpu/src/benchmark.rs
 +++ b/crates/larp-gpu/src/benchmark.rs
 @@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -11,6 +11,15 @@ index a9b7f56..1232164 100644
  
  pub(crate) fn probe(slot: usize, count: u64) {
      if capture_requested() {
+@@ -15,7 +15,7 @@ pub(crate) fn probe(slot: usize, count: u64) {
+ 
+ fn enabled(mode: &str, name: &str) -> bool {
+     if mode == "PatrickUnified" {
+-        return name == mode || name == "Test16" || name == "Test15" || name == "Test14" || name == "Test13" || name == "Test12" || name == "Test11" || name == "Test10" || enabled("PatrickFlow",name);
++        return name == mode || name == "Test17" || name == "Test16" || name == "Test15" || name == "Test14" || name == "Test13" || name == "Test12" || name == "Test11" || name == "Test10" || enabled("PatrickFlow",name);
+     }
+     if matches!(mode, "PatrickFlow" | "PatrickTile" | "PatrickBoost") {
+         return name == mode || name == "Test9" || enabled("PatrickCore", name);
 @@ -325,7 +325,7 @@ fn capture() -> Option<&'static Mutex<Capture>> {
                  return None;
              }
@@ -29,7 +38,13 @@ index a9b7f56..1232164 100644
          let residency = hitch[crate::host::HITCH_RESIDENCY];
          writeln!(c.file, ",{slots},{output},{compact},{},{residency},{},{},{}", crate::mesh_emu::batch_limit(),
              crate::cardmem::patrick_reserve(), crate::cardmem::pressure_level(), crate::cardmem::shared_pressure())
-@@ -626,5 +626,5 @@ fn patrick_ten_native_contract() {
+@@ -621,10 +621,10 @@ fn patrick_nine_keeps_the_core_visual_path() {
+ 
+ #[test]
+ fn patrick_ten_native_contract() {
+-    for f in ["Test16","Test15","Test14","Test13","Test12","Test11","Test10","Test9","Mesh7","PatrickRender","Combined","Atlas","Fusion"] {
++    for f in ["Test17","Test16","Test15","Test14","Test13","Test12","Test11","Test10","Test9","Mesh7","PatrickRender","Combined","Atlas","Fusion"] {
+         assert!(enabled("PatrickUnified",f));
      }
      assert!(!enabled("PatrickUnified","PatrickBoost"));
      assert!(!enabled("PatrickFlow","Test10"));
@@ -107,7 +122,7 @@ index b8a22bf..81a9a33 100644
          // The list's end: its close, or behind the read-back a close that
          // measured it took first, so that the time to the next list holds
 diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
-index b34c68c..13aa8b8 100644
+index b34c68c..9e80c8a 100644
 --- a/crates/larp-gpu/src/mesh_emu.rs
 +++ b/crates/larp-gpu/src/mesh_emu.rs
 @@ -444,6 +444,8 @@ pub(crate) struct Slot {
@@ -134,7 +149,7 @@ index b34c68c..13aa8b8 100644
 +const TOPOLOGY17_STATS: u64 = TOPOLOGY17_BASE + 48 * (768 + 512);
 +
 +fn topology17_enabled(size: u64) -> bool {
-+    size == (6 << 20) + (64 << 10) && crate::benchmark::experiment("PatrickUnified")
++    size == (6 << 20) + (64 << 10) && crate::benchmark::experiment("Test17")
 +        && std::env::var_os("PATRICK_ASSET_CACHE").is_some_and(|p| std::path::Path::new(&p).is_absolute())
 +        && std::env::var_os("PATRICK_TOPOLOGY17").is_none_or(|v| v != "0")
 +}
@@ -3644,6 +3659,75 @@ index ca238bd..0b5c965 100644
                      validator.validate(&mut code).ok()?;
                      code
                  };
+diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
+index 0163f90..641233e 100644
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -6001,8 +6001,10 @@ const TEN_ROUTE: &[&str] = &[
+     "0094aaa5f93ab77a4530978fc6193664",
+     "01cee3d2cce8d341d142f888ecf1be69",
+     "02b211c626dc5c3937a1ef8ea3a4046f",
++    "034754bdbdb704201daa9e64181965de",
+     "040b51e5404505532bd133850c5a400d",
+     "0550aa56c2616d3c39480ed12c448ca3",
++    "0552c17b677a5abfcfc5a29c0aaa5c69",
+     "0877f3f9d6d38104d6647f31df50dd56",
+     "08c077c5a22eb706e070a577cd54c499",
+     "0ad0080af73a22b140409379916f680d",
+@@ -6039,6 +6041,7 @@ const TEN_ROUTE: &[&str] = &[
+     "247110629ea9ab4e80141f567cb36abb",
+     "27598939aa835dc9b885a74275407759",
+     "285d4058e632adb4e682dba0ad82ab97",
++    "2a870eb9331f30867f5048c7ab708fd5",
+     "2c3e1613c2fdaab94eaf4f319c08463c",
+     "2cf92206c91da49974873adafb68e9da",
+     "2da2697fafe329e8664b71590f2d5efc",
+@@ -6106,6 +6109,7 @@ const TEN_ROUTE: &[&str] = &[
+     "68d59969df6d2c971c074fb1c8790dd7",
+     "6983f7c6cce05a66be97c9ea4feab7dd",
+     "69da5702740a289127939fa197f75d2c",
++    "6a0224a3bfb25041f26c0e4da0a8169e",
+     "6a213cfbd3ae2e6e8d4bb5483f5ccf8b",
+     "6ae58c1d78ea50f90042d09dc8d2230b",
+     "6bd61a2802949c23cb7e161537f6da7e",
+@@ -6121,6 +6125,7 @@ const TEN_ROUTE: &[&str] = &[
+     "77ce1ac5ab94083434d96ba8014bc51a",
+     "79ac416a02bb0f516004739b7796391b",
+     "79ff31589d01ffb941e256fc3f8edbde",
++    "7a12553bece4aa82db3f7762233f1f82",
+     "7b39b5eadaae51df95bc16a13d121f4f",
+     "7c0fd5ede1fde502434f0cccdd7565bb",
+     "7dac7235b8cfd2ad179bb6df0ed74fab",
+@@ -6187,10 +6192,13 @@ const TEN_ROUTE: &[&str] = &[
+     "ba40d4f059e5cbfbc55f19d77caca959",
+     "ba665caa0cb087f67a6e6caa8c644d6d",
+     "bb2839234dfaa8cf351cead039c6016e",
++    "bd034e2ddebc0efef63104c81aa14f5b",
+     "bdb14faa309906eb885f1e0a343f7311",
++    "bea3fb510935d0d7fbdbb2e7246dba9f",
+     "bf9a441754aed9f9542ffb544679fbd6",
+     "c03e5e232dbc22b0f1694baf61bd85c4",
+     "c090323f41e73b26f8d1a8d96f794280",
++    "c1113785fd300dfae5b56b3f5cb97d89",
+     "c165acc9d02b132c6a88bcb4339b646a",
+     "c7340b085b77612645e677c784c64732",
+     "c8d976c4efe58cb32942472fcacfa915",
+@@ -6219,6 +6227,7 @@ const TEN_ROUTE: &[&str] = &[
+     "e53276202d7086319025e333e70e6a1e",
+     "e5392adb22c6aabd8ab70f8a298aace5",
+     "e591c79d43f9a5688d0644f402e7bff2",
++    "e592c53f4a45874fcd333edbad58ec93",
+     "e62aceef55820e66bf62bb929f524d7e",
+     "e6c7b26f9c511c7adc585f2e127c11f8",
+     "e91557cc4bdf90eee7899bc597f5fb35",
+@@ -6232,6 +6241,7 @@ const TEN_ROUTE: &[&str] = &[
+     "f097e3daff75e2fafc8403a56be48e19",
+     "f22f12053c812ff42a85d7cfe0a33184",
+     "f3080e5b3b8f3133ac0bfa66e3ddddbf",
++    "f47320ac2534362ebacb315e027cca0e",
+     "f51c3fdb13568f3f04fabe93cc7c254d",
+     "f57558918c795a0f70f3a2190d4a7126",
+     "f5772e11b7030e061504d94d711d8f83",
 diff --git a/crates/larp-gpu/src/shader_cache.rs b/crates/larp-gpu/src/shader_cache.rs
 index 3896bf4..55d34b9 100644
 --- a/crates/larp-gpu/src/shader_cache.rs
@@ -5336,3 +5420,13 @@ index 29d76e4..9a40975 100644
  pub fn patrick_layout16_checked(emu: &MeshEmu, ps: &[u8]) -> Result<MeshEmu, &'static str> {
      mesh_emu::color_layout16(emu, ps).map(|v| v.0)
  }
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -488,5 +488,5 @@
+         );
+         if pin {
+-            tracing::info!("Patrick Test 16 native sizing from first query");
++            tracing::info!("Patrick Test 17 native sizing from first query");
+         }
+         pin
