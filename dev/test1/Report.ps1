@@ -7,6 +7,7 @@ $session = Join-Path $Run 'Capture'
 if ((Test-Path -LiteralPath $Output) -or (Test-Path -LiteralPath "$Output.zip")) { throw 'Use a fresh report name.' }
 [void][IO.Directory]::CreateDirectory($Output)
 $status = Join-Path $Output 'status.txt'
+$PatrickReport17 = $null
 try {
     foreach ($name in 'active-profile.txt','BUILD-ID.txt','test16-runtime-build.txt') {
         Copy-Item -LiteralPath (Join-Path $runtime $name) -Destination $Output
@@ -22,8 +23,14 @@ try {
             $_.Name -match '^(shader-misses\.csv|native(\.cpu|\.bindings|\.phases|\.assets)?\.csv|larp-.*\.log|patrick-.*\.txt)$'
         } | Copy-Item -Destination $Output
     }
-    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=1[123456]$' -and (Test-Path "$Output\native.csv")) {
+    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=1[1234567]$' -and (Test-Path "$Output\native.csv")) {
         & "$repo\dev\test11\Validate.ps1" -Output $Output
+    }
+    if ((Get-Content "$Output\active-profile.txt") -contains 'Generation=17') {
+        . "$repo\dev\test17\Fast.ps1"
+        Write-Host 'Report    Reading frame and CPU counters once...'
+        $PatrickReport17 = New-PatrickReport17 -Output $Output
+        Write-PatrickStage17 $PatrickReport17 'Read counters'
     }
     if (!(Test-Path "$Output\native.csv")) { Add-Content $status 'INCOMPLETE: native probes missing' }
     if (!(Test-Path "$Output\continuous.csv")) { Add-Content $status 'INCOMPLETE: no PresentMon CSV' }
@@ -33,7 +40,8 @@ try {
     if ((Test-Path "$Output\events.csv") -and (Test-Path "$Output\native.csv")) {
         $events = @(Import-Csv "$Output\events.csv")
         if ($events.Count) {
-            $frames = @(Import-Csv "$Output\native.csv")
+            if ($PatrickReport17) { $frames = $PatrickReport17.Frames }
+            else { $frames = @(Import-Csv "$Output\native.csv") }
             $results = foreach ($event in $events) {
                 $time = [DateTimeOffset]::Parse($event.UTC).ToUnixTimeMilliseconds()
                 $near = @($frames | Where-Object { [math]::Abs([long]$_.utc_ms - $time) -le 2000 })
@@ -63,7 +71,8 @@ try {
             $csv = Join-Path $part.FullName 'Patrick-Test16-PresentMon.csv'
             if (!(Test-Path $csv)) { continue }
             $dest = Join-Path $Run ("Analysis-" + [guid]::NewGuid().ToString('N'))
-            & "$repo\Collect-Patrick-Test16Results.ps1" -RuntimeRoot $runtime -PresentMonCsv $csv -SceneOutput $dest -ReleaseUserDataRoot "$Run\UserData"
+            if ($PatrickReport17) { Write-Host "Report    Scoring $($part.Name)..." }
+            & "$repo\Collect-Patrick-Test16Results.ps1" -RuntimeRoot $runtime -PresentMonCsv $csv -SceneOutput $dest -ReleaseUserDataRoot "$Run\UserData" -ReportCache $PatrickReport17
             $segment = Join-Path $Output $part.Name
             [void][IO.Directory]::CreateDirectory($segment)
             Get-ChildItem $dest -File | Where-Object {
@@ -71,19 +80,29 @@ try {
             } | Copy-Item -Destination $segment
         }
     }
+    if ($PatrickReport17) {
+        Write-PatrickStage17 $PatrickReport17 'Capture segments'
+        $PatrickReport17.LogLines.Clear()
+        Write-Host 'Report    Analyzing GPU timings and workloads...'
+    }
     $metadata = Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-    if ($metadata.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14','15','16') {
+    if ($metadata.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14','15','16','17') {
         & "$PSScriptRoot\..\test3\Analyze.ps1" -Output $Output
     } elseif ($metadata.Generation -eq '2') {
         & "$PSScriptRoot\..\test2\Analyze.ps1" -Output $Output
     }
-    if ($metadata.Generation -in '4','5','6','7','8','9','10','11','12','13','14','15','16') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
-    if ($metadata.Generation -in '8','9','10','11','12','13','14','15','16') {
+    if ($PatrickReport17) { Write-PatrickStage17 $PatrickReport17 'GPU and workload' }
+    if ($metadata.Generation -in '4','5','6','7','8','9','10','11','12','13','14','15','16','17') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
+    if ($metadata.Generation -in '8','9','10','11','12','13','14','15','16','17') {
         & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $Output
         & "$PSScriptRoot\..\test8\Analyze.ps1" -Output $Output -Session $session
-        if ($metadata.Generation -in '9','10','11','12','13','14','15','16') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
+        if ($metadata.Generation -in '9','10','11','12','13','14','15','16','17') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
     }
-    if ($metadata.Generation -in '13','14','15','16') {
+    if ($PatrickReport17) {
+        Write-PatrickStage17 $PatrickReport17 'Timeline and memory'
+        Write-Host 'Report    Matching frames to assets and compute passes...'
+    }
+    if ($metadata.Generation -in '13','14','15','16','17') {
         & "$PSScriptRoot\..\test$($metadata.Generation)\Analyze.ps1" -Output $Output
     }
     if ($metadata.Generation -eq '12') {
@@ -96,6 +115,7 @@ try {
         & "$PSScriptRoot\..\test10\Analyze.ps1" -Output $Output
     }
     if ($metadata.Generation -eq '7') { & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $Output }
+    if ($PatrickReport17) { Write-PatrickStage17 $PatrickReport17 'Detailed analysis' }
     $summaries = @(Get-ChildItem $Output -Recurse -Filter scene-summary.csv)
     if (!$summaries.Count) { Add-Content $status 'INCOMPLETE: no scored segments' }
     else { Add-Content $status 'Review each segment duration. Opening means first 480 seconds, including initial loading.' }
@@ -105,22 +125,33 @@ try {
 } finally {
     if (Test-Path "$Output\active-profile.txt") {
         $flags=Get-Content "$Output\active-profile.txt"
-        if ($flags -match '^Generation=1[23456]$' -and $flags -contains 'Rgp=True') {
-            try { & "$PSScriptRoot\..\test12\CollectTrace.ps1" -Session $session -Output $Output -Generation $(if ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } elseif ($flags -contains 'Generation=13') { 13 } else { 12 }) }
+        if ($flags -match '^Generation=1[234567]$' -and $flags -contains 'Rgp=True') {
+            try { & "$PSScriptRoot\..\test12\CollectTrace.ps1" -Session $session -Output $Output -Generation $(if ($flags -contains 'Generation=17') { 17 } elseif ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } elseif ($flags -contains 'Generation=13') { 13 } else { 12 }) }
             catch { Add-Content $status "AMD capture warning. $($_.Exception.Message)" }
         }
+    }
+    if ($PatrickReport17) {
+        try {
+            & "$repo\dev\test17\Compare-Route.ps1" -Output $Output
+            Write-PatrickStage17 $PatrickReport17 'Trace and comparison'
+        } catch { Add-Content $status "Comparison unavailable. $($_.Exception.Message)" }
     }
     # Publish one complete archive, including both raw counters and segments.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $partial = "$Output.$([guid]::NewGuid().ToString('N')).partial"
     try {
-        [IO.Compression.ZipFile]::CreateFromDirectory($Output,$partial)
-        $archive = [IO.Compression.ZipFile]::OpenRead($partial)
-        try {
-            if ($archive.Entries.Count -ne @(Get-ChildItem $Output -File -Recurse -Force).Count) { throw 'Report archive incomplete' }
-        } finally { $archive.Dispose() }
+        if ($PatrickReport17) {
+            Write-Host 'Report    Compressing and checking files...'
+            Compress-PatrickReport17 -Output $Output -Partial $partial
+        } else {
+            [IO.Compression.ZipFile]::CreateFromDirectory($Output,$partial)
+            $archive = [IO.Compression.ZipFile]::OpenRead($partial)
+            try {
+                if ($archive.Entries.Count -ne @(Get-ChildItem $Output -File -Recurse -Force).Count) { throw 'Report archive incomplete' }
+            } finally { $archive.Dispose() }
+        }
         [IO.File]::Move($partial,"$Output.zip")
-        if ($flags -match '^Generation=1[3456]$') {
+        if ($flags -match '^Generation=1[34567]$') {
             Set-Content -LiteralPath (Join-Path $session 'report-complete.txt') -Value 'Published' -Encoding ASCII -ErrorAction Continue
         }
     } finally {
@@ -128,10 +159,19 @@ try {
     }
     Write-Host "Upload the finished ZIP at $Output.zip"
     if (Test-Path $status) { Get-Content $status | Write-Host }
-    $gen = if ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } else { 13 }
-    if ($flags -match '^Generation=1[3456]$' -and (Test-Path "$Output\test$gen-summary.csv")) {
-        if ($gen -eq 16 -and (Test-Path "$Output\test16-assets.csv")) {
-            $assets=Import-Csv "$Output\test16-assets.csv" | Select-Object -First 1
+    $gen = if ($flags -contains 'Generation=17') { 17 } elseif ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } else { 13 }
+    if ($gen -eq 17 -and (Test-Path "$Output\test17-topology.csv")) {
+        foreach ($sample in (Import-Csv "$Output\test17-topology.csv" | Where-Object Segment -like 'Manual*')) {
+            if ($sample.LiveReusePct -ne '') {
+                Write-Host "Triangle reuse    $($sample.LiveMatches) of $($sample.LiveBlocks) sampled live blocks    $($sample.LiveReusePct)%"
+            } elseif ([long]$sample.DirectDraws -gt 0 -and $flags -contains 'TopologyRequested=True') {
+                Write-Host 'Triangle reuse active. Option 10 repeats Clean with just this feature disabled.'
+            }
+        }
+    }
+    if ($flags -match '^Generation=1[34567]$' -and (Test-Path "$Output\test$gen-summary.csv")) {
+        if ($gen -in 16,17 -and (Test-Path "$Output\test$gen-assets.csv")) {
+            $assets=Import-Csv "$Output\test$gen-assets.csv" | Select-Object -First 1
             Write-Host "Compact pipelines $($assets.CompactPipelines)    Pruned writes $($assets.StorePipelines)    Standard shaders $($assets.StandardReady)    Indexed shaders $($assets.IndexedReady)"
             if ($assets.Mode -eq 'Clean' -and $assets.LayoutsEnabled -eq 'True' -and [long]$assets.AcceptedPipelines -gt 0) {
                 Write-Host 'Optional comparison available. Use 8 for the same drive with generated assets disabled.'
@@ -140,8 +180,8 @@ try {
         foreach ($row in (Import-Csv "$Output\test$gen-summary.csv")) {
             Write-Host "$($row.Mode) $($row.Segment)    $($row.AverageFPS) FPS    Mean $($row.MeanFrameMs) ms    P99 $($row.P99ms) ms    Peak $($row.PeakFrameMs) ms"
             Write-Host "At least 80 ms = $($row.AtLeast80ms)    At least 100 ms = $($row.AtLeast100ms)    $($row.Status)"
-            if ($gen -eq 16 -and (Test-Path "$Output\test16-deadlines.csv")) {
-                $budget=Import-Csv "$Output\test16-deadlines.csv" | Where-Object { $_.Segment -eq $row.Segment -and $_.TargetFPS -eq '60' } | Select-Object -First 1
+            if ($gen -in 16,17 -and (Test-Path "$Output\test$gen-deadlines.csv")) {
+                $budget=Import-Csv "$Output\test$gen-deadlines.csv" | Where-Object { $_.Segment -eq $row.Segment -and $_.TargetFPS -eq '60' } | Select-Object -First 1
                 if ($budget) {
                     $tail=[math]::Round([double]$budget.P999Ms,3)
                     Write-Host "60 FPS budget (16.67 ms)    P99.9 $tail ms    Late $($budget.Missed)/$($budget.Intervals)    Clean timing eligible $($budget.CleanTimingEligible)"

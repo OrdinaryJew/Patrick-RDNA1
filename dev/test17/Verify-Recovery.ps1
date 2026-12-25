@@ -1,0 +1,85 @@
+# Exercise the menu action against synthetic runs without touching a real Desktop or runtime.
+$ErrorActionPreference = 'Stop'
+$original = $env:LOCALAPPDATA
+$root = Join-Path $env:TEMP ('Patrick Recovery ' + [guid]::NewGuid().ToString('N'))
+$destination = Join-Path $root 'Desktop'
+$runs = Join-Path $root 'Patrick\Prerelease-1.0.2\Test17\Runs'
+$recover = Join-Path $PSScriptRoot 'Recover.ps1'
+try {
+    $env:LOCALAPPDATA = $root
+    [void][IO.Directory]::CreateDirectory($destination)
+    $older,$interrupted,$published,$moved,$wrong,$empty = @(1..6 | ForEach-Object { "20261224-03000$_-123-aaaaaa" })
+    foreach ($stamp in $older,$interrupted,$published,$moved,$wrong,$empty) {
+        $run = Join-Path $runs $stamp
+        [void][IO.Directory]::CreateDirectory("$run\Runtime\logs")
+        [void][IO.Directory]::CreateDirectory("$run\Capture")
+        @('Generation=17','Trial=PatrickUnified','ProfileGpu=False','Rgp=False') | Set-Content "$run\Runtime\active-profile.txt"
+        if ($stamp -ne $empty) { @('utc_ms,frame_us','12,123','13,') | Set-Content "$run\Runtime\logs\native.csv" }
+    }
+    @('Generation=12','Trial=PatrickUnified') | Set-Content "$runs\$wrong\Runtime\active-profile.txt"
+    Set-Content "$runs\$moved\Capture\report-complete.txt" 'Published'
+    $existing = "$destination\Patrick 1.0.2 T17 - PatrickUnified - Driving - Clean - $published.zip"
+    Set-Content $existing 'keep'
+    $run = Join-Path $runs $interrupted
+    $session = Join-Path $run 'Capture'
+    [void][IO.Directory]::CreateDirectory("$run\UserData")
+    Set-Content "$run\UserData\save.bin" 'keep'
+    Set-Content "$session\unrelated.csv" 'keep'
+    Set-Content "$run\Runtime\logs\other.log" 'keep'
+    Set-Content "$run\Runtime\patrick-assets16.csv" 'mesh,pixel,variant,kind,status'
+    Set-Content "$run\Runtime\logs\native.assets.csv" 'mesh,pixel,variant,kind,status'
+    Set-Content "$run\Runtime\logs\shader.bin" 'keep'
+    @('QPC,Frequency,UTC','1000,1000,2026-12-24T03:00:00Z') | Set-Content "$session\opening-anchor.csv"
+    @('Event,Scene,StartQPC,Frequency,Seconds,StartUTC',
+        'Start,Manual01,1000,1000,180,2026-12-24T03:00:00Z',
+        'Cancel,Manual01,1000,1000,180,2026-12-24T03:00:00Z',
+        'Start,Manual02,2000,1000,180,2026-12-24T03:00:01Z') | Set-Content "$session\markers.csv"
+    @('Application,ProcessID,SwapChainAddress,TimeInQPC,MsBetweenPresents',
+        'vodka.exe,12,A,1000,100','vodka.exe,12,A,2000,100','vodka.exe,12,A,4000,100',
+        'vodka.exe,12,B,999999,100','other.exe,13,A,888888,100','vodka.exe,12,A,') | Set-Content "$session\continuous.csv"
+    $hash = (Get-FileHash "$session\continuous.csv").Hash
+
+    # A busy file must not be skipped or published as a successful recovery.
+    $busy = [IO.File]::Open("$run\Runtime\logs\native.csv",[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+    $blocked = $false
+    try { & $recover -Desktop $destination } catch { $blocked = $true } finally { $busy.Dispose() }
+    if (!$blocked -or (Test-Path "$session\recovery-saved.txt") -or @(Get-ChildItem $destination -Force).Count -ne 1) {
+        throw 'Locked recording published or left a partial file.'
+    }
+    & $recover -Desktop $destination
+    $path = "$destination\Patrick 1.0.2 T17 - RECOVERED INCOMPLETE - Clean - $interrupted.zip"
+    if (!(Test-Path $path) -or @(Get-ChildItem $destination -File).Count -ne 2) { throw 'Wrong recovery selection.' }
+    $zip = [IO.Compression.ZipFile]::OpenRead($path)
+    try {
+        $names = @($zip.Entries | Select-Object -ExpandProperty FullName)
+        if ($names.Count -ne 8 -or $names -notcontains 'native.assets.csv' -or
+            $names -notcontains 'patrick-assets16.csv' -or $names -contains 'shader.bin' -or $names -notcontains 'native.csv' -or $names -notcontains 'continuous.csv' -or
+            $names -match 'other\.log|unrelated|save\.bin|summary') { throw 'Recovery copied unrelated files or scored partial data.' }
+        $reader = [IO.StreamReader]::new($zip.GetEntry('status.txt').Open())
+        try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+        if ($text -notmatch 'INCOMPLETE' -or $text -notmatch 'exit unconfirmed' -or $text -notmatch 'session span 3 s' -or
+            $text -notmatch 'Manual01 cancelled' -or $text -notmatch 'Manual02 start only. Observed span 2 s') {
+            throw "Incorrect interruption status. $text"
+        }
+    } finally { $zip.Dispose() }
+    if ((Get-FileHash "$session\continuous.csv").Hash -ne $hash -or (Get-Content $existing) -ne 'keep') {
+        throw 'Recovery changed source data or an existing report.'
+    }
+    Remove-Item -LiteralPath $path
+    & $recover -Desktop $destination
+    & $recover -Desktop $destination
+    if ((Test-Path $path) -or !(Test-Path "$destination\*RECOVERED*$older.zip") -or @(Get-ChildItem $destination -File).Count -ne 2) {
+        throw 'Moved or published runs must be skipped. Native-only data should be recoverable.'
+    }
+    @('Generation=17','Trial=PatrickUnified','ProfileGpu=True','Rgp=True') | Set-Content "$runs\$empty\Runtime\active-profile.txt"
+    Set-Content "$runs\$empty\Capture\Patrick.rgp" 'fixture'
+    & $recover -Desktop $destination
+    $zip = [IO.Compression.ZipFile]::OpenRead("$destination\Patrick 1.0.2 T17 - RECOVERED INCOMPLETE - AMD Profile - $empty.zip")
+    try {
+        if (!$zip.GetEntry('Patrick T17 - AMD Profile.rgp')) { throw 'Interrupted AMD trace missing.' }
+    } finally { $zip.Dispose() }
+    Write-Host 'Test 17 interrupted recording recovery passed.'
+} finally {
+    $env:LOCALAPPDATA = $original
+    if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+}

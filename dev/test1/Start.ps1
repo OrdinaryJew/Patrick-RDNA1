@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [switch]$Test17,
     [switch]$Test16,
     [switch]$Test15,
     [switch]$Test14,
@@ -17,7 +18,7 @@ param(
     [switch]$CoarseGpu,
     [switch]$Preload,
     [switch]$PreloadAll,
-    [ValidateRange(1,16)][int]$AllGeneration=1,
+    [ValidateRange(1,17)][int]$AllGeneration=1,
     [switch]$BrowserFallback,
     [string]$CandidateZip
 )
@@ -47,6 +48,7 @@ if ($PreloadAll) {
         14 { @('PatrickUnified') }
         15 { @('PatrickUnified') }
         16 { @('PatrickUnified') }
+        17 { @('PatrickUnified') }
     }
     $index = 0
     try {
@@ -54,7 +56,7 @@ if ($PreloadAll) {
             $index++
             Write-Host "Test $AllGeneration | Profile $index of $($trials.Count) | $name" -ForegroundColor Cyan
             if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Status "$name ($index of $($trials.Count))" -PercentComplete (100*($index-1)/$trials.Count) }
-            & "$PSScriptRoot\Start.ps1" -Test16:($AllGeneration -eq 16) -Test15:($AllGeneration -eq 15) -Test14:($AllGeneration -eq 14) -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
+            & "$PSScriptRoot\Start.ps1" -Test17:($AllGeneration -eq 17) -Test16:($AllGeneration -eq 16) -Test15:($AllGeneration -eq 15) -Test14:($AllGeneration -eq 14) -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
         }
         Write-Host "Finished all $index profile scans." -ForegroundColor Green
     } finally { if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Completed } }
@@ -62,8 +64,8 @@ if ($PreloadAll) {
 }
 $Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified') | Where-Object { $_ -eq $Trial }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
-$generation = if ($Test16 -and $Trial -eq 'PatrickUnified') { 16 } elseif ($Test15 -and $Trial -eq 'PatrickUnified') { 15 } elseif ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
-if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 16.' }
+$generation = if ($Test17 -and $Trial -eq 'PatrickUnified') { 17 } elseif ($Test16 -and $Trial -eq 'PatrickUnified') { 16 } elseif ($Test15 -and $Trial -eq 'PatrickUnified') { 15 } elseif ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
+if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 17.' }
 $diagnostic = $generation -eq 3 -and $ProfileGpu
 $manifest = if ($diagnostic) { 'profile.json' } else { 'build.json' }
 $pin = Get-Content "$repo\dev\test$generation\$manifest" -Raw | ConvertFrom-Json
@@ -86,7 +88,8 @@ $session = Join-Path $run 'Capture'
 if ($generation -ge 12) {
     $mode = if ($RgpCli) { 'AMD Profile' } elseif ($ProfileGpu) { 'Diagnostic' } else { 'Clean' }
     $reportName = "$reportScene - $mode"
-    if ($generation -eq 16 -and $env:PATRICK_ASSET16_DISABLE -eq '1') { $reportName += ' - Layouts Off' }
+    if ($generation -ge 16 -and $env:PATRICK_ASSET16_DISABLE -eq '1') { $reportName += ' - Layouts Off' }
+    elseif ($generation -eq 17 -and $env:PATRICK_TOPOLOGY17 -eq '0') { $reportName += ' - Topology Off' }
 } else { $reportName=$reportScene }
 # Only drives write a Desktop report. Preload needs the game and local cache only.
 if (!$Preload) {
@@ -115,9 +118,9 @@ try {
         $generationRoot=$cache
         $cache=if ($Preload) { New-PatrickGeneration $generationRoot } else { Get-PatrickGeneration $generationRoot }
         if (!$cache) { throw "Prepare shaders for $Trial first using the shader preparation menu." }
-        if ($generation -eq 16) {
+        if ($generation -ge 16) {
             . "$repo\dev\test16\Assets.ps1"
-            if ($Preload) { Copy-PatrickPairs16 $generationRoot $cache }
+            if ($Preload) { Copy-PatrickPairs16 $generationRoot $cache $generation }
         }
     }
     $launch = @{
@@ -135,7 +138,7 @@ try {
         }
         & "$repo\Run-Patrick-Test16.ps1" @launch -PrepareShaders
         if ($generation -ge 8) { Set-PatrickGeneration $generationRoot $cache }
-        if ($generation -eq 16) { Show-PatrickAssets16 $cache }
+        if ($generation -ge 16) { Show-PatrickAssets16 $cache }
         Write-Host 'Preload finished. Review any warnings before playing.'
         return
     }
@@ -155,7 +158,7 @@ try {
         Assert-PlainPath $pre
         if (Test-Path -LiteralPath $pre) { Copy-Item -LiteralPath $pre -Destination $runtime }
         else { Write-Warning 'No full preload record found for this profile.' }
-        if ($generation -eq 16) {
+        if ($generation -ge 16) {
             $audit=Join-Path $cache 'patrick-assets16.csv'
             Assert-PlainPath $audit
             if (Test-Path -LiteralPath $audit -PathType Leaf) { Copy-Item -LiteralPath $audit -Destination $runtime }
@@ -171,7 +174,7 @@ try {
     }
     $seconds = if ($generation -ge 10) { '180' } else { '300' }
     if ($generation -ge 10) {
-        $note += @('Scheduler=Patrick Pipeline',$(if ($generation -eq 16) { "RouteKeys=309" } elseif ($generation -ge 15) { "RouteKeys=305" } elseif ($generation -ge 14) { "RouteKeys=303" } elseif ($generation -ge 12) { "RouteKeys=299" } else { "RouteKeys=292" }),'TargetFrameMs=60','ManualSeconds=180',"CacheGeneration=$(Split-Path $cache -Leaf)")
+        $note += @('Scheduler=Patrick Pipeline',$(if ($generation -eq 17) { "RouteKeys=319" } elseif ($generation -eq 16) { "RouteKeys=309" } elseif ($generation -ge 15) { "RouteKeys=305" } elseif ($generation -ge 14) { "RouteKeys=303" } elseif ($generation -ge 12) { "RouteKeys=299" } else { "RouteKeys=292" }),'TargetFrameMs=60','ManualSeconds=180',"CacheGeneration=$(Split-Path $cache -Leaf)")
     }
     if ($generation -eq 9) {
         $note += @('Scheduler=Patrick Pipeline','RouteKeys=58',"CacheGeneration=$(Split-Path $cache -Leaf)")
@@ -187,18 +190,29 @@ try {
         $note += @("TraceTriggerFrame=$(if ($RgpCli) { $RgpFrame } else { 0 })",'MeshKernel=Quad128','ComputeExtra=8bbc,915e,2dc3,940c')
     }
     if ($generation -ge 15) {
-        $note += @('HybridEnterMiB=1024','HybridExitMiB=1280','HybridFreeFloorMiB=8192','HybridLargeCapMiB=128',$(if ($generation -eq 16) { 'RamShaderLimitMiB=64' } else { 'RamShaderLimitMiB=512' }),'MeshSurvey=BindingsAndArgumentLocations','SystemMemoryFloorMiB=6144')
+        $note += @('HybridEnterMiB=1024','HybridExitMiB=1280','HybridFreeFloorMiB=8192','HybridLargeCapMiB=128',$(if ($generation -ge 16) { 'RamShaderLimitMiB=64' } else { 'RamShaderLimitMiB=512' }),'MeshSurvey=BindingsAndArgumentLocations','SystemMemoryFloorMiB=6144')
     }
-    if ($generation -eq 16) {
+    if ($generation -ge 16) {
         $assetPath=Join-Path $cache 'PatrickLayouts16'
         Assert-PlainPath $assetPath
         $available=Test-Path -LiteralPath $assetPath -PathType Container
         $requested=$env:PATRICK_ASSET16_DISABLE -ne '1'
         $generated=@(if ($available) { Get-PlainFiles $assetPath })
+        if ($generation -eq 17) {
+            $available = $available -and $generated.Count -gt 0
+            if ($requested -and !$available -and $env:PATRICK_TOPOLOGY17 -eq '0') {
+                throw 'Prepare shaders with option 1 before comparing triangle reuse.'
+            }
+        }
         $note += @("LayoutsRequested=$requested","LayoutsAvailable=$available",
             "LayoutsEnabled=$($requested -and $available)","LayoutFiles=$($generated.Count)",
             "LayoutBytes=$([long]($generated | Measure-Object Length -Sum).Sum)","GroupedPrepRequested=$($env:PATRICK_MESH16 -ne '0')")
         $note += @('RenderedTargetFPS=60' ,'FrameGeneration=Off','DeadlineCapture=PresentIntervals')
+    }
+    if ($generation -eq 17) {
+        $note += @('ComputeVersion=17','PackedReaderVersion=17','BuiltInPairs=4125',
+            "TopologyRequested=$($requested -and $available -and $env:PATRICK_TOPOLOGY17 -ne '0')",
+            'TopologyLimitGroups=48','TopologySampleUnit=FourFaces')
     }
     $note | Set-Content "$runtime\active-profile.txt"
     $arguments = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $repo + '\Mark-Patrick-Test16.ps1"'),
@@ -262,8 +276,8 @@ try {
                 try { & "$repo\dev\test4\History.ps1" -Runtime $runtime -Cache $cache }
                 catch { Write-Warning "Shader history unavailable. $_" }
             }
-            if ($generation -eq 16 -and $ProfileGpu) {
-                try { Save-PatrickPairs16 $generationRoot "$runtime\logs\native.assets.csv" }
+            if ($generation -ge 16 -and $ProfileGpu) {
+                try { Save-PatrickPairs16 $generationRoot "$runtime\logs\native.assets.csv" $generation }
                 catch { Write-Warning "New pair history unavailable. $_" }
             }
             & "$PSScriptRoot\Report.ps1" -Run $run -Output $output

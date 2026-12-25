@@ -3,18 +3,19 @@ param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 $status=Join-Path $Output 'status.txt'
 $meta=Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -ne '16') { throw 'Expected Test 16 metadata.' }
+if ($meta.Generation -notin '16','17') { throw 'Expected Test 16 or 17 metadata.' }
+$generation=[int]$meta.Generation
 # PresentMon remains useful even after an interrupted native log.
 & "$PSScriptRoot\PeakFrames.ps1" -Output $Output
 & "$PSScriptRoot\Survey.ps1" -Output $Output
 & "$PSScriptRoot\PairCosts.ps1" -Output $Output
-& "$PSScriptRoot\Route.ps1" -Output $Output
+if ($generation -eq 16) { & "$PSScriptRoot\Route.ps1" -Output $Output }
 & "$PSScriptRoot\Memory.ps1" -Output $Output
 # Cross-check the raw counter reconstruction against the scene report.
 # Incomplete intervals never qualify even if every observed value was fast.
-if (Test-Path "$Output\test16-summary.csv") {
+if (Test-Path "$Output\test$generation-summary.csv") {
     $raw=@(if (Test-Path "$Output\test16-peaks.csv") { Import-Csv "$Output\test16-peaks.csv" })
-    $results=@(Import-Csv "$Output\test16-summary.csv")
+    $results=@(Import-Csv "$Output\test$generation-summary.csv")
     foreach ($s in $results) {
         $row=@($raw | Where-Object Segment -eq $s.Segment)
         if ($row.Count -ne 1 -or $row[0].Complete -ne 'True' -or
@@ -26,7 +27,7 @@ if (Test-Path "$Output\test16-summary.csv") {
             $s.Status='Review peak coverage'
         }
     }
-    if ($results.Count) { $results | Export-Csv "$Output\test16-summary.csv" -NoTypeInformation }
+    if ($results.Count) { $results | Export-Csv "$Output\test$generation-summary.csv" -NoTypeInformation }
 }
 $fields=@(
     'mesh_pair128_direct_draws','mesh_pair128_indirect_draws','mesh_pair128_narrow_draws',
@@ -62,7 +63,7 @@ $fields=@(
     'flags_placed_texture','flags_srv_buffer','flags_srv_mip','flags_srv_array',
     'flags_srv_other','flags_wrong_type','flags_copy_absent','flags_extent_invalid'
 )
-$fields += @(& "$PSScriptRoot\Counters.ps1")
+$fields += @(& "$PSScriptRoot\Counters.ps1" -Generation $generation)
 & "$PSScriptRoot\..\test12\Analyze.ps1" -Output $Output -ExtraCounters $fields
 if (!(Test-Path "$Output\probe-totals.csv")) { return }
 $last=Import-Csv "$Output\probe-totals.csv" | Select-Object -Last 1
@@ -70,14 +71,14 @@ $missing=@(foreach ($key in ($fields + @('render_tile_ready','render_tile_fallba
     if ($last.($key+'_total') -notmatch '^\d+$') { $key }
 })
 if ($missing.Count) {
-    Add-Content $status "Incomplete Test 16 counters. Missing $($missing -join ', ')"
+    Add-Content $status "Incomplete Test $generation counters. Missing $($missing -join ', ')"
     return
 }
 & "$PSScriptRoot\Impact.ps1" -Output $Output
 if ([long]$last.render_tile_fallback_total -gt 0) { Add-Content $status 'Lighting tile failed to compile. Previous resolve requested.' }
 elseif (![long]$last.render_tile_ready_total) { Add-Content $status 'No lighting tile initialization recorded.' }
-if (!(Test-Path "$Output\test16-budget.csv")) { return }
-$rows=foreach ($segment in (Import-Csv "$Output\test16-budget.csv")) {
+if (!(Test-Path "$Output\test$generation-budget.csv")) { return }
+$rows=foreach ($segment in (Import-Csv "$Output\test$generation-budget.csv")) {
     $r=[ordered]@{Segment=$segment.Segment; Mode=$meta.CaptureMode; Scene=$meta.Scene
         Complete=$segment.Complete; NativeWindows=$segment.NativeWindows
         TilePipelineCreated=$last.render_tile_ready_total; TilePipelineFallback=$last.render_tile_fallback_total

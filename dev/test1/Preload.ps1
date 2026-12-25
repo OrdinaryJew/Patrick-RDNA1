@@ -87,7 +87,7 @@ function Invoke-ShaderWarmup {
         $proc.Dispose()
     }
     $lines = @(Get-Content -LiteralPath $stdout,$stderr | Where-Object {
-        $_ -match '^(prepared\s+|skipped\s+|pipelines\s+|Patrick local|Patrick assets16|Patrick variants|Patrick coverage|timing\s+|Shader preparation:|canaries\s+)'
+        $_ -match '^(prepared\s+|skipped\s+|pipelines\s+|Patrick local|Patrick assets16|Patrick compute17|Patrick render17|Patrick variants|Patrick coverage|timing\s+|Shader preparation:|canaries\s+)'
     })
     @("Trial=$Name","FinishedUTC=$([DateTime]::UtcNow.ToString('o'))","ExitCode=$code") + $lines | Set-Content -LiteralPath $record
     if ($Name -in 'Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender') {
@@ -97,7 +97,11 @@ function Invoke-ShaderWarmup {
             Get-Content -LiteralPath $seed | Where-Object { $_ -match '^Seed(Inputs|Local|Unique)=\d+$' } | Add-Content -LiteralPath $record
         }
     }
-    $lines | ForEach-Object { Write-Host $_ }
+    $lines | Where-Object { $_ -notmatch '^Patrick compute17 ' } | ForEach-Object {
+        Write-Host ($_ -replace '^Patrick assets16 ', 'Patrick Assets ' -replace '^Patrick render17 ', 'Patrick Render ')
+    }
+    $compute=@($lines | Where-Object { $_ -match '^Patrick compute17 ' })
+    if ($compute.Count) { Write-Host "Patrick Compute    $($compute.Count) compilation reports saved" }
     if ($code -ne 0) {
         Get-Content -LiteralPath $stderr -Tail 10 | Out-Host
         throw "Shader preparation exited with code $code. Check $stdout and $stderr"

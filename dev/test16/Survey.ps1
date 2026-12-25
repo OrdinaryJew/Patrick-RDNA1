@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 $meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -ne '16' -or $meta.ProfileGpu -ne 'True') { return }
+if ($meta.Generation -notin '16','17' -or $meta.ProfileGpu -ne 'True') { return }
 $status=Join-Path $Output 'status.txt'
 $manual=@(Get-ChildItem -LiteralPath $Output -Directory | Where-Object { $_.Name -match '^Manual\d+-\d+$' })
 if (!$manual.Count) { return }
@@ -82,40 +82,44 @@ foreach ($part in $manual) {
 # Read the fixed native phase format once. Retain only selected shader
 # labels but include inactive windows in the frame-weighted denominator.
 if (!(Test-Path "$Output\native.csv") -or !(Test-Path "$Output\native.phases.csv")) { return }
-$first=Import-Csv "$Output\native.csv" | Select-Object -First 1
-if ($first.utc_ms -notmatch '^\d+$' -or $first.elapsed_us -notmatch '^\d+$') { return }
-$origin=[double]$first.utc_ms-[double]$first.elapsed_us/1000.0
-$intervals=[Collections.Generic.List[object]]::new()
-$phasePattern='^"?compute ([a-f0-9]{16}) (direct (\d+)x(\d+)x(\d+)|indirect max(\d+))( \(compute queue\))?"?,(\d+(?:\.\d+)?),(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$'
-$current=$null
-foreach ($line in [IO.File]::ReadLines("$Output\native.phases.csv")) {
-    if ($line -notmatch '^(\d{1,18}),(\d{1,10}),') { continue }
-    $stamp=[long]$Matches[1]
-    $n=[long]$Matches[2]
-    $skip=$Matches[0].Length
-    if (!$current -or $current.Stamp -ne $stamp) {
-        $begin=if ($current) { $current.End }
-        $current=[pscustomobject]@{ Stamp=$stamp; Start=$begin; End=$origin+$stamp/1000.0; Frames=$n; Samples=@{}; Valid=$true }
-        $intervals.Add($current)
-    }
-    if ($current.Frames -ne $n) { $current.Valid=$false }
-    $name=$line.IndexOf('compute ',$skip,[StringComparison]::Ordinal)
-    if ($name -ne $skip -and $name -ne ($skip+1)) { continue }
-    if ($line.Substring($skip) -notmatch $phasePattern) { continue }
-    $program=$Matches[1].ToLowerInvariant()
-    $queue=if ($Matches[7]) { 'Compute' } else { 'Main' }
-    $key="$queue $program $($Matches[2])"
-    if (!$current.Samples.ContainsKey($key)) {
-        $current.Samples[$key]=[pscustomobject]@{
-            Program=$program; Queue=$queue; Kind=$Matches[2].Split(' ')[0]
-            X=$Matches[3]; Y=$Matches[4]; Z=$Matches[5]; MaxRecords=$Matches[6]
-            Ms=0.0; Spans=0.0; Longest=0.0
+if ($meta.Generation -eq '17' -and $PatrickReport17 -and $PatrickReport17.Output -eq $Output -and $null -ne $PatrickReport17.Windows) {
+    $intervals = $PatrickReport17.Windows
+} else {
+    $first=Import-Csv "$Output\native.csv" | Select-Object -First 1
+    if ($first.utc_ms -notmatch '^\d+$' -or $first.elapsed_us -notmatch '^\d+$') { return }
+    $origin=[double]$first.utc_ms-[double]$first.elapsed_us/1000.0
+    $intervals=[Collections.Generic.List[object]]::new()
+    $phasePattern='^"?compute ([a-f0-9]{16}) (direct (\d+)x(\d+)x(\d+)|indirect max(\d+))( \(compute queue\))?"?,(\d+(?:\.\d+)?),(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$'
+    $current=$null
+    foreach ($line in [IO.File]::ReadLines("$Output\native.phases.csv")) {
+        if ($line -notmatch '^(\d{1,18}),(\d{1,10}),') { continue }
+        $stamp=[long]$Matches[1]
+        $n=[long]$Matches[2]
+        $skip=$Matches[0].Length
+        if (!$current -or $current.Stamp -ne $stamp) {
+            $begin=if ($current) { $current.End }
+            $current=[pscustomobject]@{ Stamp=$stamp; Start=$begin; End=$origin+$stamp/1000.0; Frames=$n; Samples=@{}; Valid=$true }
+            $intervals.Add($current)
         }
+        if ($current.Frames -ne $n) { $current.Valid=$false }
+        $name=$line.IndexOf('compute ',$skip,[StringComparison]::Ordinal)
+        if ($name -ne $skip -and $name -ne ($skip+1)) { continue }
+        if ($line.Substring($skip) -notmatch $phasePattern) { continue }
+        $program=$Matches[1].ToLowerInvariant()
+        $queue=if ($Matches[7]) { 'Compute' } else { 'Main' }
+        $key="$queue $program $($Matches[2])"
+        if (!$current.Samples.ContainsKey($key)) {
+            $current.Samples[$key]=[pscustomobject]@{
+                Program=$program; Queue=$queue; Kind=$Matches[2].Split(' ')[0]
+                X=$Matches[3]; Y=$Matches[4]; Z=$Matches[5]; MaxRecords=$Matches[6]
+                Ms=0.0; Spans=0.0; Longest=0.0
+            }
+        }
+        $v=$current.Samples[$key]
+        $v.Ms+=[double]$Matches[8]
+        $v.Spans+=[double]$Matches[9]
+        $v.Longest=[math]::Max($v.Longest,[double]$Matches[10])
     }
-    $v=$current.Samples[$key]
-    $v.Ms+=[double]$Matches[8]
-    $v.Spans+=[double]$Matches[9]
-    $v.Longest=[math]::Max($v.Longest,[double]$Matches[10])
 }
 
 foreach ($part in $manual) {
@@ -173,4 +177,7 @@ foreach ($part in $manual) {
     }
     $rows | Sort-Object MeanMs -Descending |
         Export-Csv -LiteralPath "$dir\compute-shapes.csv" -NoTypeInformation -Encoding UTF8
+    if ($meta.Generation -eq '17') {
+        Add-Content $status "$($part.Name) compute-shapes.csv counts timed dispatch shapes. Program totals in compute-sensitivity.csv include setup labels, so spans can exceed dispatch counts."
+    }
 }

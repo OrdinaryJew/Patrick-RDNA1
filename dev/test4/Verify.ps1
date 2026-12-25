@@ -1,5 +1,5 @@
 # Synthetic containers and reports only. Run with Windows PowerShell 5.1.
-param([ValidateSet(4,5,6,7,8,9,10,11,12,13,14,15,16)][int]$Generation=4)
+param([ValidateSet(4,5,6,7,8,9,10,11,12,13,14,15,16,17)][int]$Generation=4)
 $ErrorActionPreference = 'Stop'
 $dir = "$PSScriptRoot\..\test$Generation"
 $profiles = if ($Generation -ge 10) { @('PatrickUnified') } elseif ($Generation -eq 9) { 'PatrickFlow','PatrickTile','PatrickBoost' } elseif ($Generation -eq 8) { 'PatrickCore','PatrickLean','PatrickTune' } elseif ($Generation -eq 7) { 'NativeControl','PatrickMesh','PatrickRender' } elseif ($Generation -eq 6) { 'Continuity','Geometry','Performance' } elseif ($Generation -ge 5) { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
@@ -32,8 +32,8 @@ public static class OfflineFixture {
         string profiles = Environment.GetEnvironmentVariable("LARP_SHADER_PROFILES") ?? "";
         string versionPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"VERSION.txt");
         string version = File.Exists(versionPath) ? File.ReadAllText(versionPath).Trim() : "";
-        bool t14 = version=="patrick-1.0.2-test14" || version=="patrick-1.0.2-test15" || version=="patrick-1.0.2-test16";
-        if(version=="patrick-1.0.2-test16") {
+        bool t14 = version=="patrick-1.0.2-test14" || version=="patrick-1.0.2-test15" || version=="patrick-1.0.2-test16" || version=="patrick-1.0.2-test17";
+        if(version=="patrick-1.0.2-test16" || version=="patrick-1.0.2-test17") {
             string assets=Environment.GetEnvironmentVariable("PATRICK_ASSET_CACHE");
             if (!Directory.Exists(assets) || Path.GetFileName(assets)!="PatrickLayouts16") return 16;
             // Windows TEMP can use either an 8.3 alias or the full profile path.
@@ -44,6 +44,11 @@ public static class OfflineFixture {
                 Path.Combine(parent,"patrick-assets16.csv"),StringComparison.OrdinalIgnoreCase)) return 17;
             if (!File.Exists(pairs) || !String.Equals(Path.GetFullPath(pairs),
                 Path.Combine(parent,"patrick-pairs16.csv"),StringComparison.OrdinalIgnoreCase)) return 18;
+            if (version=="patrick-1.0.2-test17") {
+                File.WriteAllText(Path.Combine(assets,"fixture.bin"),"fixture");
+                Console.WriteLine("Patrick compute17 shader=39f0e9aeb156a61c wave=32 fields=1 dxil_bytes=64");
+                Console.WriteLine("Patrick render17 compact_readers=1 fallback=0 retained_bytes=128");
+            }
             Console.WriteLine("Patrick assets16 candidates=2 created=1 reused=0");
         }
         if (t14 && !profiles.Contains("915ed81ea580a276=balancedsinkremat")) return 15;
@@ -88,15 +93,25 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
     foreach ($name in $profiles) {
         $cache = New-TestCache "0123456789ab-$name" -Generation $Generation
         $args4 = @{RuntimeRoot=$runtime; GameExe="$game\game.exe"; ReleaseUserDataRoot="$root\UserData"; Trial=$name; TestCache=$cache; ProfileGpu=$true}
-        if ($Generation -eq 16) { '0011223344556677,8899aabbccddeeff' | Set-Content "$cache\patrick-pairs16.csv" -Encoding ASCII }
+        if ($Generation -ge 16) { '0011223344556677,8899aabbccddeeff' | Set-Content "$cache\patrick-pairs16.csv" -Encoding ASCII }
         & "$repo\Run-Patrick-Test16.ps1" @args4 -PrepareShaders
         if (!(Test-Path "$cache\patrick-preload.txt")) { throw 'Missing preload record' }
         & "$repo\Run-Patrick-Test16.ps1" @args4
-        if ($Generation -eq 16) {
+        if ($Generation -ge 16) {
             if ((Get-Content "$runtime\audit-setting.txt") -ne "$runtime\logs\native.assets.csv") { throw 'No diagnostic audit path' }
             if ((Get-Content "$runtime\layout-setting.txt") -ne "Cache=$cache\PatrickLayouts16") { throw 'Launch did not receive the preload layout cache' }
             if (!(Select-String -Path "$cache\patrick-preload.txt" -Pattern '^Patrick assets16 candidates=2 created=1 reused=0')) {
                 throw 'Missing layout generation metrics'
+            }
+            if ($Generation -eq 17) {
+                $metrics=Get-Content "$cache\patrick-preload.txt"
+                if (!($metrics -match '^Patrick compute17 shader=39f0') -or !($metrics -match '^Patrick render17 compact_readers=1')) {
+                    throw 'Missing Test 17 preload counters'
+                }
+                Remove-Item -LiteralPath "$cache\PatrickLayouts16\fixture.bin"
+                & "$repo\Run-Patrick-Test16.ps1" @args4
+                if ((Get-Content "$runtime\layout-setting.txt") -ne 'Cache=') { throw 'Empty Test 17 cache was activated' }
+                'fixture' | Set-Content "$cache\PatrickLayouts16\fixture.bin"
             }
             $before=[Environment]::GetEnvironmentVariable('PATRICK_ASSET16_DISABLE','Process')
             try {

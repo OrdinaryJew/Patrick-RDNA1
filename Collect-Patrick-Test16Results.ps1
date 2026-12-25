@@ -4,7 +4,8 @@ param(
     [string]$PresentMonCsv=(Join-Path ([Environment]::GetFolderPath('Desktop')) 'Patrick-Test16-PresentMon.csv'),
     [string]$SceneOutput='',
     [string]$GameplayVideo='',
-    [string]$ReleaseUserDataRoot
+    [string]$ReleaseUserDataRoot,
+    [hashtable]$ReportCache
 )
 $ErrorActionPreference='Stop'
 if(-not $RuntimeRoot){
@@ -16,33 +17,55 @@ $folder = if ($SceneOutput) { $SceneOutput } else {
 }
 New-Item -ItemType Directory -Force $folder | Out-Null
 $logs=Join-Path $RuntimeRoot 'logs'
-if(Test-Path $logs){Get-ChildItem -LiteralPath $logs -Force | Copy-Item -Destination $folder -Recurse -Force}
-Get-ChildItem -LiteralPath $RuntimeRoot -Filter '*.log' -File | ForEach-Object {
- Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $folder ('runtime-' + $_.Name))
+$logRoot=$folder
+if ($SceneOutput -and $ReportCache) {
+    # Report.ps1 already took one snapshot of the entire run. Only the
+    # derived per-segment summaries will be collected from this folder.
+    $logRoot=$ReportCache.Output
+} else {
+    $ReportCache=$null
+    if(Test-Path $logs){Get-ChildItem -LiteralPath $logs -Force | Copy-Item -Destination $folder -Recurse -Force}
+    Get-ChildItem -LiteralPath $RuntimeRoot -Filter '*.log' -File | ForEach-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $folder ('runtime-' + $_.Name))
+    }
 }
 # Keep compatibility warnings visible and separately count potential fatal errors.
 # Count timestamped diagnostic lines, not incidental mentions in info messages.
 $warningCounts = [ordered]@{DescriptorCapacity=0;InvalidBufferView=0;RayTracingCapability=0;AmbientViewValidation=0;IndirectExecution=0;FrameHitch=0;HostPolicyRefusal=0;OtherWarning=0;Error=0;PanicOrDeviceLoss=0}
-foreach ($log in (Get-ChildItem -LiteralPath $folder -Filter 'larp-*.log' -File)) {
-    $plain = (Get-Content -LiteralPath $log.FullName -Raw) -replace '\x1b\[[0-9;]*m',''
-    $lines = ($plain -replace '\r?\n(?!\d{4}-\d\d-\d\dT)',' ') -split '\r?\n'
-    foreach ($line in $lines) {
-        if ($line -match '\b(?:panicked at|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|device lost)\b') { $warningCounts.PanicOrDeviceLoss++ }
-        if ($line -match '^\d{4}-\d\d-\d\dT\S+\s+ERROR\s') { $warningCounts.Error++; continue }
-        if ($line -notmatch '^\d{4}-\d\d-\d\dT\S+\s+WARN\s') { continue }
-        # Windows PowerShell wraps native stderr. A folded line can have two spaces.
-        $key = switch -Regex ($line -replace '\s+', ' ') {
-            'descriptor capacity|host view heap: title slots' { 'DescriptorCapacity'; break }
-            'unordered buffer view:|buffer view: not on' { 'InvalidBufferView'; break }
-            'host ray tracing:' { 'RayTracingCapability'; break }
-            'ambient: required render views' { 'AmbientViewValidation'; break }
-            'indirect execution: dropped' { 'IndirectExecution'; break }
-            'hitch: frame interval exceeded' { 'FrameHitch'; break }
-            'outside the host policy' { 'HostPolicyRefusal'; break }
-            default { 'OtherWarning' }
+if ($ReportCache -and $ReportCache.WarningCounts) {
+    $warningCounts = $ReportCache.WarningCounts
+} else {
+    foreach ($log in (Get-ChildItem -LiteralPath $logRoot -Filter 'larp-*.log' -File)) {
+        $plain = (Get-Content -LiteralPath $log.FullName -Raw) -replace '\x1b\[[0-9;]*m',''
+        if ($ReportCache) {
+            # Probe packets can be split mid-value. Warnings instead need a
+            # space at each line break, so keep the two fold rules separate.
+            $joined = ($plain -replace '\r?\n(?!\d{4}-\d\d-\d\dT)','') -split '\r?\n'
+            # All versioned packets, legacy fallback records and hitch lines
+            # consumed below. The full raw log is already in the ZIP source.
+            $ReportCache.LogLines[$log.Name] = @($joined) -match 'P\d+[A-Z]\d+\||hitch: frame interval exceeded|card memory summary|the card.s time by what ran|session watch'
+            $joined = $null
         }
-        $warningCounts[$key]++
+        $lines = ($plain -replace '\r?\n(?!\d{4}-\d\d-\d\dT)',' ') -split '\r?\n'
+        foreach ($line in $lines) {
+            if ($line -match '\b(?:panicked at|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|device lost)\b') { $warningCounts.PanicOrDeviceLoss++ }
+            if ($line -match '^\d{4}-\d\d-\d\dT\S+\s+ERROR\s') { $warningCounts.Error++; continue }
+            if ($line -notmatch '^\d{4}-\d\d-\d\dT\S+\s+WARN\s') { continue }
+            # Windows PowerShell wraps native stderr. A folded line can have two spaces.
+            $key = switch -Regex ($line -replace '\s+', ' ') {
+                'descriptor capacity|host view heap: title slots' { 'DescriptorCapacity'; break }
+                'unordered buffer view:|buffer view: not on' { 'InvalidBufferView'; break }
+                'host ray tracing:' { 'RayTracingCapability'; break }
+                'ambient: required render views' { 'AmbientViewValidation'; break }
+                'indirect execution: dropped' { 'IndirectExecution'; break }
+                'hitch: frame interval exceeded' { 'FrameHitch'; break }
+                'outside the host policy' { 'HostPolicyRefusal'; break }
+                default { 'OtherWarning' }
+            }
+            $warningCounts[$key]++
+        }
     }
+    if ($ReportCache) { $ReportCache.WarningCounts=$warningCounts }
 }
 [pscustomobject]$warningCounts | Export-Csv -NoTypeInformation -Encoding UTF8 (Join-Path $folder 'runtime-warning-summary.csv')
 foreach($name in @('test16-runtime-build.txt','SOURCE-LEDGER.json','BUILD-ID.txt','VERSION.txt','mesh-mode.txt','capture-clock.txt','active-profile.txt')){
@@ -67,7 +90,7 @@ if(-not (Test-Path -LiteralPath $PresentMonCsv -PathType Leaf)) {
   $rows = 0L
   while($null -ne $reader.ReadLine()) { $rows++ }
  } finally { $reader.Dispose() }
- Copy-Item -LiteralPath $PresentMonCsv -Destination $folder -Force
+ if (!$ReportCache) { Copy-Item -LiteralPath $PresentMonCsv -Destination $folder -Force }
  @(
   "PresentMonCsv=$($csvItem.FullName)"
   "CsvBytes=$($csvItem.Length)"
@@ -87,9 +110,11 @@ if($GameplayVideo) {
  if(Test-Path -LiteralPath $GameplayVideo -PathType Leaf) { Copy-Item -LiteralPath $GameplayVideo -Destination $folder -Force }
  else { Add-Content -LiteralPath $captureReport -Value "GameplayVideo=missing: $GameplayVideo" }
 } else { Add-Content -LiteralPath $captureReport -Value 'GameplayVideo=not supplied; upload matching video separately.' }
-$settingsRoot = if ($ReleaseUserDataRoot) { Join-Path $ReleaseUserDataRoot 'data' } else { Join-Path $RuntimeRoot 'data' }
-$settings=Get-ChildItem $settingsRoot -Filter settings.ini -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
-if($settings){Copy-Item $settings.FullName (Join-Path $folder 'settings.ini') -Force}
+if (!$ReportCache) {
+    $settingsRoot = if ($ReleaseUserDataRoot) { Join-Path $ReleaseUserDataRoot 'data' } else { Join-Path $RuntimeRoot 'data' }
+    $settings=Get-ChildItem $settingsRoot -Filter settings.ini -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    if($settings){Copy-Item $settings.FullName (Join-Path $folder 'settings.ini') -Force}
+}
 # Decode the versioned runtime line. Match by pool name, never by size order.
 $fields = ('Frame,LocalMiB,SystemBudgetMiB,BudgetMiB,TargetMiB,ExtraReserveMiB,PoolMiB,PoolBudgetMiB,Pressure,PoolRefusals,HeapMiB,TakenMiB,KeptMiB,FreeMiB,GeometryFreeMiB,SlabLiveMiB,SlabReservedMiB,GrowthRejectedMiB,CopyRejectedMiB,Paged,PagingFailed,ViewsWaited,QueueWaits,CompactMoves,CompactMovedMiB,CompactDropped,CompactNoRoom,KeptDroppedMiB,PastTarget,OwnHeap,SharedPressure' -split ',')
 $probes = [System.Collections.Generic.List[object]]::new()
@@ -108,9 +133,13 @@ if (Test-Path $clockFile) {
 try {
  $passes = [System.Collections.Generic.List[object]]::new()
  $hitches = [System.Collections.Generic.List[object]]::new()
- $timings = @(foreach($log in (Get-ChildItem -LiteralPath $folder -Filter 'larp-*.log' -File)) {
-    $raw = (Get-Content -LiteralPath $log.FullName -Raw) -replace '\x1b\[[0-9;]*m',''
-    $lines = ($raw -replace '\r?\n(?!\d{4}-\d\d-\d\dT)','') -split '\r?\n'
+ $timings = @(foreach($log in (Get-ChildItem -LiteralPath $logRoot -Filter 'larp-*.log' -File)) {
+    if ($ReportCache) {
+        $lines = $ReportCache.LogLines[$log.Name]
+    } else {
+        $raw = (Get-Content -LiteralPath $log.FullName -Raw) -replace '\x1b\[[0-9;]*m',''
+        $lines = ($raw -replace '\r?\n(?!\d{4}-\d\d-\d\dT)','') -split '\r?\n'
+    }
     $packets14 = @{'P14V1'=@{};'P14M1'=@{}}
     $layout14 = @{
         'P14V1'=('Ticks,Below512Ticks,AtBudgetTicks,LowMiB,PeakMiB,ProtectTicks,BurstMiB,ChunkOpens,ChunkCloses,DenseRedirects,SharedAdmittedKiB,SharedFailures,Batches1to8,Batches9to12,Batches13Plus,CategoryMiB' -split ',')

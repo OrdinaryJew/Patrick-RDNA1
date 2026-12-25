@@ -1,0 +1,50 @@
+# A sample covers ONE rotating meshlet in a selected direct draw.
+# Empty matches include untouched zeros. Never call them live reuse.
+param([Parameter(Mandatory)][string]$Output)
+$ErrorActionPreference='Stop'
+$meta=Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
+if ($meta.Generation -ne '17') { throw 'Expected Test 17 topology counters.' }
+$keys='draws','groups','empty_built','empty_hit','live_built','live_hit'
+$rows=foreach ($folder in (Get-ChildItem -LiteralPath $Output -Directory)) {
+    $timeline=Join-Path $folder.FullName 'bottleneck-windows.csv'
+    if (!(Test-Path -LiteralPath $timeline -PathType Leaf)) { continue }
+    $totals=@{}
+    foreach ($key in $keys) { $totals[$key]=0L }
+    $used=0
+    $available=0
+    foreach ($w in (Import-Csv -LiteralPath $timeline)) {
+        $available++
+        if ($w.Complete -ne 'True' -or [long]$w.native_present_ok_delta -le 0) { continue }
+        $valid=$true
+        foreach ($key in $keys) {
+            if ($w.("topo17_"+$key+"_delta") -notmatch '^\d+$') { $valid=$false; break }
+        }
+        if (!$valid) { continue }
+        foreach ($key in $keys) { $totals[$key]+=[long]$w.("topo17_"+$key+"_delta") }
+        $used++
+    }
+    $live=$totals.live_built+$totals.live_hit
+    $empty=$totals.empty_built+$totals.empty_hit
+    $hits=$totals.live_hit+$totals.empty_hit
+    $n=$live+$empty
+    $instrumented=$meta.ProfileGpu -eq 'True'
+    $sampled=$instrumented -and $used -and $n -gt 0
+    [pscustomobject]@{
+        Segment=$folder.Name; CompleteWindows=$used; AvailableWindows=$available
+        Status=if (!$used) { 'Missing counters' } elseif (!$totals.draws) { 'Inactive or ineligible' }
+            elseif (!$instrumented) { 'Clean - readback disabled' } elseif (!$n) { 'No retired samples' }
+            elseif ($used -ne $available) { 'Partial window coverage' } else { 'Sampled' }
+        DirectDraws=if ($used) { $totals.draws }
+        DirectGroups=if ($used) { $totals.groups }
+        LiveBlocks=if ($sampled) { $live }
+        LiveMatches=if ($sampled) { $totals.live_hit }
+        LiveReusePct=if ($sampled -and $live) { [math]::Round(100.0*$totals.live_hit/$live,3) }
+        EmptyBlocks=if ($sampled) { $empty }
+        EmptyMatches=if ($sampled) { $totals.empty_hit }
+        MatchPct=if ($sampled) { [math]::Round(100.0*$hits/$n,3) }
+        # A hit reads 12 bytes. A miss reads 12 and writes 36, versus 24
+        # bytes of baseline stores. No assumption about L2 or bus traffic.
+        LogicalIndexAndKeyBytesAvoidedPerSample=if ($sampled) { [math]::Round((36.0*$hits/$n)-24.0,3) }
+    }
+}
+if ($rows) { $rows | Export-Csv "$Output\test17-topology.csv" -NoTypeInformation }

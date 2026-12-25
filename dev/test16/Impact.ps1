@@ -6,9 +6,13 @@ $meta=Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
 $status="$Output\status.txt"
 $last=Import-Csv "$Output\probe-totals.csv" | Select-Object -Last 1
 $seen=$made=$reused=$null
+$readers=$fallback=$retained=$null
 $standard=$pairs=$matched=$meshes=$pixels=$indexed=$limited=$written=$failed=$null
 if (Test-Path "$Output\patrick-preload.txt") {
     foreach ($s in (Get-Content "$Output\patrick-preload.txt")) {
+        if ($s -match '^Patrick render17 compact_readers=(\d+) fallback=(\d+) retained_bytes=(\d+)') {
+            $readers=$Matches[1]; $fallback=$Matches[2]; $retained=$Matches[3]
+        }
         if ($s -match '^Patrick assets16 pairs=(\d+) matched=(\d+) meshes=(\d+) pixels=(\d+) indexed_ready=(\d+) input_limit=(\d+) bytes_written=(\d+) report_failed=(true|false)') {
             $pairs=$Matches[1]; $matched=$Matches[2]; $meshes=$Matches[3]; $pixels=$Matches[4]
             $indexed=$Matches[5]; $limited=$Matches[6]; $written=$Matches[7]; $failed=$Matches[8]
@@ -66,6 +70,12 @@ $session=[pscustomobject]@{
     LayoutReductionPct=$(if ($null -ne $shrink) { [math]::Round(100-$shrink,3) })
     GroupedPrepReady=$last.mesh16_pipeline_ready_total; GroupedPrepFailed=$last.mesh16_pipeline_failed_total
     LightingReady=$last.resolve_shared_ready_total; LightingFallback=$last.resolve_shared_fallback_total
+}
+if ($meta.Generation -eq '17') {
+    $session | Add-Member NoteProperty CompactReaders $readers
+    $session | Add-Member NoteProperty ReaderFallbacks $fallback
+    $session | Add-Member NoteProperty InputBytesRetained $retained
+    $session | Add-Member NoteProperty TriangleReuseRequested $meta.TopologyRequested
 }
 $session | Export-Csv "$Output\test16-assets.csv" -NoTypeInformation
 if ($meta.LayoutsRequested -eq 'True' -and $meta.LayoutsAvailable -eq 'False') {

@@ -42,12 +42,17 @@ $deltas = $prep + @('mip_send_us','texture_drain_us','texture_flip_us','mip_burs
     'mesh_pending','mesh_terminal','mesh_missed_color','mesh_missed_depth','mesh_missed_groups','indirect_records_clipped',
     'hybrid_placed','hybrid_bytes','hybrid_growth_denied','hybrid_heap_failed','hybrid_placement_failed','hybrid_hold_failed','hybrid_budget_denied','hybrid_pressure_denied','hybrid_ram_denied','peer_new_count','peer_reuse_bytes','peer_pool_trim_bytes','ram_shader_read_us')
 # Keep diagnostic-only lighting counters absent during Clean captures.
-$extra16 = @(& "$PSScriptRoot\Counters.ps1" | Where-Object { $profiled -or ($_ -notlike 'flags_*' -and $_ -notlike 'geo16_*') })
+$schema = if ($flags -contains 'Generation=17') { 17 } else { 16 }
+$extra16 = @(& "$PSScriptRoot\Counters.ps1" -Generation $schema | Where-Object { $profiled -or ($_ -notlike 'flags_*' -and $_ -notlike 'geo16_*') })
 $deltas += $extra16
 $columns = @('utc_ms','window','native_present_ok_total') + $timings + @($deltas | ForEach-Object { $_ + '_total' })
-$native = @(if (Test-Path -LiteralPath "$Output\native.csv") {
-    Import-Csv -LiteralPath "$Output\native.csv" | Select-Object -Property $columns
-})
+if ($flags -contains 'Generation=17' -and $PatrickReport17 -and $PatrickReport17.Output -eq $Output) {
+    $native = $PatrickReport17.Frames
+} else {
+    $native = @(if (Test-Path -LiteralPath "$Output\native.csv") {
+        Import-Csv -LiteralPath "$Output\native.csv" | Select-Object -Property $columns
+    })
+}
 # Index once. Preserve raw row order and refuse duplicate/ambiguous UTC stamps.
 $byTime = @{}
 for ($i = 0; $i -lt $native.Count; $i++) {
@@ -189,7 +194,7 @@ $summary = foreach ($part in $parts) {
             $entry.NativeWindow = $b.window
             $entry.ClockErrorMs = [math]::Round([long]$b.utc_ms - ($origin + $f.Time + $f.Api), 3)
             foreach ($field in $timings) { if ($b.$field -match '^\d+$') { $entry[$field] = $b.$field } }
-            if ($profiled -or $flags -contains 'Generation=16') {
+            if ($profiled -or $flags -contains 'Generation=16' -or $flags -contains 'Generation=17') {
                 $entry.PrepComplete = $true
                 foreach ($field in $deltas) {
                     $key = $field + '_total'
@@ -286,7 +291,7 @@ $summary = foreach ($part in $parts) {
     $spikes | Sort-Object { [double]$_.MsBetweenPresents } -Descending |
         Export-Csv -LiteralPath "$($part.FullName)\peak-frames.csv" -NoTypeInformation -Encoding UTF8
     $matched = @($spikes | Where-Object NativeMatch -eq 'Aligned').Count
-    $withPrep = if ($profiled -or $flags -contains 'Generation=16') { @($spikes | Where-Object { $_.PrepComplete -eq $true }).Count }
+    $withPrep = if ($profiled -or $flags -contains 'Generation=16' -or $flags -contains 'Generation=17') { @($spikes | Where-Object { $_.PrepComplete -eq $true }).Count }
     if ($matched -lt $spikes.Count -or ($withPrep -lt $matched)) {
         Add-Content $status "$label aligned $matched of $($spikes.Count) selected intervals. Blank timings or counters are unavailable."
     }

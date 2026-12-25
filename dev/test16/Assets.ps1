@@ -1,15 +1,21 @@
 # During a generation the work list is frozen. Only exact ID pairs, never
 # shader binaries or game paths, cross into the next local preparation.
-function Read-PatrickPairs16([string]$File) {
+# Leave space for 882/4096 built-in combinations on Test 16 or
+# 4125/8192 on Test 17. A later preload alone consumes new observations.
+function Get-PatrickPairLimit([ValidateSet(16,17)][int]$Version) {
+    if ($Version -eq 17) { return 8192-4125 }
+    return 4096-882
+}
+function Read-PatrickPairs16([string]$File,[ValidateSet(16,17)][int]$Version=16) {
     Assert-PlainPath $File
     if (!(Test-Path -LiteralPath $File -PathType Leaf)) { return }
     if ((Get-Item -LiteralPath $File).Length -gt 256KB) { throw 'Unexpected pair history size.' }
     [IO.File]::ReadLines($File) | Where-Object { $_ -cmatch '^[a-f0-9]{16},[a-f0-9]{16}$' } |
-        Sort-Object -Unique | Select-Object -First 3214
+        Sort-Object -Unique | Select-Object -First (Get-PatrickPairLimit $Version)
 }
 
-function Copy-PatrickPairs16([string]$Parent,[string]$Cache) {
-    $rows=@(Read-PatrickPairs16 "$Parent\observed16.csv")
+function Copy-PatrickPairs16([string]$Parent,[string]$Cache,[ValidateSet(16,17)][int]$Version=16) {
+    $rows=@(Read-PatrickPairs16 "$Parent\observed16.csv" $Version)
     if (!$rows.Count) { return }
     $dest=Join-Path $Cache 'patrick-pairs16.csv'
     Assert-PlainPath $dest
@@ -18,17 +24,17 @@ function Copy-PatrickPairs16([string]$Parent,[string]$Cache) {
     Write-Host "Including $($rows.Count) additional mesh and pixel pairs from local captures."
 }
 
-function Save-PatrickPairs16([string]$Parent,[string]$Audit) {
+function Save-PatrickPairs16([string]$Parent,[string]$Audit,[ValidateSet(16,17)][int]$Version=16) {
     Assert-PlainPath $Audit
     if (!(Test-Path -LiteralPath $Audit -PathType Leaf)) { return }
     if ((Get-Item -LiteralPath $Audit).Length -gt 8MB) { throw 'Unexpected runtime audit size.' }
     $file=Join-Path $Parent 'observed16.csv'
     $known=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    foreach ($pair in (Read-PatrickPairs16 $file)) { [void]$known.Add($pair) }
+    foreach ($pair in (Read-PatrickPairs16 $file $Version)) { [void]$known.Add($pair) }
     $prior=$known.Count
-    # Reserve room for the 882 pairs built into this revision.
+    $limit=Get-PatrickPairLimit $Version
     foreach ($line in [IO.File]::ReadLines($Audit)) {
-        if ($known.Count -ge 3214) { break }
+        if ($known.Count -ge $limit) { break }
         if ($line -cmatch '^([a-f0-9]{16},[a-f0-9]{16}),,runtime,unknown_pair,') { [void]$known.Add($Matches[1]) }
     }
     if ($known.Count -eq $prior) { return }

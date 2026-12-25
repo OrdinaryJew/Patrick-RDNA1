@@ -145,6 +145,8 @@ $values = @{
 }
 if ($Trial) {
     # Identical Release settings except for one selected experiment.
+    $test17 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
+        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test17'
     $test16 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
         (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test16'
     $test15 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
@@ -154,7 +156,7 @@ if ($Trial) {
     $test13 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
         (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test13'
     $values.PATRICK_TRIAL = $Trial
-    if ($test16) {
+    if ($test16 -or $test17) {
         . "$PSScriptRoot\dev\test1\Storage.ps1"
         $assets=Join-Path $cacheRoot 'PatrickLayouts16'
         Assert-PlainPath $assets
@@ -173,14 +175,15 @@ if ($Trial) {
         if ($PrepareShaders -or $env:PATRICK_ASSET16_DISABLE -ne '1') {
             if ($PrepareShaders) {
                 $drive=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($assets))
-                if ($drive.AvailableFreeSpace -gt 256MB) {
+                $reserve = if ($test17) { 512MB } else { 256MB }
+                if ($drive.AvailableFreeSpace -gt $reserve) {
                     [void][IO.Directory]::CreateDirectory($assets)
                     Write-Host 'Building compatible mesh layouts from local shader pairs during the scan.'
                 } else { Write-Warning 'Skipping optional layout generation due to low disk space.' }
             }
             if (Test-Path -LiteralPath $assets -PathType Container) {
-                Get-PlainFiles $assets | Out-Null
-                $values.PATRICK_ASSET_CACHE=$assets
+                $count=(Get-PlainFiles $assets | Measure-Object).Count
+                if (!$test17 -or $PrepareShaders -or $count -gt 0) { $values.PATRICK_ASSET_CACHE=$assets }
             }
         }
     }
@@ -244,13 +247,13 @@ if ($Trial) {
             $values.LARP_AMBIENT_COHERENT_GATHER = '1'
             $values.LARP_STREAM_PRESSURE_MARGIN_PCT = '16'
             $values.LARP_COPY_ADMIT_RESERVE_MB = '1024'
-            if ($test15 -or $test16) { $values.LARP_HOST_RAM_FLOOR_MB = '6144' }
-            if ($test14 -or $test15 -or $test16) {
+            if ($test15 -or $test16 -or $test17) { $values.LARP_HOST_RAM_FLOOR_MB = '6144' }
+            if ($test14 -or $test15 -or $test16 -or $test17) {
                 # Use the same individually keyed translations in preload and play.
                 $values.LARP_SHADER_PROFILES += ',8bbcbda6008eaa37=balancedsinkremat,915ed81ea580a276=balancedsinkremat,2dc364df5d3278b8=balancedsinkremat,940c2635dc1312f4=balancedsinkremat'
                 $values.LARP_IDLE_INDIRECT_CAP_MB = '8'
             }
-            if ($test13 -or $test14 -or $test15 -or $test16) {
+            if ($test13 -or $test14 -or $test15 -or $test16 -or $test17) {
                 # Shorten live ranges on ActivateRays without enabling wide loads.
                 # The same keyed policy is sent to both prepare-shaders and play.
                 $values.LARP_SHADER_PROFILES = $values.LARP_SHADER_PROFILES.Replace(
@@ -314,7 +317,7 @@ try {
     $manifest = Join-Path $logDir "patrick-test16-profile-$stamp.txt"
     if ($values.ContainsKey('PATRICK_SEGMENTS')) {
         if ($Trial -eq 'PatrickUnified') {
-            $unified = if ($test16) { 16 } elseif ($test15) { 15 } elseif ($test14) { 14 } elseif ($test13) { 13 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test12') { 12 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test11') { 11 } else { 10 }
+            $unified = if ($test17) { 17 } elseif ($test16) { 16 } elseif ($test15) { 15 } elseif ($test14) { 14 } elseif ($test13) { 13 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test12') { 12 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test11') { 11 } else { 10 }
             $manifest = Join-Path $logDir "patrick-test$unified-profile-$stamp.txt"
             Write-Host "Patrick Unified | Test $unified | native 1920x1080"
         } elseif ($nine) {

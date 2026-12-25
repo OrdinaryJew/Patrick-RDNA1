@@ -1,8 +1,10 @@
 # Use the verified native schema for both the counter checks and window aggregation.
+param([ValidateSet(16,17)][int]$Generation=16)
 $ErrorActionPreference='Stop'
-$header=(Select-String -LiteralPath "$PSScriptRoot\assets.patch" -Pattern '^\+.*"elapsed_us,window,frame_us' | Select-Object -First 1).Line
+$schema = if ($Generation -eq 17) { "$PSScriptRoot\..\test17\runtime.patch" } else { "$PSScriptRoot\assets.patch" }
+$header=(Select-String -LiteralPath $schema -Pattern '^\+.*"elapsed_us,window,frame_us' | Select-Object -First 1).Line
 $extra=[regex]::Match($header,'flags_extent_invalid_total,([a-z0-9_,]+?),shader_hits_total')
-if (!$extra.Success) { throw 'Missing Test 16 counter block.' }
+if (!$extra.Success) { throw "Missing Test $Generation counter block." }
 foreach ($name in $extra.Groups[1].Value.Split(',')) {
     if ($name -match '^([a-z][a-z0-9_]+)_total$') { $Matches[1] }
     else { throw "Invalid counter $name" }

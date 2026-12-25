@@ -5,13 +5,19 @@ $ErrorActionPreference = 'Stop'
 $status = Join-Path $Output 'status.txt'
 $profileData = Get-Content "$Output/active-profile.txt" -Raw | ConvertFrom-StringData
 $res = Import-Csv "$Output/resolution.csv"
-$wanted = if ($profileData.Generation -in '7','8','9','10','11','12','13','14','15','16') { '1920x1080' } else { '1280x720' }
+$wanted = if ($profileData.Generation -in '7','8','9','10','11','12','13','14','15','16','17') { '1920x1080' } else { '1280x720' }
 if ($res.Internal -ne $wanted) {
     Add-Content $status "Check internal render size. Observed $($res.Internal). Excluded from matched comparisons."
 }
 if (!(Test-Path "$Output/native.csv")) { return }
-$first = Import-Csv "$Output/native.csv" | Select-Object -First 1
-$last = Import-Csv "$Output/native.csv" | Select-Object -Last 1
+$useCache17 = $profileData.Generation -eq '17' -and $PatrickReport17 -and $PatrickReport17.Output -eq $Output
+if ($useCache17) {
+    $first = $PatrickReport17.Frames[0]
+    $last = $PatrickReport17.Frames[-1]
+} else {
+    $first = Import-Csv "$Output/native.csv" | Select-Object -First 1
+    $last = Import-Csv "$Output/native.csv" | Select-Object -Last 1
+}
 if (!$first -or !$last -or !$last.PSObject.Properties['surface_targets_total']) {
     Add-Content $status 'INCOMPLETE: missing Test 3 counters.'
     return
@@ -35,50 +41,55 @@ if ($profileData.ProfileGpu -ne 'True' -or !(Test-Path "$Output/native.phases.cs
 # Keep one record per timestamp interval. The parallel compute queue
 # overlaps graphics, and named gap breakdowns already belong to their parent.
 $origin = [double]$first.utc_ms - [double]$first.elapsed_us / 1000.0
-$windows = [Collections.Generic.List[object]]::new()
-$window = $null
-$prior = $null
-Import-Csv "$Output/native.phases.csv" | ForEach-Object {
-    $stamp = [long]$_.elapsed_us
-    if (!$window -or $stamp -ne $window.Stamp) {
-        if ($window) { $prior = $window.End }
-        $window = [pscustomobject]@{
-            Stamp=$stamp; Start=$prior; End=($origin + $stamp / 1000.0); Frames=[long]$_.frames
-            Main=0.0; Async=0.0; MeshCS=0.0; Raster=0.0; Compact=0.0; Prepare=0.0
-            Compute=0.0; Pass39=0.0; Pass22=0.0; Ambient=0.0; Pipelines=@{}; Programs=@{}; Spans=@{}; Longest=@{}; Gaps=0.0; Draws=0.0
+if ($useCache17) { Read-PatrickPhases17 -Cache $PatrickReport17 -Origin $origin }
+if ($useCache17 -and $null -ne $PatrickReport17.Windows) {
+    $windows = $PatrickReport17.Windows
+} else {
+    $windows = [Collections.Generic.List[object]]::new()
+    $window = $null
+    $prior = $null
+    Import-Csv "$Output/native.phases.csv" | ForEach-Object {
+        $stamp = [long]$_.elapsed_us
+        if (!$window -or $stamp -ne $window.Stamp) {
+            if ($window) { $prior = $window.End }
+            $window = [pscustomobject]@{
+                Stamp=$stamp; Start=$prior; End=($origin + $stamp / 1000.0); Frames=[long]$_.frames
+                Main=0.0; Async=0.0; MeshCS=0.0; Raster=0.0; Compact=0.0; Prepare=0.0
+                Compute=0.0; Pass39=0.0; Pass22=0.0; Ambient=0.0; Pipelines=@{}; Programs=@{}; Spans=@{}; Longest=@{}; Gaps=0.0; Draws=0.0
+            }
+            $windows.Add($window)
         }
-        $windows.Add($window)
-    }
-    $name = $_.phase
-    $ms = [double]$_.ms_per_frame
-    if ($name.StartsWith('between lists:')) { return }
-    if ($name.EndsWith(' (compute queue)')) { $window.Async += $ms; return }
-    $window.Main += $ms
-    if ($name -eq 'between lists') { $window.Gaps += $ms }
-    if ($name.StartsWith('draws:')) { $window.Draws += $ms }
-    $groupKey=$null
-    if ($name -match '^compute ([0-9a-fA-F]{16})( |$)') {
-        $groupKey=$Matches[1]
-        $window.Programs[$groupKey] += $ms
-    } elseif ($name.StartsWith('mesh compute:') -or $name.StartsWith('mesh raster:')) {
-        $groupKey=$name
-        $window.Pipelines[$name] += $ms
-    }
-    if ($groupKey -and $profileData.Generation -in '13','14','15','16' -and $_.stretches_per_frame -match '^\d+(\.\d+)?$') {
-        $window.Spans[$groupKey] += [double]$_.stretches_per_frame
-        if ($_.longest_ms -match '^\d+(\.\d+)?$') {
-            $window.Longest[$groupKey]=[math]::Max([double]$window.Longest[$groupKey],[double]$_.longest_ms)
+        $name = $_.phase
+        $ms = [double]$_.ms_per_frame
+        if ($name.StartsWith('between lists:')) { return }
+        if ($name.EndsWith(' (compute queue)')) { $window.Async += $ms; return }
+        $window.Main += $ms
+        if ($name -eq 'between lists') { $window.Gaps += $ms }
+        if ($name.StartsWith('draws:')) { $window.Draws += $ms }
+        $groupKey=$null
+        if ($name -match '^compute ([0-9a-fA-F]{16})( |$)') {
+            $groupKey=$Matches[1]
+            $window.Programs[$groupKey] += $ms
+        } elseif ($name.StartsWith('mesh compute:') -or $name.StartsWith('mesh raster:')) {
+            $groupKey=$name
+            $window.Pipelines[$name] += $ms
         }
+        if ($groupKey -and $profileData.Generation -in '13','14','15','16','17' -and $_.stretches_per_frame -match '^\d+(\.\d+)?$') {
+            $window.Spans[$groupKey] += [double]$_.stretches_per_frame
+            if ($_.longest_ms -match '^\d+(\.\d+)?$') {
+                $window.Longest[$groupKey]=[math]::Max([double]$window.Longest[$groupKey],[double]$_.longest_ms)
+            }
+        }
+        if ($name -eq 'mesh emulation compute' -or $name.StartsWith('mesh compute:')) { $window.MeshCS += $ms }
+        elseif ($name -eq 'mesh emulation raster' -or $name.StartsWith('mesh raster:')) { $window.Raster += $ms }
+        elseif ($name -eq 'mesh emulation compact') { $window.Compact += $ms }
+        elseif ($name -eq 'mesh emulation prepare') { $window.Prepare += $ms }
+        elseif ($name.StartsWith('compute ')) {
+            $window.Compute += $ms
+            if ($name.StartsWith('compute 39f0e9aeb156a61c')) { $window.Pass39 += $ms }
+            if ($name.StartsWith('compute 22f4971293b8fdcc')) { $window.Pass22 += $ms }
+        } elseif ($name.StartsWith('layer: ambient ')) { $window.Ambient += $ms }
     }
-    if ($name -eq 'mesh emulation compute' -or $name.StartsWith('mesh compute:')) { $window.MeshCS += $ms }
-    elseif ($name -eq 'mesh emulation raster' -or $name.StartsWith('mesh raster:')) { $window.Raster += $ms }
-    elseif ($name -eq 'mesh emulation compact') { $window.Compact += $ms }
-    elseif ($name -eq 'mesh emulation prepare') { $window.Prepare += $ms }
-    elseif ($name.StartsWith('compute ')) {
-        $window.Compute += $ms
-        if ($name.StartsWith('compute 39f0e9aeb156a61c')) { $window.Pass39 += $ms }
-        if ($name.StartsWith('compute 22f4971293b8fdcc')) { $window.Pass22 += $ms }
-    } elseif ($name.StartsWith('layer: ambient ')) { $window.Ambient += $ms }
 }
 # A visual marker may come well after the automatic or manual segment.
 # Keep all overlapping full GPU intervals, with their actual boundaries.
@@ -134,13 +145,13 @@ foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory)) {
     [pscustomobject]$stats | Export-Csv "$dir/gpu-summary.csv" -NoTypeInformation
     $inside | Select-Object Start,End,Frames,Main,Async,MeshCS,Raster,Compact,Prepare,Compute,Pass39,Pass22,Ambient,Gaps,Draws |
         Export-Csv "$dir/gpu-windows.csv" -NoTypeInformation
-    if ($profileData.Generation -in '9','10','11','12','13','14','15','16') {
+    if ($profileData.Generation -in '9','10','11','12','13','14','15','16','17') {
         & "$PSScriptRoot/../test9/Hotspots.ps1" -Intervals $inside -Folder $dir -TimingStatus $stats.TimingStatus
     }
-    if ($profileData.Generation -in '12','13','14','15','16') {
+    if ($profileData.Generation -in '12','13','14','15','16','17') {
         & "$PSScriptRoot/../test12/Compute.ps1" -Intervals $inside -Folder $dir -TimingStatus $stats.TimingStatus
     }
-    if ($profileData.Generation -in '13','14','15','16') {
+    if ($profileData.Generation -in '13','14','15','16','17') {
         & "$PSScriptRoot/../test12/Compute.ps1" -Intervals $inside -Folder $dir -TimingStatus $stats.TimingStatus -Mesh
     }
     # Rank compute programs over all in-range frames, including zero-cost windows.
