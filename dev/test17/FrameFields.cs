@@ -57,7 +57,10 @@ namespace Patrick.Test17
                 string text = Field(present, name);
                 bool valid = Double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out ms)
                     && ms >= 0 && !Double.IsInfinity(ms) && !Double.IsNaN(ms);
-                entry[name] = valid ? (object)ms : null;
+                // Read-PatrickMilliseconds returns an empty pipeline on invalid
+                // samples. Export-Csv writes that as a quoted empty string.
+                // Absent native counters below remain distinct null fields.
+                entry[name] = valid ? (object)ms : String.Empty;
             }
             bool aligned = before != null && current != null;
             foreach (string name in timings)
