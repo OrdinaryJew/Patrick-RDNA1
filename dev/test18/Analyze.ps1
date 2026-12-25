@@ -2,18 +2,18 @@
 param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 $meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -ne '18') { throw 'Expected a Test 18 recording.' }
+if ($meta.Generation -notin '18','19') { throw 'Expected a Test 18 or 19 recording.' }
 
 & "$PSScriptRoot\..\test17\Analyze.ps1" -Output $Output
 & "$PSScriptRoot\Insights.ps1" -Output $Output
 
 # Clean deliberately skips source inspection. Never turn absent evidence into
 # zero-cost work, and never count a recurring binding as a static object.
-$file=Join-Path $Output 'test18-dependencies.csv'
+$file=Join-Path $Output "test$($meta.Generation)-dependencies.csv"
 if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file -Force }
 if ($meta.ProfileGpu -ne 'True') { return }
 $fields=@('geo16_direct','geo16_indirect','geo16_unknown_version','geo16_direct_bytes')
-$fields+=@(& "$PSScriptRoot\..\test16\Counters.ps1" -Generation 18 | Where-Object { $_ -like 'assets18_*' })
+$fields+=@(& "$PSScriptRoot\..\test16\Counters.ps1" -Generation $meta.Generation | Where-Object { $_ -like 'assets18_*' })
 $results=foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory -Filter 'Manual*')) {
     if ($part.Name -notmatch '^Manual\d+-\d+$') { continue }
     $timeline=Join-Path $part.FullName 'bottleneck-windows.csv'

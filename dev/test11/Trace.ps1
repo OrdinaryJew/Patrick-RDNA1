@@ -13,6 +13,8 @@ if (Get-Process RadeonDeveloperPanel,RadeonDeveloperPanelCLI -ErrorAction Silent
 if (Test-Path -LiteralPath $destination) { throw 'Trace destination exists.' }
 Set-Content "$Session\amd-status.txt" "RequestedFrame=$Frame"
 $process=Start-Process -FilePath $file.FullName -WorkingDirectory $file.DirectoryName -ArgumentList $options -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Session\rgp.out" -RedirectStandardError "$Session\rgp.err"
+# Hold the child handle so its exit code is available after it closes.
+try { $null=$process.Handle } catch { Write-Verbose 'CLI already exited' }
 if ($process.WaitForExit(2000)) {
     Write-Warning "AMD CLI exited early. Check $Session\rgp.err. Continuing diagnostic capture."
 }

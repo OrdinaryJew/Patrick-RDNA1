@@ -83,6 +83,7 @@ param($Runtime,$Installed,$Packages,$Pin,$CandidateZip,[switch]$BrowserFallback)
 $from=Get-Content -LiteralPath "$PSScriptRoot\staged.txt"
 [void][IO.Directory]::CreateDirectory((Split-Path $Runtime -Parent))
 Copy-Item -LiteralPath $from -Destination $Runtime -Recurse
+'patrick-1.0.2-test18' | Set-Content "$Runtime\VERSION.txt"
 '@ | Set-Content "$root\dev\test1\Stage.ps1"
     @'
 function Invoke-ShaderWarmup($Exe,$GameFolder,$Runtime,$Cache,$Name,$ConsoleMode) {

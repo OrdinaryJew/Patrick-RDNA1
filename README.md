@@ -4,24 +4,24 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-**[Test 18 guide](dev/test18/README.md)** · [Windows menu](Patrick-Test18.cmd) · [Test 17 measurements](docs/development-log.md#test-17-driving-results) · [Implementation](docs/development-log.md#test-18-implementation)
+**[Test 19 guide](dev/test19/README.md)** · [Windows menu](Patrick-Test19.cmd) · [Test 18 results](docs/development-log.md#test-18-driving-results) · [Test 19 changes](docs/development-log.md#test-19-implementation)
 
-On the `prerelease-1.0.2` branch, run `Patrick-Test18.cmd` with Patrick 1.0.1 installed. Choose **1** to verify, migrate and repair the cache for the new build. Choose **5** for recovery or **8** to exit. Run **2** for diagnostics and **3** for the clean performance check. Use **7** to isolate triangle reuse, **6** to disable all generated assets and **4** for a separate AMD GPU trace. All drives use Patrick Unified, a fresh copy of the launcher save and native 1920×1080.
+Use `Patrick-Test19.cmd` on `prerelease-1.0.2` with Patrick 1.0.1 installed. Keep your Test 18 cache. Choose **1** once to verify and prepare, **2** for Diagnostic, **3** for Clean and **4** for AMD Profile. Every drive starts with an isolated copy of the launcher save, Patrick Assets enabled by default and native 1920×1080.
 
-The first eight minutes record automatically. At the checkpoint press **Ctrl+Shift+1** for a three-minute drive. **Ctrl+Shift+0** cancels the manual segment. Leave the console windows open until the Desktop ZIP is ready.
+The first eight minutes record automatically. At the checkpoint press **Ctrl+Shift+1** for a three-minute drive. **Ctrl+Shift+0** cancels the manual segment. AMD Profile also selects five minutes of sensor and presentation data around gameplay, plus a separate single-frame GPU trace. Exit the game normally and leave the consoles open until the Desktop ZIP is ready.
 
-Test 17 Clean averaged **86.79 ms (11.52 FPS)** with both optimizations, **87.21 ms** without triangle reuse and **87.71 ms** without either. Single runs this close cannot establish a win. Test 18 keeps full startup replay, targets expensive compute programs, groups compatible mesh work and limits speculative pipeline retention. Keep your Test 17 cache for migration. The first launch can take longer. The immediate targets are **60 ms per frame (16.67 FPS)** and **1 GiB of local memory headroom**.
+Test 18 Clean averaged **87.19 ms (11.47 FPS)** with **298 MiB** minimum recorded local memory headroom. Test 19 targets compute work, indirect mesh indexing, repeated asset reads and pipeline stalls. The immediate goals remain **60 ms per frame (16.67 FPS)** and **1 GiB of headroom**. Hardware measurements for Test 19 are pending.
 
 | Branch area | Purpose |
 |---|---|
-| [Test 18](dev/test18/) and [test plan](dev/test18/README.md) | Current runtime changes, build identity, menu, cache selection, measurements and shader cleanup |
+| [Test 19](dev/test19/) and [test plan](dev/test19/README.md) | Current runtime changes, build identity, menu, cache selection, measurements and cache repair |
 | [Shared harness](dev/test1/) | Windows staging, save isolation, shader worker and report packaging |
 | [Development log](docs/development-log.md) | Decisions, prior measurements and known limitations |
-| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the [Test 18 patch](dev/test18/runtime.patch) for the latest changes |
+| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the [Test 19 patch](dev/test19/runtime.patch) for the latest changes |
 | [Launcher](launcher/) and [release instructions](docs/RELEASE-1.0.1.md) | Published 1.0.1 baseline and save location |
 | [Windows validation](.github/workflows/) | Native tests, shader compilation, packaging and isolated launch checks |
 
-Previous guides for [17](dev/test17/README.md), [16](dev/test16/README.md), [15](dev/test15/README.md), [14](dev/test14/README.md), [13](dev/test13/README.md), [12](dev/test12/README.md), [11](dev/test11/README.md), [10](dev/test10/README.md), [9](dev/test9/README.md), [8](dev/test8/README.md), [7](dev/test7/README.md), [6](dev/test6/README.md), [5](dev/test5/README.md), [4](dev/test4/README.md), [3](dev/test3/README.md), [2](dev/test2/README.md) and [1](dev/test1/README.md) document the earlier experiments. The Windows build applies their versioned patches in sequence. The root Test16 helpers still supply the shared launcher and capture interfaces.
+Previous guides for [18](dev/test18/README.md), [17](dev/test17/README.md), [16](dev/test16/README.md), [15](dev/test15/README.md), [14](dev/test14/README.md), [13](dev/test13/README.md), [12](dev/test12/README.md), [11](dev/test11/README.md), [10](dev/test10/README.md), [9](dev/test9/README.md), [8](dev/test8/README.md), [7](dev/test7/README.md), [6](dev/test6/README.md), [5](dev/test5/README.md), [4](dev/test4/README.md), [3](dev/test3/README.md), [2](dev/test2/README.md) and [1](dev/test1/README.md) document the earlier experiments. The Windows build applies their versioned patches in sequence. The root Test16 helpers still supply the shared launcher and capture interfaces.
 
 ## Patrick 1.0.1
 

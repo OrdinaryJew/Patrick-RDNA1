@@ -997,7 +997,7 @@ The separate Diagnostic covered 1,913 GPU frames in 33 windows. Compute averaged
 
 ## Test 18 implementation
 
-[Windows build 80489ed33215](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51788016877) produced the [pinned runtime](../dev/test18/build.json). Native suites recorded 3,508 successful test executions including filtered reruns, 79 ignored and zero failed. The [testing guide](../dev/test18/README.md) describes the Windows checks and hardware runs. Test 18 has no measured gameplay result yet.
+[Windows build 80489ed33215](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51788016877) produced the [pinned runtime](../dev/test18/build.json). Native suites recorded 3,508 successful test executions including filtered reruns, 79 ignored and zero failed. The [testing guide](../dev/test18/README.md) describes the Windows checks and hardware runs. See the manual driving measurements below.
 
 - **Compute** targets twelve fully identified shaders. Eligible constant-buffer accesses share exact values within a basic block. Lane reads, masked permutations, bit counts and packed byte operations have specialized paths. Compare compiler counters against GPU time, dispatch counts and time per span on the same route.
 - **Patrick Mesh and Render** can combine up to four independent preparation inputs in one dispatch, retaining the previous path when grouping cannot save work. Indexed raster readers use simpler addresses and combine compatible reads. The focus fix, lighting path, native resolution and triangle validation remain active.
@@ -1005,3 +1005,31 @@ The separate Diagnostic covered 1,913 GPU frames in 33 windows. Compute averaged
 - **Pipeline** keeps full startup replay and first-use waits. It prioritizes 295 additional stall keys and limits speculative retention by class and memory availability. The launcher can move matching driver entries and a complete creation history from the active, matching Test 17 install without mixing sessions. A return to the old test may require preparation. Always keep unique unmatched source data.
 - **Memory** uses finer upload size classes and reclaims idle pool slack. The hybrid policy keeps its 8 GiB free-memory guard. Inspect pressure samples, minimum DXGI margin, refusals and slow frames together.
 - **Evidence** includes a 2,372-row Test 17 Diagnostic reference, a per-program comparison, pipeline admission reports, allocation pressure, mesh preparation dispatches and separate groups of frames taking at least 100 and 150 ms. Pipeline wait counters can overlap GPU work. Keep the Clean manual drive as the performance result and AMD traces separate.
+
+## Test 18 driving results
+
+On December 25, 2026 the RX 5500 XT 8 GB ran three complete three-minute manual captures at native 1920×1080 with generated assets and triangle reuse. The automatic opening recording includes loading and is excluded. Clean supplies the performance baseline. The Diagnostic took a higher-traffic detour. The AMD drive ran with profiling enabled.
+
+| Manual drive | Intervals | Mean | FPS | P99 | Peak | At least 100 ms | Min. local budget margin |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Clean | 2,063 | 87.19 ms | 11.47 | 113.02 ms | 322.70 ms | 213 | +298 MiB |
+| Diagnostic, traffic detour | 2,093 | 85.97 ms | 11.63 | 116.65 ms | 532.30 ms | 235 | +335 MiB |
+| AMD Profile | 2,020 | 89.06 ms | 11.23 | 113.14 ms | 749.41 ms | 330 | +217 MiB |
+
+Against Test 17 Clean, mean time rose 0.40 ms. The share of intervals taking at least 100 ms fell from 11.14% to 10.32%, and minimum headroom increased 365 MiB. The Clean worst 30 seconds averaged 10.47 FPS. GPU busy time averaged 98.92%. Working set peaked at 13,906 MiB and private memory at 21,342 MiB. The native margin uses the changing local memory budget, which differs from nominal VRAM and from the less frequent log samples. The tester reported smoother motion and better textures and shadows in some areas. No isolated comparisons were recorded, so these results cannot establish which change caused an improvement.
+
+**Typical frames.** The Diagnostic covered 1,995 GPU frames in 33 windows (95.32% coverage). Main GPU work averaged 86.29 ms, including 40.22 ms of compute and 22.06 ms for mesh stages. Mesh expansion took 8.18 ms, rasterization 11.21 ms, compaction 1.89 ms and preparation 0.79 ms. The AMD run measured 40.89 ms of compute and 25.59 ms of mesh work. Pass 39 alone took 7.79 and 7.26 ms respectively, already included in compute. Reducing 87.19 ms to 60 ms calls for 27.19 ms or 31.2%. The 14 selected programs account for 18.88 ms of the 27.44 ms listed in the Diagnostic top 40 and 19.46 ms of 27.83 ms listed on AMD. Optimizing these programs alone is unlikely to close that gap.
+
+**Stalls.** The three longest frames coincided with approximately 225, 445 and 624 ms of GPU wait and elevated pipeline waits. These measurements overlap. Their alignment motivates prioritizing the 67 completed pipeline builds absent from earlier priority lists. It does not establish their individual cost on the critical path.
+
+**Assets and preload.** The saved preparation recorded 102,956 cached translations, zero new translations, 16,992 driver checks and 253.2 seconds of work. All three runs selected full replay and reported zero startup and world shader misses. Unsupported variants and on-demand pipeline builds still occurred. Test 18 matched 5,728 prepared pairs and reported 37,993 local asset files. Diagnostic found standard readers for 2,578 of 2,578 lookups. Of these, 1,898 took a compact path. Grouping removed 5,766,090 of 8,009,550 preparation dispatches. This measures dispatch count, not equivalent time savings. Only 707 of 13,621 sampled live triangle blocks matched, and all 10,689,679 sampled geometry records lacked reliable write versions. Keep static geometry reuse disabled until content lifetime and invalidation can be verified.
+
+## Test 19 implementation
+
+The [native build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51800202130) produced [9a21601ea512](../dev/test19/build.json). Its Windows tests recorded 3,514 passing executions including filtered reruns, zero failures and 79 ignored. [Run the testing guide](../dev/test19/README.md) to collect hardware results. The image settings, focus fix, full pipeline replay, memory safeguards, lighting, compact layouts and raster readers carry forward.
+
+- **Compute** extends the target set to 14 exact programs. The translator reuses eligible metadata, dimension and math results within a single basic block for at most 48 emitted instructions. It simplifies selected packed integer operations. Mutable texture and buffer results are excluded.
+- **Mesh and Render** combine up to four compatible indirect 128-face indexing operations into one GPU command. The GPU computes per-draw ranges and preserves draw order and index widths. Missing bounds, incompatible batches or an unavailable program use the previous indexing path.
+- **Assets** adds nine observed pairs for 5,732 built-in hints plus up to 4,508 local entries. Reader lookups avoid copying entire pixel programs to compute a key and skip ineligible layouts early. Validated entries can share the existing pressure-limited 64 MiB system memory cache.
+- **Pipeline** prioritizes 67 additional observed builds plus up to 128 locally learned IDs. Non-shadow speculative capacity falls from 1,024 to 829 to reserve space. Offline preparation reuses matching driver entries and available same-key records before translating missing work. Verified replacement and bounded retry precede old-entry cleanup.
+- **Measurement** adds 13 counters, per-program comparisons and a five-minute sensor and presentation window aligned to sustained geometry and the first completed manual benchmark. The Test 18 AMD recording reached PresentMon ordinal 5,500 about 11.5 seconds before the manual drive. The separate RGP snapshot now targets frame 6,400, approximately 66.6 seconds into that particular drive. The CLI and PresentMon can count frames differently.

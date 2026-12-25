@@ -1,6 +1,6 @@
 # One PresentMon process, exact QPC boundaries, and hotkeys scoped to this capture.
 [CmdletBinding()]
-param([switch]$MeshKeys,[switch]$MarkBindings,[switch]$SampleRam,[switch]$EventKeys,
+param([switch]$MeshKeys,[switch]$MarkBindings,[switch]$SampleRam,[switch]$EventKeys,[switch]$AmdWindow,
       [Parameter(Mandatory=$true)][string]$Session,
     [string]$PresentMon, [int]$GameId, [int]$Seconds=300, [switch]$Split, [switch]$Prearm)
 $ErrorActionPreference='Stop'
@@ -113,6 +113,11 @@ if ($lastKey -eq 6 -and $conflict -ge 5) {
 }
 if ($conflict -ge 0) { throw "Ctrl+Shift+$conflict is unavailable. Close the conflicting app and retry." }
 $pm = $null
+$profileWindow = $null
+$profileNext = 0L
+$profileUntil = 0L
+$profileTrigger = 0L
+$profileManual = $null
 $trace = 'Patrick16-' + [guid]::NewGuid().ToString('N')
 try {
     New-Item -Path $Session -ItemType Directory -ErrorAction Stop | Out-Null
@@ -134,6 +139,14 @@ try {
         Start-Sleep -Milliseconds 150
     }
     if ($pm.HasExited -or $LASTEXITCODE -ne 0) { throw 'PresentMon failed to arm; check presentmon-stderr.txt.' }
+    if ($AmdWindow) {
+        try {
+            if (!('Patrick.Test19.ProfileWindow' -as [type])) { Add-Type -Path "$PSScriptRoot\dev\test19\ProfileWindow.cs" }
+            $nativePath=Join-Path (Split-Path $Session -Parent) 'Runtime\logs\native.csv'
+            $profileWindow=[Patrick.Test19.ProfileWindow]::new($nativePath)
+            Write-Host 'AMD sensors armed. The five-minute window starts on sustained world geometry.'
+        } catch { Write-Warning "Live geometry detection unavailable. Keeping continuous data for report recovery. $_" }
+    }
     if ($Prearm) { Set-Content $readyFile 'Ready' -Encoding ASCII }
     if ($EventKeys) {
         'Event,QPC,UTC' | Set-Content (Join-Path $Session 'events.csv') -Encoding ASCII
@@ -179,6 +192,29 @@ try {
             } catch { Write-Verbose "Skipped process memory sample: $_" }
         }
         $now = [Diagnostics.Stopwatch]::GetTimestamp()
+        if ($profileWindow -and $now -ge $profileNext) {
+            $profileNext=$now+[long]($freq/4)
+            try {
+                $profileTrigger=$profileWindow.Poll($false)
+                if ($profileTrigger) {
+                    $profileWindow.Dispose()
+                    $profileWindow=$null
+                    $ageMs=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()-$profileTrigger
+                    if (!$profileManual) {
+                        $profileUntil=$now+[long](($freq/1000.0)*(300000L-$ageMs))
+                        Write-Host 'AMD sensor window started. Press Ctrl+Shift+1 at the usual checkpoint.' -ForegroundColor Cyan
+                    }
+                    Set-Content -LiteralPath "$Session\amd-trigger.txt" -Value $profileTrigger -Encoding Ascii
+                }
+            } catch {
+                if ($profileWindow) { $profileWindow.Dispose(); $profileWindow=$null }
+                Write-Warning "Live trigger unavailable. Keeping continuous data for the AMD report. $_"
+            }
+        }
+        if ($AmdWindow -and $profileUntil -and $now -ge $profileUntil) {
+            $profileUntil=0L
+            Write-Host 'Five-minute AMD sensor window elapsed. Recording helpers close on game exit.' -ForegroundColor Green
+        }
         if ($record -and $now -ge $deadline) {
             Add-Content -Path $marks -Value "End,$record" -Encoding ASCII
             $record=$null
@@ -202,6 +238,14 @@ try {
         if ($key -eq 0 -and $record) {
             Add-Content -Path $marks -Value "Cancel,$record" -Encoding ASCII
             $record=$null
+            if ($AmdWindow -and $name -eq $profileManual) {
+                $profileManual=$null
+                $profileUntil=0L
+                if ($profileTrigger) {
+                    $remaining=$profileTrigger+300000L-[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                    if ($remaining -gt 0) { $profileUntil=$now+[long](($freq/1000.0)*$remaining) }
+                }
+            }
             Write-Host 'Manual segment cancelled. Opening benchmark is unaffected.'
             Play-PatrickTone 350
         } elseif ($key -eq 0 -or $record) {
@@ -214,12 +258,23 @@ try {
             $deadline=$start+$freq*$Seconds
             $record="$name,$start,$freq,$Seconds,$utc"
             Add-Content -Path $marks -Value "Start,$record" -Encoding ASCII
+            if ($AmdWindow -and !$profileManual) {
+                $profileManual=$name
+                if (!$profileTrigger) { $profileUntil=$start+300L*$freq }
+                if ($deadline -gt $profileUntil) {
+                    $profileUntil=$deadline
+                    Write-Host 'AMD window shifted to include the full manual drive.' -ForegroundColor Cyan
+                } else {
+                    Write-Host 'AMD window includes this manual drive. Wait for both timers.' -ForegroundColor Cyan
+                }
+            }
             Write-Host "Measuring $name for $Seconds seconds"
             Play-PatrickTone 850
         }
     }
     if ($record) { Write-Warning 'Capture ended during a sample. Collect retains partial data, not a complete score.' }
 } finally {
+    if ($profileWindow) { $profileWindow.Dispose() }
     [PatrickSceneKeys]::Close($lastKey)
     if ($pm) {
         $forced=$false

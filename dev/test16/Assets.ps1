@@ -1,9 +1,10 @@
 # During a generation the work list is frozen. Only exact ID pairs, never
 # shader binaries or game paths, cross into the next local preparation.
 # Leave space for 882/4096 built-in combinations on Test 16 or
-# 4125/8192 on Test 17 or 5723/10240 on Test 18. A later preload alone consumes new observations.
+# 4125/8192 on Test 17 or 5723/10240 on Test 18 and 5732/10240 on Test 19. A later preload alone consumes new observations.
 function Get-PatrickPairLimit([ValidateSet(16,17,18,19)][int]$Version) {
-    if ($Version -ge 18) { return 10240-5723 }
+    if ($Version -eq 19) { return 10240-5732 }
+    if ($Version -eq 18) { return 10240-5723 }
     if ($Version -eq 17) { return 8192-4125 }
     return 4096-882
 }

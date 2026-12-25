@@ -6,14 +6,14 @@ $ErrorActionPreference='Stop'
 Set-StrictMode -Off
 $Output=(Get-Item -LiteralPath $Output).FullName
 $meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -ne '18') { throw 'Expected Test 18 data.' }
+if ($meta.Generation -notin '18','19') { throw 'Expected Test 18 or 19 data.' }
 
 function Read-InsightRows18([string]$name) {
     $path=Join-Path $Output $name
     if (Test-Path -LiteralPath $path -PathType Leaf) { Import-Csv -LiteralPath $path }
 }
 function Write-InsightRows18([string]$name,$rows) {
-    $path=Join-Path $Output "test18-$name.csv"
+    $path=Join-Path $Output "test$($meta.Generation)-$name.csv"
     if ($null -ne $rows -and $rows.Count -and $null -ne $rows[0]) {
         $rows | Export-Csv -LiteralPath $path -NoTypeInformation -Encoding UTF8
     } elseif (Test-Path -LiteralPath $path -PathType Leaf) {
@@ -76,10 +76,10 @@ foreach ($kind in $schema.Keys) { Write-InsightRows18 $kind $tables[$kind] }
 
 # Group the measured tail separately from the 60 ms mean goal. Aggregate
 # worker wait is a co-occurrence flag, never subtracted from present time.
-$summary=@(Read-InsightRows18 'test18-summary.csv')
-$budget=@(Read-InsightRows18 'test18-budget.csv')
-$impact=@(Read-InsightRows18 'test18-impact.csv')
-$relief=foreach ($s in (Read-InsightRows18 'test18-peaks.csv')) {
+$summary=@(Read-InsightRows18 "test$($meta.Generation)-summary.csv")
+$budget=@(Read-InsightRows18 "test$($meta.Generation)-budget.csv")
+$impact=@(Read-InsightRows18 "test$($meta.Generation)-impact.csv")
+$relief=foreach ($s in (Read-InsightRows18 "test$($meta.Generation)-peaks.csv")) {
     if ($s.Segment -notmatch '^Manual[0-9]+-[0-9]+$') { continue }
     $segment=$s.Segment
     $a=$summary | Where-Object { $_.Segment -eq $segment } | Select-Object -First 1

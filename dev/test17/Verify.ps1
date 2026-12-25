@@ -1,10 +1,10 @@
-param([Parameter(Mandatory)][string]$Root,[ValidateSet(17,18)][int]$Generation=17)
+param([Parameter(Mandatory)][string]$Root,[ValidateSet(17,18,19)][int]$Generation=17)
 $ErrorActionPreference='Stop'
 if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike "Patrick Test$Generation *") { throw 'Expected isolated fixture' }
 $fixtureDir="$PSScriptRoot\..\test$Generation"
 & "$PSScriptRoot\Verify-Recovery.ps1" -Generation $Generation
 if ($Generation -eq 17) { & "$PSScriptRoot\Verify-Fast.ps1" }
-& "$fixtureDir\Verify-Route.ps1"
+if ($Generation -lt 19) { & "$fixtureDir\Verify-Route.ps1" }
 
 $repo=(Resolve-Path "$PSScriptRoot\..\..").Path
 $out="$Root\session"
@@ -99,7 +99,7 @@ if ($w.QueueMiBPerPresent -ne '1' -or $memory.PriorArgumentPct -ne '25' -or $w.S
 if ($memory.PriorFrameKeyPct -ne '15' -or $memory.ThreadPaddingPct -ne '25') { throw "Incorrect binding reuse or thread padding $memory" }
 if ($a.GatherFailure -ne 'gather_flags_mismatch' -or $a.LargestPrepBucket -ne 'prep_card_us' -or $a.SingleClampPct -ne 70) { throw "Diagnostic path accounting $a" }
 
-if ($Generation -eq 18) { return }
+if ($Generation -ge 18) { return }
 . "$PSScriptRoot\..\test1\Storage.ps1"
 $keep=New-TestCache '123456789abc-PatrickUnified' -Generation 16
 $owned=New-TestCache '123456789abc-PatrickUnified' -Generation 17

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Run,[Parameter(Mandatory)][string]$Output)
+param([Parameter(Mandatory)][string]$Run,[Parameter(Mandatory)][string]$Output,[string]$CacheRoot)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 $runtime = Join-Path $Run 'Runtime'
@@ -23,10 +23,10 @@ try {
             $_.Name -match '^(shader-misses\.csv|native(\.cpu|\.bindings|\.phases|\.assets)?\.csv|larp-.*\.log|patrick-.*\.txt)$'
         } | Copy-Item -Destination $Output
     }
-    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=1[12345678]$' -and (Test-Path "$Output\native.csv")) {
+    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=1[123456789]$' -and (Test-Path "$Output\native.csv")) {
         & "$repo\dev\test11\Validate.ps1" -Output $Output
     }
-    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=1[78]$') {
+    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=1[789]$') {
         . "$repo\dev\test17\Fast.ps1"
         Write-Host 'Report    Reading frame and CPU counters once...'
         $PatrickReport17 = New-PatrickReport17 -Output $Output
@@ -86,23 +86,23 @@ try {
         Write-Host 'Report    Analyzing GPU timings and workloads...'
     }
     $metadata = Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-    if ($metadata.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18') {
+    if ($metadata.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19') {
         & "$PSScriptRoot\..\test3\Analyze.ps1" -Output $Output
     } elseif ($metadata.Generation -eq '2') {
         & "$PSScriptRoot\..\test2\Analyze.ps1" -Output $Output
     }
     if ($PatrickReport17) { Write-PatrickStage17 $PatrickReport17 'GPU and workload' }
-    if ($metadata.Generation -in '4','5','6','7','8','9','10','11','12','13','14','15','16','17','18') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
-    if ($metadata.Generation -in '8','9','10','11','12','13','14','15','16','17','18') {
+    if ($metadata.Generation -in '4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
+    if ($metadata.Generation -in '8','9','10','11','12','13','14','15','16','17','18','19') {
         & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $Output
         & "$PSScriptRoot\..\test8\Analyze.ps1" -Output $Output -Session $session
-        if ($metadata.Generation -in '9','10','11','12','13','14','15','16','17','18') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
+        if ($metadata.Generation -in '9','10','11','12','13','14','15','16','17','18','19') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
     }
     if ($PatrickReport17) {
         Write-PatrickStage17 $PatrickReport17 'Timeline and memory'
         Write-Host 'Report    Matching frames to assets and compute passes...'
     }
-    if ($metadata.Generation -in '13','14','15','16','17','18') {
+    if ($metadata.Generation -in '13','14','15','16','17','18','19') {
         & "$PSScriptRoot\..\test$($metadata.Generation)\Analyze.ps1" -Output $Output
     }
     if ($metadata.Generation -eq '12') {
@@ -125,9 +125,17 @@ try {
 } finally {
     if (Test-Path "$Output\active-profile.txt") {
         $flags=Get-Content "$Output\active-profile.txt"
-        if ($flags -match '^Generation=1[2345678]$' -and $flags -contains 'Rgp=True') {
-            try { & "$PSScriptRoot\..\test12\CollectTrace.ps1" -Session $session -Output $Output -Generation $(if ($flags -contains 'Generation=18') { 18 } elseif ($flags -contains 'Generation=17') { 17 } elseif ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } elseif ($flags -contains 'Generation=13') { 13 } else { 12 }) }
+        if ($flags -contains 'Generation=19' -and $CacheRoot) {
+            try { & "$repo\dev\test19\Priority.ps1" -CacheRoot $CacheRoot -Output $Output }
+            catch { Add-Content $status "Priority update unavailable. $($_.Exception.Message)" }
+        }
+        if ($flags -match '^Generation=1[23456789]$' -and $flags -contains 'Rgp=True') {
+            try { & "$PSScriptRoot\..\test12\CollectTrace.ps1" -Session $session -Output $Output -Generation $(if ($flags -contains 'Generation=19') { 19 } elseif ($flags -contains 'Generation=18') { 18 } elseif ($flags -contains 'Generation=17') { 17 } elseif ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } elseif ($flags -contains 'Generation=13') { 13 } else { 12 }) }
             catch { Add-Content $status "AMD capture warning. $($_.Exception.Message)" }
+            if ($flags -contains 'Generation=19') {
+                try { & "$repo\dev\test19\Profile.ps1" -Session $session -Output $Output }
+                catch { Add-Content $status "AMD window unavailable. $($_.Exception.Message)" }
+            }
         }
     }
     if ($PatrickReport17) {
@@ -151,7 +159,7 @@ try {
             } finally { $archive.Dispose() }
         }
         [IO.File]::Move($partial,"$Output.zip")
-        if ($flags -match '^Generation=1[345678]$') {
+        if ($flags -match '^Generation=1[3456789]$') {
             Set-Content -LiteralPath (Join-Path $session 'report-complete.txt') -Value 'Published' -Encoding ASCII -ErrorAction Continue
         }
     } finally {
@@ -159,7 +167,7 @@ try {
     }
     Write-Host "Upload the finished ZIP at $Output.zip"
     if (Test-Path $status) { Get-Content $status | Write-Host }
-    $gen = if ($flags -contains 'Generation=18') { 18 } elseif ($flags -contains 'Generation=17') { 17 } elseif ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } else { 13 }
+    $gen = if ($flags -contains 'Generation=19') { 19 } elseif ($flags -contains 'Generation=18') { 18 } elseif ($flags -contains 'Generation=17') { 17 } elseif ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } else { 13 }
     if ($gen -ge 17 -and (Test-Path "$Output\test$gen-topology.csv")) {
         foreach ($sample in (Import-Csv "$Output\test$gen-topology.csv" | Where-Object Segment -like 'Manual*')) {
             if ($sample.LiveReusePct -ne '') {
@@ -169,8 +177,8 @@ try {
             }
         }
     }
-    if ($flags -match '^Generation=1[345678]$' -and (Test-Path "$Output\test$gen-summary.csv")) {
-        if ($gen -in 16,17,18 -and (Test-Path "$Output\test$gen-assets.csv")) {
+    if ($flags -match '^Generation=1[3456789]$' -and (Test-Path "$Output\test$gen-summary.csv")) {
+        if ($gen -in 16,17,18,19 -and (Test-Path "$Output\test$gen-assets.csv")) {
             $assets=Import-Csv "$Output\test$gen-assets.csv" | Select-Object -First 1
             Write-Host "Compact pipelines $($assets.CompactPipelines)    Pruned writes $($assets.StorePipelines)    Standard shaders $($assets.StandardReady)    Indexed shaders $($assets.IndexedReady)"
             if ($assets.Mode -eq 'Clean' -and $assets.LayoutsEnabled -eq 'True' -and [long]$assets.AcceptedPipelines -gt 0) {
@@ -181,7 +189,7 @@ try {
         foreach ($row in (Import-Csv "$Output\test$gen-summary.csv")) {
             Write-Host "$($row.Mode) $($row.Segment)    $($row.AverageFPS) FPS    Mean $($row.MeanFrameMs) ms    P99 $($row.P99ms) ms    Peak $($row.PeakFrameMs) ms"
             Write-Host "At least 80 ms = $($row.AtLeast80ms)    At least 100 ms = $($row.AtLeast100ms)    $($row.Status)"
-            if ($gen -in 16,17,18 -and (Test-Path "$Output\test$gen-deadlines.csv")) {
+            if ($gen -in 16,17,18,19 -and (Test-Path "$Output\test$gen-deadlines.csv")) {
                 $budget=Import-Csv "$Output\test$gen-deadlines.csv" | Where-Object { $_.Segment -eq $row.Segment -and $_.TargetFPS -eq '60' } | Select-Object -First 1
                 if ($budget) {
                     $tail=[math]::Round([double]$budget.P999Ms,3)

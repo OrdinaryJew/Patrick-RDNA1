@@ -1,0 +1,162 @@
+# Use only small summaries. Do not scan native phases, pipeline archives or RGP.
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Output)
+$ErrorActionPreference='Stop'
+Set-StrictMode -Off
+$meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
+if ($meta.Generation -ne '19') { return }
+$mode=$meta.CaptureMode
+$execution=Join-Path $Output 'test19-execution.csv'
+$comparison=Join-Path $Output 'test19-program-comparison.csv'
+foreach ($path in $execution,$comparison) {
+    if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force }
+}
+$manual=@(Get-ChildItem -LiteralPath $Output -Directory -Filter 'Manual*' |
+    Where-Object Name -Match '^Manual\d+-\d+$' | Sort-Object Name)
+if (!$manual.Count) { return }
+
+function Read-Table19([string]$path) {
+    if (Test-Path -LiteralPath $path -PathType Leaf) { Import-Csv -LiteralPath $path }
+}
+function Get-Ratio19($numerator,$denominator,[double]$scale=100) {
+    if ($denominator -gt 0) { [math]::Round($scale*$numerator/$denominator,4) }
+}
+
+# These are changes inside sampled windows. Startup events such as a one-time
+# group_ready or candidates count can precede Manual01. Zero does not imply
+# that the grouped path or learned pipeline set was disabled.
+$fields='mesh19_grouped_batches','mesh19_index_records','mesh19_index_dispatches','mesh19_dispatches_saved',
+    'mesh19_fallback_batches','mesh19_group_ready','pipeline19_candidates','pipeline19_ready',
+    'pipeline19_cold','asset19_ram_hits','asset19_disk_reads','asset19_disk_us','asset19_no_layout'
+$activity=foreach ($part in $manual) {
+    $sum=@{}
+    foreach ($key in $fields) { $sum[$key]=0L }
+    $used=0; $seen=0; $presents=0L
+    foreach ($w in (Read-Table19 "$($part.FullName)\bottleneck-windows.csv")) {
+        $seen++
+        if ($w.Complete -ne 'True' -or $w.native_present_ok_delta -notmatch '^[1-9]\d{0,9}$') { continue }
+        $valid=$true
+        foreach ($key in $fields) {
+            if ($w.($key+'_delta') -notmatch '^\d{1,13}$') { $valid=$false; break }
+        }
+        if (!$valid) { continue }
+        foreach ($key in $fields) { $sum[$key]+=[long]$w.($key+'_delta') }
+        $presents+=[long]$w.native_present_ok_delta
+        $used++
+    }
+    # Counters are sampled independently. A run boundary can split related
+    # increments. Keep the raw counts but suppress inconsistent ratios.
+    $balanced=$sum.mesh19_index_records -eq ($sum.mesh19_index_dispatches+$sum.mesh19_dispatches_saved)
+    $batches=$sum.mesh19_grouped_batches+$sum.mesh19_fallback_batches
+    $first=$sum.pipeline19_ready+$sum.pipeline19_cold
+    $reads=$sum.asset19_ram_hits+$sum.asset19_disk_reads
+    $row=[ordered]@{
+        Segment=$part.Name; Mode=$mode; WindowsSeen=$seen; WindowsUsed=$used
+        Status=if (!$used) { 'No qualifying windows' } elseif (!$balanced) { 'Check index totals' }
+            elseif ($used -lt $seen) { 'Partial coverage' } else { 'Observed' }
+        Presents=$(if ($used) { $presents })
+        GroupedBatchPct=Get-Ratio19 $sum.mesh19_grouped_batches $batches
+        GroupedIndexDispatchReductionPct=$(if ($balanced) { Get-Ratio19 $sum.mesh19_dispatches_saved $sum.mesh19_index_records })
+        IndexDispatchesSavedPerPresent=$(if ($balanced) { Get-Ratio19 $sum.mesh19_dispatches_saved $presents 1 })
+        LearnedReadyAtFirstRequestPct=Get-Ratio19 $sum.pipeline19_ready $first
+        ObservedAssetRamHitPct=Get-Ratio19 $sum.asset19_ram_hits $reads
+        ObservedDiskUsPerRead=Get-Ratio19 $sum.asset19_disk_us $sum.asset19_disk_reads 1
+    }
+    foreach ($key in $fields) { $row[$key]=if ($used) { $sum[$key] } }
+    [pscustomobject]$row
+}
+$activity | Export-Csv -LiteralPath $execution -NoTypeInformation -Encoding UTF8
+
+# The Test 18 references are separate manual runs at native 1080p. Total
+# categories overlap their constituent programs. Do not add these rows.
+if ($meta.ProfileGpu -ne 'True' -or $mode -notin 'Diagnostic','AMD Profile') { return }
+$prior=@(Import-Csv -LiteralPath "$PSScriptRoot\reference.csv" | Where-Object Mode -eq $mode)
+$note=if ($mode -eq 'Diagnostic') { 'T18 high-traffic detour. Route uncontrolled.' }
+    else { 'T18 AMD Profile. Trace timing changed. Route uncontrolled.' }
+$number='^\d{1,12}(\.\d+)?([Ee][-+]?\d{1,2})?$'
+$res=@(Read-Table19 "$Output\resolution.csv")
+$native=$res.Count -eq 1 -and $res[0].Matched -eq 'True' -and $res[0].FirstQueryPin -eq 'True' -and
+    $res[0].Internal -eq '1920x1080' -and $res[0].FirstInternal -eq '1920x1080' -and $res[0].Output -eq '1920x1080'
+$same=$native -and $meta.Trial -eq 'PatrickUnified' -and $meta.Scene -eq 'Driving' -and
+    $meta.CoarseGpu -eq 'False' -and $meta.FrameGeneration -eq 'Off' -and $meta.ManualSeconds -eq '180' -and
+    $meta.LayoutsEnabled -eq 'True' -and $meta.TopologyRequested -eq 'True' -and
+    $meta.Rgp -eq [string]($mode -eq 'AMD Profile')
+$peaks=@(Read-Table19 "$Output\test19-peaks.csv")
+
+# Repeated attempts can have different lowering paths. Only report exact static
+# counts when the valid attempts agree. Every candidate remains in the raw CSV.
+$stats='descriptor_queries','descriptor_reuse','dimension_queries','dimension_reuse',
+    'math_queries','math_reuse','first_queries','first_reuse','integer_folds','packed_selects'
+$compiled=@{}
+foreach ($r in (Read-Table19 "$Output\test19-compute-compilations.csv")) {
+    if ($r.shader -notmatch '^[0-9a-f]{16}$' -or $r.generation -ne '19' -or $r.dxil_bytes -notmatch '^[1-9]\d{0,11}$') { continue }
+    $valid=$true
+    foreach ($key in $stats) {
+        if ($r.$key -notmatch '^\d{1,12}$') { $valid=$false; break }
+    }
+    if (!$valid) { continue }
+    foreach ($kind in 'descriptor','dimension','math','first') {
+        if ([long]$r.($kind+'_reuse') -gt [long]$r.($kind+'_queries')) { $valid=$false }
+    }
+    if (!$valid) { continue }
+    $id=$r.shader
+    if (!$compiled.ContainsKey($id)) { $compiled[$id]=@{ Records=0; First=$r; Varies=$false } }
+    $item=$compiled[$id]
+    $item.Records++
+    foreach ($key in $stats) { if ($item.First.$key -ne $r.$key) { $item.Varies=$true } }
+}
+$results=foreach ($part in $manual) {
+    $path=$part.FullName
+    $gpu=@(Read-Table19 "$path\gpu-summary.csv")
+    $summary=$gpu[0]
+    $work=@(Read-Table19 "$path\workload-summary.csv")
+    $peak=@($peaks | Where-Object Segment -eq $part.Name)
+    $clock=if (Test-Path -LiteralPath "$path\capture-clock.txt" -PathType Leaf) {
+        Get-Content -LiteralPath "$path\capture-clock.txt" -Raw | ConvertFrom-StringData
+    }
+    $issue=if (!$same) { 'Profile mismatch' }
+        elseif ($clock.RequestedSeconds -ne '180' -or $peak.Count -ne 1 -or $peak[0].Complete -ne 'True' -or
+            $peak[0].Gaps -ne '0' -or $peak[0].CaptureMode -ne $mode -or $peak[0].ProfileGpu -ne 'True') { 'Incomplete capture' }
+        elseif ($gpu.Count -ne 1 -or $work.Count -ne 1 -or $work[0].Checks -ne 'OK' -or
+            $summary.TimingStatus -ne 'OK' -or $summary.Frames -notmatch '^[1-9]\d*$' -or
+            $summary.Windows -notmatch '^[1-9]\d*$' -or $summary.LostMarks -ne '0' -or
+            $summary.CoveragePct -notmatch $number -or [double]$summary.CoveragePct -lt 90 -or
+            [double]$summary.CoveragePct -gt 100 -or $summary.MainMs -notmatch $number -or
+            [double]$summary.MainMs -le 0) { 'Timing review' }
+    $now=@{}
+    foreach ($r in (Read-Table19 "$path\compute-sensitivity.csv")) {
+        if ($r.Program -notmatch '^[0-9a-f]{16}$') { continue }
+        if ($now.ContainsKey($r.Program)) { $now[$r.Program]=$null } else { $now[$r.Program]=$r }
+    }
+    foreach ($base in $prior) {
+        $id=$base.Program
+        $total=$id -notmatch '^[0-9a-f]{16}$'
+        $sample=$now[$id]
+        $current=if ($total) { $summary.$id } else { $sample.MeanMs }
+        $compile=$compiled[$id]
+        $status=if ($issue) { $issue }
+            elseif (!$total -and !$now.ContainsKey($id)) { 'No program timing' }
+            elseif (!$total -and !$sample) { 'Duplicate program' }
+            elseif ($current -notmatch $number) { 'Timing review' }
+            elseif (!$total -and ($sample.TimingStatus -ne 'OK' -or $sample.Frames -ne $summary.Frames -or
+                $sample.Windows -ne $summary.Windows -or $sample.ActiveWindows -notmatch '^[1-9]\d*$' -or
+                [double]$sample.ActiveWindows -gt [double]$sample.Windows)) { 'Program timing review' }
+            else { 'Descriptive only' }
+        $row=[ordered]@{
+            Segment=$part.Name; Mode=$mode; Program=$id; IsTotal=$total; Status=$status; Scope=$note
+            T18MeanMs=$base.MeanMs; T19MeanMs=$current
+            DeltaMs=$(if ($status -eq 'Descriptive only') { [math]::Round([double]$current-[double]$base.MeanMs,6) })
+            T18SpansPerFrame=$base.SpansPerFrame; T19SpansPerFrame=$sample.SpansPerFrame
+            T18UsPerSpan=$base.UsPerSpan; T19UsPerSpan=$sample.UsPerSpan
+            T18ActiveWindows=$base.ActiveWindows; T19ActiveWindows=$sample.ActiveWindows
+            T18Frames=$base.Frames; T19Frames=$summary.Frames; T18Windows=$base.Windows; T19Windows=$summary.Windows
+            T18CoveragePct=$base.CoveragePct; T19CoveragePct=$summary.CoveragePct
+            StaticEvidence=if ($total) { 'Not applicable' } elseif (!$compile) { 'Unavailable' }
+                elseif ($compile.Varies) { 'Varied candidates' } else { 'Compiler counts' }
+            CompileRecords=$(if ($compile) { $compile.Records })
+        }
+        foreach ($key in $stats) { $row[$key]=if ($compile -and !$compile.Varies) { $compile.First.$key } }
+        [pscustomobject]$row
+    }
+}
+if ($results) { $results | Export-Csv -LiteralPath $comparison -NoTypeInformation -Encoding UTF8 }

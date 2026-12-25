@@ -10,7 +10,7 @@ namespace Patrick.Test19
 {
     public sealed class Transfer
     {
-        public long Shaders, Assets, Bytes, Existing, Skipped;
+        public long Shaders, Assets, Moved, Bytes, Existing, Skipped;
     }
 
     public static class Seed
@@ -80,18 +80,48 @@ namespace Patrick.Test19
         // Manifest strings are filter values only, never filesystem paths.
         public static Transfer LinkRequired(string source, string target, Action<int, int, long> progress, string manifest)
         {
-            var result = new Transfer();
             HashSet<string> wanted = null;
             if (manifest != null)
             {
-                if (!File.Exists(manifest)) return result;
+                // A truncated, duplicate or malformed inventory cannot
+                // authorize linking records from a different translator.
+                if (!File.Exists(manifest)) return new Transfer();
                 wanted = new HashSet<string>(StringComparer.Ordinal);
-                foreach (string row in File.ReadLines(manifest))
+                using (var reader = File.OpenText(manifest))
                 {
-                    int bar = row.IndexOf('|');
-                    if (bar > 0) wanted.Add(row.Substring(0, bar));
+                    string header = reader.ReadLine();
+                    int count;
+                    if (header == null || !header.StartsWith("Patrick17/2 ", StringComparison.Ordinal) ||
+                        !Int32.TryParse(reader.ReadLine(), out count) || count < 2)
+                        return new Transfer();
+                    for (int i = 0; i < count; ++i)
+                    {
+                        string line = reader.ReadLine();
+                        if (line == null) return new Transfer();
+                        string[] parts = line.Split('|');
+                        long bytes, ticks;
+                        if (parts.Length != 3 || !wanted.Add(parts[0]) ||
+                            !Int64.TryParse(parts[1], out bytes) || bytes <= 32 ||
+                            !Int64.TryParse(parts[2], out ticks) || ticks < 0 || ticks > DateTime.MaxValue.Ticks)
+                            return new Transfer();
+                    }
+                    if (reader.ReadLine() != "END" || reader.ReadLine() != null) return new Transfer();
                 }
             }
+            return Stage(source, target, progress, wanted, false);
+        }
+
+        // The caller has checked both hardware buckets. Keep the source
+        // name until the native checker and the inventory check both pass.
+        public static Transfer StagePipelines(string source, string target, Action<int, int, long> progress)
+        {
+            return Stage(source, target, progress, null, true);
+        }
+
+        private static Transfer Stage(string source, string target, Action<int, int, long> progress,
+            HashSet<string> wanted, bool pipelines)
+        {
+            var result = new Transfer();
             var from = new DirectoryInfo(source);
             var to = new DirectoryInfo(target);
             if (from.Root.FullName.Length != 3 ||
@@ -105,11 +135,14 @@ namespace Patrick.Test19
             if (!Plain(from)) return result;
             Plain(to);
 
-            // Preflight both trees before creating any files. No manifests,
-            // creation logs, driver PSOs or other cache families enter work.
+            // No manifests or mutable creation logs enter this work list.
             var work = new List<Shard>();
-            Collect(work, from, to, "shaders");
-            Collect(work, from, to, "PatrickLayouts16");
+            if (pipelines) Collect(work, from, to, Path.Combine("pipelines", "blobs"));
+            else
+            {
+                Collect(work, from, to, "shaders");
+                Collect(work, from, to, "PatrickLayouts16");
+            }
             int done = 0;
             foreach (var shard in work)
             {
@@ -117,7 +150,7 @@ namespace Patrick.Test19
                 bool ready = Plain(shard.Target);
                 foreach (var file in shard.Source.EnumerateFiles())
                 {
-                    if (!Key(file.Name, 62)) continue;
+                    if (!Key(file.Name, pipelines ? 30 : 62)) continue;
                     if (wanted != null && !wanted.Contains(Path.Combine(
                         shard.IsAsset ? "PatrickLayouts16" : "shaders", shard.Source.Name, file.Name))) continue;
                     if ((file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
@@ -140,7 +173,8 @@ namespace Patrick.Test19
                     string dest = Path.Combine(shard.Target.FullName, file.Name);
                     if (CreateHardLinkW(dest, file.FullName, IntPtr.Zero))
                     {
-                        if (shard.IsAsset) result.Assets++;
+                        if (pipelines) result.Moved++;
+                        else if (shard.IsAsset) result.Assets++;
                         else result.Shaders++;
                         result.Bytes += bytes;
                     }
@@ -159,7 +193,7 @@ namespace Patrick.Test19
                     }
                 }
                 done++;
-                if (progress != null) progress(done, work.Count, result.Shaders + result.Assets);
+                if (progress != null) progress(done, work.Count, result.Shaders + result.Assets + result.Moved);
             }
             return result;
         }

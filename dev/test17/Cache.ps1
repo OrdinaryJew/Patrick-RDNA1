@@ -1,4 +1,4 @@
-# Tests 17 and 18 share this index format. Start.ps1 holds the existing launch/cache mutex during
+# Tests 17 through 19 share this index format. Start.ps1 holds the existing launch/cache mutex during
 # selection, preparation and publication. Other tests keep their cold policy.
 function Initialize-PatrickIndex17 {
     if (!('Patrick.Test17.CacheIndex' -as [type])) {
@@ -200,12 +200,21 @@ function Import-PatrickHistory17([string]$Root,[ValidateSet(17,18)][int]$Version
     }
 }
 
-function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18)][int]$Version=17,[switch]$IndexedOnly) {
+function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18,19)][int]$Version=17,[switch]$IndexedOnly) {
     $current=Split-Path $Target -Parent
-    $old=Get-PatrickPrevious17 $current $Version
     $roots=@()
-    if ($old) { $roots+=$old }
-    $last=if ($IndexedOnly) { 17 } else { 10 }
+    $old=$null
+    $sourceCommit=$null
+    if ($IndexedOnly) {
+        # Search siblings first, then the pinned immediate predecessor. Never
+        # infer translator compatibility from timestamps or directory names.
+        $last=$Version-1
+    } else {
+        if ($Version -gt 18) { throw 'Use indexed migration for Test 19.' }
+        $old=Get-PatrickPrevious17 $current $Version
+        if ($old) { $roots+=$old }
+        $last=10
+    }
     foreach ($number in $Version..$last) {
         $pinFile="$PSScriptRoot\..\test$number\build.json"
         if (![IO.File]::Exists($pinFile)) { continue }
@@ -218,7 +227,12 @@ function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18)][int]$Version=1
         $tag=Join-Path $parent '.patrick-cache'
         if (![IO.File]::Exists($tag)) { continue }
         Assert-PlainPath $tag
-        if ([IO.File]::ReadAllText($tag) -ceq "Patrick-102-T$number/$leaf") { $roots+=$parent }
+        if ([IO.File]::ReadAllText($tag) -cne "Patrick-102-T$number/$leaf") { continue }
+        if ($IndexedOnly -and $number -eq $last) {
+            $old=$parent
+            $sourceCommit=$build.commit
+        }
+        $roots+=$parent
     }
     $targetPath=(Get-Item -LiteralPath $Target).FullName
     foreach ($parent in $roots) {
@@ -237,7 +251,7 @@ function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18)][int]$Version=1
             if (![IO.File]::Exists($record)) { continue }
             $lines=[IO.File]::ReadAllLines($record)
             if ($lines -cnotcontains 'Trial=PatrickUnified' -or $lines -cnotcontains 'ExitCode=0') { continue }
-            [pscustomobject]@{Path=$src; Retired=$retired; Replay=($parent -eq $old); Active=($dir.Name -eq $selected)}
+            [pscustomobject]@{Path=$src; Retired=$retired; Replay=($parent -eq $old); Active=($dir.Name -eq $selected); PreviousCommit=$sourceCommit}
         }
     }
 }
@@ -397,7 +411,7 @@ function Move-PatrickReplay18([string]$Source,[string]$Target,[string]$GameExe) 
             [IO.File]::Move("$from\$name","$to\$name")
             $done+=$name
             if ($name -in $required -and (Get-Item -LiteralPath "$to\$name").Length -eq 0) {
-                throw 'The Test 17 creation history changed during migration.'
+                throw 'The creation history changed during migration.'
             }
         }
         Write-Host 'Moved the complete local pipeline replay history.'
