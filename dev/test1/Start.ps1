@@ -353,7 +353,7 @@ try {
         Assert-PlainPath $priority
         $count=0
         if ([IO.File]::Exists($priority) -and [IO.FileInfo]::new($priority).Length -le 8192) {
-            $count=@([IO.File]::ReadLines($priority) | Select-Object -First 128 | Where-Object { $_ -cmatch '^[0-9a-f]{32}$' }).Count
+            $count=@([IO.File]::ReadAllLines($priority) | Select-Object -First 128 | Where-Object { $_ -cmatch '^[0-9a-f]{32}$' }).Count
         }
         $note+="LocalPriorityEntries=$count"
     }

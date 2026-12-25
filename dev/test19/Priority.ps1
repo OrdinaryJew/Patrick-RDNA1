@@ -46,8 +46,10 @@ foreach ($entry in ($best.GetEnumerator() | Sort-Object @{Expression='Value';Des
     $keys.Add($entry.Key)
 }
 $observed=$keys.Count
-if ([IO.File]::Exists($file) -and [IO.FileInfo]::new($file).Length -le 8192) {
-    foreach ($old in [IO.File]::ReadLines($file)) {
+# The list is bounded to 8 KiB. Close the read handle before replacing
+# it, even when a full candidate list ends the merge early on Windows.
+if ($keys.Count -lt 128 -and [IO.File]::Exists($file) -and [IO.FileInfo]::new($file).Length -le 8192) {
+    foreach ($old in [IO.File]::ReadAllLines($file)) {
         if ($keys.Count -ge 128) { break }
         if ($old -cmatch '^[0-9a-f]{32}$' -and !$keys.Contains($old)) { $keys.Add($old) }
     }
