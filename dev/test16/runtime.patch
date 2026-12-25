@@ -1216,42 +1216,59 @@ index 5115520..38b5bd0 100644
  
  fn patrick_compute(h: u64) -> bool {
 diff --git a/crates/larp-shader/src/emit/lower.rs b/crates/larp-shader/src/emit/lower.rs
-index 262e0d0..50c2f50 100644
+index 262e0d0..1a04ab8 100644
 --- a/crates/larp-shader/src/emit/lower.rs
 +++ b/crates/larp-shader/src/emit/lower.rs
-@@ -1286,7 +1286,7 @@ thread_local! {
-     static MESH_OUTPUT_MASK: std::cell::RefCell<Option<super::mesh_emu::MeshOutputMask>> = const { std::cell::RefCell::new(None) };
+@@ -1277,19 +1277,30 @@ struct MeshEmuVals {
+     prim_stride_bytes: u32,
+ }
+ 
++// Use the same registered mesh variant scope for pruning and packing.
++// Pruned component masks refer to the original offsets. They must never
++// be applied after the vertex records have been relocated.
++enum OutputPolicy {
++    Prune(super::mesh_emu::MeshOutputMask),
++    Pack(Vec<bool>),
++}
++
+ thread_local! {
+     static MESH_VS: std::cell::RefCell<Option<std::rc::Rc<Vec<super::mesh_emu::UnpackOutput>>>> = const { std::cell::RefCell::new(None) };
+     static MESH_INDEX_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+     static MESH_VS_INDEXED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+     static MESH_FUSED_INDEX: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+     static MESH_DEPTH_PACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+-    static MESH_OUTPUT_MASK: std::cell::RefCell<Option<super::mesh_emu::MeshOutputMask>> = const { std::cell::RefCell::new(None) };
++    static MESH_OUTPUT_MASK: std::cell::RefCell<Option<OutputPolicy>> = const { std::cell::RefCell::new(None) };
  }
  pub(super) fn mesh_fast_translation() -> bool {
--    MESH_INDEX_ONLY.get() || MESH_VS.with(|v| v.borrow().is_some()) || MESH_OUTPUT_MASK.with(|v| v.borrow().is_some()) || MESH_DEPTH_PACK.get() || MESH_FUSED_INDEX.get()
-+    MESH_INDEX_ONLY.get() || MESH_VS.with(|v| v.borrow().is_some()) || MESH_OUTPUT_MASK.with(|v| v.borrow().is_some()) || MESH_DEPTH_PACK.get() || MESH_FUSED_INDEX.get() || COLOR16.with(|s| s.borrow().is_some())
+     MESH_INDEX_ONLY.get() || MESH_VS.with(|v| v.borrow().is_some()) || MESH_OUTPUT_MASK.with(|v| v.borrow().is_some()) || MESH_DEPTH_PACK.get() || MESH_FUSED_INDEX.get()
  }
  pub(super) fn with_mesh_output_mask<R>(mask: super::mesh_emu::MeshOutputMask, f: impl FnOnce() -> R) -> R {
-     struct Reset(Option<super::mesh_emu::MeshOutputMask>);
-@@ -1315,6 +1315,37 @@ pub(super) fn with_mesh_depth_pack<R>(f: impl FnOnce() -> R) -> R {
+-    struct Reset(Option<super::mesh_emu::MeshOutputMask>);
++    with_output_policy(OutputPolicy::Prune(mask), f)
++}
++fn with_output_policy<R>(mask: OutputPolicy, f: impl FnOnce() -> R) -> R {
++    struct Reset(Option<OutputPolicy>);
+     impl Drop for Reset {
+         fn drop(&mut self) { MESH_OUTPUT_MASK.replace(self.0.take()); }
+     }
+@@ -1315,6 +1326,30 @@ pub(super) fn with_mesh_depth_pack<R>(f: impl FnOnce() -> R) -> R {
      f()
  }
  
 +// Patrick 16. The color layout omits whole unused records only. The
 +// ordinary offsets and depth-only map stay independent of this translation.
-+thread_local! {
-+    static COLOR16: std::cell::RefCell<Option<Vec<bool>>> = const { std::cell::RefCell::new(None) };
-+}
 +pub(super) fn with_color16<R>(keep: Vec<bool>, f: impl FnOnce() -> R) -> R {
-+    struct Restore(Option<Vec<bool>>);
-+    impl Drop for Restore {
-+        fn drop(&mut self) { COLOR16.replace(self.0.take()); }
-+    }
-+    let _guard = Restore(COLOR16.replace(Some(keep)));
-+    f()
++    with_output_policy(OutputPolicy::Pack(keep), f)
 +}
 +fn vertex_offsets16(sigs: &[SigElement]) -> (Vec<u32>, u32) {
 +    if MESH_DEPTH_PACK.get() { return depth_packed_offsets(sigs, false); }
-+    COLOR16.with(|state| {
++    MESH_OUTPUT_MASK.with(|state| {
 +        let borrowed = state.borrow();
-+        let Some(keep) = borrowed.as_ref().filter(|v| v.len() == sigs.len()) else {
++        let Some(OutputPolicy::Pack(keep)) = borrowed.as_ref() else {
 +            return pack_offsets(sigs);
 +        };
++        if keep.len() != sigs.len() { return pack_offsets(sigs); }
 +        let mut next = 0;
 +        let offsets = sigs.iter().zip(keep).map(|(sig, &used)| {
 +            if !used { return u32::MAX; }
@@ -1266,7 +1283,7 @@ index 262e0d0..50c2f50 100644
  pub(super) fn depth_packed_offsets(sigs: &[SigElement], primitive: bool) -> (Vec<u32>, u32) {
      let mut next = 0;
      let offsets = sigs.iter().map(|s| {
-@@ -4419,7 +4450,7 @@ impl<'a> Lower<'a> {
+@@ -4419,7 +4454,7 @@ impl<'a> Lower<'a> {
                  s.inputs.clear();
                  s.outputs.clear();
                  s.prims.clear();
@@ -1275,8 +1292,20 @@ index 262e0d0..50c2f50 100644
                  let (prim_offsets, prim_dwords) = if MESH_DEPTH_PACK.get() { depth_packed_offsets(&x.prims, true) } else { pack_offsets(&x.prims) };
                  mesh_emu = Some(MeshEmuState {
                      threads,
+@@ -19387,7 +19422,10 @@ impl<'a> Lower<'a> {
+                 if offsets[id] == u32::MAX { continue; }
+                 offsets[id] + u32::from(col)
+             };
+-            if !MESH_OUTPUT_MASK.with(|m| m.borrow().as_ref().is_none_or(|mask| mask.retains(primitive, slot))) {
++            if !MESH_OUTPUT_MASK.with(|m| match m.borrow().as_ref() {
++                Some(OutputPolicy::Prune(mask)) => mask.retains(primitive, slot),
++                _ => true,
++            }) {
+                 continue;
+             }
+             let x = self.i32_of(value)?;
 diff --git a/crates/larp-shader/src/emit/mesh_emu.rs b/crates/larp-shader/src/emit/mesh_emu.rs
-index 99ddfec..387d3a3 100644
+index 99ddfec..43e248e 100644
 --- a/crates/larp-shader/src/emit/mesh_emu.rs
 +++ b/crates/larp-shader/src/emit/mesh_emu.rs
 @@ -548,6 +548,68 @@ fn output_mask(emu: &MeshEmu, plan: &[UnpackOutput]) -> Result<MeshOutputMask, S
@@ -1348,10 +1377,27 @@ index 99ddfec..387d3a3 100644
  pub(super) fn depth_packed_layout(emu: &MeshEmu) -> Option<MeshEmu> {
      let mut positions = emu.vertex_outputs.iter().filter(|o| o.kind == 3);
      let mut position = positions.next()?.clone();
-@@ -1027,6 +1089,29 @@ mod tests {
+@@ -1027,6 +1089,46 @@ mod tests {
          assert!(!lower::mesh_fast_translation());
      }
  
++    #[test]
++    fn patrick16_translate_color_and_restore_output_policy() {
++        use super::super::{emit, lower};
++        let full = lower::with_mesh_output_mask(MeshOutputMask { vertex: vec![true; 8], primitive: vec![] }, || {
++            let unwound = std::panic::catch_unwind(|| lower::with_color16(vec![true, false], || panic!("scope test")));
++            assert!(unwound.is_err());
++            fixture_mesh_with_varying(0, &[], true, emit)
++        }).unwrap();
++        let original = full.mesh_emu.unwrap();
++        assert_eq!(original.vertex_dwords, 8);
++        assert!(!lower::mesh_fast_translation());
++        let keep = original.vertex_outputs.iter().map(|o| o.kind == 3).collect();
++        let color = lower::with_color16(keep, || fixture_mesh_with_varying(0, &[], true, emit)).unwrap();
++        assert_eq!(color.mesh_emu, depth_packed_layout(&original));
++        assert!(!lower::mesh_fast_translation());
++    }
++
 +    #[test]
 +    fn patrick16_relocates_whole_outputs_only() {
 +        let mut emu = sample_emu();
