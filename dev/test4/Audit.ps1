@@ -80,6 +80,16 @@ if ($log) {
         $row.WorldQueued=$Matches[1]
         $row.WorldWaitMs=$Matches[2]
     }
+    # Match only the creation list to avoid generic counters in other messages.
+    if ($text -match 'listed=(\d+)drawn_only=(true|false)[^|]{0,110}?selected=(\d+)stored_shaders=\d+queued=(\d+)') {
+        $row.ReplayListed=$Matches[1]
+        $row.ReplayDrawnOnly=$Matches[2]
+        $row.ReplaySelected=$Matches[3]
+        $row.ReplayQueued=$Matches[4]
+        if ([long]$row.ReplaySelected -lt [long]$row.ReplayListed) {
+            Add-Content $status "Partial pipeline replay selected $($row.ReplaySelected) of $($row.ReplayListed) known creations."
+        }
+    }
     foreach ($key in 'stored_shaders','quad_mask_variants','without_a_stored_shader') {
         if ($text -match ($key+'=(\d+)')) { $row[$key]=$Matches[1] }
     }

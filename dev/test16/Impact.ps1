@@ -6,10 +6,11 @@ $meta=Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
 $status="$Output\status.txt"
 $last=Import-Csv "$Output\probe-totals.csv" | Select-Object -Last 1
 $seen=$made=$reused=$null
-$readers=$fallback=$retained=$null
+$readers=$fallback=$retained=$peakPending=$null
 $standard=$pairs=$matched=$meshes=$pixels=$indexed=$limited=$written=$failed=$null
 if (Test-Path "$Output\patrick-preload.txt") {
     foreach ($s in (Get-Content "$Output\patrick-preload.txt")) {
+        if ($s -match '^Patrick render17 .*peak_pending_bytes=(\d+)') { $peakPending=$Matches[1] }
         if ($s -match '^Patrick render17 compact_readers=(\d+) fallback=(\d+) retained_bytes=(\d+)') {
             $readers=$Matches[1]; $fallback=$Matches[2]; $retained=$Matches[3]
         }
@@ -75,6 +76,7 @@ if ($meta.Generation -eq '17') {
     $session | Add-Member NoteProperty CompactReaders $readers
     $session | Add-Member NoteProperty ReaderFallbacks $fallback
     $session | Add-Member NoteProperty InputBytesRetained $retained
+    $session | Add-Member NoteProperty PeakPendingInputBytes $peakPending
     $session | Add-Member NoteProperty TriangleReuseRequested $meta.TopologyRequested
 }
 $session | Export-Csv "$Output\test16-assets.csv" -NoTypeInformation

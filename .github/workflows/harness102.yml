@@ -138,6 +138,23 @@ jobs:
               & "$target\PatrickAmd.exe" --self-test
               if ($LASTEXITCODE -or !(Test-Path "$target\ADLX-LICENSE.txt")) { throw 'AMD package incomplete' }
           }
+          if ($env:VARIANT -eq 'test17') {
+              # Run the packaged Rust verifier with same-length damage, without launching a game.
+              . .\dev\test1\Storage.ps1
+              . .\dev\test17\Cache.ps1
+              $probe=Join-Path $env:RUNNER_TEMP 'Test17 verifier'
+              [void][IO.Directory]::CreateDirectory("$probe\shaders\11")
+              $path="$probe\shaders\11\$('1'*62)"
+              $bytes=[Convert]::FromBase64String('VlNINWZpeHR1cmWeaoKoeauzp0/ZOvT2V7nJpglqx49VfnlR3rmFrOfozg==')
+              [IO.File]::WriteAllBytes($path,$bytes)
+              $check=Invoke-PatrickCheck17 $target $probe
+              if ($check.Total -ne 1 -or $check.Bad -or !(Test-Path $path)) { throw 'Valid native record rejected' }
+              $bytes[5]=$bytes[5] -bxor 1
+              [IO.File]::WriteAllBytes($path,$bytes)
+              $check=Invoke-PatrickCheck17 $target $probe
+              if (!$check.Repair -or $check.Bad -ne 1 -or (Test-Path $path)) { throw 'Native checksum damage missed' }
+              Write-Host 'Packaged Test 17 verifier accepted bound content and flagged same-length damage.'
+          }
           if (($pin.kind -eq 'Profile') -ne ($env:VARIANT -eq 'profile')) { throw 'Incorrect pin type' }
           if ($env:VARIANT -in 'test4','test5','test6','test7','test8','test9','test10','test11','test12','test13','test14','test15','test16','test17') {
               if ("test$($pin.generation)" -ne $env:VARIANT -or $pin.kind -ne 'Unified') { throw 'Wrong generation' }
@@ -171,7 +188,19 @@ jobs:
               if (!$ProfileGpu -or !$PrepareShaders -or $Trial -notin $trials) { throw 'Incorrect unified mode' }
               if ($env:VARIANT -in 'test8','test9','test10','test11','test12','test13','test14','test15','test16','test17') {
                   if ($TestCache -notlike "*\$env:VARIANT\Caches\*-$Trial\local-*") { throw 'Expected cold generation' }
-                  @('ExitCode=0','Patrick local containers=3 mesh_variants=4 mesh_skipped=0','prepared     3/3 shaders') | Set-Content "$TestCache\patrick-preload.txt"
+                  if ($env:VARIANT -eq 'test17') {
+                      # Minimal checksum-bound synthetic records for the real verifier.
+                      [void][IO.Directory]::CreateDirectory("$TestCache\shaders\11")
+                      [void][IO.Directory]::CreateDirectory("$TestCache\PatrickLayouts16\22")
+                      [IO.File]::WriteAllBytes("$TestCache\shaders\11\$('1'*62)",[Convert]::FromBase64String('VlNINWZpeHR1cmWeaoKoeauzp0/ZOvT2V7nJpglqx49VfnlR3rmFrOfozg=='))
+                      [IO.File]::WriteAllBytes("$TestCache\PatrickLayouts16\22\$('2'*62)",[Convert]::FromBase64String('RFhCQ3h4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eJ9SGB3t+odhX2NWMxsYZUJSnuxSUfiiuF9rLSCL12PL'))
+                      @('Trial=PatrickUnified','ExitCode=0','Patrick local containers=1 mesh_variants=1 mesh_skipped=0',
+                        'Patrick assets16 pairs=1 matched=1 indexed_ready=1 input_limit=0 bytes_written=72 report_failed=false standard_ready=1',
+                        'prepared     1/1 shaders (0 cached, 1 newly translated, 0 pipelines, 0 skipped)') | Set-Content "$TestCache\patrick-preload.txt"
+                      @('kind,status,unpack,standard','compact,created,created,created') | Set-Content "$TestCache\patrick-assets16.csv"
+                  } else {
+                      @('ExitCode=0','Patrick local containers=3 mesh_variants=4 mesh_skipped=0','prepared     3/3 shaders') | Set-Content "$TestCache\patrick-preload.txt"
+                  }
               } elseif ($TestCache -notlike "*\$env:VARIANT\Caches\*-$Trial") { throw 'Unrecognized cache' }
               if ($env:VARIANT -eq 'test7' -and (Split-Path $TestCache -Leaf) -cne "ed31f6b162c1-$Trial") { throw 'Lost Test 7 shader cache' }
               if ((Get-Content "$RuntimeRoot\VERSION.txt") -ne "patrick-1.0.2-$env:VARIANT") { throw 'Incorrect version' }

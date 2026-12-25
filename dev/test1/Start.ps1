@@ -292,6 +292,15 @@ try {
         $note += @('RenderedTargetFPS=60' ,'FrameGeneration=Off','DeadlineCapture=PresentIntervals')
     }
     if ($generation -eq 17) {
+        $migration=Join-Path $cache 'patrick-cache17.txt'
+        Assert-PlainPath $migration
+        if ([IO.File]::Exists($migration)) {
+            foreach ($line in [IO.File]::ReadLines($migration)) {
+                if ($line -cmatch '^(Migration=(Checked|NoSingleFingerprint)|(MatchingFolders|PipelinesMoved|PipelineBytesMoved|AlreadyPresent|Skipped|Removed|BytesFreed)=\d{1,20})$') {
+                    $note += "Cache$line"
+                }
+            }
+        }
         $note += @('PipelineReplay=Full','WaitForFirstUse=True','PreloadNoDepth=All','CacheValidation=Native')
         $note += @('ComputeVersion=17','PackedReaderVersion=17','BuiltInPairs=4125',
             "TopologyRequested=$($requested -and $available -and $env:PATRICK_TOPOLOGY17 -ne '0')",

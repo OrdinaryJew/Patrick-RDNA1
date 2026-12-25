@@ -6,11 +6,11 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 **[Test 17 guide](dev/test17/README.md)** · [Windows menu](Patrick-Test17.cmd) · [Test 16 measurements](docs/development-log.md#test-16-driving-results) · [Implementation](docs/development-log.md#test-17-implementation)
 
-On the `prerelease-1.0.2` branch, run `Patrick-Test17.cmd` with Patrick 1.0.1 installed. Choose **1** once for the new build. Run **2** for diagnostics and **3** for the clean performance check. Use **10** to isolate triangle reuse, **8** to disable all generated assets and **4** for a separate AMD GPU trace. All drives use Patrick Unified, a fresh copy of the launcher save and native 1920×1080.
+On the `prerelease-1.0.2` branch, run `Patrick-Test17.cmd` with Patrick 1.0.1 installed. Choose **1** to verify, migrate and repair the cache for the new build. Choose **5** for recovery or **8** to exit. Run **2** for diagnostics and **3** for the clean performance check. Use **7** to isolate triangle reuse, **6** to disable all generated assets and **4** for a separate AMD GPU trace. All drives use Patrick Unified, a fresh copy of the launcher save and native 1920×1080.
 
 The first eight minutes record automatically. At the checkpoint press **Ctrl+Shift+1** for a three-minute drive. **Ctrl+Shift+0** cancels the manual segment. Leave the console windows open until the Desktop ZIP is ready.
 
-Test 16 Clean averaged **87.97 ms (11.37 FPS)** with generated assets and **88.33 ms (11.32 FPS)** without. Both drives had mesh misses. Test 17 targets compute translation, sparse mesh outputs and exact triangle reuse. Its driving performance is unmeasured. The next milestone is 60 ms per frame, about 16.7 FPS.
+Test 16 Clean averaged **87.97 ms (11.37 FPS)** with generated assets and **88.33 ms (11.32 FPS)** without. Both drives had mesh misses. Test 17 targets compute translation, sparse mesh outputs and exact triangle reuse. The first Test 17 startup diagnostic exposed incomplete replay. A comparable drive with the fix is still needed. The next milestone is 60 ms per frame, about 16.7 FPS.
 
 | Branch area | Purpose |
 |---|---|

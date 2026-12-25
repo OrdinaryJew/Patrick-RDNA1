@@ -68,7 +68,13 @@ function Resolve-PatrickCache17([string]$Root,$Inputs) {
     if ($leaf -cnotmatch '^[0-9a-f]{12}-PatrickUnified$' -or
         [IO.File]::ReadAllText($tag) -cne "Patrick-102-T17/$leaf") { throw 'Wrong Test 17 cache owner' }
     $active = if ([IO.File]::Exists($pointer)) { [IO.File]::ReadAllText($pointer) }
-    if ($active -and $active -cnotmatch '^local-[0-9a-f]{12}$') { throw 'Invalid active cache selection.' }
+    if ([IO.File]::Exists($pointer) -and ($active -cnotmatch '^local-[0-9a-f]{12}$' -or
+        ![IO.Directory]::Exists((Join-Path $Root $active)))) {
+        # The contents of an invalid pointer are never used as a deletion path.
+        Write-Warning 'Invalid cache selection. Recovering from local inventories.'
+        [IO.File]::Delete($pointer)
+        $active=$null
+    }
     $observed = @(Read-PatrickPairs16 "$Root\observed16.csv" 17)
     $options = foreach ($dir in (Get-ChildItem -LiteralPath $Root -Directory -Force)) {
         if ($dir.Name -cnotmatch '^local-[a-f0-9]{12}$') { continue }
@@ -225,8 +231,11 @@ function Get-PatrickDonors17([string]$Target) {
 function Move-PatrickPipelines17([string]$Target,[string]$Runtime) {
     Assert-PlainPath "$Target\pipelines\blobs"
     Assert-PlainPath "$Target\shaders"
+    $audit=Join-Path $Target 'patrick-cache17.txt'
+    Assert-PlainPath $audit
     $bucket=[Patrick.Test17.CacheIndex]::DriverBucket($Target)
     if (!$bucket) {
+        'Migration=NoSingleFingerprint' | Set-Content -LiteralPath $audit -Encoding Ascii
         Write-Host 'No unambiguous hardware fingerprint. Skipping external migration and cleanup.'
         return
     }
@@ -238,12 +247,19 @@ function Move-PatrickPipelines17([string]$Target,[string]$Runtime) {
     $freed=0L
     $eligible=@()
     $clock=[Diagnostics.Stopwatch]::StartNew()
+    $lastUpdate=[Diagnostics.Stopwatch]::StartNew()
     $progress=[Action[int,int,long]]{
         param($i,$count,$processed)
+        if ($i -ne 1 -and $i -ne $count -and $lastUpdate.ElapsedMilliseconds -lt 160) { return }
+        $lastUpdate.Restart()
         $sec=[int]$clock.Elapsed.TotalSeconds
         Write-Progress -Id 43 -Activity $activity -PercentComplete (100*$i/$count) -Status "Bucket $i / $count    Files $processed    $sec s"
     }
     $activity='Moving compatible pipelines'
+    $currentSummary=[IO.File]::ReadAllText("$Target\patrick-preload.txt")
+    $hasCounts=$currentSummary -match '(?m)^prepared\s+([0-9]+)/'
+    $currentPrepared=if ($hasCounts) { [long]$Matches[1] } else { 0 }
+    $currentMatched=if ($currentSummary -match '(?m)^Patrick assets16 pairs=\d+ matched=(\d+)') { [long]$Matches[1] } else { 0 }
     try {
         foreach ($donor in (Get-PatrickDonors17 $Target)) {
             $src=$donor.Path
@@ -276,12 +292,22 @@ function Move-PatrickPipelines17([string]$Target,[string]$Runtime) {
         $activity='Removing replaced cache entries'
         foreach ($donor in $eligible) {
             $src=$donor.Path
-            $cleanup=[Patrick.Test17.CacheIndex]::Retire($src,$Target,$donor.Retired,$progress)
+            $retireBuild=$false
+            if ($donor.Retired) {
+                $oldSummary=[IO.File]::ReadAllText("$src\patrick-preload.txt")
+                $retireBuild=($oldSummary -match '(?m)^prepared\s+(\d+)/' -and $currentPrepared -ge [long]$Matches[1] -and
+                    $oldSummary -match '(?m)^Patrick assets16 pairs=\d+ matched=(\d+)' -and $currentMatched -ge [long]$Matches[1])
+                if (!$retireBuild) { Write-Warning 'Keeping unique files from the previous build because its coverage was higher or unknown.' }
+            }
+            $cleanup=[Patrick.Test17.CacheIndex]::Retire($src,$Target,$retireBuild,$progress)
             $retired+=$cleanup.Moved
             $freed+=$cleanup.Bytes
             $skipped+=$cleanup.Skipped
         }
     } finally { Write-Progress -Id 43 -Activity $activity -Completed }
+    @("Migration=Checked","MatchingFolders=$($eligible.Count)","PipelinesMoved=$moved","PipelineBytesMoved=$bytes",
+        "AlreadyPresent=$existing","Skipped=$skipped","Removed=$retired","BytesFreed=$freed") |
+        Set-Content -LiteralPath $audit -Encoding Ascii
     Write-Host ("Pipelines moved {0} ({1:N1} MiB)    Already present {2}    Skipped {3}" -f $moved,($bytes/1MB),$existing,$skipped)
     Write-Host ("Replaced files removed {0}    Reclaimed {1:N1} MiB" -f $retired,($freed/1MB))
 }
