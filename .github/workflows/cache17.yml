@@ -10,6 +10,7 @@ on:
       - 'dev/test17/Start.ps1'
       - 'dev/test17/Menu.ps1'
       - 'dev/test1/Start.ps1'
+      - 'dev/test1/Stage.ps1'
       - 'Run-Patrick-Test16.ps1'
   workflow_dispatch:
 permissions:
@@ -22,10 +23,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Verify incremental preparation and same-driver pipeline moves with synthetic files
+      - name: Check corrupted records, automatic repair, startup replay and old cache retirement
         shell: powershell
         run: |
-          foreach ($file in 'Run-Patrick-Test16.ps1','dev/test1/Start.ps1','dev/test17/Start.ps1',
+          foreach ($file in 'Run-Patrick-Test16.ps1','dev/test1/Start.ps1','dev/test1/Stage.ps1','dev/test17/Start.ps1',
               'dev/test17/Menu.ps1','dev/test17/Cache.ps1','dev/test17/Verify-Cache.ps1') {
               $tokens=$errors=$null
               [void][Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path,[ref]$tokens,[ref]$errors)
