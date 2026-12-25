@@ -81,7 +81,10 @@ if ($generation -ge 12) {
     $mode = if ($RgpCli) { 'AMD Profile' } elseif ($ProfileGpu) { 'Diagnostic' } else { 'Clean' }
     $reportName = "$reportScene - $mode"
 } else { $reportName=$reportScene }
-$output = Join-Path ([Environment]::GetFolderPath('Desktop')) "Patrick 1.0.2 T$generation - $Trial - $reportName - $stamp"
+# Only drives write a Desktop report. Preload needs the game and local cache only.
+if (!$Preload) {
+    $output = Join-Path ([Environment]::GetFolderPath('Desktop')) "Patrick 1.0.2 T$generation - $Trial - $reportName - $stamp"
+}
 $lock = [Threading.Mutex]::new($false,'Local\Patrick102Test1')
 try {
     try { $taken = $lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $taken = $true }
