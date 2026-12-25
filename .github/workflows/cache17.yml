@@ -7,6 +7,9 @@ on:
       - 'dev/test17/Cache.ps1'
       - 'dev/test17/CacheIndex.cs'
       - 'dev/test17/Verify-Cache.ps1'
+      - 'dev/test17/Start.ps1'
+      - 'dev/test1/Start.ps1'
+      - 'Run-Patrick-Test16.ps1'
   workflow_dispatch:
 permissions:
   contents: read
