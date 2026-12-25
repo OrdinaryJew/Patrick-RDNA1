@@ -151,6 +151,7 @@ jobs:
           gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($pin.artifact)/zip" > "$env:RUNNER_TEMP\test3.zip"
           if ($LASTEXITCODE) { throw 'Test package unavailable' }
       - name: Validate isolated test runtime without game files
+        id: staged
         shell: powershell
         run: |
           $manifest = if ($env:VARIANT -in 'test4','test5','test6','test7','test8','test9','test10','test11','test12','test13','test14','test15','test16','test17','test18','test19') { "dev/$env:VARIANT/build.json" } else { "dev/test3/$env:VARIANT.json" }
@@ -212,11 +213,12 @@ jobs:
           }
           & .\dev\test4\Verify.ps1 -Generation 19
       - name: Verify Test 19 cache reuse before compilation using the packaged integrity checker
-        if: matrix.variant == 'test19'
+        if: "!cancelled() && matrix.variant == 'test19' && steps.staged.outcome == 'success'"
         shell: powershell
         run: |
           & .\dev\test19\Verify-Cache.ps1 -Runtime "$env:RUNNER_TEMP\staged test\Runtime"
       - name: Exercise the prerelease entry point with synthetic storage and a mock game boundary
+        if: "success() || (!cancelled() && matrix.variant == 'test19' && steps.staged.outcome == 'success')"
         shell: powershell
         run: |
           $sandbox = Join-Path $env:RUNNER_TEMP 'Test 3 entry'

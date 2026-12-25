@@ -106,28 +106,28 @@ $summary=@(foreach ($adapter in $adapters) {
     $adlxManual=($ended -and (Test-ProfileCoverage $times $manualMs ($manualMs+180000L)))
     [pscustomobject][ordered]@{
         Trigger=$reason
-        GeometryUtcMs=if ($trigger) { $trigger }
+        GeometryUtcMs=$(if ($trigger) { $trigger })
         StartUtcMs=$start
         EndExclusiveUtcMs=$stop
         RequestedSeconds=300
-        RequestedRgpFrame=if ($ordinal) { $ordinal }
+        RequestedRgpFrame=$(if ($ordinal) { $ordinal })
         RawTracePresent=[IO.File]::Exists((Join-Path $Output 'Patrick T19 - AMD Profile.rgp'))
-        EstimatedOrdinalSecondsFromManual=if ($snapshotQpc -and $manual -and $hz) {
+        EstimatedOrdinalSecondsFromManual=$(if ($snapshotQpc -and $manual -and $hz) {
             [math]::Round(($snapshotQpc-[long]$manual.StartQPC)/[double]$hz,3)
-        }
-        StartQPC=if ($hz) { $first }
+        })
+        StartQPC=$(if ($hz) { $first })
         Frequency=$hz
         Adapter=$adapter.Name
         Samples=$times.Count
-        FirstSensorUtcMs=if ($times.Count) { $times[0] }
-        LastSensorUtcMs=if ($times.Count) { $times[-1] }
+        FirstSensorUtcMs=$(if ($times.Count) { $times[0] })
+        LastSensorUtcMs=$(if ($times.Count) { $times[-1] })
         Presents=$n
         SensorCoverage=$adlxOK
         PresentCoverage=$pmOK
         Complete=($adlxOK -and $pmOK)
-        Manual=if ($manual) { $manual.Scene }
-        ManualStartUtcMs=if ($manual) { $manualMs }
-        ManualStartOffsetMs=if ($manual) { $manualMs-$start }
+        Manual=$(if ($manual) { $manual.Scene })
+        ManualStartUtcMs=$(if ($manual) { $manualMs })
+        ManualStartOffsetMs=$(if ($manual) { $manualMs-$start })
         ManualEnded=$ended
         ManualCovered=($adlxManual -and $pmManual)
     }
