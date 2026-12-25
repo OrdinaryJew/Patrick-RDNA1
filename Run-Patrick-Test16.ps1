@@ -147,10 +147,10 @@ $values = @{
 if ($Trial) {
     # Identical Release settings except for one selected experiment.
     $test18 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
-        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test18'
+        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -in 'patrick-1.0.2-test18','patrick-1.0.2-test19'
     # Both generations use the same repair, replay and blocking contract.
     $test17 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
-        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -in 'patrick-1.0.2-test17','patrick-1.0.2-test18'
+        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -in 'patrick-1.0.2-test17','patrick-1.0.2-test18','patrick-1.0.2-test19'
     $test16 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
         (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test16'
     $test15 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and

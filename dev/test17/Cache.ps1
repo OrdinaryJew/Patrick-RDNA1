@@ -31,7 +31,7 @@ function Get-PatrickStamp17([string]$Cache,$Inputs) {
     return $parts -join '/'
 }
 
-function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(17,18)][int]$Version=17) {
+function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(17,18,19)][int]$Version=17) {
     $record = Join-Path $Cache 'patrick-preload.txt'
     $report = Join-Path $Cache 'patrick-assets16.csv'
     if (![IO.File]::Exists($record)) { return 'unfinished preparation' }
@@ -58,7 +58,7 @@ function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Ob
     if (![IO.File]::Exists($manifest) -or !$Inventory.Covers($manifest,$stamp)) { return 'missing index, changed inputs or missing files' }
 }
 
-function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18)][int]$Version=17) {
+function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19)][int]$Version=17) {
     Assert-PlainPath $Root
     $leaf = Split-Path $Root -Leaf
     $tag = Join-Path $Root '.patrick-cache'

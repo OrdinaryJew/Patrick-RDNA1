@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [switch]$Test19,
     [switch]$Test18,
     [switch]$Test17,
     [switch]$Test16,
@@ -66,7 +67,8 @@ if ($PreloadAll) {
 }
 $Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified') | Where-Object { $_ -eq $Trial }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
-$generation = if ($Test18 -and $Trial -eq 'PatrickUnified') { 18 } elseif ($Test17 -and $Trial -eq 'PatrickUnified') { 17 } elseif ($Test16 -and $Trial -eq 'PatrickUnified') { 16 } elseif ($Test15 -and $Trial -eq 'PatrickUnified') { 15 } elseif ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
+if ($Test19 -and (!$Preload -or $Trial -ne 'PatrickUnified')) { throw 'The Test 19 entry point currently supports preparation only.' }
+$generation = if ($Test19) { 19 } elseif ($Test18 -and $Trial -eq 'PatrickUnified') { 18 } elseif ($Test17 -and $Trial -eq 'PatrickUnified') { 17 } elseif ($Test16 -and $Trial -eq 'PatrickUnified') { 16 } elseif ($Test15 -and $Trial -eq 'PatrickUnified') { 15 } elseif ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
 if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 18.' }
 $diagnostic = $generation -eq 3 -and $ProfileGpu
 $manifest = if ($diagnostic) { 'profile.json' } else { 'build.json' }
@@ -134,7 +136,9 @@ try {
         }
         if ($Preload -or $repairBeforeDrive) {
             Write-Host "Checking Test $generation game inputs and local cache folders in $cache"
-            Import-PatrickHistory17 $cache $generation
+            if ($generation -eq 19) {
+                . "$repo\dev\test19\Cache.ps1"
+            } else { Import-PatrickHistory17 $cache $generation }
             $inputs17 = Get-PatrickInputs17 $GameExe $pin.commit
             $plan17 = Resolve-PatrickCache17 $cache $inputs17 $generation
         }
@@ -148,13 +152,13 @@ try {
         if ($check17.Repair -or !$check17.Total) { $plan17.Ready=$false }
         if ($plan17.Ready -and $Preload) {
             if (!$plan17.Active) { Set-PatrickGeneration $cache $plan17.Path }
-            Move-PatrickPipelines17 $plan17.Path $runtime $generation -GameExe $GameExe
+            if ($generation -lt 19) { Move-PatrickPipelines17 $plan17.Path $runtime $generation -GameExe $GameExe }
             $prepared17=$true
             Write-Host 'Cache verified. No shader preparation required. Returning to the menu.' -ForegroundColor Green
             return
         }
     }
-    if ($generation -ge 17) { Copy-TestSave (Join-Path $patrick 'UserData') $data }
+    if ($generation -ge 17 -and $generation -lt 19) { Copy-TestSave (Join-Path $patrick 'UserData') $data }
     if ($generation -ge 8) {
         . "$repo\dev\test8\Cache.ps1"
         $generationRoot=$cache
@@ -162,6 +166,23 @@ try {
             elseif ($Preload) { New-PatrickGeneration $generationRoot }
             else { Get-PatrickGeneration $generationRoot }
         if (!$cache) { throw "Prepare shaders for $Trial first using the shader preparation menu." }
+        if ($generation -eq 19) { $seed19=Get-PatrickSeed19 $GameExe }
+        if ($generation -eq 19 -and $seed19) {
+            Import-PatrickHistory19 $generationRoot $seed19
+            # Resolve missing entries before the first native translation. A
+            # completed destination has already passed the early return above.
+            Initialize-PatrickSeed19 $cache $seed19 $runtime
+            if ($plan17.Path) {
+                $candidate=[Patrick.Test17.CacheIndex]::Scan($cache,$false)
+                $pending=Get-PatrickCacheIssue17 $cache $candidate $inputs17 @(Read-PatrickPairs16 "$generationRoot\observed16.csv" 19) 19
+                if (!$pending) {
+                    if (!$plan17.Active) { Set-PatrickGeneration $generationRoot $cache }
+                    $prepared17=$true
+                    Write-Host 'Restored and verified all required entries. No compilation required.' -ForegroundColor Green
+                    return
+                }
+            }
+        }
         if ($generation -ge 16) {
             . "$repo\dev\test16\Assets.ps1"
             if ($plan17 -and $plan17.Path) {
@@ -180,6 +201,7 @@ try {
             } elseif ($Preload) { Copy-PatrickPairs16 $generationRoot $cache $generation }
         }
     }
+    if ($generation -eq 19) { [void][IO.Directory]::CreateDirectory($data) }
     $launch = @{
         RuntimeRoot=$runtime; GameExe=$GameExe; ReleaseUserDataRoot=$data; Trial=$Trial
         TestCache=$cache; ProfileGpu=$ProfileGpu; DisplayMode='borderless'; Tuning='Release'
@@ -189,7 +211,7 @@ try {
     if ($CoarseGpu) { $launch.CoarseGpu = $true }
     $global:LASTEXITCODE = 0
     if ($Preload -or $repairBeforeDrive) {
-        if ($generation -ge 8) {
+        if ($generation -ge 8 -and $generation -lt 19) {
             $tool = & "$repo\Get-Patrick-Test16.ps1" -Package PresentMon -PackageDirectory $packages
             Write-Host "Verified PresentMon 2.6.0 in $tool"
         }
@@ -214,7 +236,7 @@ try {
             Set-PatrickGeneration $generationRoot $cache
         }
         if ($generation -ge 17) {
-            Move-PatrickPipelines17 $cache $runtime $generation -GameExe $GameExe
+            if ($generation -lt 19) { Move-PatrickPipelines17 $cache $runtime $generation -GameExe $GameExe }
             $prepared17=$true
         }
         if ($generation -ge 16) { Show-PatrickAssets16 $cache }

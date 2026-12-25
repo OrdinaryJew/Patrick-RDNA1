@@ -2,7 +2,7 @@ name: Patrick 1.0.2 Windows harness
 on:
   push:
     branches: [prerelease-1.0.2]
-    paths: ['dev/test18/**', 'Patrick-Test18.cmd', 'dev/test17/**', 'Patrick-Test17.cmd', 'dev/test16/**', 'Patrick-Test16.cmd', 'dev/test15/**', 'Patrick-Test15.cmd', 'dev/test14/**', 'Patrick-Test14.cmd', 'dev/test13/**', 'Patrick-Test13.cmd', 'dev/test12/**', 'Patrick-Test12.cmd', 'dev/test11/**', 'Patrick-Test11.cmd', 'dev/test10/runtime.patch', 'dev/test10/build.json', 'Patrick-Test10.cmd', 'dev/test9/runtime.patch', 'dev/test9/build.json', 'Patrick-Test9.cmd', 'dev/test8/runtime.patch', 'dev/test8/build.json', 'Patrick-Test8.cmd', 'dev/test7/startup.patch', 'dev/test7/build.json', 'dev/test7/runtime.patch', 'dev/test6/build.json', 'dev/test6/runtime.patch', 'dev/test5/build.json', 'dev/test5/runtime.patch', 'dev/test4/build.json', 'dev/test4/runtime.patch', 'dev/test3/profile.json', 'dev/test3/diagnostics.patch', 'dev/test3/build.json', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test2/build.json', 'dev/test1/runtime.patch', '**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
+    paths: ['dev/test19/**', 'dev/test18/**', 'Patrick-Test18.cmd', 'dev/test17/**', 'Patrick-Test17.cmd', 'dev/test16/**', 'Patrick-Test16.cmd', 'dev/test15/**', 'Patrick-Test15.cmd', 'dev/test14/**', 'Patrick-Test14.cmd', 'dev/test13/**', 'Patrick-Test13.cmd', 'dev/test12/**', 'Patrick-Test12.cmd', 'dev/test11/**', 'Patrick-Test11.cmd', 'dev/test10/runtime.patch', 'dev/test10/build.json', 'Patrick-Test10.cmd', 'dev/test9/runtime.patch', 'dev/test9/build.json', 'Patrick-Test9.cmd', 'dev/test8/runtime.patch', 'dev/test8/build.json', 'Patrick-Test8.cmd', 'dev/test7/startup.patch', 'dev/test7/build.json', 'dev/test7/runtime.patch', 'dev/test6/build.json', 'dev/test6/runtime.patch', 'dev/test5/build.json', 'dev/test5/runtime.patch', 'dev/test4/build.json', 'dev/test4/runtime.patch', 'dev/test3/profile.json', 'dev/test3/diagnostics.patch', 'dev/test3/build.json', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test2/build.json', 'dev/test1/runtime.patch', '**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
   workflow_dispatch:
 permissions:
   actions: read
@@ -168,6 +168,11 @@ jobs:
           if ((Get-FileHash "$target\vodka.exe").Hash -ne $pin.exe_sha256) { throw 'Wrong candidate' }
           if ((Get-FileHash "$installed\vodka.exe").Hash -ne '9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7') { throw 'Release modified' }
           if (!(Get-ChildItem "$target\shader-replace" -Recurse -File)) { throw 'Empty shader pack' }
+      - name: Verify Test 19 cache reuse before compilation using the packaged integrity checker
+        if: matrix.variant == 'test18'
+        shell: powershell
+        run: |
+          & .\dev\test19\Verify-Cache.ps1 -Runtime "$env:RUNNER_TEMP\staged test\Runtime"
       - name: Exercise the prerelease entry point with synthetic storage and a mock game boundary
         shell: powershell
         run: |
