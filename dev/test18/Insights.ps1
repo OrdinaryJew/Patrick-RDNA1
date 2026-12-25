@@ -122,19 +122,19 @@ $relief=foreach ($s in (Read-InsightRows18 'test18-peaks.csv')) {
         [pscustomobject]@{
             Segment=$segment; Mode=$s.CaptureMode; Status=$status
             GoalMs=60; MeanMs=$mean
-            MeanReductionNeededMs=if ($null -ne $mean) { [math]::Round([math]::Max(0.0,$mean-60.0),4) }
+            MeanReductionNeededMs=$(if ($null -ne $mean) { [math]::Round([math]::Max(0.0,$mean-60.0),4) })
             Within60Pct=$a.Within60msPct; GpuBusyPct=$a.GpuBusyPct
             MinHeadroomMiB=if ($b.MinMarginMiB -match '^-?\d+$') { $b.MinMarginMiB } else { $a.MinHeadroomMiB }
             LayoutsEnabled=$i.LayoutsEnabled; MeshMisses=$i.MeshMisses; GrowthDenied=$i.GrowthDenied
             ThresholdMs=$threshold
-            Intervals=if ($status -eq 'Complete') { $n }
-            AlignedWaitSamples=if ($status -eq 'Complete') { $aligned }
-            WaitAtLeast1ms=if ($aligned) { $wait }
-            WaitGpuSamples=if ($aligned) { $waitCount }
-            WaitMeanGpuBusyMs=if ($waitCount) { [math]::Round($waitBusy/$waitCount,4) }
-            LowWaitGpuSamples=if ($aligned) { $gpuCount }
-            LowWaitMeanGpuBusyMs=if ($gpuCount) { [math]::Round($busy/$gpuCount,4) }
-            LowWaitGpuOver60ms=if ($gpuCount) { $gpuLate }
+            Intervals=$(if ($status -eq 'Complete') { $n })
+            AlignedWaitSamples=$(if ($status -eq 'Complete') { $aligned })
+            WaitAtLeast1ms=$(if ($aligned) { $wait })
+            WaitGpuSamples=$(if ($aligned) { $waitCount })
+            WaitMeanGpuBusyMs=$(if ($waitCount) { [math]::Round($waitBusy/$waitCount,4) })
+            LowWaitGpuSamples=$(if ($aligned) { $gpuCount })
+            LowWaitMeanGpuBusyMs=$(if ($gpuCount) { [math]::Round($busy/$gpuCount,4) })
+            LowWaitGpuOver60ms=$(if ($gpuCount) { $gpuLate })
         }
     }
 }

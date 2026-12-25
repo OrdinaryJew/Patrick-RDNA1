@@ -42,12 +42,12 @@ $results=foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory -Filte
         Segment=$part.Name; Mode=$meta.CaptureMode; WindowsUsed=$used; WindowsSeen=$seen
         Status=if (!$used) { 'No qualifying windows' } elseif (!$draws) { 'No draw samples' }
             elseif ($used -lt $seen) { 'Partial coverage' } else { 'Observed' }
-        Presents=if ($used) { $frames }
-        RecurringDirectPct=if ($sum.geo16_direct) { [math]::Round(100.0*$sum.assets18_stable_direct/$sum.geo16_direct,3) }
-        RecurringIndirectPct=if ($sum.geo16_indirect) { [math]::Round(100.0*$sum.assets18_stable_indirect/$sum.geo16_indirect,3) }
-        RecurringDirectMiBPerPresent=if ($frames -and $sum.geo16_direct) { [math]::Round($sum.assets18_repeat_bytes/1MB/$frames,4) }
-        UnknownWriteVersionPct=if ($draws) { [math]::Round(100.0*$sum.geo16_unknown_version/$draws,3) }
-        ReaderReusePct=if ($validations) { [math]::Round(100.0*$sum.assets18_reader_reuse/$validations,3) }
+        Presents=$(if ($used) { $frames })
+        RecurringDirectPct=$(if ($sum.geo16_direct) { [math]::Round(100.0*$sum.assets18_stable_direct/$sum.geo16_direct,3) })
+        RecurringIndirectPct=$(if ($sum.geo16_indirect) { [math]::Round(100.0*$sum.assets18_stable_indirect/$sum.geo16_indirect,3) })
+        RecurringDirectMiBPerPresent=$(if ($frames -and $sum.geo16_direct) { [math]::Round($sum.assets18_repeat_bytes/1MB/$frames,4) })
+        UnknownWriteVersionPct=$(if ($draws) { [math]::Round(100.0*$sum.geo16_unknown_version/$draws,3) })
+        ReaderReusePct=$(if ($validations) { [math]::Round(100.0*$sum.assets18_reader_reuse/$validations,3) })
     }
     foreach ($key in $fields) { $row[$key]=if ($used) { $sum[$key] } }
     [pscustomobject]$row

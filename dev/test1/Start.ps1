@@ -259,7 +259,7 @@ try {
         $note += @('Scheduler=Patrick Pipeline','RouteKeys=58',"CacheGeneration=$(Split-Path $cache -Leaf)")
     }
     if ($generation -ge 11) {
-        $note += @("AMD=$ProfileGpu","Rgp=$([bool]$RgpCli)",$(if ($generation -ge 13) { 'TargetMetric=PeakFrameMs' } else { 'TargetMetric=MeanFrameMs' }))
+        $note += @("AMD=$ProfileGpu","Rgp=$([bool]$RgpCli)",$(if ($generation -ge 13 -and $generation -lt 18) { 'TargetMetric=PeakFrameMs' } else { 'TargetMetric=MeanFrameMs' }))
     }
     if ($generation -ge 12) { $note += "CaptureMode=$mode" }
     if ($generation -ge 13) {
