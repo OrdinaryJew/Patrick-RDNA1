@@ -1,4 +1,4 @@
-# Tests 17 through 19 share this index format. Start.ps1 holds the existing launch/cache mutex during
+# Tests 17 through 20 share this index format. Start.ps1 holds the existing launch/cache mutex during
 # selection, preparation and publication. Other tests keep their cold policy.
 function Initialize-PatrickIndex17 {
     if (!('Patrick.Test17.CacheIndex' -as [type])) {
@@ -13,11 +13,15 @@ function Get-PatrickLayouts17([string]$Cache) {
     [Patrick.Test17.CacheIndex]::Scan($Cache,$true)
 }
 
-function Get-PatrickInputs17([string]$GameExe,[string]$Build) {
+function Get-PatrickInputs17([string]$GameExe,[string]$Build,[string]$PreviousBuild) {
     Initialize-PatrickIndex17
     $driver = @(Get-CimInstance -ClassName Win32_VideoController -Property PNPDeviceID,DriverVersion -OperationTimeoutSec 4 -ErrorAction SilentlyContinue |
         ForEach-Object { "$($_.PNPDeviceID)/$($_.DriverVersion)" } | Sort-Object)
-    [Patrick.Test17.CacheIndex]::Sources($GameExe,"$Build/series-s/PatrickUnified/$($driver -join ',')")
+    $mode="/series-s/PatrickUnified/$($driver -join ',')"
+    if ($PreviousBuild -and $driver.Count) {
+        return [Patrick.Test17.CacheIndex]::Sources($GameExe,"$Build$mode","$PreviousBuild$mode")
+    }
+    [Patrick.Test17.CacheIndex]::Sources($GameExe,"$Build$mode")
 }
 
 function Get-PatrickStamp17([string]$Cache,$Inputs) {
@@ -31,8 +35,8 @@ function Get-PatrickStamp17([string]$Cache,$Inputs) {
     return $parts -join '/'
 }
 
-function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(17,18,19)][int]$Version=17,
-    [switch]$Verified,[string]$PreparedIn) {
+function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(17,18,19,20)][int]$Version=17,
+    [switch]$Verified,[string]$PreparedIn,[switch]$ReadOnly) {
     $metadata=if ($PreparedIn) { $PreparedIn } else { $Cache }
     $record = Join-Path $metadata 'patrick-preload.txt'
     $report = Join-Path $metadata 'patrick-assets16.csv'
@@ -54,6 +58,12 @@ function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Ob
     if ($Inventory.AssetBytes -lt [long]$Matches[1]) { return 'missing layout data' }
     $known = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($id in (Read-PatrickPairs16 "$metadata\patrick-pairs16.csv" $Version)) { [void]$known.Add($id) }
+    if ($Version -eq 20 -and $Observed.Count -gt 0 -and !$known.IsSupersetOf([string[]]$Observed)) {
+        # A recorded pair can already be covered by an embedded layout.
+        foreach ($row in [IO.File]::ReadLines($report)) {
+            if ($row -cmatch '^([0-9a-f]{16},[0-9a-f]{16}),[0-9]+,') { [void]$known.Add($Matches[1]) }
+        }
+    }
     foreach ($id in $Observed) { if (!$known.Contains($id)) { return 'new shader pairs' } }
     if ($PreparedIn) { return }
     $manifest = Join-Path $Cache 'patrick-index17.txt'
@@ -62,14 +72,14 @@ function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Ob
         if (!$Verified -and $Inventory.Covers($manifest,$stamp)) { return }
         if ($Verified -and $Inventory.CoversVerified($manifest,$stamp)) {
             # Only the native checker can authorize a timestamp change.
-            if (!$Inventory.Covers($manifest,$stamp)) { $Inventory.Save($manifest,$stamp) }
+            if (!$ReadOnly -and !$Inventory.Covers($manifest,$stamp)) { $Inventory.Save($manifest,$stamp) }
             return
         }
     }
     return 'missing index, changed inputs or missing files'
 }
 
-function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19)][int]$Version=17) {
+function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19,20)][int]$Version=17) {
     Assert-PlainPath $Root
     $leaf = Split-Path $Root -Leaf
     $tag = Join-Path $Root '.patrick-cache'
@@ -78,6 +88,10 @@ function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19)][in
     Assert-PlainPath $pointer
     if ($leaf -cnotmatch '^[0-9a-f]{12}-PatrickUnified$' -or
         [IO.File]::ReadAllText($tag) -cne "Patrick-102-T$Version/$leaf") { throw 'Wrong cache owner' }
+    if ($Version -eq 20) {
+        . "$PSScriptRoot\..\test20\Cache.ps1"
+        Restore-PatrickTransfer20 $Root
+    }
     $active = if ([IO.File]::Exists($pointer)) { [IO.File]::ReadAllText($pointer) }
     if ([IO.File]::Exists($pointer) -and ($active -cnotmatch '^local-[0-9a-f]{12}$' -or
         ![IO.Directory]::Exists((Join-Path $Root $active)))) {
@@ -90,6 +104,9 @@ function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19)][in
     $options = foreach ($dir in (Get-ChildItem -LiteralPath $Root -Directory -Force)) {
         if ($dir.Name -cnotmatch '^local-[a-f0-9]{12}$') { continue }
         Assert-PlainPath $dir.FullName
+        # An interrupted cold start can leave an unselected, empty folder.
+        # It is not a partial preparation and must not bypass whole-cache reuse.
+        if ($Version -eq 20 -and !$active -and ![IO.Directory]::GetFileSystemEntries($dir.FullName).Length) { continue }
         $index = [Patrick.Test17.CacheIndex]::Scan($dir.FullName,$false)
         $reason = Get-PatrickCacheIssue17 $dir.FullName $index $Inputs $observed $Version
         $selected = $dir.Name -ceq $active
@@ -99,19 +116,19 @@ function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19)][in
             $dir.Name,$index.Shaders,$index.Assets,$index.Blobs,$state)
         # Keep the parent's spelling (including Windows 8.3 aliases) for the
         # strict direct-child check used to publish the selection.
-        [pscustomobject]@{ Path=(Join-Path $Root $dir.Name); Active=$selected; Ready=(!$reason); Blobs=$index.Blobs
+        [pscustomobject]@{ Path=(Join-Path $Root $dir.Name); Active=$selected; Ready=(!$reason); Blobs=$index.Blobs; Inventory=$index
             Files=($index.Shaders+$index.Assets); Time=[IO.File]::GetLastWriteTimeUtc("$($dir.FullName)\patrick-preload.txt") }
     }
     # Do not switch a benchmark to a stale sibling when new variants are
     # pending. Use other completed generations only if the selector was lost.
     $pick = $options | Sort-Object Active,Ready,Files,Time -Descending | Select-Object -First 1
-    if (!$pick) { return [pscustomobject]@{Path=$null; Ready=$false} }
+    if (!$pick) { return [pscustomobject]@{Path=$null; Ready=$false; Active=$false; Inventory=$null} }
     return $pick
 }
 
 # The native checker is read-only. Never act on partial output or on paths
 # from the child. Reconstruct only native keys under the selected generation.
-function Invoke-PatrickCheck17([string]$Runtime,[string]$Cache) {
+function Invoke-PatrickCheck17([string]$Runtime,[string]$Cache,[switch]$InspectOnly) {
     Assert-PlainPath $Cache
     $start=[Diagnostics.Stopwatch]::StartNew()
     $bad=[Collections.Generic.List[string]]::new()
@@ -171,11 +188,11 @@ function Invoke-PatrickCheck17([string]$Runtime,[string]$Cache) {
     foreach ($rel in $bad) {
         $path=Join-Path $Cache $rel
         Assert-PlainPath $path
-        [IO.File]::Delete($path)
+        if (!$InspectOnly) { [IO.File]::Delete($path) }
         # Driver PSOs require the game's creation descriptions during replay.
         if (!$rel.StartsWith('pipelines\')) { $needsScan=$true }
     }
-    [pscustomobject]@{ Total=$total; Bad=$bad.Count; Repair=$needsScan }
+    [pscustomobject]@{ Total=$total; Bad=$bad.Count; Repair=$needsScan; Damaged=$bad.ToArray() }
 }
 
 function Get-PatrickPrevious17([string]$Root,[ValidateSet(17,18)][int]$Version=17) {
@@ -200,7 +217,7 @@ function Import-PatrickHistory17([string]$Root,[ValidateSet(17,18)][int]$Version
     }
 }
 
-function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18,19)][int]$Version=17,[switch]$IndexedOnly) {
+function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18,19,20)][int]$Version=17,[switch]$IndexedOnly) {
     $current=Split-Path $Target -Parent
     $roots=@()
     $old=$null

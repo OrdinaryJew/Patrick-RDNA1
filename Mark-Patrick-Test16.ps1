@@ -214,11 +214,18 @@ try {
         if ($AmdWindow -and $profileUntil -and $now -ge $profileUntil) {
             $profileUntil=0L
             Write-Host 'Five-minute AMD sensor window elapsed. Recording helpers close on game exit.' -ForegroundColor Green
+            Play-PatrickTone 650
+            Play-PatrickTone 650
+            Play-PatrickTone 650
         }
         if ($record -and $now -ge $deadline) {
             Add-Content -Path $marks -Value "End,$record" -Encoding ASCII
             $record=$null
             Write-Host "Finished $name"
+            if ($AmdWindow -and $profileUntil -gt $now) {
+                $left=[math]::Ceiling(($profileUntil-$now)/[double]$freq)
+                Write-Host "AMD Profile is still recording. Keep driving about $left more seconds until the three low tones." -ForegroundColor Yellow
+            }
             Play-PatrickTone 1100
             Play-PatrickTone 1400
         }

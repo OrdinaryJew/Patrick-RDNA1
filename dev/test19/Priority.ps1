@@ -1,23 +1,23 @@
 # Run under the launch mutex after Test 7's lifecycle analyzer. Learn only
 # exact pipeline IDs, never shader bytes, absolute paths or timing data.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$CacheRoot,[Parameter(Mandatory)][string]$Output)
+param([Parameter(Mandatory)][string]$CacheRoot,[Parameter(Mandatory)][string]$Output,[ValidateSet(19,20)][int]$Generation=19)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\..\test1\Storage.ps1"
 . "$PSScriptRoot\..\test8\Cache.ps1"
 foreach ($dir in $CacheRoot,$Output) {
-    if (![IO.Path]::IsPathRooted($dir)) { throw 'Expected an absolute Test 19 path.' }
+    if (![IO.Path]::IsPathRooted($dir)) { throw 'Expected an absolute Patrick path.' }
     Assert-PlainPath $dir
-    if (![IO.Directory]::Exists($dir)) { throw 'Missing Test 19 cache or report directory.' }
+    if (![IO.Directory]::Exists($dir)) { throw 'Missing Patrick cache or report directory.' }
 }
 $cache=[IO.DirectoryInfo]::new($CacheRoot)
 $owner=$cache.Parent
 if ($cache.Name -cnotmatch '^local-[a-f0-9]{12}$' -or $owner.Name -cnotmatch '^[a-f0-9]{12}-PatrickUnified$' -or
-    $owner.Parent.FullName -ne [IO.Path]::GetFullPath((Get-TestCacheRoot 19))) { throw 'Unexpected Test 19 cache location.' }
+    $owner.Parent.FullName -ne [IO.Path]::GetFullPath((Get-TestCacheRoot $Generation))) { throw 'Unexpected Patrick cache location.' }
 $tag=Join-Path $owner.FullName '.patrick-cache'
 Assert-PlainPath $tag
-if ([IO.File]::ReadAllText($tag) -cne "Patrick-102-T19/$($owner.Name)" -or
-    (Get-PatrickGeneration $owner.FullName) -ne $cache.FullName) { throw 'Expected the active Test 19 cache.' }
+if ([IO.File]::ReadAllText($tag) -cne "Patrick-102-T$Generation/$($owner.Name)" -or
+    (Get-PatrickGeneration $owner.FullName) -ne $cache.FullName) { throw 'Expected the active Patrick cache.' }
 
 $file=Join-Path $cache.FullName 'patrick-priority19.txt'
 Assert-PlainPath $file

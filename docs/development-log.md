@@ -1033,3 +1033,33 @@ The [native build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/518
 - **Assets** adds nine observed pairs for 5,732 built-in hints plus up to 4,508 local entries. Reader lookups avoid copying entire pixel programs to compute a key and skip ineligible layouts early. Validated entries can share the existing pressure-limited 64 MiB system memory cache.
 - **Pipeline** prioritizes 67 additional observed builds plus up to 128 locally learned IDs. Non-shadow speculative capacity falls from 1,024 to 829 to reserve space. Offline preparation reuses matching driver entries and available same-key records before translating missing work. Verified replacement and bounded retry precede old-entry cleanup.
 - **Measurement** adds 13 counters, per-program comparisons and a five-minute sensor and presentation window aligned to sustained geometry and the first completed manual benchmark. The Test 18 AMD recording reached PresentMon ordinal 5,500 about 11.5 seconds before the manual drive. The separate RGP snapshot now targets frame 6,400, approximately 66.6 seconds into that particular drive. The CLI and PresentMon can count frames differently.
+
+## Test 19 driving results
+
+December 25, 2026 · RX 5500 XT 8 GB · Patrick Unified 9a21601ea512 · native 1920×1080. Each row covers the manual three-minute checkpoint drive. Frame rate uses elapsed time across presentation intervals. The minimum margin is the smallest sampled local memory budget minus usage.
+
+| Mode | Intervals | Mean ms | FPS | P99 ms | Worst ms | ≥100 ms | Minimum margin |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Test 18 Clean | 2,063 | 87.19 | 11.47 | 113.02 | 322.70 | 213 | +298 MiB |
+| Test 19 Clean | 2,036 | 88.36 | 11.32 | 120.39 | 260.35 | 393 | +354 MiB |
+| Test 19 Diagnostic | 2,023 | 88.91 | 11.25 | 113.55 | 161.51 | 331 | +561 MiB |
+| Test 19 AMD Profile | 1,968 | 91.41 | 10.94 | 122.40 | 521.50 | 481 | −265 MiB |
+
+Clean was 1.17 ms slower on average with 56 MiB more minimum headroom. The worst frame improved, but long frames occurred more often. Traffic and a single drive limit the comparison. Clean GPU busy averaged 98.25%. Reaching 60 ms needs a 28.36 ms reduction, about 32%. The AMD recording covered the manual segment and included an RGP trace. It ended about 27 seconds short of the full sensor window.
+
+Diagnostic GPU timing covered 1,998 of 2,023 intervals. The main span averaged 88.83 ms, with 40.56 ms of compute and 25.40 ms of mesh work. Program `39f0e9aeb156a61c` accounted for 7.34 ms within compute. Mesh included 8.73 ms of compute, 12.76 ms of raster work, 2.99 ms of compaction and 0.91 ms of preparation. Grouped indexing avoided 6,653,551 of 9,139,078 individual dispatches. Dispatch counts alone cannot establish time saved. Test 18 Diagnostic took a different route.
+
+All 5,732 known mesh and pixel pairs matched. The cache contained 38,023 local asset files. Diagnostic accepted 1,910 compact pipelines across 1,230 distinct compact pairs. Pipeline creation did not measure actual draw use. Only 721 of 14,139 sampled triangle inputs matched, and surveyed draw inputs lacked verified write versions. Replaying whole structures by address would risk stale geometry.
+
+The final preload took 252.46 seconds, including 96.62 seconds of scanning, despite 102,959 cached translations and zero new translations. The three runs reported zero startup and world shader misses. Driver blobs and replay history have separate compatibility requirements.
+
+## Test 20 implementation
+
+[Guide](../dev/test20/README.md) · [Native build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51810904023) · [Test 19 reference measurements](../dev/test20/reference.csv)
+
+- **Preparation.** Preserve the Test 19 translator, catalogue and shader keys. A matching game, driver, inventory, replay history and work list allow a verified directory move. A journal supports interrupted transfers. Partial inputs use compatible entries before repair. Warm checks use inventory metadata. A change preserving both length and modification time can escape the quick check. The native checker reuses worker buffers and reads files in bounded parallel batches.
+- **Cleanup.** After publication, remove the owned Test 19 tree, including old packages and completed local runs. Defer cleanup on unknown ownership, redirected paths, unresolved captures or additional generations. Leave the launcher save and Desktop results alone.
+- **Compute and Render.** Check equivalent stencil views for Final Gather with size, plane and mip constraints. Share room lighting inputs in eligible 8×8 groups. Retain fallback paths. Keep grouped indirect indexing, lighting and focus fixes and native resolution.
+- **Pipeline.** Reuse successful DXIL validation for matching generated programs in a bounded process-local cache. Keep adaptive priority and complete driver replay. Driver acceptance remains required.
+- **Assets.** Carry generated program selection into recorded commands and attribute completed GPU timing spans. Track repeating bindings, constants and indirect argument locations separately from write evidence. Keep geometry replay disabled until a limited set of objects can be validated through writes, streaming, LOD changes and resource replacement.
+- **Measurement.** Add 33 counters, per-drive asset evidence and comparisons to the matching Test 19 mode. The AMD recorder signals time remaining at manual completion and gives three low tones at five minutes. Performance, visual correctness and disk savings require a hardware run.

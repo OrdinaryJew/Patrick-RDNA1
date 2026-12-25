@@ -1,7 +1,7 @@
 # One five-minute view over the entire game's ADLX and PresentMon streams.
 # The RGP file is a separate single-frame trace, never a 300-second trace.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Session,[Parameter(Mandatory)][string]$Output)
+param([Parameter(Mandatory)][string]$Session,[Parameter(Mandatory)][string]$Output,[ValidateSet(19,20)][int]$Generation=19)
 $ErrorActionPreference='Stop'
 if (!('Patrick.Test19.ProfileWindow' -as [type])) { Add-Type -Path "$PSScriptRoot\ProfileWindow.cs" }
 $inv=[Globalization.CultureInfo]::InvariantCulture
@@ -111,7 +111,7 @@ $summary=@(foreach ($adapter in $adapters) {
         EndExclusiveUtcMs=$stop
         RequestedSeconds=300
         RequestedRgpFrame=$(if ($ordinal) { $ordinal })
-        RawTracePresent=[IO.File]::Exists((Join-Path $Output 'Patrick T19 - AMD Profile.rgp'))
+        RawTracePresent=[IO.File]::Exists((Join-Path $Output "Patrick T$Generation - AMD Profile.rgp"))
         EstimatedOrdinalSecondsFromManual=$(if ($snapshotQpc -and $manual -and $hz) {
             [math]::Round(($snapshotQpc-[long]$manual.StartQPC)/[double]$hz,3)
         })

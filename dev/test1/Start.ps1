@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [switch]$Test20,
     [switch]$Test19,
     [switch]$Test18,
     [switch]$Test17,
@@ -20,7 +21,7 @@ param(
     [switch]$CoarseGpu,
     [switch]$Preload,
     [switch]$PreloadAll,
-    [ValidateRange(1,19)][int]$AllGeneration=1,
+    [ValidateRange(1,20)][int]$AllGeneration=1,
     [switch]$BrowserFallback,
     [string]$CandidateZip
 )
@@ -53,6 +54,7 @@ if ($PreloadAll) {
         17 { @('PatrickUnified') }
         18 { @('PatrickUnified') }
         19 { @('PatrickUnified') }
+        20 { @('PatrickUnified') }
     }
     $index = 0
     try {
@@ -60,7 +62,7 @@ if ($PreloadAll) {
             $index++
             Write-Host "Test $AllGeneration | Profile $index of $($trials.Count) | $name" -ForegroundColor Cyan
             if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Status "$name ($index of $($trials.Count))" -PercentComplete (100*($index-1)/$trials.Count) }
-            & "$PSScriptRoot\Start.ps1" -Test19:($AllGeneration -eq 19) -Test18:($AllGeneration -eq 18) -Test17:($AllGeneration -eq 17) -Test16:($AllGeneration -eq 16) -Test15:($AllGeneration -eq 15) -Test14:($AllGeneration -eq 14) -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
+            & "$PSScriptRoot\Start.ps1" -Test20:($AllGeneration -eq 20) -Test19:($AllGeneration -eq 19) -Test18:($AllGeneration -eq 18) -Test17:($AllGeneration -eq 17) -Test16:($AllGeneration -eq 16) -Test15:($AllGeneration -eq 15) -Test14:($AllGeneration -eq 14) -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
         }
         Write-Host "Finished all $index profile scans." -ForegroundColor Green
     } finally { if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Completed } }
@@ -68,9 +70,10 @@ if ($PreloadAll) {
 }
 $Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified') | Where-Object { $_ -eq $Trial }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
+if ($Test20 -and $Trial -ne 'PatrickUnified') { throw 'Test 20 requires Patrick Unified.' }
 if ($Test19 -and $Trial -ne 'PatrickUnified') { throw 'Test 19 requires Patrick Unified.' }
-$generation = if ($Test19) { 19 } elseif ($Test18 -and $Trial -eq 'PatrickUnified') { 18 } elseif ($Test17 -and $Trial -eq 'PatrickUnified') { 17 } elseif ($Test16 -and $Trial -eq 'PatrickUnified') { 16 } elseif ($Test15 -and $Trial -eq 'PatrickUnified') { 15 } elseif ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
-if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 19.' }
+$generation = if ($Test20) { 20 } elseif ($Test19) { 19 } elseif ($Test18 -and $Trial -eq 'PatrickUnified') { 18 } elseif ($Test17 -and $Trial -eq 'PatrickUnified') { 17 } elseif ($Test16 -and $Trial -eq 'PatrickUnified') { 16 } elseif ($Test15 -and $Trial -eq 'PatrickUnified') { 15 } elseif ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
+if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 20.' }
 $diagnostic = $generation -eq 3 -and $ProfileGpu
 $manifest = if ($diagnostic) { 'profile.json' } else { 'build.json' }
 $pin = Get-Content "$repo\dev\test$generation\$manifest" -Raw | ConvertFrom-Json
@@ -142,17 +145,28 @@ try {
             if ($generation -ge 18) {
                 . "$repo\dev\test18\Cache.ps1"
             } else { Import-PatrickHistory17 $cache $generation }
-            $inputs17 = Get-PatrickInputs17 $GameExe $pin.commit
+            $inputs17 = if ($generation -eq 20) {
+                Get-PatrickInputs17 $GameExe $pin.commit '9a21601ea512294168c3d2c69f0f089377e36760'
+            } else { Get-PatrickInputs17 $GameExe $pin.commit }
             $plan17 = Resolve-PatrickCache17 $cache $inputs17 $generation
         }
+    }
+    # A matched inventory already accounts for game inputs, driver, keys
+    # and receipts. Do not stage the executable for a no-op preparation.
+    if ($generation -eq 20 -and $Preload -and $plan17.Active -and $plan17.Ready -and
+        ![IO.File]::Exists("$cache\transfer19.txt") -and !$CandidateZip) {
+        Write-Host 'Test 20 inventory unchanged. No download, payload reread or compilation required.' -ForegroundColor Green
+        return
     }
     $packages = New-TestCache 'Packages' -Generation $generation
     if ($generation -lt 17) { Copy-TestSave (Join-Path $patrick 'UserData') $data }
     if ($generation -ge 17 -and (Test-Path -LiteralPath $run)) { throw 'Expected a fresh staging directory.' }
     & "$PSScriptRoot\Stage.ps1" -Runtime $runtime -Installed $installed -Packages $packages -Pin $pin -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
     if ($plan17 -and $plan17.Path) {
-        $check17=Invoke-PatrickCheck17 $runtime $plan17.Path
-        if ($check17.Repair -or !$check17.Total) { $plan17.Ready=$false }
+        if ($generation -lt 20) {
+            $check17=Invoke-PatrickCheck17 $runtime $plan17.Path
+            if ($check17.Repair -or !$check17.Total) { $plan17.Ready=$false }
+        }
         if ($generation -eq 17 -and $plan17.Ready -and $Preload) {
             if (!$plan17.Active) { Set-PatrickGeneration $cache $plan17.Path }
             Move-PatrickPipelines17 $plan17.Path $runtime $generation -GameExe $GameExe
@@ -329,13 +343,13 @@ try {
         Assert-PlainPath $migration
         if ([IO.File]::Exists($migration)) {
             foreach ($line in [IO.File]::ReadLines($migration)) {
-                if ($line -cmatch '^(Migration=(Checked|NoSingleFingerprint)|(MatchingFolders|PipelinesMoved|PipelineBytesMoved|AlreadyPresent|Skipped|Removed|BytesFreed|LinkedShaders|LinkedLayouts|VerifiedBlobs)=\d{1,20})$') {
+                if ($line -cmatch '^(Migration=(Checked|NoSingleFingerprint)|Method=(Prepare|Rename)|(PreviousFolderRemoved|FreeSpaceGain|ReuseSeconds|TransferredEntries|FinalEntries|MatchingFolders|PipelinesMoved|PipelineBytesMoved|AlreadyPresent|Skipped|Removed|BytesFreed|LinkedShaders|LinkedLayouts|VerifiedBlobs)=\d{1,20})$') {
                     $note += "Cache$line"
                 }
             }
         }
         $note += @('PipelineReplay=Full','WaitForFirstUse=True','PreloadNoDepth=All','CacheValidation=Native')
-        if ($generation -eq 19) {
+        if ($generation -ge 19) {
             $note += @('BuiltInPairs=5732','StallKeys=295','ExtraBuildKeys=67','LocalKeyLimit=128',
                 'SpeculativeShadowMax=4096','SpeculativeOtherMax=829','SpeculativeFloorMiB=8192',
                 'MultistreamRequested=True','StaticGeometryReuse=False',"GroupedIndexRequested=$($env:PATRICK_GROUP19 -ne '0')")
@@ -348,7 +362,7 @@ try {
             "TopologyRequested=$($requested -and $available -and $env:PATRICK_TOPOLOGY17 -ne '0')",
             'TopologyLimitGroups=48','TopologySampleUnit=FourFaces')
     }
-    if ($generation -eq 19) {
+    if ($generation -ge 19) {
         $priority=Join-Path $cache 'patrick-priority19.txt'
         Assert-PlainPath $priority
         $count=0
@@ -357,10 +371,13 @@ try {
         }
         $note+="LocalPriorityEntries=$count"
     }
+    if ($generation -eq 20) {
+        $note += @('AssetUsage=RecordedCommands','StaticSurvey=SourceCohorts','ShaderABI=19')
+    }
     $note | Set-Content "$runtime\active-profile.txt"
     $arguments = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $repo + '\Mark-Patrick-Test16.ps1"'),
         '-Session',('"' + $session + '"'),'-PresentMon',('"' + $pm + '"'),'-Seconds',$seconds,'-Prearm','-EventKeys')
-    if ($generation -eq 19 -and $RgpCli) { $arguments += '-AmdWindow' }
+    if ($generation -ge 19 -and $RgpCli) { $arguments += '-AmdWindow' }
     if ($generation -ge 2) { $arguments += '-SampleRam' }
     if ($generation -ge 3) { $arguments += '-MeshKeys' }
     if ($Trial -in 'Inspect','Surface' -or $trace) { $arguments += '-MarkBindings' }

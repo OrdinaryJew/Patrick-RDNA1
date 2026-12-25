@@ -13,11 +13,11 @@ namespace Patrick.Test17
     public sealed class CacheIndex
     {
         public int Shaders, Assets, Warm, Blobs, Invalid;
-        public long AssetBytes, LatestInput;
-        public string Inputs;
+        public long AssetBytes, LatestInput, BlobBytes;
+        public string Inputs, PreviousInputs;
         private readonly HashSet<string> entries = new HashSet<string>(StringComparer.Ordinal);
 
-        static IEnumerable<FileInfo> Files(string path, bool game)
+        static IEnumerable<FileInfo> Files(string path, bool game, bool entireTree = false)
         {
             var stack = new Stack<DirectoryInfo>();
             stack.Push(new DirectoryInfo(path));
@@ -35,7 +35,7 @@ namespace Patrick.Test17
                     }
                     if (item is DirectoryInfo)
                     {
-                        if (!game && folder.FullName == path && folder.Name != "PatrickLayouts16"
+                        if (!game && !entireTree && folder.FullName == path && folder.Name != "PatrickLayouts16"
                             && item.Name != "shaders" && item.Name != "PatrickLayouts16" && item.Name != "pipelines")
                             continue;
                         stack.Push((DirectoryInfo)item);
@@ -198,11 +198,18 @@ namespace Patrick.Test17
 
         public static CacheIndex Scan(string root, bool assetsOnly)
         {
+            return Scan(root, assetsOnly, false);
+        }
+
+        // Check every descendant for links when transferring a whole local
+        // generation, even outside the three known cache payload folders.
+        public static CacheIndex Scan(string root, bool assetsOnly, bool entireTree)
+        {
             var result = new CacheIndex();
             root = new DirectoryInfo(root).FullName;
             string layouts = Path.Combine(root, "PatrickLayouts16");
             if (assetsOnly && !Directory.Exists(layouts)) return result;
-            foreach (FileInfo f in Files(assetsOnly ? layouts : root, false))
+            foreach (FileInfo f in Files(assetsOnly ? layouts : root, false, entireTree))
             {
                 string relative = f.FullName.Substring(root.Length + 1);
                 string[] parts = relative.Split(Path.DirectorySeparatorChar);
@@ -228,7 +235,7 @@ namespace Patrick.Test17
                 else
                 {
                     if (parts.Length == 4 && parts[0] == "pipelines" && parts[1] == "blobs"
-                        && Hex(parts[2], 2) && Hex(f.Name, 30) && f.Length > 32) result.Blobs++;
+                        && Hex(parts[2], 2) && Hex(f.Name, 30) && f.Length > 32) { result.Blobs++; result.BlobBytes += f.Length; }
                     continue;
                 }
                 result.entries.Add(relative + "|" + f.Length + "|" + f.LastWriteTimeUtc.Ticks);
@@ -239,6 +246,12 @@ namespace Patrick.Test17
         // Restrict the input scan to the same files as native discovery.
         // Option 1 additionally verifies payloads in the native checker.
         public static CacheIndex Sources(string exe, string settings)
+        {
+            return Sources(exe, settings, null);
+        }
+
+        // Fingerprint both pins from one enumeration and one driver query.
+        public static CacheIndex Sources(string exe, string settings, string previous)
         {
             var result = new CacheIndex();
             string dir = new DirectoryInfo(Path.GetDirectoryName(exe)).FullName;
@@ -251,9 +264,15 @@ namespace Patrick.Test17
                 rows.Add(f.FullName.Substring(dir.Length+1) + "|" + f.Length + "|" + ticks);
             }
             rows.Sort(StringComparer.Ordinal);
+            string listing = "\n" + String.Join("\n", rows);
             using (var sha = SHA256.Create())
+            {
                 result.Inputs = Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(
-                    exe + "\n" + settings + "\n" + String.Join("\n",rows))));
+                    exe + "\n" + settings + listing)));
+                if (previous != null)
+                    result.PreviousInputs = Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(
+                        exe + "\n" + previous + listing)));
+            }
             return result;
         }
 

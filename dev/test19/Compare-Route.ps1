@@ -4,10 +4,13 @@ param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Off
 $meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -ne '19') { return }
+if ($meta.Generation -notin '19','20') { return }
+$gen=[int]$meta.Generation
+$folder="$PSScriptRoot\..\test$gen"
+$prev=$gen-1
 $mode=$meta.CaptureMode
-$execution=Join-Path $Output 'test19-execution.csv'
-$comparison=Join-Path $Output 'test19-program-comparison.csv'
+$execution=Join-Path $Output "test$gen-execution.csv"
+$comparison=Join-Path $Output "test$gen-program-comparison.csv"
 foreach ($path in $execution,$comparison) {
     if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force }
 }
@@ -67,11 +70,12 @@ $activity=foreach ($part in $manual) {
 }
 $activity | Export-Csv -LiteralPath $execution -NoTypeInformation -Encoding UTF8
 
-# The Test 18 references are separate manual runs at native 1080p. Total
+# The previous test references are separate manual runs at native 1080p. Total
 # categories overlap their constituent programs. Do not add these rows.
 if ($meta.ProfileGpu -ne 'True' -or $mode -notin 'Diagnostic','AMD Profile') { return }
-$prior=@(Import-Csv -LiteralPath "$PSScriptRoot\reference.csv" | Where-Object Mode -eq $mode)
-$note=if ($mode -eq 'Diagnostic') { 'T18 high-traffic detour. Route uncontrolled.' }
+$prior=@(Import-Csv -LiteralPath "$folder\reference.csv" | Where-Object Mode -eq $mode)
+$note=if ($gen -eq 20) { "T19 $mode. Route uncontrolled." }
+    elseif ($mode -eq 'Diagnostic') { 'T18 high-traffic detour. Route uncontrolled.' }
     else { 'T18 AMD Profile. Trace timing changed. Route uncontrolled.' }
 $number='^\d{1,12}(\.\d+)?([Ee][-+]?\d{1,2})?$'
 $res=@(Read-Table19 "$Output\resolution.csv")
@@ -81,14 +85,14 @@ $same=$native -and $meta.Trial -eq 'PatrickUnified' -and $meta.Scene -eq 'Drivin
     $meta.CoarseGpu -eq 'False' -and $meta.FrameGeneration -eq 'Off' -and $meta.ManualSeconds -eq '180' -and
     $meta.LayoutsEnabled -eq 'True' -and $meta.TopologyRequested -eq 'True' -and
     $meta.Rgp -eq [string]($mode -eq 'AMD Profile')
-$peaks=@(Read-Table19 "$Output\test19-peaks.csv")
+$peaks=@(Read-Table19 "$Output\test$gen-peaks.csv")
 
 # Repeated attempts can have different lowering paths. Only report exact static
 # counts when the valid attempts agree. Every candidate remains in the raw CSV.
 $stats='descriptor_queries','descriptor_reuse','dimension_queries','dimension_reuse',
     'math_queries','math_reuse','first_queries','first_reuse','integer_folds','packed_selects'
 $compiled=@{}
-foreach ($r in (Read-Table19 "$Output\test19-compute-compilations.csv")) {
+foreach ($r in (Read-Table19 "$Output\test$gen-compute-compilations.csv")) {
     if ($r.shader -notmatch '^[0-9a-f]{16}$' -or $r.generation -ne '19' -or $r.dxil_bytes -notmatch '^[1-9]\d{0,11}$') { continue }
     $valid=$true
     foreach ($key in $stats) {
@@ -144,13 +148,13 @@ $results=foreach ($part in $manual) {
             else { 'Descriptive only' }
         $row=[ordered]@{
             Segment=$part.Name; Mode=$mode; Program=$id; IsTotal=$total; Status=$status; Scope=$note
-            T18MeanMs=$base.MeanMs; T19MeanMs=$current
+            "T$($prev)MeanMs"=$base.MeanMs; "T$($gen)MeanMs"=$current
             DeltaMs=$(if ($status -eq 'Descriptive only') { [math]::Round([double]$current-[double]$base.MeanMs,6) })
-            T18SpansPerFrame=$base.SpansPerFrame; T19SpansPerFrame=$sample.SpansPerFrame
-            T18UsPerSpan=$base.UsPerSpan; T19UsPerSpan=$sample.UsPerSpan
-            T18ActiveWindows=$base.ActiveWindows; T19ActiveWindows=$sample.ActiveWindows
-            T18Frames=$base.Frames; T19Frames=$summary.Frames; T18Windows=$base.Windows; T19Windows=$summary.Windows
-            T18CoveragePct=$base.CoveragePct; T19CoveragePct=$summary.CoveragePct
+            "T$($prev)SpansPerFrame"=$base.SpansPerFrame; "T$($gen)SpansPerFrame"=$sample.SpansPerFrame
+            "T$($prev)UsPerSpan"=$base.UsPerSpan; "T$($gen)UsPerSpan"=$sample.UsPerSpan
+            "T$($prev)ActiveWindows"=$base.ActiveWindows; "T$($gen)ActiveWindows"=$sample.ActiveWindows
+            "T$($prev)Frames"=$base.Frames; "T$($gen)Frames"=$summary.Frames; "T$($prev)Windows"=$base.Windows; "T$($gen)Windows"=$summary.Windows
+            "T$($prev)CoveragePct"=$base.CoveragePct; "T$($gen)CoveragePct"=$summary.CoveragePct
             StaticEvidence=if ($total) { 'Not applicable' } elseif (!$compile) { 'Unavailable' }
                 elseif ($compile.Varies) { 'Varied candidates' } else { 'Compiler counts' }
             CompileRecords=$(if ($compile) { $compile.Records })

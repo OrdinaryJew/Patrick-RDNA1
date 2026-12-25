@@ -11,7 +11,11 @@ function Get-PatrickHeader18([string]$File,[string]$Fingerprint) {
 }
 
 function Initialize-PatrickReuse18($Plan,[string]$Cache,[string]$Runtime,[string]$GameExe,$Inputs,$Check,
-    [ValidateSet(18,19)][int]$Version=18) {
+    [ValidateSet(18,19,20)][int]$Version=18) {
+    if ($Version -eq 20) {
+        . "$PSScriptRoot\..\test20\Cache.ps1"
+        return Initialize-PatrickReuse20 $Plan $Cache $Runtime $Inputs
+    }
     $root=Split-Path $Cache -Parent
     $audit=Join-Path $Cache 'patrick-cache17.txt'
     Assert-PlainPath $audit
@@ -89,6 +93,11 @@ function Initialize-PatrickReuse18($Plan,[string]$Cache,[string]$Runtime,[string
 
 function Complete-PatrickReuse18($Result,[string]$Cache) {
     if ($Result.Complete) { return }
+    if ($Result.Version -eq 20) {
+        . "$PSScriptRoot\..\test20\Cache.ps1"
+        Complete-PatrickReuse20 $Result $Cache
+        return
+    }
     if (!$Result.Ready -or !$Result.Inventory) { throw 'Refusing cleanup before a successful cache verification.' }
     # Both the payload check and the required-key check must pass before
     # retiring a single old name. No recursive deletes or driver mixing.
@@ -133,14 +142,14 @@ function Read-PatrickCompute19([string]$Record) {
 }
 
 function Invoke-PatrickPreload18($Launch,[string]$Repo,[string]$Cache,[string]$Runtime,$Inputs,$Reuse,
-    [ValidateSet(18,19)][int]$Version=18) {
+    [ValidateSet(18,19,20)][int]$Version=18) {
     $index=Join-Path $Cache 'patrick-index17.txt'
     Assert-PlainPath $index
     $prior=Get-PatrickStamp17 $Cache $Inputs
     $root=Split-Path $Cache -Parent
     $observed=@(Read-PatrickPairs16 "$root\observed16.csv" $Version)
     $retained=@()
-    if ($Version -eq 19 -and $Launch.Repair17) {
+    if ($Version -ge 19 -and $Launch.Repair17) {
         # The previous preload must still match its indexed digest, even if
         # new variant history or a lost asset is what triggered this repair.
         $parts=$prior.Split('/')
@@ -159,7 +168,7 @@ function Invoke-PatrickPreload18($Launch,[string]$Repo,[string]$Cache,[string]$R
         $issue=Get-PatrickCacheIssue17 $Cache $inventory $Inputs $observed $Version -PreparedIn $metadata
         if (!$verified.Total -or $verified.Repair) { $issue='native content check failed' }
         if (!$issue -and !$inventory.PriorRequiredPresent($index,$prior)) { $issue='previously required keys still missing' }
-        if ($Version -eq 19) {
+        if ($Version -ge 19) {
             $record="$metadata\patrick-preload.txt"
             $fresh=@(Read-PatrickCompute19 $record)
             if ($fresh.Count) { $retained=$fresh }

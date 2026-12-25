@@ -1,0 +1,79 @@
+param([Parameter(Mandatory)][string]$Root)
+$ErrorActionPreference='Stop'
+if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike 'Patrick Test20 *') { throw 'Expected isolated fixture' }
+& "$PSScriptRoot\Verify-Trace.ps1" -Root $Root
+& "$PSScriptRoot\..\test19\Verify-Profile.ps1"
+& "$PSScriptRoot\..\test19\Verify-Priority.ps1" -Generation 20
+& "$PSScriptRoot\..\test17\Verify.ps1" -Root $Root -Generation 20
+. "$PSScriptRoot\..\test16\Assets.ps1"
+if ((Get-PatrickPairLimit 20) -ne 4508) { throw 'Test 20 catalog size changed' }
+$out="$Root\draw-test"
+$manual="$out\Manual01-20"
+[void][IO.Directory]::CreateDirectory($manual)
+$file="$manual\bottleneck-windows.csv"
+$draws="$out\test20-draws.csv"
+$keys=@(& "$PSScriptRoot\..\test16\Counters.ps1" -Generation 20)
+$w=[ordered]@{ Complete='True'; native_present_ok_delta=200 }
+foreach ($key in $keys) { $w[$key+'_delta']=0 }
+$w.assets20_draws_delta=100
+$w.assets20_any_delta=80
+$w.assets20_paired_delta=45
+$w.assets20_compact_delta=55
+$w.assets20_stores_delta=5
+$w.assets20_indexed_reader_delta=50
+$w.assets20_standard_reader_delta=12
+$w.assets20_compact_reader_delta=3
+$w.assets20_gpu_reader_delta=7
+$w.assets20_gpu_compute_delta=11
+$w.assets20_stable_joint_delta=15
+$w.assets20_stable_direct_delta=15
+$w.assets20_stable_indirect_delta=45
+$w.pipeline20_hits_delta=2; $w.pipeline20_misses_delta=3
+$w.mesh19_index_records_delta=20; $w.mesh19_index_dispatches_delta=7; $w.mesh19_dispatches_saved_delta=13
+$w.assets20_direct_saved_bytes_delta=400MB
+$ok=[pscustomobject]$w
+$bad=$ok.PSObject.Copy(); $bad.Complete='False'
+@($ok,$bad) | Export-Csv $file -NoTypeInformation
+@('Generation=20','Trial=PatrickUnified','Scene=Driving','CoarseGpu=False','FrameGeneration=Off',
+    'ManualSeconds=180','LayoutsEnabled=True','TopologyRequested=True','ProfileGpu=True',
+    'CaptureMode=Diagnostic','Rgp=False') | Set-Content "$out\active-profile.txt"
+@('Segment,Complete,CaptureMode,ProfileGpu,Gaps','Manual01-20,True,Diagnostic,True,0') |
+    Set-Content "$out\test20-peaks.csv"
+@('Internal,Output,Matched,FirstInternal,FirstQueryPin','1920x1080,1920x1080,True,1920x1080,True') |
+    Set-Content "$out\resolution.csv"
+'RequestedSeconds=180' | Set-Content "$manual\capture-clock.txt"
+@('Checks','OK') | Set-Content "$manual\workload-summary.csv"
+@('Frames,Windows,TimingStatus,MainMs,MeshMs,ComputeMs,CoveragePct,LostMarks',
+    '2000,33,OK,85.0,20.0,40.0,95.25,0') | Set-Content "$manual\gpu-summary.csv"
+@('Program,TimingStatus,Frames,Windows,ActiveWindows,MeanMs,SpansPerFrame,UsPerSpan',
+    '39f0e9aeb156a61c,OK,2000,33,33,7.0,2.0,3500') | Set-Content "$manual\compute-sensitivity.csv"
+& "$PSScriptRoot\Compare-Route.ps1" -Output $out
+$proof=Import-Csv $draws
+if ($proof.WithGeneratedPct -ne 80 -or $proof.Paired -ne 45 -or $proof.ComputeCommands -ne 60 -or
+    $proof.ReaderCommands -ne 65 -or $proof.WindowsUsed -ne 1 -or $proof.StableBindingPct -ne 25 -or
+    $proof.ValidatorHitPct -ne 40 -or $proof.LogicalMiBPerPresent -ne 2 -or $proof.GpuReaderSpans -ne 7 -or
+    $proof.Status -notlike '*completed GPU spans*') { throw "Command or timing accounting failed $proof" }
+$comparison=Import-Csv "$out\test20-program-comparison.csv" | Where-Object Program -eq '39f0e9aeb156a61c'
+if ([double]$comparison.DeltaMs -ne -0.33922 -or [double]$comparison.T20MeanMs -ne 7 -or
+    [double]$comparison.T19MeanMs -ne 7.33922) { throw "Test 19 program reference failed $comparison" }
+if ((Import-Csv "$out\test20-execution.csv").GroupedIndexDispatchReductionPct -ne 65) { throw 'Lost grouping counters' }
+@('Generation=20','ProfileGpu=False','CaptureMode=Clean','LayoutsEnabled=True') | Set-Content "$out\active-profile.txt"
+& "$PSScriptRoot\Compare-Route.ps1" -Output $out
+$clean=Import-Csv $draws
+if ($clean.StableBindingPct -or $clean.GpuComputeSpans -or $clean.Status -notlike '*timing off' -or
+    (Test-Path "$out\test20-program-comparison.csv")) { throw 'GPU evidence claimed for Clean' }
+$ok.assets20_paired_delta=0
+$ok | Export-Csv $file -NoTypeInformation
+& "$PSScriptRoot\Compare-Route.ps1" -Output $out
+if ((Import-Csv $draws).WithGeneratedPct) { throw 'Unbalanced counters were scored' }
+$ok.assets20_paired_delta=$null
+$ok | Export-Csv $file -NoTypeInformation
+& "$PSScriptRoot\Compare-Route.ps1" -Output $out
+if ((Import-Csv $draws).Status -ne 'Missing draw counters') { throw 'Missing data became a result' }
+@('Generation=20','ProfileGpu=False','CaptureMode=Clean','LayoutsEnabled=False') | Set-Content "$out\active-profile.txt"
+foreach ($key in $keys) { $ok.($key+'_delta')=0 }
+$ok.assets20_draws_delta=50
+$ok | Export-Csv $file -NoTypeInformation
+& "$PSScriptRoot\Compare-Route.ps1" -Output $out
+if ((Import-Csv $draws).Status -ne 'Disabled by comparison') { throw 'Control drive mislabeled' }
+Write-Host 'Test 20 asset usage, GPU attribution, disabled and missing counters, and reference comparisons passed.'

@@ -1,6 +1,6 @@
 # Keep interrupted captures separate from the scored reports. Never rerun -Split on a live session.
 [CmdletBinding()]
-param([ValidateSet(17,18,19)][int]$Generation=17,[string]$Desktop = [Environment]::GetFolderPath('Desktop'))
+param([ValidateSet(17,18,19,20)][int]$Generation=17,[string]$Desktop = [Environment]::GetFolderPath('Desktop'))
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\..\test1\Storage.ps1"
 Add-Type -AssemblyName System.IO.Compression
@@ -94,7 +94,7 @@ try {
         Assert-PlainPath $logs
         if (Test-Path -LiteralPath $logs -PathType Container) {
             $sources[$logs] += @(Get-ChildItem -LiteralPath $logs -File | Where-Object {
-                $_.Name -match '^(larp-\d{8}-\d{6}\.log|patrick-test1[789]-profile-\d{8}-\d{6}-\d{3}\.txt)$'
+                $_.Name -match '^(larp-\d{8}-\d{6}\.log|patrick-test(?:1[789]|20)-profile-\d{8}-\d{6}-\d{3}\.txt)$'
             } | Select-Object -ExpandProperty Name)
         }
         foreach ($folder in $sources.Keys) {
