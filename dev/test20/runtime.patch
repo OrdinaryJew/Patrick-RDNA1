@@ -1,0 +1,1165 @@
+diff --git a/apps/larp/src/patrick_cache.rs b/apps/larp/src/patrick_cache.rs
+index 409cbb0..297cece 100644
+--- a/apps/larp/src/patrick_cache.rs
++++ b/apps/larp/src/patrick_cache.rs
+@@ -68,7 +68,44 @@ fn valid(kind: &str, key: &str, bytes: &[u8]) -> bool {
+         && blake3::Hasher::new().update(id.as_bytes()).update(body).finalize().as_bytes() == checksum
+ }
+ 
++// Read the metadata and payload through the same handle. Reject reparse points
++// without following them. Keep a small reusable buffer per worker so hundreds
++// of thousands of tiny records do not allocate a fresh vector each.
++fn verify20(entry: &Entry, scratch: &mut Vec<u8>) -> Result<bool> {
++    use std::io::Read;
++    let mut options = fs::OpenOptions::new();
++    options.read(true);
++    #[cfg(windows)]
++    {
++        use std::os::windows::fs::OpenOptionsExt;
++        options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
++    }
++    #[cfg(not(windows))]
++    plain(&entry.file)?;
++    let file = options.open(&entry.file)?;
++    let meta = file.metadata()?;
++    #[cfg(windows)]
++    {
++        use std::os::windows::fs::MetadataExt;
++        ensure!(meta.file_attributes() & 0x400 == 0, "redirected cache entry");
++    }
++    ensure!(meta.is_file() && meta.len() <= 256 << 20, "unexpected file {}", entry.file.display());
++    scratch.clear();
++    scratch.reserve(meta.len() as usize + 1);
++    file.take(meta.len() + 1).read_to_end(scratch)?;
++    ensure!(scratch.len() as u64 == meta.len(), "cache entry changed during verification");
++    let ok = valid(entry.kind, &entry.key, scratch);
++    if scratch.capacity() > 2 << 20 { *scratch = Vec::new(); }
++    Ok(ok)
++}
++
+ pub(super) fn run(root: &Path) -> Result<()> {
++    let (total, bad) = check20(root)?;
++    println!("PATRICK_COMPLETE {total} {bad}");
++    Ok(())
++}
++
++fn check20(root: &Path) -> Result<(usize, usize)> {
+     ensure!(root.is_absolute() && plain(root)?.is_dir(), "expected absolute cache path");
+     let mut all = Vec::new();
+     collect(&root.join("shaders"), "shader", &mut all)?;
+@@ -82,21 +119,30 @@ pub(super) fn run(root: &Path) -> Result<()> {
+     let done = AtomicUsize::new(0);
+     let bad = AtomicUsize::new(0);
+     println!("PATRICK_CHECK 0 {total}");
++    let next = AtomicUsize::new(0);
+     std::thread::scope(|scope| -> Result<()> {
+         let mut workers = Vec::new();
+-        for chunk in all.chunks(total.div_ceil(4).max(1)) {
++        // Distribute short batches dynamically. Pipeline blobs can be much
++        // larger than shaders, so partitioning by file count stalls the tail.
++        let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 8);
++        for _ in 0..threads.min(total) {
+             let done = &done;
+             let bad = &bad;
++            let all = &all;
++            let next = &next;
+             workers.push(scope.spawn(move || -> Result<()> {
+-                for entry in chunk {
+-                    let meta = plain(&entry.file)?;
+-                    ensure!(meta.is_file() && meta.len() <= 256 << 20, "unexpected file {}", entry.file.display());
+-                    if !valid(entry.kind, &entry.key, &fs::read(&entry.file)?) {
+-                        bad.fetch_add(1, Ordering::Relaxed);
+-                        println!("PATRICK_BAD {} {}", entry.kind, entry.key);
++                let mut scratch = Vec::new();
++                loop {
++                    let first = next.fetch_add(64, Ordering::Relaxed);
++                    if first >= total { break; }
++                    for entry in &all[first..(first + 64).min(total)] {
++                        if !verify20(entry, &mut scratch)? {
++                            bad.fetch_add(1, Ordering::Relaxed);
++                            println!("PATRICK_BAD {} {}", entry.kind, entry.key);
++                        }
++                        let n = done.fetch_add(1, Ordering::Relaxed) + 1;
++                        if n.is_multiple_of(1024) { println!("PATRICK_CHECK {n} {total}"); }
+                     }
+-                    let n = done.fetch_add(1, Ordering::Relaxed) + 1;
+-                    if n.is_multiple_of(1024) { println!("PATRICK_CHECK {n} {total}"); }
+                 }
+                 Ok(())
+             }));
+@@ -104,8 +150,8 @@ pub(super) fn run(root: &Path) -> Result<()> {
+         for worker in workers { worker.join().expect("cache checker worker")?; }
+         Ok(())
+     })?;
+-    println!("PATRICK_COMPLETE {total} {}", bad.load(Ordering::Relaxed));
+-    Ok(())
++    ensure!(done.load(Ordering::Relaxed) == total, "incomplete cache verification");
++    Ok((total, bad.load(Ordering::Relaxed)))
+ }
+ 
+ #[test]
+@@ -128,3 +174,35 @@ fn patrick_cache_rejects_same_size_damage_and_swapped_shader_keys() {
+     assert!(!valid("pipeline", "", &blob));
+     assert!(!valid("pipeline", "", &blob[..20]));
+ }
++
++#[test]
++fn cache20_checks_every_record_once_across_chunk_boundaries() -> Result<()> {
++    let root = std::env::temp_dir().join(format!("patrick20-verify-{}", std::process::id()));
++    fs::create_dir(&root)?;
++    let result = (|| -> Result<()> {
++        let mut buffer = Vec::new();
++        for n in 0..137u32 {
++            let key = blake3::hash(&n.to_le_bytes());
++            let id = key.to_hex().to_string();
++            let dir = root.join("shaders").join(&id[..2]);
++            fs::create_dir_all(&dir)?;
++            let file = dir.join(&id[2..]);
++            let mut data = b"VSH5".to_vec();
++            data.resize(4 + (137 - n) as usize * 7, 7);
++            let sum = blake3::Hasher::new().update(key.as_bytes()).update(&data).finalize();
++            data.extend_from_slice(sum.as_bytes());
++            fs::write(&file, &data)?;
++            let entry = Entry { file, key: id, kind: "shader" };
++            assert!(verify20(&entry, &mut buffer)?);
++            if n == 65 {
++                data[4] ^= 1;
++                fs::write(&entry.file, &data)?;
++                assert!(!verify20(&entry, &mut buffer)?);
++            }
++        }
++        assert_eq!(check20(&root)?, (137, 1));
++        Ok(())
++    })();
++    fs::remove_dir_all(root)?;
++    result
++}
+diff --git a/crates/larp-gpu/src/ambient.rs b/crates/larp-gpu/src/ambient.rs
+index aacd9c1..80e10bd 100644
+--- a/crates/larp-gpu/src/ambient.rs
++++ b/crates/larp-gpu/src/ambient.rs
+@@ -1455,6 +1455,14 @@ groupshared float localDepth[9];
+ #ifdef PATRICK_RENDER16
+ groupshared uint tileHistory;
+ groupshared float4 tileTrace[9];
++#ifdef PATRICK_RENDER20
++// Native 1080p only. An 8x8 tile spans at most three clamped probes
++// on either axis, for every legal ready_grid() value. Fold the room
++// safety floor once per group while loading the existing stencil.
++groupshared float4 tileRoom20;
++groupshared float4 tileFloor20;
++groupshared float tilePointFloor20;
++#endif
+ #endif
+ #endif
+ #endif
+@@ -1483,10 +1491,28 @@ void raise(uint3 at : SV_DispatchThreadID) {
+         // Validate once per shared probe rather than once per tap per pixel.
+         // A zero depth takes exactly the existing missing-neighbour path.
+         if (!finite4(pr) || !finite4(pg) || !finite4(pb)) z0 = 0.0;
++#ifdef PATRICK_RENDER20
++        // This PSO can only be selected with words[14] == 0 (no hybrid
++        // trace) and a nonconstant light estimate. No history requests.
++        if (lane == 0u) {
++            float4 roomSample = cells[CELLS];
++            float4 readySample = points[POINTS_READY];
++            float3 tint = float3(1.0, 0.96, 0.92);
++            float3 rgb = finite3(roomSample.rgb) ? max(roomSample.rgb, 0.0) : 0.0;
++            float yRoom = dot(rgb, LUMA);
++            yRoom = finite1(yRoom) ? yRoom : 0.0;
++            if (yRoom > 1e-4) tint = lerp(tint, clamp(rgb / yRoom, 0.65, 1.45), 0.35);
++            float low = FLOOR > 0.0 ? min(FLOOR, max(min(FLOOR, 0.01), yRoom * 0.25)) : 0.0;
++            tileRoom20 = float4(rgb, (roomSample.a == 0.0 || readySample.x == 0.0) ? 0.0 : 1.0);
++            tileFloor20 = float4(tint, low);
++            tilePointFloor20 = readySample.w;
++        }
++#else
+         bool traceGrid = hybrid != 0 && all(tileGrid == uint2(TX, TY));
+         if (lane == 0u) tileHistory = (traceGrid && history_valid()) ? 1u : 0u;
+         // Keep even speculative loads in bounds for smaller or larger grids.
+         tileTrace[lane] = traceGrid ? cells[TRACE + min(ip, TX * TY - 1u)] : 0.0;
++#endif
+ #endif
+         localDepth[lane] = z0;
+         localR[lane] = pr;
+@@ -1508,7 +1534,11 @@ void raise(uint3 at : SV_DispatchThreadID) {
+     float3 c = cameraTile[centerAt];
+ #ifdef PATRICK_RENDER10
+     if (!finite3(c) || c.z <= 0.0) return;
++#ifdef PATRICK_RENDER20
++    if (tileRoom20.a == 0.0) return;
++#else
+     if (!(constant > 0.0) && (cells[CELLS].a == 0.0 || points[POINTS_READY].x == 0.0)) return;
++#endif
+ #endif
+     float3 l = cameraTile[centerAt-1u], r = cameraTile[centerAt+1u];
+     float3 u = cameraTile[centerAt-10u], d = cameraTile[centerAt+10u];
+@@ -1548,6 +1578,7 @@ void raise(uint3 at : SV_DispatchThreadID) {
+     }
+     open = isnan(open) || isinf(open) ? 1.0 : saturate(open);
+     float3 found;
++#ifndef PATRICK_RENDER20
+     if (constant > 0.0) {
+         found = float3(1.0, 0.98, 0.94) * constant * open;
+         light[p] = pack(found);
+@@ -1555,6 +1586,7 @@ void raise(uint3 at : SV_DispatchThreadID) {
+     }
+     // Preserve the title's light until a keep and gather have executed.
+     if (cells[CELLS].a == 0.0 || points[POINTS_READY].x == 0.0) return;
++#endif
+     // Between the four points around, those at its own depth first; which
+     // four is dithered a little.
+ #ifdef PATRICK_RENDER13
+@@ -1573,7 +1605,9 @@ void raise(uint3 at : SV_DispatchThreadID) {
+     float2 f = g - float2(g0);
+     float4 sr = 0, sg = 0, sb = 0;
+     float4 traced = 0;
+-#ifdef PATRICK_RENDER16
++#ifdef PATRICK_RENDER20
++    const bool trace_valid = false;
++#elif defined(PATRICK_RENDER16)
+     bool trace_valid = tileHistory != 0u;
+ #else
+     bool trace_valid = hybrid != 0 && history_valid() && all(grid == uint2(TX, TY));
+@@ -1586,7 +1620,13 @@ void raise(uint3 at : SV_DispatchThreadID) {
+         int2 q = clamp(g0 + int2(k & 1, k >> 1), int2(0, 0), int2(grid) - 1);
+ #ifdef PATRICK_RENDER13
+         uint2 offsetQ = uint2(q - tileBase);
++#ifdef PATRICK_RENDER20
++        // The native PSO is selected only by the exact extent check on
++        // the CPU. Keep the index clamped even for speculative reads.
++        const bool inTile = true;
++#else
+         bool inTile = all(offsetQ < 3u);
++#endif
+         uint slotQ = min(8u, offsetQ.x + 3u * offsetQ.y);
+         float z;
+         [branch] if (inTile) z = localDepth[slotQ];
+@@ -1653,8 +1693,12 @@ void raise(uint3 at : SV_DispatchThreadID) {
+     float3 total_light = float3(sr.w, sg.w, sb.w) / sum;
+     found = total_light + 1.2 * float3(dot(sr.xyz, n), dot(sg.xyz, n), dot(sb.xyz, n)) / sum;
+     found = clamp(found, 0.2 * total_light, 2.5 * total_light);
++#ifdef PATRICK_RENDER20
++    float3 room = tileRoom20.rgb;
++#else
+     float3 room = cells[CELLS].rgb;
+     room = any(isnan(room)) || any(isinf(room)) ? 0.0 : max(room, 0.0);
++#endif
+     float3 room_light = no_ray != 0 ? min(room, max(found, 0.0)) : room;
+ #ifdef PATRICK_ROOM
+     // The original min(room, found) cannot contribute any missing bounce.
+@@ -1674,6 +1718,10 @@ void raise(uint3 at : SV_DispatchThreadID) {
+     // Keep a gentle room-tinted GI floor (modulated by depth AO `open`) so faces
+     // and rooms never collapse to pitch black, while bright outdoors (found >> 1.0)
+     // stays completely untouched.
++#ifdef PATRICK_RENDER20
++    float3 floor_light = tileFloor20.rgb * (tileFloor20.w * open);
++    if (no_ray != 0) floor_light = max(floor_light, tilePointFloor20 * level * open);
++#else
+     float3 floor_tint = float3(1.0, 0.96, 0.92);
+     float room_luma = dot(room, LUMA);
+     room_luma = isnan(room_luma) || isinf(room_luma) ? 0.0 : room_luma;
+@@ -1690,6 +1738,7 @@ void raise(uint3 at : SV_DispatchThreadID) {
+         : 0.0;
+     float3 floor_light = floor_tint * (adaptive_floor * open);
+     if (no_ray != 0) floor_light = max(floor_light, points[POINTS_READY].w * level * open);
++#endif
+     found = (isnan(found) || isinf(found)) ? floor_light : max(found, floor_light);
+     float3 was = unpack(light[p]);
+     was = (isnan(was) || isinf(was)) ? 0.0 : max(was, 0.0);
+@@ -1783,6 +1832,7 @@ struct HybridPass {
+ struct PerfPass {
+     gather: ID3D12PipelineState,
+     raise: ID3D12PipelineState,
++    native20: Option<ID3D12PipelineState>,
+     probes: u32,
+ }
+ 
+@@ -1884,6 +1934,14 @@ fn make(device: &ID3D12Device, buffer: impl Fn(u64) -> Option<ID3D12Resource>) -
+             if fast_resolve { raise_define.push_str("\n#define PROBE_Z_CACHE\n#define FAST_RESOLVE"); }
+             Ok(PerfPass {
+                 gather: pipeline(&gather_define, s!("gather"))?,
++                native20: if fast_resolve && crate::benchmark::experiment("Test20")
++                    && crate::benchmark::experiment("PatrickRender") {
++                    let defines = format!("{raise_define}\n#define PATRICK_RENDER9\n#define PATRICK_RENDER10\n#define PATRICK_RENDER13\n#define PATRICK_RENDER16\n#define PATRICK_RENDER20");
++                    let result = pipeline(&defines, s!("raise"));
++                    crate::benchmark::probe(if result.is_ok() { 484 } else { 485 }, 1);
++                    tracing::info!(native_resolve = result.is_ok(), "Patrick Render 20");
++                    result.ok()
++                } else { None },
+                 raise: if crate::benchmark::experiment("Test9") {
+                     let tiled = format!("{raise_define}\n#define PATRICK_RENDER9{}", if crate::benchmark::experiment("Test10") { "\n#define PATRICK_RENDER10" } else { "" });
+                     let shader = if fast_resolve && crate::benchmark::experiment("Test13") {
+@@ -2599,7 +2657,15 @@ pub(crate) fn after(list: &HostList, role: Role, views: &Views) -> bool {
+                         run(&h.trace, 10, 6, 1);
+                     }
+                 }
+-                run(perf.map_or(&pass.raise, |p| &p.raise), views.size[0].div_ceil(8), views.size[1].div_ceil(8), 1);
++                let resolve = if let Some(fast) = perf {
++                    if views.size == [1920, 1080] && views.depth_size == views.size
++                        && let Some(native) = fast.native20.as_ref()
++                    {
++                        crate::benchmark::probe(486, 1);
++                        native
++                    } else { &fast.raise }
++                } else { &pass.raise };
++                run(resolve, views.size[0].div_ceil(8), views.size[1].div_ceil(8), 1);
+                 if let Some(h) = hybrid {
+                     if words[17] != 0 {
+                         run(&h.snapshot, 10, 23, 1);
+@@ -2631,6 +2697,7 @@ mod tests {
+     fn the_passes_compile() {
+         let passes = [
+             ("RAISE\n#define PROBE_Z_CACHE\n#define FAST_RESOLVE\n#define PATRICK_STEADY\n#define PATRICK_RENDER\n#define PATRICK_RENDER9\n#define PATRICK_RENDER10\n#define PATRICK_RENDER13\n#define PATRICK_RENDER16", s!("raise")),
++            ("RAISE\n#define PROBE_Z_CACHE\n#define FAST_RESOLVE\n#define PATRICK_STEADY\n#define PATRICK_RENDER\n#define PATRICK_RENDER9\n#define PATRICK_RENDER10\n#define PATRICK_RENDER13\n#define PATRICK_RENDER16\n#define PATRICK_RENDER20", s!("raise")),
+             ("RAISE\n#define PROBE_Z_CACHE\n#define FAST_RESOLVE\n#define PATRICK_STEADY\n#define PATRICK_RENDER", s!("raise")),
+             ("KEEP", s!("keep")),
+             ("KEEP", s!("mean")),
+diff --git a/crates/larp-gpu/src/benchmark.rs b/crates/larp-gpu/src/benchmark.rs
+index 78c7311..d92aa1f 100644
+--- a/crates/larp-gpu/src/benchmark.rs
++++ b/crates/larp-gpu/src/benchmark.rs
+@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+ use std::time::{Duration, Instant};
+ 
+ // Cumulative, cross-thread diagnostics. No GPU readback or locks on draw paths.
+-static PROBES: [AtomicU64; 463] = [const { AtomicU64::new(0) }; 463];
++static PROBES: [AtomicU64; 496] = [const { AtomicU64::new(0) }; 496];
+ 
+ pub(crate) fn probe(slot: usize, count: u64) {
+     if capture_requested() {
+@@ -15,7 +15,7 @@ pub(crate) fn probe(slot: usize, count: u64) {
+ 
+ fn enabled(mode: &str, name: &str) -> bool {
+     if mode == "PatrickUnified" {
+-        return name == mode || name == "Test19" || name == "Test18" || name == "Test17" || name == "Test16" || name == "Test15" || name == "Test14" || name == "Test13" || name == "Test12" || name == "Test11" || name == "Test10" || enabled("PatrickFlow",name);
++        return name == mode || name == "Test20" || name == "Test19" || name == "Test18" || name == "Test17" || name == "Test16" || name == "Test15" || name == "Test14" || name == "Test13" || name == "Test12" || name == "Test11" || name == "Test10" || enabled("PatrickFlow",name);
+     }
+     if matches!(mode, "PatrickFlow" | "PatrickTile" | "PatrickBoost") {
+         return name == mode || name == "Test9" || enabled("PatrickCore", name);
+@@ -308,7 +308,10 @@ pub(crate) fn mesh_scoped_barrier() {
+     if capture_requested() { MESH_SCOPED.fetch_add(1, Relaxed); }
+ }
+ 
+-pub(crate) fn mesh_pruned_draw() { if capture_requested() { MESH_PRUNED.fetch_add(1, Relaxed); } }
++pub(crate) fn mesh_pruned_draw() { mesh_pruned_batch(1); }
++pub(crate) fn mesh_pruned_batch(count: u64) {
++    if count != 0 && capture_requested() { MESH_PRUNED.fetch_add(count, Relaxed); }
++}
+ pub(crate) fn mesh_indexed_batch(count: u64) {
+     if capture_requested() { MESH_INDEXED.fetch_add(count, Relaxed); }
+ }
+@@ -325,7 +328,7 @@ fn capture() -> Option<&'static Mutex<Capture>> {
+                 return None;
+             }
+         });
+-        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,direct_draw_bypass_total,direct_indices_total,paired_direct_total,paired_indirect_total,mesh_faces128_total,mesh_faces256_total,mesh_otherfaces_total,mesh_short_vertex_total,mesh_long_vertex_total,compact_direct_total,compact_indirect_total,priority_hint_total,priority_ready_total,priority_cold_total,queue_depth_samples_total,queue_depth_sum_total,queue_over64_total,dispatch_tiny_total,dispatch_medium_total,dispatch_large_total,dispatch_volume39_total,dispatch_volume8b_total,reserve_saturated_total,reserve_negative_total,reserve_safe_total,reserve_growth_total,reserve_return_total,indirect_compute_calls_total,indirect_compute_records_cap_total,indirect_compute_counted_total,indirect_compute_parts_total,indirect_8bbc_total,indirect_8bbc_parts_total,indirect_2dc3_total,indirect_2dc3_parts_total,indirect_df11_total,indirect_39f0_total,indirect_split_calls_total,indirect_split_full_total,indirect_post_clamp_total,tile128_direct_total,tile128_indirect_total,priority_enqueued_total,priority_promoted_total,priority_first_ready_total,priority_first_cold_total,small_dispatches_total,empty_dispatches_total,large_dispatches_total,gather_layout_checks_total,gather_layout_matches_total,gather_layout_padded_total,reserve_held_total,reserve_released_mb_total,shape_cache_hits_total,shape_cache_misses_total,mesh_aux_reuse_total,mesh_direct_candidates_total,mesh_indirect_candidates_total,mesh_direct_output_bytes_total,arena_batches_total,arena_output_total,arena_index_total,arena_transitions_saved_total,heap_candidates_total,heap_written_total,arg_arenas_total,arg_transitions_saved_total,narrow_direct_total,narrow_indirect_total,narrow_direct_bytes_saved_total,wide_ordered_total,pass39_groups_total,pass8b_groups_total,pass2d_groups_total,passdf_groups_total,other_compute_groups_total,broad_dispatches_total,mesh_pair128_direct_draws_total,mesh_pair128_indirect_draws_total,mesh_pair128_narrow_draws_total,mesh_pair128_fallback_draws_total,gather_output_missing_total,gather_flags_missing_total,gather_flags_mismatch_total,gather_mask_missing_total,gather_list_missing_total,gather_grid_mismatch_total,gather_extent_mismatch_total,single_dispatch_clamps_total,multi_dispatch_clamps_total,pass19_groups_total,pass91_groups_total,pass19_indirect_calls_total,pass91_indirect_calls_total,render_tile_ready_total,render_tile_fallback_total,prep_lists_us_total,prep_copy_us_total,prep_upload_us_total,prep_objects_us_total,prep_card_us_total,prep_close_us_total,prep_settle_us_total,prep_submissions_total,prep_list_count_total,flags_undeclared_total,flags_unbound_total,flags_view_rejected_total,mip_send_us_total,texture_drain_us_total,texture_flip_us_total,mip_burst_us_total,mip_ops_total,compute_words_saved_total,raster_words_saved_total,mesh_direct_keys_total,mesh_prior_frame_keys_total,mesh_same_frame_keys_total,mesh_key_conflicts_total,mesh_direct_key_bytes_total,mesh_prior_key_bytes_total,mesh_indirect_unresolved_total,mip_targets_total,mip_uploads_total,mip_gpu_uploads_total,mip_copy_regions_total,mip_footprint_bytes_total,mip_gpu_footprint_bytes_total,mip_waves_total,mip_barriers_total,compute_thread_dispatches_total,compute_requested_threads_total,compute_padded_threads_total,compute_unknown_shape_total,compute_clamped_total,pso_shared_hits_total,pso_shared_inserts_total,pso_trimmed_total,ram_shader_hits_total,ram_shader_misses_total,ram_shader_admit_bytes_total,ram_shader_release_bytes_total,ram_shader_hit_bytes_total,ram_pressure_samples_total,ram_budget_samples_total,ram_budget_mib_total,ram_shader_live_bytes_total,ram_shader_read_us_total,ram_shader_hit_us_total,mip_repeat_targets_total,mesh_arg_prior_total,mesh_arg_same_total,mesh_arg_conflicts_total,copy_queue_bytes_total,copy_queue_regions_total,copy_queue_lists_total,copy_tile_dependencies_total,readback_declared_bytes_total,helper_texture_barriers_total,helper_buffer_barriers_total,mesh_survey_ns_total,hybrid_samples_total,hybrid_tight_total,hybrid_enabled_total,hybrid_free_mib_total,hybrid_commit_mib_total,hybrid_ws_mib_total,hybrid_live_bytes_total,hybrid_reserved_bytes_total,hybrid_small_heaps_total,hybrid_growth_denied_total,hybrid_heap_failed_total,hybrid_placement_failed_total,hybrid_hold_failed_total,hybrid_bad_class_total,hybrid_budget_denied_total,hybrid_pressure_denied_total,hybrid_ram_denied_total,hybrid_placed_total,hybrid_bytes_total,hybrid_large_bytes_total,hybrid_large_candidates_total,hybrid_large_candidate_bytes_total,peer_reuse_count_total,peer_new_count_total,peer_reuse_bytes_total,peer_pool_trim_bytes_total,peer_hybrid_ticks_total,flags_placed_buffer_total,flags_placed_texture_total,flags_srv_buffer_total,flags_srv_mip_total,flags_srv_array_total,flags_srv_other_total,flags_wrong_type_total,flags_copy_absent_total,flags_extent_invalid_total,mesh16_batches_total,mesh16_prep_records_total,mesh16_prep_dispatches_total,mesh16_prep_saved_total,mesh16_fences_saved_total,mesh16_fallback_batches_total,mesh16_pipeline_ready_total,mesh16_pipeline_failed_total,flags_nonzero_mip_total,flags_empty_mips_total,flags_nonzero_plane_total,flags_lod_clamp_total,flags_valid_stencil_total,flags_valid_mip_total,resolve_shared_ready_total,resolve_shared_fallback_total,asset16_requests_total,asset16_hits_total,asset16_misses_total,asset16_lookup_us_total,asset16_accepted_total,asset16_original_bytes_total,asset16_packed_bytes_total,mem16_page_requests_total,mem16_micro_requests_total,mem16_growth_bytes_total,mem16_early_fallback_total,geo16_direct_total,geo16_direct_bytes_total,geo16_indirect_total,geo16_no_srv_total,geo16_table_total,geo16_direct_samples_total,geo16_indirect_samples_total,geo16_sample_bytes_total,geo16_same_total,geo16_next_total,geo16_short_total,geo16_long_total,geo16_prior_changed_total,geo16_prior_bytes_total,geo16_indirect_prior_total,geo16_conflicts_total,geo16_unknown_version_total,geo16_cpu_ns_total,geo16_bound_views_total,geo16_range_bytes_total,geo16_unresolved_total,geo16_pending_total,geo16_deferred_total,geo16_in_flight_total,geo16_write_samples_total,asset16_index_hits_total,asset16_index_ready_total,asset16_store_pipelines_total,asset16_compact_direct_total,asset16_compact_indirect_total,asset16_direct_groups_total,asset16_direct_saved_bytes_total,asset16_store_direct_total,asset16_store_indirect_total,asset16_color_candidates_total,asset16_unknown_pairs_total,asset16_compact_pipelines_total,asset16_standard_hits_total,asset16_standard_misses_total,asset16_standard_us_total,asset16_standard_ready_total,topo17_draws_total,topo17_groups_total,topo17_empty_built_total,topo17_empty_hit_total,topo17_live_built_total,topo17_live_hit_total,assets18_lists_total,assets18_tables_total,assets18_memory_total,assets18_structures_total,assets18_promoted_total,assets18_root_cbv_total,assets18_root_srv_total,assets18_stable_direct_total,assets18_stable_indirect_total,assets18_repeat_bytes_total,assets18_write_busy_total,assets18_range_unknown_total,assets18_table_only_total,assets18_quiet_sample_total,assets18_reader_reuse_total,assets18_reader_checks_total,mesh19_grouped_batches_total,mesh19_index_records_total,mesh19_index_dispatches_total,mesh19_dispatches_saved_total,mesh19_fallback_batches_total,mesh19_group_ready_total,pipeline19_candidates_total,pipeline19_ready_total,pipeline19_cold_total,asset19_ram_hits_total,asset19_disk_reads_total,asset19_disk_us_total,asset19_no_layout_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
++        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,direct_draw_bypass_total,direct_indices_total,paired_direct_total,paired_indirect_total,mesh_faces128_total,mesh_faces256_total,mesh_otherfaces_total,mesh_short_vertex_total,mesh_long_vertex_total,compact_direct_total,compact_indirect_total,priority_hint_total,priority_ready_total,priority_cold_total,queue_depth_samples_total,queue_depth_sum_total,queue_over64_total,dispatch_tiny_total,dispatch_medium_total,dispatch_large_total,dispatch_volume39_total,dispatch_volume8b_total,reserve_saturated_total,reserve_negative_total,reserve_safe_total,reserve_growth_total,reserve_return_total,indirect_compute_calls_total,indirect_compute_records_cap_total,indirect_compute_counted_total,indirect_compute_parts_total,indirect_8bbc_total,indirect_8bbc_parts_total,indirect_2dc3_total,indirect_2dc3_parts_total,indirect_df11_total,indirect_39f0_total,indirect_split_calls_total,indirect_split_full_total,indirect_post_clamp_total,tile128_direct_total,tile128_indirect_total,priority_enqueued_total,priority_promoted_total,priority_first_ready_total,priority_first_cold_total,small_dispatches_total,empty_dispatches_total,large_dispatches_total,gather_layout_checks_total,gather_layout_matches_total,gather_layout_padded_total,reserve_held_total,reserve_released_mb_total,shape_cache_hits_total,shape_cache_misses_total,mesh_aux_reuse_total,mesh_direct_candidates_total,mesh_indirect_candidates_total,mesh_direct_output_bytes_total,arena_batches_total,arena_output_total,arena_index_total,arena_transitions_saved_total,heap_candidates_total,heap_written_total,arg_arenas_total,arg_transitions_saved_total,narrow_direct_total,narrow_indirect_total,narrow_direct_bytes_saved_total,wide_ordered_total,pass39_groups_total,pass8b_groups_total,pass2d_groups_total,passdf_groups_total,other_compute_groups_total,broad_dispatches_total,mesh_pair128_direct_draws_total,mesh_pair128_indirect_draws_total,mesh_pair128_narrow_draws_total,mesh_pair128_fallback_draws_total,gather_output_missing_total,gather_flags_missing_total,gather_flags_mismatch_total,gather_mask_missing_total,gather_list_missing_total,gather_grid_mismatch_total,gather_extent_mismatch_total,single_dispatch_clamps_total,multi_dispatch_clamps_total,pass19_groups_total,pass91_groups_total,pass19_indirect_calls_total,pass91_indirect_calls_total,render_tile_ready_total,render_tile_fallback_total,prep_lists_us_total,prep_copy_us_total,prep_upload_us_total,prep_objects_us_total,prep_card_us_total,prep_close_us_total,prep_settle_us_total,prep_submissions_total,prep_list_count_total,flags_undeclared_total,flags_unbound_total,flags_view_rejected_total,mip_send_us_total,texture_drain_us_total,texture_flip_us_total,mip_burst_us_total,mip_ops_total,compute_words_saved_total,raster_words_saved_total,mesh_direct_keys_total,mesh_prior_frame_keys_total,mesh_same_frame_keys_total,mesh_key_conflicts_total,mesh_direct_key_bytes_total,mesh_prior_key_bytes_total,mesh_indirect_unresolved_total,mip_targets_total,mip_uploads_total,mip_gpu_uploads_total,mip_copy_regions_total,mip_footprint_bytes_total,mip_gpu_footprint_bytes_total,mip_waves_total,mip_barriers_total,compute_thread_dispatches_total,compute_requested_threads_total,compute_padded_threads_total,compute_unknown_shape_total,compute_clamped_total,pso_shared_hits_total,pso_shared_inserts_total,pso_trimmed_total,ram_shader_hits_total,ram_shader_misses_total,ram_shader_admit_bytes_total,ram_shader_release_bytes_total,ram_shader_hit_bytes_total,ram_pressure_samples_total,ram_budget_samples_total,ram_budget_mib_total,ram_shader_live_bytes_total,ram_shader_read_us_total,ram_shader_hit_us_total,mip_repeat_targets_total,mesh_arg_prior_total,mesh_arg_same_total,mesh_arg_conflicts_total,copy_queue_bytes_total,copy_queue_regions_total,copy_queue_lists_total,copy_tile_dependencies_total,readback_declared_bytes_total,helper_texture_barriers_total,helper_buffer_barriers_total,mesh_survey_ns_total,hybrid_samples_total,hybrid_tight_total,hybrid_enabled_total,hybrid_free_mib_total,hybrid_commit_mib_total,hybrid_ws_mib_total,hybrid_live_bytes_total,hybrid_reserved_bytes_total,hybrid_small_heaps_total,hybrid_growth_denied_total,hybrid_heap_failed_total,hybrid_placement_failed_total,hybrid_hold_failed_total,hybrid_bad_class_total,hybrid_budget_denied_total,hybrid_pressure_denied_total,hybrid_ram_denied_total,hybrid_placed_total,hybrid_bytes_total,hybrid_large_bytes_total,hybrid_large_candidates_total,hybrid_large_candidate_bytes_total,peer_reuse_count_total,peer_new_count_total,peer_reuse_bytes_total,peer_pool_trim_bytes_total,peer_hybrid_ticks_total,flags_placed_buffer_total,flags_placed_texture_total,flags_srv_buffer_total,flags_srv_mip_total,flags_srv_array_total,flags_srv_other_total,flags_wrong_type_total,flags_copy_absent_total,flags_extent_invalid_total,mesh16_batches_total,mesh16_prep_records_total,mesh16_prep_dispatches_total,mesh16_prep_saved_total,mesh16_fences_saved_total,mesh16_fallback_batches_total,mesh16_pipeline_ready_total,mesh16_pipeline_failed_total,flags_nonzero_mip_total,flags_empty_mips_total,flags_nonzero_plane_total,flags_lod_clamp_total,flags_valid_stencil_total,flags_valid_mip_total,resolve_shared_ready_total,resolve_shared_fallback_total,asset16_requests_total,asset16_hits_total,asset16_misses_total,asset16_lookup_us_total,asset16_accepted_total,asset16_original_bytes_total,asset16_packed_bytes_total,mem16_page_requests_total,mem16_micro_requests_total,mem16_growth_bytes_total,mem16_early_fallback_total,geo16_direct_total,geo16_direct_bytes_total,geo16_indirect_total,geo16_no_srv_total,geo16_table_total,geo16_direct_samples_total,geo16_indirect_samples_total,geo16_sample_bytes_total,geo16_same_total,geo16_next_total,geo16_short_total,geo16_long_total,geo16_prior_changed_total,geo16_prior_bytes_total,geo16_indirect_prior_total,geo16_conflicts_total,geo16_unknown_version_total,geo16_cpu_ns_total,geo16_bound_views_total,geo16_range_bytes_total,geo16_unresolved_total,geo16_pending_total,geo16_deferred_total,geo16_in_flight_total,geo16_write_samples_total,asset16_index_hits_total,asset16_index_ready_total,asset16_store_pipelines_total,asset16_compact_direct_total,asset16_compact_indirect_total,asset16_direct_groups_total,asset16_direct_saved_bytes_total,asset16_store_direct_total,asset16_store_indirect_total,asset16_color_candidates_total,asset16_unknown_pairs_total,asset16_compact_pipelines_total,asset16_standard_hits_total,asset16_standard_misses_total,asset16_standard_us_total,asset16_standard_ready_total,topo17_draws_total,topo17_groups_total,topo17_empty_built_total,topo17_empty_hit_total,topo17_live_built_total,topo17_live_hit_total,assets18_lists_total,assets18_tables_total,assets18_memory_total,assets18_structures_total,assets18_promoted_total,assets18_root_cbv_total,assets18_root_srv_total,assets18_stable_direct_total,assets18_stable_indirect_total,assets18_repeat_bytes_total,assets18_write_busy_total,assets18_range_unknown_total,assets18_table_only_total,assets18_quiet_sample_total,assets18_reader_reuse_total,assets18_reader_checks_total,mesh19_grouped_batches_total,mesh19_index_records_total,mesh19_index_dispatches_total,mesh19_dispatches_saved_total,mesh19_fallback_batches_total,mesh19_group_ready_total,pipeline19_candidates_total,pipeline19_ready_total,pipeline19_cold_total,asset19_ram_hits_total,asset19_disk_reads_total,asset19_disk_us_total,asset19_no_layout_total,assets20_draws_total,assets20_any_total,assets20_compact_total,assets20_stores_total,assets20_indexed_reader_total,assets20_standard_reader_total,assets20_compact_reader_total,assets20_triangle_total,assets20_paired_total,assets20_direct_groups_total,assets20_direct_saved_bytes_total,assets20_stable_direct_total,assets20_stable_indirect_total,assets20_stable_table_total,assets20_stable_busy_total,assets20_stable_unknown_total,gather20_checked_total,gather20_extent_ok_total,gather20_plane_rejected_total,gather20_fast_total,gather20_saved_total,render20_ready_total,render20_fallback_total,render20_dispatches_total,pipeline20_hits_total,pipeline20_misses_total,pipeline20_cached_total,pipeline20_skipped_total,assets20_stable_constants_total,assets20_stable_arguments_total,assets20_stable_joint_total,assets20_gpu_compute_total,assets20_gpu_reader_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
+             tracing::warn!(?path, "benchmark CSV header could not be written");
+             return None;
+         }
+@@ -621,10 +624,10 @@ fn patrick_nine_keeps_the_core_visual_path() {
+ 
+ #[test]
+ fn patrick_ten_native_contract() {
+-    for f in ["Test19","Test18","Test17","Test16","Test15","Test14","Test13","Test12","Test11","Test10","Test9","Mesh7","PatrickRender","Combined","Atlas","Fusion"] {
++    for f in ["Test20","Test19","Test18","Test17","Test16","Test15","Test14","Test13","Test12","Test11","Test10","Test9","Mesh7","PatrickRender","Combined","Atlas","Fusion"] {
+         assert!(enabled("PatrickUnified",f));
+     }
+     assert!(!enabled("PatrickUnified","PatrickBoost"));
+     assert!(!enabled("PatrickFlow","Test10"));
+-    assert_eq!(PROBES.len(),463);
++    assert_eq!(PROBES.len(),496);
+ }
+diff --git a/crates/larp-gpu/src/cardzones.rs b/crates/larp-gpu/src/cardzones.rs
+index 81a9a33..31e8a2c 100644
+--- a/crates/larp-gpu/src/cardzones.rs
++++ b/crates/larp-gpu/src/cardzones.rs
+@@ -187,8 +187,37 @@ struct Stamps {
+     count: u32,
+ }
+ 
++// Evidence is attached to each existing PSO timestamp, never to a
++// shared "current asset" flag. Only positive spans on landed lists count.
++// One span may contain many adjacent commands and also include barriers.
++#[derive(Clone, Copy)]
++pub(crate) enum Asset20 { None, Compute, Reader }
++
++impl Asset20 {
++    fn landed(self, ticks: u64, counts: &mut [u64;2]) {
++        if ticks == 0 { return; }
++        match self {
++            Self::None => (),
++            Self::Compute => counts[0] += 1,
++            Self::Reader => counts[1] += 1,
++        }
++    }
++}
++
++#[test]
++fn patrick20_ignores_zero_length_and_unattributed_spans() {
++    let mut counts = [0u64;2];
++    Asset20::Compute.landed(14,&mut counts);
++    Asset20::None.landed(8,&mut counts);
++    Asset20::Reader.landed(0,&mut counts);
++    assert_eq!(counts,[1,0]);
++    Asset20::Reader.landed(1,&mut counts);
++    assert_eq!(counts,[1,1]);
++}
++
+ /// A place in a list where its work became another kind.
+ struct Mark {
++    asset: Asset20,
+     scope: Option<&'static str>,
+     name: Cow<'static, str>,
+ }
+@@ -280,15 +309,22 @@ fn stamps(count: u32) -> Option<Stamps> {
+ /// phase of the title's.
+ #[inline(always)]
+ pub(crate) fn mark(list: &HostList, what: u64, name: impl FnOnce() -> Cow<'static, str>) {
++    mark20(list,what,Asset20::None,name);
++}
++
++#[inline(always)]
++pub(crate) fn mark20(list: &HostList, what: u64, asset: Asset20, name: impl FnOnce() -> Cow<'static, str>) {
+     let timed = times();
+     if !larp_tracy::ON && !timed {
+         return;
+     }
+     let scope = SCOPE.get();
+-    let key = (what ^ scope.map_or(0, |s| (s.as_ptr() as u64).rotate_left(32))) | 1;
++    // Include provenance in deduplication even if the driver returns
++    // the same PSO for a prebuilt and a locally compiled reader.
++    let key = (what ^ ((asset as u64) << 1) ^ scope.map_or(0, |s| (s.as_ptr() as u64).rotate_left(32))) | 1;
+     if list.zones.key.load(Ordering::Relaxed) != key {
+         list.flush_pending_barriers();
+-        marked(&list.list, &list.zones, key, scope, name(), timed);
++        marked(&list.list, &list.zones, key, scope, name(), timed, asset);
+     }
+ }
+ 
+@@ -306,6 +342,7 @@ fn marked(
+     scope: Option<&'static str>,
+     name: Cow<'static, str>,
+     timed: bool,
++    asset: Asset20,
+ ) {
+     let limit = limit(timed);
+     zones.key.store(key, Ordering::Relaxed);
+@@ -322,6 +359,9 @@ fn marked(
+         return;
+     }
+     if m.marks.len() == limit {
++        // The final span now also includes unmarked work. Discard its
++        // evidence, even if the prior mark had selected a generated PSO.
++        if let Some(last) = m.marks.last_mut() { last.asset = Asset20::None; }
+         FULL.fetch_add(1, Ordering::Relaxed);
+         crate::benchmark::probe(72, 1);
+         return;
+@@ -331,7 +371,7 @@ fn marked(
+         // SAFETY: an open list and its own heap.
+         unsafe { list.EndQuery(&stamps.heap, D3D12_QUERY_TYPE_TIMESTAMP, at) };
+     }
+-    m.marks.push(Mark { scope, name });
++    m.marks.push(Mark { scope, name, asset });
+ }
+ 
+ /// At the close of `list`, behind everything recorded into it: the last
+@@ -460,7 +500,7 @@ pub(crate) fn layer(list: &ID3D12GraphicsCommandList, ahead: bool, name: &'stati
+     (layer.list, layer.queue, layer.ahead, layer.prepended, layer.at) =
+         (list.as_raw() as usize, crate::queues::GRAPHICS, ahead, false, None);
+     layer.sent = Sending::default();
+-    marked(list, &layer.zones, name.as_ptr() as u64 | 1, None, Cow::Borrowed(name), timed);
++    marked(list, &layer.zones, name.as_ptr() as u64 | 1, None, Cow::Borrowed(name), timed, Asset20::None);
+     LAYERS.with(|l| l.borrow_mut().push(layer));
+ }
+ 
+@@ -773,8 +813,10 @@ static SUMS: [Mutex<Option<std::collections::HashMap<String, Sum>>>; 2] = [const
+ fn sum(queue: usize, marks: &[Mark], t: &[u64]) {
+     let mut sums = SUMS[queue].lock().unwrap_or_else(|e| e.into_inner());
+     let sums = sums.get_or_insert_with(Default::default);
++    let mut assets = [0u64;2];
+     for (k, mark) in marks.iter().enumerate() {
+         let ticks = t[k + 1].saturating_sub(t[k]);
++        mark.asset.landed(ticks,&mut assets);
+         let s = match sums.get_mut(mark.name.as_ref()) {
+             Some(s) => s,
+             None => sums.entry(mark.name.as_ref().to_owned()).or_default(),
+@@ -783,6 +825,9 @@ fn sum(queue: usize, marks: &[Mark], t: &[u64]) {
+         s.ticks += ticks;
+         s.longest = s.longest.max(ticks);
+     }
++    for (i,n) in assets.into_iter().enumerate() {
++        if n != 0 { crate::benchmark::probe(494+i,n); }
++    }
+ }
+ 
+ /// The name of the time on a queue between its lists ([`between`]).
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 140ac5d..d35cfe6 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -10648,6 +10648,22 @@ impl State {
+                 !stage.root_cbvs.is_empty(), !stage.root_srvs.is_empty(),
+             ];
+             source16.table = plan.lists || !plan.tables.is_empty();
++            // Compare the original table handles and declared constants.
++            // The translated per-list offsets can change every recording.
++            let roots = self.roots_ref(false);
++            source16.guest20(
++                plan.tables.iter().map(|table| match roots.get(usize::from(table.slot)) {
++                    Some(&Root::Table(handle)) if handle != 0 => Some((table.slot, handle)),
++                    _ => None,
++                }),
++                t.host.user_data.iter().filter(|u| u.root == RootType::Constants).map(|u| {
++                    match roots.get(usize::from(u.slot)) {
++                        Some(Root::Constants(words)) => words.get(u.dword as usize)
++                            .map(|&v| (u.slot, u.dword, v)),
++                        _ => None,
++                    }
++                }),
++            );
+             source16.unresolved = plan.memory || plan.structures || !stage.promoted_srvs.is_empty()
+                 || !stage.promoted_table_srvs.is_empty() || stage.promoted_bundle.is_some();
+         }
+@@ -10820,6 +10836,7 @@ impl State {
+                     max_primitives: emu.info.max_primitives,
+                     group_bytes: emu.info.group_bytes(),
+                     cs_pso: fused.map_or(&emu.cs_pso, |f| &f.cs_pso).clone(),
++                    assets20: emu.assets20,
+                     pruned_outputs: emu.pruned_outputs,
+                     cs_root: fused.map_or(&emu.cs_root, |f| &f.cs_root).clone(),
+                     cs_uav_param: emu.cs_uav_param,
+@@ -10855,6 +10872,7 @@ impl State {
+                         max_primitives: emu.info.max_primitives,
+                         group_bytes: emu.info.group_bytes(),
+                         cs_pso: fused.map_or(&emu.cs_pso, |f| &f.cs_pso).clone(),
++                        assets20: emu.assets20,
+                         pruned_outputs: emu.pruned_outputs,
+                         cs_root: fused.map_or(&emu.cs_root, |f| &f.cs_root).clone(),
+                         cs_uav_param: emu.cs_uav_param,
+@@ -11301,6 +11319,7 @@ impl State {
+                 max_primitives: emu.info.max_primitives,
+                 group_bytes: emu.info.group_bytes(),
+                 cs_pso: emu.cs_pso.clone(),
++                assets20: emu.assets20,
+                 pruned_outputs: emu.pruned_outputs,
+                 cs_root: emu.cs_root.clone(),
+                 cs_uav_param: emu.cs_uav_param,
+@@ -15354,6 +15373,14 @@ fn gather_flag_extent16(desc: &D3D12_RESOURCE_DESC, d: &[u32; 10]) -> Option<(u3
+     matches!(extent, (1920, 1080 | 1088)).then_some(extent)
+ }
+ 
++// The gather classifier used to compare the raw console SRV format to
++// the PC stencil view. Use the very same conversion as descriptor::host::srv_desc.
++// Keep the exact mip, plane, depth family, sample and native-grid requirements.
++fn gather_flag_extent20(desc: &D3D12_RESOURCE_DESC, mut view: [u32; 10]) -> Option<(u32, u32)> {
++    view[0] = crate::resource::pc_format(view[0]);
++    gather_flag_extent16(desc, &view)
++}
++
+ fn checked_texture15(view: View, kind: ResourceType, flags: bool) -> Option<(u32,u32)> {
+     let note=|slot| if flags && crate::cardzones::times() { crate::benchmark::probe(slot,1); };
+     let view = crate::descriptor::host::placed_texture(&view).unwrap_or(view);
+@@ -15381,7 +15408,25 @@ fn checked_texture15(view: View, kind: ResourceType, flags: bool) -> Option<(u32
+             let copy = crate::resource::host_copy_made(r as This).or_else(|| { note(358); None })?;
+             // SAFETY: copy retains the resource through the description query.
+             let shape = unsafe { copy.texture.GetDesc() };
+-            let extent = gather_flag_extent16(&shape, &d).or_else(|| { note(354); None })?;
++            let extent = if crate::benchmark::experiment("Test20") {
++                note(479);
++                let found = gather_flag_extent20(&shape, d);
++                note(if found.is_some() { 480 } else { 481 });
++                if crate::cardzones::times() {
++                    // Log the first examples of each verdict. No resource addresses.
++                    static EXAMPLES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
++                    let seen = &EXAMPLES[usize::from(found.is_some())];
++                    if seen.load(Ordering::Relaxed) < 4 && seen.fetch_add(1, Ordering::Relaxed) < 4 {
++                        tracing::info!(accepted = found.is_some(), source_format = d[0],
++                            pc_format = crate::resource::pc_format(d[0]), resource_format = shape.Format.0,
++                            width = shape.Width, height = shape.Height, mip = d[4], levels = d[5],
++                            plane = d[6], slices = shape.DepthOrArraySize, "Patrick gather20");
++                    }
++                }
++                found
++            } else {
++                gather_flag_extent16(&shape, &d)
++            }.or_else(|| { note(354); None })?;
+             if d[6] == 1 { note(372); }
+             if d[4] != 0 { note(373); }
+             return Some(extent);
+@@ -15734,6 +15779,12 @@ impl State {
+             crate::benchmark::probe(35, u64::from(crate::indirect::SPLIT - active_parts));
+         }
+         if active_parts == 1 {
++            if crate::benchmark::experiment("Test20") && crate::cardzones::times()
++                && matches!(hash, Some("2dc364df5d3278b8" | "940c2635dc1312f4"))
++            {
++                crate::benchmark::probe(482, 1);
++                crate::benchmark::probe(483, u64::from(crate::indirect::SPLIT - 1));
++            }
+             // Use the existing direct path, including record_check in diagnostics.
+             exempt = Some(crate::indirect::Bound::Screen);
+         }
+@@ -17032,6 +17083,30 @@ mod tests {
+         assert_ne!(dispatch_bucket16(a), dispatch_bucket16(b));
+     }
+ 
++    #[test]
++    fn patrick20_gather_normalizes_only_compatible_stencil_views() {
++        let mut shape = D3D12_RESOURCE_DESC {
++            Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D, Width: 1920, Height: 1080,
++            DepthOrArraySize: 1, Format: DXGI_FORMAT(44), MipLevels: 1, ..Default::default()
++        };
++        shape.SampleDesc.Count = 1;
++        let view = [120, D3D12_SRV_DIMENSION_TEXTURE2D.0 as u32, 0, 0, 0, 1, 1, 0, 0, 0];
++        assert_eq!(gather_flag_extent16(&shape, &view), None);
++        assert_eq!(gather_flag_extent20(&shape, view), Some((1920,1080)));
++        for (slot, value) in [(0,118),(0,119),(0,22),(4,1),(5,0),(6,0),(6,2)] {
++            let mut bad = view;
++            bad[slot] = value;
++            assert_eq!(gather_flag_extent20(&shape, bad), None);
++        }
++        shape.Height = 1088;
++        assert_eq!(gather_flag_extent20(&shape, view), Some((1920,1088)));
++        shape.Format = DXGI_FORMAT(19);
++        assert_eq!(gather_flag_extent20(&shape, view), None);
++        shape.Format = DXGI_FORMAT(44);
++        shape.Height = 720;
++        assert_eq!(gather_flag_extent20(&shape, view), None);
++    }
++
+     #[test]
+     fn gather16_checks_stencil_family_and_actual_mip_footprint() {
+         let mut shape = D3D12_RESOURCE_DESC {
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 0286089..d5c6999 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -122,6 +122,7 @@ fn shadow15_distinguishes_reuse_and_collisions() {
+ #[derive(Default, Clone, Copy)]
+ pub(crate) struct GeometrySource16 {
+     pub(crate) path18: [bool;7],
++    guest: Guest20,
+     key: u64,
+     bytes: u64,
+     views: u16,
+@@ -144,7 +145,43 @@ fn next_check16(prior: (u64,u32), now: u64) -> ((u64,u32), bool) {
+     ((now, index.saturating_add(1)), index < 128 * 17 && index % 17 == 0)
+ }
+ 
++// Per-thread diagnostic evidence only. A table can be rewritten in place,
++// a buffer can be repurposed and an indirect argument can change every draw.
++// Keep hashes in-process and never use them to select a rendering path.
++#[derive(Clone, Copy, Default)]
++struct Guest20 {
++    tables: u64,
++    constants: u64,
++}
++
++fn fingerprint20<T: std::hash::Hash>(
++    keys: impl Iterator<Item = Option<T>>, require_nonempty: bool,
++) -> u64 {
++    use std::hash::Hasher;
++    let mut hash = std::collections::hash_map::DefaultHasher::new();
++    let mut present = false;
++    for key in keys {
++        let Some(key) = key else { return 0 };
++        key.hash(&mut hash);
++        present = true;
++    }
++    if present || !require_nonempty { hash.finish().max(1) } else { 0 }
++}
++
+ impl GeometrySource16 {
++    pub(crate) fn guest20(
++        &mut self,
++        tables: impl Iterator<Item = Option<(u8,u64)>>,
++        constants: impl Iterator<Item = Option<(u8,u32,u32)>>,
++    ) {
++        self.guest = Guest20 {
++            tables: fingerprint20(tables, true),
++            // An empty declaration is an unchanged empty set. A missing
++            // required constant, in contrast, never counts as stable.
++            constants: fingerprint20(constants, false),
++        };
++    }
++
+     pub(crate) fn view_count(&self) -> usize { usize::from(self.views) }
+ 
+     fn bind(&mut self, slot: u8, owner: usize, address: u64, bytes: u64, gpu: u64) {
+@@ -184,7 +221,13 @@ impl GeometrySource16 {
+ }
+ 
+ #[derive(Clone, Copy, Default)]
+-struct Visit16 { source: u64, binding: u64, epoch: Option<u64> }
++struct Visit16 {
++    source: u64,
++    binding: u64,
++    epoch: Option<u64>,
++    guest: Guest20,
++    arguments: u64,
++}
+ 
+ impl Visit16 {
+     fn observe(&mut self, source: u64, binding: u64, now: u64, bytes: u64, indirect: bool, totals: &mut [u64;25]) {
+@@ -200,7 +243,27 @@ impl Visit16 {
+                 else { totals[13] = totals[13].saturating_add(bytes); }
+             }
+         }
+-        *self = Self { source, binding, epoch: Some(now) };
++        *self = Self { source, binding, epoch: Some(now), ..*self };
++    }
++
++    // Same cohort as the prior-location column in geometry-survey.csv.
++    // Resolve which observed inputs move even when transient bindings churn.
++    fn inputs20(&mut self, now: u64, source: u64, a: GeometrySource16,
++        indirect: bool, arguments: u64, counts: &mut [u64; 8]) {
++        if self.epoch.is_some_and(|e| e < now) && self.source == source {
++            let table = a.guest.tables != 0 && self.guest.tables == a.guest.tables;
++            let constants = a.guest.constants != 0 && self.guest.constants == a.guest.constants;
++            let args = self.arguments == arguments;
++            counts[usize::from(indirect)] += 1;
++            counts[2] += u64::from(table);
++            counts[3] += u64::from(a.pending != 0 || a.deferred != 0 || a.in_flight != 0);
++            counts[4] += u64::from(a.unresolved || a.table || a.views == 0);
++            counts[5] += u64::from(constants);
++            counts[6] += u64::from(indirect && args);
++            counts[7] += u64::from(table && constants && (!indirect || args));
++        }
++        self.guest = a.guest;
++        self.arguments = arguments;
+     }
+ }
+ 
+@@ -213,7 +276,7 @@ fn recurring18(prior: Visit16, epoch: u64, source: u64, binding: u64) -> bool {
+ 
+ #[test]
+ fn recurring18_excludes_same_frame_and_changed_inputs() {
+-    let prior = Visit16 { epoch: Some(1), source: 7, binding: 9 };
++    let prior = Visit16 { epoch: Some(1), source: 7, binding: 9, ..Visit16::default() };
+     assert!(recurring18(prior,2,7,9));
+     assert!(!recurring18(prior,1,7,9));
+     assert!(!recurring18(prior,2,8,9));
+@@ -228,6 +291,7 @@ fn survey16(items: &[PendingMeshDraw]) {
+     let now = crate::benchmark::epoch15();
+     let mut t = [0u64;25];
+     let mut path = [0u64;14];
++    let mut stable = [0u64;8];
+     SOURCE16.with_borrow_mut(|table| {
+         for d in items {
+             let a = d.cs_binding.source16;
+@@ -276,18 +340,47 @@ fn survey16(items: &[PendingMeshDraw]) {
+                 path[if indirect {8} else {7}] += 1;
+                 path[9] = path[9].saturating_add(bytes);
+             }
++            let args = if indirect {
++                fingerprint20(std::iter::once(Some((d.args_base,d.args_off,d.cap))), true)
++            } else { 0 };
++            table[bin].inputs20(now,source,a,indirect,args,&mut stable);
+             table[bin].observe(source,binding,now,bytes,indirect,&mut t);
+         }
+     });
+     for (i,value) in path.into_iter().enumerate() {
+         if value != 0 { crate::benchmark::probe(434 + i, value); }
+     }
++    for (slot,value) in [474,475,476,477,478,491,492,493].into_iter().zip(stable) {
++        if value != 0 { crate::benchmark::probe(slot, value); }
++    }
+     t[17] = started.elapsed().as_nanos() as u64;
+     for (i,value) in t.into_iter().enumerate() {
+         if value != 0 { crate::benchmark::probe(387 + i, value); }
+     }
+ }
+ 
++#[test]
++fn patrick20_separates_guest_handles_from_transient_bindings() {
++    let mut v = Visit16::default();
++    let mut t = [0u64;25];
++    let mut counts = [0u64;8];
++    let mut a = GeometrySource16 { views: 1, table: true, ..Default::default() };
++    for (now,source,handle,constant,arg) in [
++        (1,2,9,5,5), (1,2,9,5,5), // same frame
++        (2,2,9,5,5), // only transient bindings change
++        (3,2,9,6,5), (4,2,0,6,5), (5,2,9,6,6), (6,3,9,6,6),
++    ] {
++        a.guest20(std::iter::once((handle != 0).then_some((2,handle))),
++            std::iter::once(Some((7,0,constant))));
++        v.inputs20(now,source,a,true,arg,&mut counts);
++        v.observe(source,now,now,0,true,&mut t);
++    }
++    assert_eq!(counts, [0,4,2,0,4,3,3,1]);
++    assert_eq!(fingerprint20(std::iter::once(None::<u32>), false), 0);
++    assert_eq!(fingerprint20(std::iter::empty::<Option<u32>>(), true), 0);
++    assert_ne!(fingerprint20(std::iter::empty::<Option<u32>>(), false), 0);
++}
++
+ #[test]
+ fn geometry16_ranges_and_reuse_are_observations() {
+     let mut a = GeometrySource16::default();
+@@ -877,7 +970,78 @@ fn apply_om(list: &crate::host::HostList, changes: &[OmChange]) {
+     }
+ }
+ 
++// Only carry provenance for PSOs accepted by the driver. The fallback VS
++// and indexed VS can be present simultaneously, but a draw uses only one.
++#[derive(Clone, Copy, Default)]
++pub(crate) struct AssetUse20 {
++    original: u32,
++    standard: bool,
++    compact_reader: bool,
++    indexed: bool,
++}
++
++impl AssetUse20 {
++    pub(crate) fn accepted(original: Option<u32>, bytes: u32, standard: bool,
++        compact_reader: bool, indexed: bool) -> Self {
++        // A compact reader may validate and then fail graphics PSO creation.
++        // A rejected pair falls back to the base ABI and its original reader.
++        let compact = original.is_some_and(|n| n > bytes);
++        Self {
++            original: original.unwrap_or(0),
++            standard: !compact && standard,
++            compact_reader: compact && compact_reader,
++            indexed,
++        }
++    }
++
++    fn reader(self, ordered: bool) -> bool {
++        if ordered { self.indexed } else { self.standard || self.compact_reader }
++    }
++
++    #[inline]
++    fn recorded(self, ordered: bool, triangle: bool, groups: u32, bytes: u32,
++        counts: &mut [u64;11]) {
++        let compact = self.original > bytes;
++        let compute = self.original != 0;
++        let index = ordered && self.indexed;
++        let standard = !ordered && self.standard;
++        let packed = !ordered && self.compact_reader;
++        let reader = self.reader(ordered);
++        counts[0] += 1;
++        counts[1] += u64::from(compute || reader);
++        counts[2] += u64::from(compact);
++        counts[3] += u64::from(compute && !compact);
++        counts[4] += u64::from(index);
++        counts[5] += u64::from(standard);
++        counts[6] += u64::from(packed);
++        counts[7] += u64::from(triangle);
++        counts[8] += u64::from(compute && reader);
++        // ExecuteIndirect only provides a bound. Its groups are always zero
++        // here. Logical record size reduction is not a VRAM measurement.
++        if compact && groups != 0 {
++            counts[9] += u64::from(groups);
++            counts[10] += u64::from(groups) * u64::from(self.original - bytes);
++        }
++    }
++}
++
++#[test]
++fn patrick20_credits_only_the_selected_reader_and_known_direct_bytes() {
++    let mut t = [0u64;11];
++    let accepted = AssetUse20::accepted(Some(48), 32, true, true, true);
++    accepted.recorded(true,true,10,32,&mut t);
++    accepted.recorded(false,false,0,32,&mut t);
++    assert_eq!(t, [2,2,2,0,1,0,1,1,2,10,160]);
++    let fallback = AssetUse20::accepted(None, 48, true, true, false);
++    fallback.recorded(false,false,3,48,&mut t);
++    fallback.recorded(true,false,3,48,&mut t);
++    let stores = AssetUse20::accepted(Some(48), 48, true, false, false);
++    stores.recorded(true,false,1,48,&mut t);
++    assert_eq!(t, [5,4,2,1,1,1,1,1,2,10,160]);
++}
++
+ pub(crate) struct PendingMeshDraw {
++    pub(crate) assets20: AssetUse20,
+     pub(crate) slot_index: usize,
+     /// Non-zero for direct `DispatchMesh` (skips `PREP_FAST` and `slot.indirect`);
+     /// 0 for `single_fast` indirect mesh dispatches.
+@@ -1749,17 +1913,24 @@ pub(crate) fn flush_batch(
+     // Phase 2: All emulated mesh compute dispatches back-to-back.
+     crate::cardzones::own(list, "mesh emulation compute");
+     let mut reused_aux=0u64;
++    let mut pruned = 0u64;
++    let mut cs_switches = 0u64;
++    let mut gfx_switches = 0u64;
++    let mut gfx_reuses = 0u64;
+     let mut cur_cs_root = 0usize;
+     let mut cur_cs_pso = 0usize;
+     let mut prev_cs: Option<&PendingMeshDraw> = None;
+     unsafe {
+         for item in items {
+-            if item.pruned_outputs { crate::benchmark::mesh_pruned_draw(); }
++            pruned += u64::from(item.pruned_outputs);
+             let slot = bufs.slot(item.slot_index);
+             let root_raw = windows::core::Interface::as_raw(&item.cs_root) as usize;
+             let pso_raw = windows::core::Interface::as_raw(&item.cs_pso) as usize;
+             if let Some(label) = item.profile_label.as_ref() {
+-                crate::cardzones::mark(list, (pso_raw as u64) ^ 0x4db92d8c6400a200, || std::borrow::Cow::Owned(format!("mesh compute: {label}")));
++                use crate::cardzones::Asset20;
++                let tag = if item.assets20.original != 0 { Asset20::Compute } else { Asset20::None };
++                crate::cardzones::mark20(list, (pso_raw as u64) ^ 0x4db92d8c6400a200, tag,
++                    || std::borrow::Cow::Owned(format!("mesh compute: {label}")));
+             }
+             // A compute PSO change preserves root contents only under the
+             // same signature. Verify every auxiliary slot; always rebind UAVs.
+@@ -1786,7 +1957,7 @@ pub(crate) fn flush_batch(
+                 cur_cs_root = root_raw;
+             }
+             if cur_cs_pso != pso_raw {
+-                crate::benchmark::probe(74, 1);
++                cs_switches += 1;
+                 l.SetPipelineState(&item.cs_pso);
+                 cur_cs_pso = pso_raw;
+             }
+@@ -1995,6 +2166,7 @@ pub(crate) fn flush_batch(
+ 
+     // Phase 3: All unpack-VS + PS graphics draws back-to-back.
+     crate::cardzones::own(list, "mesh emulation raster");
++    let mut use20 = [0u64;11];
+     let mut cur_gfx_root = 0usize;
+     let mut cur_gfx_pso = 0usize;
+     let mut prev_gfx: Option<&PendingMeshDraw> = None;
+@@ -2012,7 +2184,12 @@ pub(crate) fn flush_batch(
+             let gfx_pso = if ordered(item) { item.indexed_pso.as_ref().unwrap() } else { &item.gfx_pso };
+             let pso_raw = windows::core::Interface::as_raw(gfx_pso) as usize;
+             if let Some(label) = item.profile_label.as_ref() {
+-                crate::cardzones::mark(list, (pso_raw as u64) ^ 0xc2389c65d8a8d800, || std::borrow::Cow::Owned(format!("mesh raster: {label}")));
++                use crate::cardzones::Asset20;
++                let tag = if !skip_draw() && item.assets20.reader(ordered(item)) {
++                    Asset20::Reader
++                } else { Asset20::None };
++                crate::cardzones::mark20(list, (pso_raw as u64) ^ 0xc2389c65d8a8d800, tag,
++                    || std::borrow::Cow::Owned(format!("mesh raster: {label}")));
+             }
+             // A PSO switch does not invalidate the graphics root signature.
+             // Require the identical root, the same mesh output parameter
+@@ -2021,7 +2198,7 @@ pub(crate) fn flush_batch(
+                 && item.pre_om.is_empty()
+                 && prev_gfx.is_some_and(|p| p.gfx_srv_param == item.gfx_srv_param
+                     && same_gfx_bindings(&p.gfx_bindings, &item.gfx_bindings));
+-            if reuse { crate::benchmark::probe(11, 1); }
++            gfx_reuses += u64::from(reuse);
+             let same_pipeline = cur_gfx_root == root_raw && cur_gfx_pso == pso_raw;
+             let prior_root_match = cur_gfx_root == root_raw;
+             if cur_gfx_root != root_raw {
+@@ -2029,7 +2206,7 @@ pub(crate) fn flush_batch(
+                 cur_gfx_root = root_raw;
+             }
+             if cur_gfx_pso != pso_raw {
+-                crate::benchmark::probe(75, 1);
++                gfx_switches += 1;
+                 l.SetPipelineState(gfx_pso);
+                 cur_gfx_pso = pso_raw;
+             }
+@@ -2152,8 +2329,19 @@ pub(crate) fn flush_batch(
+                     0,
+                 );
+             }
++            // Reached only after recording Draw* or ExecuteIndirect. Neither
++            // pipeline creation nor a skipped draw contributes an asset hit.
++            item.assets20.recorded(ordered(item),topology(item),item.direct_groups,
++                item.group_bytes,&mut use20);
+         }
+     }
++    // Batch counter updates so adding provenance does not add atomic work
++    // per draw. A GPU command may still be culled or produce no triangles.
++    crate::benchmark::mesh_pruned_batch(pruned);
++    count(74,cs_switches);
++    count(75,gfx_switches);
++    count(11,gfx_reuses);
++    for (i,n) in use20.into_iter().enumerate() { count(463 + i,n); }
+     if !tail_om.is_empty() {
+         apply_om(list, tail_om);
+     }
+diff --git a/crates/larp-gpu/src/pipeline/host.rs b/crates/larp-gpu/src/pipeline/host.rs
+index 0b5c965..852d625 100644
+--- a/crates/larp-gpu/src/pipeline/host.rs
++++ b/crates/larp-gpu/src/pipeline/host.rs
+@@ -24,6 +24,87 @@ use crate::host::host;
+ #[path = "compiler_guard.rs"]
+ pub(crate) mod compiler_guard;
+ 
++// Compiling each distinct graphics PSO can request identical packed compute
++// and unpack programs. Remember only the 16-byte DXBC checksum returned
++// after successful DXIL validation, keyed by the full *input* hash. Any other
++// mutation, failed validation or exhausted cache takes the normal route. No
++// COM object or shader contents are persisted across processes.
++#[derive(Default)]
++struct Validated20(HashMap<[u8; 32], [u8; 16]>);
++
++impl Validated20 {
++    const LIMIT: usize = 8192;
++
++    fn admit(&mut self, before: [u8; 32], original: [u8; 16], validated: &[u8]) -> bool {
++        if self.0.len() >= Self::LIMIT || validated.len() < 32 || !validated.starts_with(b"DXBC") {
++            return false;
++        }
++        let reconstructed = blake3::Hasher::new()
++            .update(&validated[..4]).update(&original).update(&validated[20..]).finalize();
++        if reconstructed.as_bytes() != &before { return false; }
++        let mut checksum = [0u8; 16];
++        checksum.copy_from_slice(&validated[4..20]);
++        self.0.insert(before, checksum).is_none()
++    }
++}
++
++fn validate20(code: &mut Vec<u8>) -> Result<(), &'static str> {
++    use larp_shader::emit::validator::Validator;
++    static SIGNED: OnceLock<RwLock<Validated20>> = OnceLock::new();
++    std::thread_local! {
++        static LOCAL: std::cell::RefCell<Option<Validator>> = const { std::cell::RefCell::new(None) };
++    }
++    let cacheable = crate::benchmark::experiment("Test20") && code.len() >= 32 && code.starts_with(b"DXBC");
++    let lookup = cacheable.then(|| {
++        let mut original = [0; 16];
++        original.copy_from_slice(&code[4..20]);
++        (*blake3::hash(code).as_bytes(), original, SIGNED.get_or_init(Default::default))
++    });
++    if let Some((digest, _, index)) = lookup {
++        let checksum = index.read().unwrap_or_else(|e| e.into_inner()).0.get(&digest).copied();
++        if let Some(checksum) = checksum {
++            code[4..20].copy_from_slice(&checksum);
++            crate::benchmark::probe(487, 1);
++            return Ok(());
++        }
++        crate::benchmark::probe(488, 1);
++    }
++    // Keep validation off the shared lock. A concurrent first miss may
++    // validate twice, but no caller can consume unvalidated bytes.
++    LOCAL.try_with(|slot| {
++        let mut value = slot.try_borrow_mut().map_err(|_| "validator_busy")?;
++        if value.is_none() {
++            *value = Some(Validator::load(Validator::default_path().as_deref()).map_err(|_| "validator_missing")?);
++        }
++        value.as_mut().ok_or("validator_missing")?.validate(code).map_err(|_| "invalid_dxil")?;
++        Ok::<(), &'static str>(())
++    }).map_err(|_| "validator_missing")??;
++    if let Some((digest, original, index)) = lookup {
++        let added = index.write().unwrap_or_else(|e| e.into_inner()).admit(digest, original, code);
++        crate::benchmark::probe(if added { 489 } else { 490 }, 1);
++    }
++    Ok(())
++}
++
++#[test]
++fn patrick20_only_reuses_validator_checksum_for_original_bytes() {
++    let mut code = vec![0u8; 128];
++    code[..4].copy_from_slice(b"DXBC");
++    let mut records = Validated20::default();
++    let original = [0u8; 16];
++    let digest = *blake3::hash(&code).as_bytes();
++    code[4..20].fill(7);
++    code[50] ^= 1;
++    assert!(!records.admit(digest, original, &code));
++    assert!(records.0.is_empty());
++    code[50] ^= 1;
++    assert!(records.admit(digest, original, &code));
++    assert_eq!(records.0.get(&digest), Some(&[7u8; 16]));
++    assert!(!records.0.contains_key(blake3::hash(&code).as_bytes()));
++    assert!(!records.admit(digest, original, &code[..19]));
++    assert!(!records.admit(digest, [1u8; 16], &code));
++}
++
+ /// A stream's graphics state, owned (the title's stream lives only for the
+ /// creation call). Subobjects the stream leaves out keep D3D12's defaults.
+ pub(crate) struct GraphicsState {
+@@ -990,6 +1071,7 @@ pub(crate) struct FusedMeshPipeline {
+ pub(crate) struct EmulatedMeshPipeline {
+     // Some only for a fully accepted locally generated color pipeline.
+     pub(crate) asset16_original: Option<u32>,
++    pub(crate) assets20: crate::mesh_emu::AssetUse20,
+     pub(crate) pruned_outputs: bool,
+     pub(crate) batch_safe: bool,
+     pub(crate) fast_indirect_safe: bool,
+@@ -2019,6 +2101,7 @@ impl HostPipeline {
+                 crate::benchmark::probe(427,1);
+                 reason16("standard_accepted");
+             }
++            let mut compact_reader20 = false;
+             let packed = (|| {
+                 if candidate16.is_some() && !known16 {
+                     crate::benchmark::probe(422,1);
+@@ -2043,22 +2126,21 @@ impl HostPipeline {
+                 let stores=color && layout == emu_meta;
+                 if (!stores && layout.group_bytes() >= emu_meta.group_bytes()) ||
+                     layout.reads_group_id != emu_meta.reads_group_id { return Err("invalid_group"); }
+-                let mut validator=larp_shader::emit::validator::Validator::load(
+-                    larp_shader::emit::validator::Validator::default_path().as_deref()).map_err(|_|"validator_missing")?;
+-                validator.validate(&mut cs.dxil).map_err(|_|"invalid_compute")?;
++                validate20(&mut cs.dxil).map_err(|_|"invalid_compute")?;
+                 let packed_cs=create_cs(&cs.dxil).map_err(|_|"compute_pso_failed")?;
+                 let (packed_gfx,vs)=if stores {
+                     // The same record offsets mean the existing raster interface is valid.
+                     (gfx_pso.clone(),unpack_vs.clone())
+                 } else {
+                     let reader = ps_dxil.and_then(|ps| crate::shader_cache::reader17(&ms_shader.container, &layout, ps))
+-                        .and_then(|mut vs| validator.validate(&mut vs).ok().map(|_| vs));
++                        .and_then(|mut vs| validate20(&mut vs).ok().map(|_| vs));
+                     let vs = if let Some(vs) = reader {
++                        compact_reader20 = true;
+                         reason16("compact_reader_ready");
+                         vs
+                     } else {
+                         let mut vs = larp_shader::emit::patrick_unpack17(&emu_meta,&layout,ps_dxil,false).map_err(|_|"unpack_failed")?;
+-                        validator.validate(&mut vs).map_err(|_|"invalid_unpack")?;
++                        validate20(&mut vs).map_err(|_|"invalid_unpack")?;
+                         vs
+                     };
+                     gfx_desc.VS = D3D12_SHADER_BYTECODE { pShaderBytecode: vs.as_ptr().cast(), BytecodeLength: vs.len() };
+@@ -2088,15 +2170,14 @@ impl HostPipeline {
+             crate::host::name(&gfx_pso, || format!("mesh-emu-gfx {shaders:?}"));
+             let guard_positions = larp_shader::emit::mesh_position_guard_enabled();
+             let indexed_guard = if guard_positions { emu_meta.position_guard_layout() } else { None };
++            let mut indexed_reader20 = false;
+             let indexed_pso = (|| -> Option<ID3D12PipelineState> {
+                 if !crate::mesh_emu::indexed_unpack_enabled() || quad_stage.is_some() || (guard_positions && indexed_guard.is_none()) {
+                     return None;
+                 }
+-                let mut validator = larp_shader::emit::validator::Validator::load(
+-                    larp_shader::emit::validator::Validator::default_path().as_deref()).ok()?;
+                 let cached = ps_dxil.filter(|_| known16 && !quad && !ms_translated.replaced)
+                     .and_then(|ps| crate::shader_cache::indexed16(&ms_shader.container,&emu_meta,ps))
+-                    .and_then(|mut code| validator.validate(&mut code).ok().map(|_|code));
++                    .and_then(|mut code| validate20(&mut code).ok().map(|_|code));
+                 let prebuilt = cached.is_some();
+                 let vs = if let Some(code) = cached {
+                     crate::benchmark::probe(412,1);
+@@ -2104,7 +2185,7 @@ impl HostPipeline {
+                 } else {
+                     let mut code = larp_shader::emit::patrick_unpack17(
+                         prior17.as_ref().unwrap_or(&emu_meta), &emu_meta, ps_dxil, true).ok()?;
+-                    validator.validate(&mut code).ok()?;
++                    validate20(&mut code).ok()?;
+                     code
+                 };
+                 gfx_desc.VS = D3D12_SHADER_BYTECODE {
+@@ -2117,6 +2198,7 @@ impl HostPipeline {
+                 let pso = pso.ok()?;
+                 if prebuilt {
+                     crate::benchmark::probe(413,1);
++                    indexed_reader20 = true;
+                     reason16("indexed_accepted");
+                 }
+                 tracing::info!(shader = %ms_shader.hash, "mesh indexed unpack accepted");
+@@ -2322,6 +2404,10 @@ impl HostPipeline {
+                 group_base: None,
+                 mesh_emu: Some(EmulatedMeshPipeline {
+                     asset16_original,
++                    assets20: crate::mesh_emu::AssetUse20::accepted(
++                        asset16_original, emu_meta.group_bytes(), prepared16,
++                        compact_reader20, indexed_reader20,
++                    ),
+                     pruned_outputs,
+                     batch_safe,
+                     fast_indirect_safe,
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -488,5 +488,5 @@
+         );
+         if pin {
+-            tracing::info!("Patrick Test 19 native sizing from first query");
++            tracing::info!("Patrick Test 20 native sizing from first query");
+         }
+         pin
