@@ -894,3 +894,36 @@ Keep hybrid uploads only if headroom improves without a repeatable pacing or pag
 ### Measurement limits
 
 The survey never skips a draw. Matching bindings can hide modified buffers, and different recording threads can miss opportunities. Frame identity is the last successful native Present at recording time. A texture pointer hit only describes lookup locality in a live batch. Mip footprint estimates use row pitch × texel height × depth and can overcount block-compressed data. Copy queue bytes are recorded copy lengths. Declared readback ranges can overlap. These values cannot be added to calculate PCIe bandwidth. Shader file reads may hit the Windows file cache. System page reads and process page faults cannot establish process-specific hard faults. Actual PCIe traffic, physical memory bandwidth, full queue dependencies, visibility, hardware occupancy and safe cache invalidation require additional hardware or resource-level evidence. Avoid attributing a hitch to a counter solely because it rose in the same window.
+
+## Test 17 plan
+
+**Planning status.** Keep the [Test 16 candidate](../dev/test16/README.md) unchanged during collection. Start with the Diagnostic, Clean and AMD Profile drives from the same checkpoint. If Clean reports accepted generated pipelines, repeat the drive with option 8 while keeping the cache. This isolates the layout change. Test 16 hardware results are pending.
+
+Keep one Patrick Unified profile at native 1920×1080 with the copied save, focus fix, full lighting and shadows, eight-minute automatic capture and three-minute manual benchmark. Use the RX 5500 XT 8 GB and 32 GB of system RAM. Keep generated frames off and preserve normal simulation speed. Retain the [frame budgets and stability checks](#frame-budgets-and-proof-of-stability). Track progress through 80, 60, 50, 33.33 and 16.67 ms, alongside at least 1,024 MiB of local budget margin.
+
+### Priorities
+
+The percentages allocate investigation time. They do not predict performance gains.
+
+| Work | Share | First deliverable |
+|---|---:|---|
+| Patrick Compute | 35% | Rank programs by sustained cost and late-frame cost. Start with ActivateRays if Test 16 confirms the ranking. Test one equivalent kernel at a time for redundant arithmetic, register pressure, intermediate reads and writes, and thread group size. |
+| Patrick Assets | 25% | Identify one costly repeatable class, preferably opaque building or road geometry with stable CPU-visible source data. Measure safe reuse before enabling it. |
+| Patrick Mesh and visibility | 20% | Compare compact indexed draws with live expansion. Measure rejected and submitted work separately. Investigate conservative frustum, cone, depth and distance tests in that order where valid. Preserve shadow casters, two-sided materials, motion and newly exposed surfaces. |
+| Patrick Memory | 10% | Test persistent local storage, bounded host retention and a small fence-managed VRAM working set. Measure transfer costs before trying background decode, predictive prefetch, upload limits and cancellation on route changes. |
+| Patrick Pipeline | 10% | Map producers, consumers, waits and transitions. Test command templates, CPU preparation, pass fusion and asynchronous scheduling only for proven compatible work. |
+
+### What Test 16 can establish
+
+Use Clean for pacing, memory margin and correctness checks. Use Diagnostic and AMD Profile for attribution. The [route reference](../dev/test16/route-costs.csv) covers 29 mesh and pixel pairs across two stages and six compute programs. Check the broader sensitivity tables for new bottlenecks. Timing spans can cover multiple commands. Unique dispatch shapes lack individual costs. The AMD trace samples a portion of the drive.
+
+Generated layouts describe how to store mesh output. The preload reuse count covers translated variants. Accepted pipelines and size reductions do not count eligible draws or prove static geometry reuse. The binding survey can miss repeats when transforms change and can match the same address after its contents change.
+
+### Required measurements and experiments
+
+1. **Observe geometry without changing draws.** Assign a stable resource identity and range, track write generations, aliasing, streaming replacements, CPU and GPU writes, indirect argument producers and last-use fences. Separate immutable object-space data from transforms, skinning, damage, animation, material, visibility and LOD state. Count candidates, invalidations by reason, reuse distance, eligible bytes and GPU time by pass. Unknown dependencies stay on live translation. Avoid blocking readbacks.
+2. **Build one local prototype.** Generate indexed vertices, indices, meshlet bounds, LOD metadata and compatible draw templates from proven stable local inputs. Keep original files and saves untouched. Use the [local generation and invalidation rules](#locally-generated-assets-for-patrick-mesh). Compare the original path, cold generation and warm reuse. Measure hits by draw and by GPU cost, build and lookup time, uploads, resident bytes, evictions and net frame time. Check matching image, depth and shadow samples on camera turns, streaming boundaries and moving objects. Expand to other structures only after passing.
+3. **Attribute compute costs.** Sample dispatches by program, pass, dimensions, direct or indirect source, input and output resource versions, timestamps, queue, barriers and fences. Track sampling overhead and lost samples. Inspect wave occupancy, registers, spills and cache behavior where the trace supports them. Verify that seemingly repeated work has identical inputs and no required side effects before skipping, merging or rescheduling it. Preserve history resets on camera cuts and disocclusion.
+4. **Decide on evidence.** Repeat matched Clean runs, separate cold streaming and missions, check P99, P99.9, peak, worst 30 seconds and consecutive deadline misses. Reject missing draws, simulation errors, image regressions and paging regressions. With limited VRAM, grow optional host caches from 1–2 GiB toward 2–4 GiB only if reuse pays for transfers and the measured working set permits it. Treat 1–2 GiB of streaming scratch as a separate experiment under the same total RAM limit. Never reserve these amounts up front.
+
+The [Test 15 AMD drive](#test-15-results) measured 8.36 ms of mesh expansion, 3.02 ms of compaction and 0.78 ms of preparation. Only a portion of those 12.16 ms may be reusable. The 12.70 ms raster stage still renders the visible scene. Treat 2–5 ms net savings from a mature cache as a planning scenario and 5–8 ms as an ambitious case. Neither has been measured. The separate 41.65 ms general compute workload makes compute optimization a parallel priority.
