@@ -1,4 +1,5 @@
 # Synthetic clocks and counters. No dependency on a game, GPU or existing recordings.
+param([switch]$Compare17)
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:TEMP ('Patrick Peak Frames ' + [guid]::NewGuid().ToString('N'))
 try {
@@ -57,7 +58,38 @@ try {
     }
     [IO.File]::WriteAllLines("$root\continuous.csv",$raw)
     [IO.File]::WriteAllLines("$root\native.csv",$native)
-    & "$PSScriptRoot\PeakFrames.ps1" -Output $root
+    if ($Compare17) {
+        @('Generation=17','ProfileGpu=True','TraceTriggerFrame=500') | Set-Content "$root\active-profile.txt"
+        . "$PSScriptRoot\..\test17\Fast.ps1"
+        $PatrickReport17 = New-PatrickReport17 -Output $root
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        & "$PSScriptRoot\PeakFrames.ps1" -Output $root -ReferenceFields
+        $ms = $timer.ElapsedMilliseconds
+        if ($PatrickReport17.FrameFields -ne 'PowerShell') { throw 'Expected reference reader' }
+        $paths = @("$root\test16-peaks.csv","$root\test16-deadlines.csv","$root\$first\streaming-bursts.csv")
+        foreach ($segment in $first,$second,$third) {
+            foreach ($name in 'frame-bands','peak-frames','pacing') {
+                $paths += "$root\$segment\$name.csv"
+            }
+        }
+        $expected = @{}
+        foreach ($file in $paths) {
+            $expected[$file] = (Get-FileHash -LiteralPath $file).Hash
+            Remove-Item -LiteralPath $file
+        }
+        $timer.Restart()
+        & "$PSScriptRoot\PeakFrames.ps1" -Output $root
+        $accelerated = $timer.ElapsedMilliseconds
+        if ($PatrickReport17.FrameFields -ne 'Compiled') { throw 'Missing accelerated field reader' }
+        foreach ($file in $paths) {
+            if ((Get-FileHash -LiteralPath $file).Hash -ne $expected[$file]) {
+                throw "Compiled field reader changed $file"
+            }
+        }
+        Write-Host "Test 17 frame analysis identical across $($paths.Count) files. Reference $ms ms, compiled $accelerated ms."
+    } else {
+        & "$PSScriptRoot\PeakFrames.ps1" -Output $root
+    }
     $results = @(Import-Csv "$root\test16-peaks.csv" | Sort-Object Segment)
     $bursts=@(Import-Csv "$root\$first\streaming-bursts.csv")
     if (!$bursts.Count -or @($bursts | Where-Object { $_.mip_send_us_delta -ne '6000' -or $_.NativeMatch -ne 'Aligned' }).Count -or
@@ -106,7 +138,7 @@ try {
         $late[5].NativeUtcMs -or $late[7].NativeUtcMs) { throw 'A partial, ambiguous, reset or missing sample was misattributed.' }
     if ($three.Below80ms -ne 'True' -or $three.SelectedFrames -ne '1' -or $three.NativeMatches -ne '0' -or
         $three.AtLeast80ms -ne '0') { throw 'Threshold rounded early or fallback peak missing.' }
-    Write-Host 'Test 16 frame diagnosis passed.'
+    if (!$Compare17) { Write-Host 'Test 16 frame diagnosis passed.' }
 } finally {
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 }

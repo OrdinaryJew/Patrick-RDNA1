@@ -4,6 +4,7 @@ if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike 'Patrick T
 & "$PSScriptRoot\Verify-Recovery.ps1"
 & "$PSScriptRoot\Verify-Fast.ps1"
 & "$PSScriptRoot\Verify-Route.ps1"
+& "$PSScriptRoot\..\test16\Verify-PeakFrames.ps1" -Compare17
 
 $repo=(Resolve-Path "$PSScriptRoot\..\..").Path
 $out="$Root\session"

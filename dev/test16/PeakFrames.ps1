@@ -1,6 +1,6 @@
 # PresentMon timestamps the start of Present. The runtime records the frame after it returns.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Output)
+param([Parameter(Mandatory)][string]$Output,[switch]$ReferenceFields)
 $ErrorActionPreference = 'Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $status = Join-Path $Output 'status.txt'
@@ -52,6 +52,20 @@ if ($flags -contains 'Generation=17' -and $PatrickReport17 -and $PatrickReport17
     $native = @(if (Test-Path -LiteralPath "$Output\native.csv") {
         Import-Csv -LiteralPath "$Output\native.csv" | Select-Object -Property $columns
     })
+}
+$fastFields = $null
+if ($schema -eq 17 -and !$ReferenceFields) {
+    try {
+        if (!('Patrick.Test17.FrameFields' -as [type])) {
+            Add-Type -Path "$PSScriptRoot\..\test17\FrameFields.cs" -ErrorAction Stop
+        }
+        $fastFields = [Patrick.Test17.FrameFields]::new($pmFields,$timings,$deltas,$prep)
+    } catch {
+        Write-Warning "Using PowerShell frame fields. $($_.Exception.Message)"
+    }
+}
+if ($schema -eq 17 -and $PatrickReport17 -and $PatrickReport17.Output -eq $Output) {
+    $PatrickReport17.FrameFields = if ($fastFields) { 'Compiled' } else { 'PowerShell' }
 }
 # Index once. Preserve raw row order and refuse duplicate/ambiguous UTC stamps.
 $byTime = @{}
@@ -184,23 +198,30 @@ $summary = foreach ($part in $parts) {
             MsInPresentAPI=$f.Api; NativeMatch=$(if ($aligned) { 'Aligned' } else { $index })
             NativeUtcMs=$null; NativeWindow=$null; ClockErrorMs=$null; PrepComplete=$null
         }
-        foreach ($field in $pmFields) { $entry[$field] = Read-PatrickMilliseconds $f.Raw.$field }
-        foreach ($field in $timings) { $entry[$field] = $null }
-        foreach ($field in $deltas) { $entry[$field+'_delta'] = $null }
         if ($aligned) {
             $a = $native[$index-1]
             $b = $native[$index]
             $entry.NativeUtcMs = $b.utc_ms
             $entry.NativeWindow = $b.window
             $entry.ClockErrorMs = [math]::Round([long]$b.utc_ms - ($origin + $f.Time + $f.Api), 3)
-            foreach ($field in $timings) { if ($b.$field -match '^\d+$') { $entry[$field] = $b.$field } }
-            if ($profiled -or $flags -contains 'Generation=16' -or $flags -contains 'Generation=17') {
-                $entry.PrepComplete = $true
-                foreach ($field in $deltas) {
-                    $key = $field + '_total'
-                    if ($a.$key -match '^\d{1,18}$' -and $b.$key -match '^\d{1,18}$' -and [long]$b.$key -ge [long]$a.$key) {
-                        $entry[$field+'_delta'] = [long]$b.$key - [long]$a.$key
-                    } elseif ($field -in $prep) { $entry.PrepComplete = $false }
+        }
+        if ($fastFields) {
+            if ($aligned) { $fastFields.Fill($entry,$f.Raw,$a,$b) }
+            else { $fastFields.Fill($entry,$f.Raw,$null,$null) }
+        } else {
+            foreach ($field in $pmFields) { $entry[$field] = Read-PatrickMilliseconds $f.Raw.$field }
+            foreach ($field in $timings) { $entry[$field] = $null }
+            foreach ($field in $deltas) { $entry[$field+'_delta'] = $null }
+            if ($aligned) {
+                foreach ($field in $timings) { if ($b.$field -match '^\d+$') { $entry[$field] = $b.$field } }
+                if ($profiled -or $flags -contains 'Generation=16' -or $flags -contains 'Generation=17') {
+                    $entry.PrepComplete = $true
+                    foreach ($field in $deltas) {
+                        $key = $field + '_total'
+                        if ($a.$key -match '^\d{1,18}$' -and $b.$key -match '^\d{1,18}$' -and [long]$b.$key -ge [long]$a.$key) {
+                            $entry[$field+'_delta'] = [long]$b.$key - [long]$a.$key
+                        } elseif ($field -in $prep) { $entry.PrepComplete = $false }
+                    }
                 }
             }
         }
@@ -273,8 +294,14 @@ $summary = foreach ($part in $parts) {
         'hybrid_heap_failed_delta','hybrid_placement_failed_delta','hybrid_hold_failed_delta','hybrid_budget_denied_delta','hybrid_pressure_denied_delta',
         'hybrid_ram_denied_delta','peer_new_count_delta','peer_reuse_bytes_delta','peer_pool_trim_bytes_delta','ram_shader_read_us_delta'
     ) + @($extra16 | ForEach-Object { $_+'_delta' })
-    $alignedFrames | Select-Object -Property $pacingFields |
-        Export-Csv -LiteralPath "$($part.FullName)\pacing.csv" -NoTypeInformation -Encoding UTF8
+    $pacingPath = Join-Path $part.FullName 'pacing.csv'
+    if ($fastFields) {
+        [Patrick.Test17.FrameFields]::Project($alignedFrames,$pacingFields) |
+            Export-Csv -LiteralPath $pacingPath -NoTypeInformation -Encoding UTF8
+    } else {
+        $alignedFrames | Select-Object -Property $pacingFields |
+            Export-Csv -LiteralPath $pacingPath -NoTypeInformation -Encoding UTF8
+    }
     # Mip preparation is included in worker timing and may overlap GPU work.
     $bursts=@($alignedFrames | Where-Object {
         $_.NativeMatch -eq 'Aligned' -and $null -ne $_.mip_send_us_delta -and [long]$_.mip_send_us_delta -ge 5000

@@ -3,7 +3,7 @@
 function New-PatrickReport17 {
     param([Parameter(Mandatory)][string]$Output)
     $cache = @{
-        Output=$Output; Frames=@(); Cpu=@(); Windows=$null; PhaseReader='Not requested'
+        Output=$Output; Frames=@(); Cpu=@(); Windows=$null; PhaseReader='Not requested'; FrameFields='Not requested'
         Clock=[Diagnostics.Stopwatch]::StartNew(); LastMs=0L; LogLines=@{}; WarningCounts=$null
     }
     if (Test-Path -LiteralPath "$Output\native.csv") {
@@ -41,7 +41,7 @@ function Write-PatrickStage17 {
     $count = if ($null -ne $Cache.Windows) { $Cache.Windows.Count } else { 0 }
     [pscustomobject]@{
         Stage=$Stage; DurationMs=$elapsed; ElapsedMs=$now; NativeRows=$Cache.Frames.Count
-        PhaseReader=$Cache.PhaseReader; GpuWindows=$count
+        PhaseReader=$Cache.PhaseReader; GpuWindows=$count; FrameFields=$Cache.FrameFields
     } | Export-Csv -LiteralPath (Join-Path $Cache.Output 'report-timing.csv') -NoTypeInformation -Append
 }
 

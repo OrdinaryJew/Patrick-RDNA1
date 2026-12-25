@@ -39,7 +39,7 @@ Send the Desktop ZIPs marked **T17** and a short note on the route, driver and a
 | `test17-assets.csv`, `test17-impact.csv` | Layout and reader preparation, accepted pipelines and direct traffic estimates. Cache file size does not measure resident VRAM. |
 | `test17-topology.csv` | Eligible direct draws and sampled four-face blocks. Only Diagnostic and AMD Profile read GPU reuse flags. Empty and live matches are separated. |
 | `test17-program-comparison.csv` | Manual GPU timings against the same Test 16 mode. Compute targets include the number of observed compilations. Positive deltas mean slower. Missing work stays blank and the Test 16 Diagnostic baseline is review-only. |
-| `test17-memory.csv`, `report-timing.csv` | Memory pressure and elapsed time by reporting stage. ZIP compression and verification time appear in the console. |
+| `test17-memory.csv`, `report-timing.csv` | Memory pressure, elapsed time by reporting stage and the readers used for GPU and per-frame data. Both have a PowerShell fallback. ZIP compression and verification time appear in the console. |
 
 The triangle cache generates indices at draw time. It reuses an exact match in the same GPU slot, preserving current visibility and finite-position checks. Shader preparation cannot bake a whole scene from shader signatures alone. See [implementation and limits](../../docs/development-log.md#test-17-implementation).
 
