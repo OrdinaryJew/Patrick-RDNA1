@@ -113,6 +113,8 @@ try {
     if ($Test15) {
         $fifteenth = (Resolve-Path "$PSScriptRoot/../test15/runtime.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $fifteenth
+        $hybrid = (Resolve-Path "$PSScriptRoot/../test15/hybrid.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $hybrid
     }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
@@ -129,6 +131,7 @@ try {
         if ($Test12) { Add-Content $report "PatrickTest12Patch=$((Get-FileHash $twelfth).Hash)" }
         if ($Test13) { Add-Content $report "PatrickTest13Patch=$((Get-FileHash $thirteenth).Hash)" }
         if ($Test14) { Add-Content $report "PatrickTest14Patch=$((Get-FileHash $fourteenth).Hash)" }
+        if ($Test15) { Add-Content $report "PatrickHybridPatch=$((Get-FileHash $hybrid).Hash)" }
         if ($Test15) { Add-Content $report "PatrickTest15Patch=$((Get-FileHash $fifteenth).Hash)" }
         if ($Test9) { Add-Content $report "PatrickTest9Patch=$((Get-FileHash $ninth).Hash)" }
         if ($Test8) { Add-Content $report "PatrickTest8Patch=$((Get-FileHash $eighth).Hash)" }
