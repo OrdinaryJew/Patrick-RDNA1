@@ -116,6 +116,7 @@ try {
     }
     $health17 = $null
     $plan17 = $null
+    $check17 = $null
     $repairBeforeDrive = $false
     $prepared17 = $false
     if ($generation -ge 17) {
@@ -138,6 +139,8 @@ try {
             Write-Host "Checking Test $generation game inputs and local cache folders in $cache"
             if ($generation -eq 19) {
                 . "$repo\dev\test19\Cache.ps1"
+            } elseif ($generation -eq 18) {
+                . "$repo\dev\test18\Cache.ps1"
             } else { Import-PatrickHistory17 $cache $generation }
             $inputs17 = Get-PatrickInputs17 $GameExe $pin.commit
             $plan17 = Resolve-PatrickCache17 $cache $inputs17 $generation
@@ -150,7 +153,7 @@ try {
     if ($plan17 -and $plan17.Path) {
         $check17=Invoke-PatrickCheck17 $runtime $plan17.Path
         if ($check17.Repair -or !$check17.Total) { $plan17.Ready=$false }
-        if ($plan17.Ready -and $Preload) {
+        if ($generation -ne 18 -and $plan17.Ready -and $Preload) {
             if (!$plan17.Active) { Set-PatrickGeneration $cache $plan17.Path }
             if ($generation -lt 19) { Move-PatrickPipelines17 $plan17.Path $runtime $generation -GameExe $GameExe }
             $prepared17=$true
@@ -158,7 +161,7 @@ try {
             return
         }
     }
-    if ($generation -ge 17 -and $generation -lt 19) { Copy-TestSave (Join-Path $patrick 'UserData') $data }
+    if ($generation -eq 17 -or ($generation -eq 18 -and !$Preload)) { Copy-TestSave (Join-Path $patrick 'UserData') $data }
     if ($generation -ge 8) {
         . "$repo\dev\test8\Cache.ps1"
         $generationRoot=$cache
@@ -166,6 +169,19 @@ try {
             elseif ($Preload) { New-PatrickGeneration $generationRoot }
             else { Get-PatrickGeneration $generationRoot }
         if (!$cache) { throw "Prepare shaders for $Trial first using the shader preparation menu." }
+        if ($generation -eq 18 -and $plan17) {
+            $reuse18=Initialize-PatrickReuse18 $plan17 $cache $runtime $GameExe $inputs17 $check17
+            if ($reuse18.Ready) {
+                if (!$plan17.Active) { Set-PatrickGeneration $generationRoot $cache }
+                Complete-PatrickReuse18 $reuse18 $cache
+                $prepared17=$true
+                if ($Preload) {
+                    Write-Host 'Test 18 cache verified. No compilation required. Ready to drive.' -ForegroundColor Green
+                    return
+                }
+                $repairBeforeDrive=$false
+            }
+        }
         if ($generation -eq 19) { $seed19=Get-PatrickSeed19 $GameExe }
         if ($generation -eq 19 -and $seed19) {
             Import-PatrickHistory19 $generationRoot $seed19
@@ -185,7 +201,7 @@ try {
         }
         if ($generation -ge 16) {
             . "$repo\dev\test16\Assets.ps1"
-            if ($plan17 -and $plan17.Path) {
+            if ($plan17 -and $plan17.Path -and ($Preload -or $repairBeforeDrive)) {
                 # Keep the active shader, layout and PSO directories. Native audit
                 # uses create_new, so stage only metadata in this fresh run.
                 Write-Host "Reusing $cache and checking for missing or changed entries."
@@ -201,7 +217,7 @@ try {
             } elseif ($Preload) { Copy-PatrickPairs16 $generationRoot $cache $generation }
         }
     }
-    if ($generation -eq 19) { [void][IO.Directory]::CreateDirectory($data) }
+    if ($generation -ge 18 -and $Preload) { [void][IO.Directory]::CreateDirectory($data) }
     $launch = @{
         RuntimeRoot=$runtime; GameExe=$GameExe; ReleaseUserDataRoot=$data; Trial=$Trial
         TestCache=$cache; ProfileGpu=$ProfileGpu; DisplayMode='borderless'; Tuning='Release'
@@ -211,13 +227,17 @@ try {
     if ($CoarseGpu) { $launch.CoarseGpu = $true }
     $global:LASTEXITCODE = 0
     if ($Preload -or $repairBeforeDrive) {
-        if ($generation -ge 8 -and $generation -lt 19) {
+        if ($generation -ge 8 -and $generation -lt 18) {
             $tool = & "$repo\Get-Patrick-Test16.ps1" -Package PresentMon -PackageDirectory $packages
             Write-Host "Verified PresentMon 2.6.0 in $tool"
         }
         if ($plan17 -and $plan17.Path) { $launch.Repair17=$true }
-        & "$repo\Run-Patrick-Test16.ps1" @launch -PrepareShaders
-        if ($generation -ge 17) {
+        if ($generation -eq 18) {
+            Invoke-PatrickPreload18 $launch $repo $cache $runtime $inputs17 $reuse18
+        } else {
+            & "$repo\Run-Patrick-Test16.ps1" @launch -PrepareShaders
+        }
+        if ($generation -ge 17 -and $generation -ne 18) {
             $check17=Invoke-PatrickCheck17 $runtime $cache
             if ($check17.Repair -or !$check17.Total) { throw 'Cache verification failed after repair. Keep the logs and choose 1 again.' }
             if ($plan17.Path) {
@@ -236,7 +256,8 @@ try {
             Set-PatrickGeneration $generationRoot $cache
         }
         if ($generation -ge 17) {
-            if ($generation -lt 19) { Move-PatrickPipelines17 $cache $runtime $generation -GameExe $GameExe }
+            if ($generation -eq 17) { Move-PatrickPipelines17 $cache $runtime $generation -GameExe $GameExe }
+            if ($generation -eq 18) { Complete-PatrickReuse18 $reuse18 $cache }
             $prepared17=$true
         }
         if ($generation -ge 16) { Show-PatrickAssets16 $cache }

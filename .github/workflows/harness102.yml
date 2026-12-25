@@ -8,7 +8,10 @@ permissions:
   actions: read
   contents: read
 jobs:
+  # Prefix a cache-only push with [cache-check] to exercise the current
+  # packaged verifier. Manual runs and ordinary pushes retain full coverage.
   smoke:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[cache-check]')
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -66,6 +69,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Launcher build failed' }
           dotnet run --project launcher/validation/ShaderWorkerSmoke.csproj -c Release
   shaders:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[cache-check]')
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -90,7 +94,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [build, profile, test4, test5, test6, test7, test8, test9, test10, test11, test12, test13, test14, test15, test16, test17, test18]
+        variant: >-
+          ${{ fromJSON(github.event_name == 'push' && startsWith(github.event.head_commit.message, '[cache-check]')
+          && '["test18"]'
+          || '["build","profile","test4","test5","test6","test7","test8","test9","test10","test11","test12","test13","test14","test15","test16","test17","test18"]') }}
     env:
       VARIANT: ${{ matrix.variant }}
     runs-on: windows-latest
@@ -99,6 +106,16 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: Parse PowerShell scripts for the focused cache check
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[cache-check]')
+        shell: powershell
+        run: |
+          Get-ChildItem -Recurse -Filter '*.ps1' -File | ForEach-Object {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors)
+            if ($errors.Count) { throw "$($_.Name) $errors" }
+          }
       - name: Verify the 1.0.1 installation on a disposable runner
         shell: powershell
         run: |
@@ -168,6 +185,16 @@ jobs:
           if ((Get-FileHash "$target\vodka.exe").Hash -ne $pin.exe_sha256) { throw 'Wrong candidate' }
           if ((Get-FileHash "$installed\vodka.exe").Hash -ne '9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7') { throw 'Release modified' }
           if (!(Get-ChildItem "$target\shader-replace" -Recurse -File)) { throw 'Empty shader pack' }
+      - name: Preview Test 18 AMD Profile trigger without recording
+        if: matrix.variant == 'test18' && github.event_name == 'push' && startsWith(github.event.head_commit.message, '[cache-check]')
+        shell: powershell
+        run: |
+          & .\dev\test18\Verify-Trace.ps1 -Root $env:RUNNER_TEMP
+      - name: Verify Test 18 cache migration and repair using the packaged integrity checker
+        if: matrix.variant == 'test18'
+        shell: powershell
+        run: |
+          & .\dev\test18\Verify-Cache.ps1 -Runtime "$env:RUNNER_TEMP\staged test\Runtime"
       - name: Verify Test 19 cache reuse before compilation using the packaged integrity checker
         if: matrix.variant == 'test18'
         shell: powershell
@@ -214,8 +241,12 @@ jobs:
               if ($env:VARIANT -eq 'test7' -and (Split-Path $TestCache -Leaf) -cne "ed31f6b162c1-$Trial") { throw 'Lost Test 7 shader cache' }
               if ((Get-Content "$RuntimeRoot\VERSION.txt") -ne "patrick-1.0.2-$env:VARIANT") { throw 'Incorrect version' }
               $slot = "$ReleaseUserDataRoot\data\7952987A\storage\slot"
-              if ((Get-Content $slot) -ne 'original') { throw 'Contaminated save' }
-              Set-Content $slot 'copy'
+              if ($env:VARIANT -eq 'test18') {
+                  if (Test-Path -LiteralPath $slot) { throw 'Offline preparation copied a save' }
+              } else {
+                  if ((Get-Content $slot) -ne 'original') { throw 'Contaminated save' }
+                  Set-Content $slot 'copy'
+              }
               Add-Content "$PSScriptRoot\launched" $Trial
               return
           }

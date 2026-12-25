@@ -72,7 +72,26 @@ namespace Patrick.Test19
         // collision. Cache writers must publish by rename, not in-place writes.
         public static Transfer Link(string source, string target, Action<int, int, long> progress)
         {
+            return LinkRequired(source, target, progress, null);
+        }
+
+        // A changed translator invalidates source-bound keys. Only consider
+        // entries explicitly requested by the destination in that case.
+        // Manifest strings are filter values only, never filesystem paths.
+        public static Transfer LinkRequired(string source, string target, Action<int, int, long> progress, string manifest)
+        {
             var result = new Transfer();
+            HashSet<string> wanted = null;
+            if (manifest != null)
+            {
+                if (!File.Exists(manifest)) return result;
+                wanted = new HashSet<string>(StringComparer.Ordinal);
+                foreach (string row in File.ReadLines(manifest))
+                {
+                    int bar = row.IndexOf('|');
+                    if (bar > 0) wanted.Add(row.Substring(0, bar));
+                }
+            }
             var from = new DirectoryInfo(source);
             var to = new DirectoryInfo(target);
             if (from.Root.FullName.Length != 3 ||
@@ -99,6 +118,8 @@ namespace Patrick.Test19
                 foreach (var file in shard.Source.EnumerateFiles())
                 {
                     if (!Key(file.Name, 62)) continue;
+                    if (wanted != null && !wanted.Contains(Path.Combine(
+                        shard.IsAsset ? "PatrickLayouts16" : "shaders", shard.Source.Name, file.Name))) continue;
                     if ((file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
                     {
                         result.Skipped++;

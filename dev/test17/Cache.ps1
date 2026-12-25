@@ -31,9 +31,11 @@ function Get-PatrickStamp17([string]$Cache,$Inputs) {
     return $parts -join '/'
 }
 
-function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(17,18,19)][int]$Version=17) {
-    $record = Join-Path $Cache 'patrick-preload.txt'
-    $report = Join-Path $Cache 'patrick-assets16.csv'
+function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(17,18,19)][int]$Version=17,
+    [switch]$Verified,[string]$PreparedIn) {
+    $metadata=if ($PreparedIn) { $PreparedIn } else { $Cache }
+    $record = Join-Path $metadata 'patrick-preload.txt'
+    $report = Join-Path $metadata 'patrick-assets16.csv'
     if (![IO.File]::Exists($record)) { return 'unfinished preparation' }
     $lines = [IO.File]::ReadAllLines($record)
     if ($lines -cnotcontains 'Trial=PatrickUnified' -or $lines -cnotcontains 'ExitCode=0') { return 'incomplete preload' }
@@ -51,11 +53,20 @@ function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Ob
     }
     if ($Inventory.AssetBytes -lt [long]$Matches[1]) { return 'missing layout data' }
     $known = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    foreach ($id in (Read-PatrickPairs16 "$Cache\patrick-pairs16.csv" $Version)) { [void]$known.Add($id) }
+    foreach ($id in (Read-PatrickPairs16 "$metadata\patrick-pairs16.csv" $Version)) { [void]$known.Add($id) }
     foreach ($id in $Observed) { if (!$known.Contains($id)) { return 'new shader pairs' } }
+    if ($PreparedIn) { return }
     $manifest = Join-Path $Cache 'patrick-index17.txt'
     $stamp = Get-PatrickStamp17 $Cache $Inputs
-    if (![IO.File]::Exists($manifest) -or !$Inventory.Covers($manifest,$stamp)) { return 'missing index, changed inputs or missing files' }
+    if ([IO.File]::Exists($manifest)) {
+        if (!$Verified -and $Inventory.Covers($manifest,$stamp)) { return }
+        if ($Verified -and $Inventory.CoversVerified($manifest,$stamp)) {
+            # Only the native checker can authorize a timestamp change.
+            if (!$Inventory.Covers($manifest,$stamp)) { $Inventory.Save($manifest,$stamp) }
+            return
+        }
+    }
+    return 'missing index, changed inputs or missing files'
 }
 
 function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19)][int]$Version=17) {
@@ -88,7 +99,7 @@ function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19)][in
             $dir.Name,$index.Shaders,$index.Assets,$index.Blobs,$state)
         # Keep the parent's spelling (including Windows 8.3 aliases) for the
         # strict direct-child check used to publish the selection.
-        [pscustomobject]@{ Path=(Join-Path $Root $dir.Name); Active=$selected; Ready=(!$reason)
+        [pscustomobject]@{ Path=(Join-Path $Root $dir.Name); Active=$selected; Ready=(!$reason); Blobs=$index.Blobs
             Files=($index.Shaders+$index.Assets); Time=[IO.File]::GetLastWriteTimeUtc("$($dir.FullName)\patrick-preload.txt") }
     }
     # Do not switch a benchmark to a stale sibling when new variants are
@@ -189,12 +200,13 @@ function Import-PatrickHistory17([string]$Root,[ValidateSet(17,18)][int]$Version
     }
 }
 
-function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18)][int]$Version=17) {
+function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18)][int]$Version=17,[switch]$IndexedOnly) {
     $current=Split-Path $Target -Parent
     $old=Get-PatrickPrevious17 $current $Version
     $roots=@()
     if ($old) { $roots+=$old }
-    foreach ($number in $Version..10) {
+    $last=if ($IndexedOnly) { 17 } else { 10 }
+    foreach ($number in $Version..$last) {
         $pinFile="$PSScriptRoot\..\test$number\build.json"
         if (![IO.File]::Exists($pinFile)) { continue }
         $build=Get-Content -LiteralPath $pinFile -Raw | ConvertFrom-Json
@@ -221,7 +233,7 @@ function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18)][int]$Version=1
             }
             $record="$src\patrick-preload.txt"
             $retired=($Version -eq 17 -and $parent -eq $old)
-            if ($parent -ne $old -and ![IO.Directory]::Exists("$src\pipelines\blobs")) { continue }
+            if ($parent -ne $old -and $parent -ne $current -and ![IO.Directory]::Exists("$src\pipelines\blobs")) { continue }
             if (![IO.File]::Exists($record)) { continue }
             $lines=[IO.File]::ReadAllLines($record)
             if ($lines -cnotcontains 'Trial=PatrickUnified' -or $lines -cnotcontains 'ExitCode=0') { continue }
@@ -388,7 +400,7 @@ function Move-PatrickReplay18([string]$Source,[string]$Target,[string]$GameExe) 
                 throw 'The Test 17 creation history changed during migration.'
             }
         }
-        Write-Host 'Test 17 local pipeline replay history moved to Test 18.'
+        Write-Host 'Moved the complete local pipeline replay history.'
     } catch {
         foreach ($name in $done) {
             if (![IO.File]::Exists("$from\$name")) { [IO.File]::Move("$to\$name","$from\$name") }

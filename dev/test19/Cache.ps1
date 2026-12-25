@@ -31,7 +31,8 @@ function Get-PatrickSeed19([string]$GameExe) {
     $source
 }
 
-function Initialize-PatrickSeed19([string]$Target,[string]$Source,[string]$Runtime) {
+function Initialize-PatrickSeed19([string]$Target,[string]$Source,[string]$Runtime,
+    [int]$Destination=19,[int]$FromTest=18,[switch]$NoReplay,[switch]$KeepHistory) {
     if (!$Source) { return }
     Assert-PlainPath $Target
     Assert-PlainPath $Source
@@ -44,9 +45,15 @@ function Initialize-PatrickSeed19([string]$Target,[string]$Source,[string]$Runti
             $time.Restart()
         }
     }
-    $activity='Matching Test 18 shaders and mesh layouts before compilation'
+    $activity="Matching Test $FromTest shaders and mesh layouts before compilation"
     Write-Host $activity -ForegroundColor Cyan
-    try { $links=[Patrick.Test19.Seed]::Link($Source,$Target,$progress) }
+    try {
+        if ($FromTest -eq 17 -and $Destination -eq 18) {
+            $expected=Join-Path $Target 'patrick-index17.txt'
+            Assert-PlainPath $expected
+            $links=[Patrick.Test19.Seed]::LinkRequired($Source,$Target,$progress,$expected)
+        } else { $links=[Patrick.Test19.Seed]::Link($Source,$Target,$progress) }
+    }
     finally { Write-Progress -Id 44 -Activity $activity -Completed }
     Write-Host ("Linked candidates    Shaders {0}    Layouts {1}    Existing {2}    Skipped {3}    Shared {4:N1} MiB" -f
         $links.Shaders,$links.Assets,$links.Existing,$links.Skipped,($links.Bytes/1MB))
@@ -65,7 +72,7 @@ function Initialize-PatrickSeed19([string]$Target,[string]$Source,[string]$Runti
     }
     $history="$Target\patrick-variants.csv"
     Assert-PlainPath $history
-    if (![IO.File]::Exists($history) -and [IO.File]::Exists("$Source\patrick-variants.csv") -and
+    if (!$KeepHistory -and ![IO.File]::Exists($history) -and [IO.File]::Exists("$Source\patrick-variants.csv") -and
         [IO.FileInfo]::new("$Source\patrick-variants.csv").Length -le 8MB) {
         $ids=[string[]]@([IO.File]::ReadLines("$Source\patrick-variants.csv") | Where-Object { $_ -cmatch '^[0-9a-f]{64},[0-3]$' })
         if ($ids.Count) { [IO.File]::WriteAllLines($history,$ids,[Text.Encoding]::ASCII) }
@@ -80,10 +87,15 @@ function Initialize-PatrickSeed19([string]$Target,[string]$Source,[string]$Runti
         $moved=$transfer.Moved; $bytes=$transfer.Bytes; $existing=$transfer.Existing; $skipped=$transfer.Skipped
         # The donor's current game/driver stamp has already matched. Refuse
         # partial histories, collisions and cross-session mixing.
-        Move-PatrickReplay18 $Source $Target
+        if (!$NoReplay) { Move-PatrickReplay18 $Source $Target }
     }
     # The verifier checks key-bound digests before use. Removing a broken
     # destination link cannot delete the original. Native misses rebuild it.
+    # The Test 18 caller batches verification after scanning all donors.
+    if ($Destination -eq 18) {
+        return [pscustomobject]@{ Moved=$moved; Bytes=$bytes; Existing=$existing; Skipped=$skipped
+            Shaders=$links.Shaders; Layouts=$links.Assets; DriverMatch=$match }
+    }
     $checked=Invoke-PatrickCheck17 $Runtime $Target
     Write-Host "Before compilation    Pipelines moved $moved    Existing $existing    Damaged entries discarded $($checked.Bad)"
     $audit=Join-Path $Target 'patrick-cache17.txt'

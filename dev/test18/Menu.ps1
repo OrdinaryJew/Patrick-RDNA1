@@ -36,7 +36,7 @@ while ($true) {
         Write-Host "  Local asset files (including indexed shaders)    $count"
     }
     Write-Host ''
-    Write-Host '  1   Verify and repair cache    Automatically move compatible files'
+    Write-Host '  1   Verify and repair cache    Reuse compatible files before compiling'
     Write-Host '  2   Diagnostic drive    GPU timing + AMD sensors'
     Write-Host '  3   Clean drive         Performance check'
     Write-Host '  4   AMD Profile         Automatic GPU trace'

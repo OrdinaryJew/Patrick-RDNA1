@@ -3,6 +3,7 @@
 // a shader, validates its contents or decides whether the driver can reuse it.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -267,13 +268,91 @@ namespace Patrick.Test17
                 if (!String.IsNullOrEmpty(inputs) && header != "Patrick17/2 " + inputs) return false;
                 int n;
                 if (!Int32.TryParse(reader.ReadLine(),out n) || n < 2 || n > entries.Count) return false;
+                var seen = new HashSet<string>(StringComparer.Ordinal);
                 for (int i=0; i<n; ++i)
                 {
                     string row = reader.ReadLine();
-                    if (row == null || !entries.Contains(row)) return false;
+                    if (row == null || !entries.Contains(row) || !seen.Add(row)) return false;
                 }
                 return reader.ReadLine() == "END" && reader.ReadLine() == null;
             }
+        }
+
+        // Use only after native content verification. Moving or regenerating
+        // a record can change its timestamp. A driver warm list can also grow.
+        public bool CoversVerified(string file, string inputs)
+        {
+            return CheckRequired(file, inputs, false) == true;
+        }
+
+        // A valid, unchanged prior inventory must not silently shrink during
+        // repair. Missing or obsolete metadata instead requires a fresh scan.
+        public bool PriorRequiredPresent(string file, string inputs)
+        {
+            return CheckRequired(file, inputs, true) != false;
+        }
+
+        // Null means the old inventory cannot establish a requirement. Parse
+        // the entire manifest before reporting any missing key. Never use
+        // paths in the manifest to open, replace or delete files.
+        private bool? CheckRequired(string file, string inputs, bool keysOnly)
+        {
+            if (String.IsNullOrEmpty(inputs) || !File.Exists(file)) return null;
+            var required = new Dictionary<string, long>(StringComparer.Ordinal);
+            int remaining = 0;
+            using (var reader = new StreamReader(file))
+            {
+                if (reader.ReadLine() != "Patrick17/2 " + inputs) return null;
+                int n;
+                if (!Int32.TryParse(reader.ReadLine(), NumberStyles.None, CultureInfo.InvariantCulture, out n)
+                    || n < 2) return null;
+                for (int i = 0; i < n; ++i)
+                {
+                    string row = reader.ReadLine();
+                    if (row == null) return null;
+                    string[] fields = row.Split('|');
+                    long size, ticks;
+                    if (fields.Length != 3 || required.ContainsKey(fields[0])
+                        || !Int64.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out size)
+                        || !Int64.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out ticks)
+                        || ticks > DateTime.MaxValue.Ticks || size <= 32) return null;
+                    string[] parts = fields[0].Split(Path.DirectorySeparatorChar);
+                    bool warm = parts.Length == 2 && parts[0] == "shaders";
+                    if (warm)
+                    {
+                        const string prefix = "warmed-pipelines-v1-";
+                        string name = parts[1];
+                        if (name.Length != prefix.Length + 64 + 4 ||
+                            !name.StartsWith(prefix, StringComparison.Ordinal) ||
+                            !name.EndsWith(".bin", StringComparison.Ordinal) ||
+                            !Hex(name.Substring(prefix.Length, 64), 64) ||
+                            size % 32 != 0 || size > (1048576L + 2) * 32) return null;
+                    }
+                    else if (parts.Length != 3 || (parts[0] != "shaders" && parts[0] != "PatrickLayouts16")
+                        || !Hex(parts[1], 2) || !Hex(parts[2], 62)) return null;
+                    required.Add(fields[0], warm ? 0 : size);
+                    if (!keysOnly || !warm) remaining++;
+                }
+                if (reader.ReadLine() != "END" || reader.ReadLine() != null) return null;
+            }
+
+            foreach (string entry in entries)
+            {
+                int bar = entry.IndexOf('|');
+                if (bar < 0) continue;
+                string key = entry.Substring(0, bar);
+                long expected;
+                if (!required.TryGetValue(key, out expected) || (keysOnly && expected == 0)) continue;
+                if (!keysOnly && expected != 0)
+                {
+                    long actual;
+                    if (!Int64.TryParse(entry.Split('|')[1], NumberStyles.None, CultureInfo.InvariantCulture, out actual)
+                        || actual != expected) return false;
+                }
+                required.Remove(key);
+                if (--remaining == 0) return true;
+            }
+            return remaining == 0;
         }
 
         public void Save(string file, string inputs)
