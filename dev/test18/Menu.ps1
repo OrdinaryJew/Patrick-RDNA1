@@ -59,8 +59,8 @@ while ($true) {
         if ($action -eq '4') {
             $cli=& "$PSScriptRoot\..\test12\Find-Profiler.ps1"
             Write-Host "AMD Profile uses $cli" -ForegroundColor Cyan
-            Write-Host 'Frame 4750. The AMD Profile ZIP includes the raw GPU trace. Review before sharing.'
-            & "$PSScriptRoot\Start.ps1" -RgpCli $cli -RgpFrame 4750
+            Write-Host 'The AMD Profile ZIP includes the raw GPU trace. Review before sharing.'
+            & "$PSScriptRoot\Start.ps1" -RgpCli $cli
         } else {
             & "$PSScriptRoot\Start.ps1" -Clean:($action -in '3','6','7') -NoTopology:($action -eq '7') -NoLayouts:($action -eq '6')
         }

@@ -5,7 +5,7 @@ param(
     [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),
     [ValidateSet('Driving','Quiet','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene = 'Driving',
     [string]$RgpCli,
-    [ValidateRange(5,1000000)][int]$RgpFrame=4750,
+    [ValidateRange(5,1000000)][int]$RgpFrame=5500,
     [switch]$Clean,
     [switch]$NoLayouts,
     [switch]$NoTopology,
@@ -22,7 +22,10 @@ if ($Clean -and $CoarseGpu) { throw 'Coarse timing requires GPU profiling.' }
 $PSBoundParameters['ProfileGpu'] = !$Clean
 if ($PreloadAll) { $PSBoundParameters['AllGeneration'] = 18 }
 if ($RgpCli -and ($Clean -or $Preload -or $PreloadAll)) { throw 'RGP requires a diagnostic drive' }
-if ($RgpCli) { $PSBoundParameters['RgpFrame']=$RgpFrame }
+if ($RgpCli) {
+    $PSBoundParameters['RgpFrame']=$RgpFrame
+    Write-Host "AMD Profile targets frame $RgpFrame. Keep driving past that frame even if PresentMon finishes first."
+}
 $PSBoundParameters['Test18']=$true
 $PSBoundParameters['Trial'] = $Trial
 [void]$PSBoundParameters.Remove('NoLayouts')
