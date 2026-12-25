@@ -18,6 +18,7 @@ param(
     [switch]$CoarseGpu,
     [switch]$Preload,
     [switch]$PreloadAll,
+    [switch]$Rescan17,
     [ValidateRange(1,17)][int]$AllGeneration=1,
     [switch]$BrowserFallback,
     [string]$CandidateZip
@@ -100,7 +101,6 @@ try {
     try { $taken = $lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $taken = $true }
     if (!$taken) { throw 'Another Patrick operation is active.' }
     Assert-PlainPath $run
-    $packages = New-TestCache 'Packages' -Generation $generation
     $cachePrefix = $pin.commit.Substring(0,12)
     # The first-query sizing fix leaves shaders, driver ABI and profile keys unchanged.
     if ($generation -eq 7 -and $pin.PSObject.Properties['cachePrefix']) {
@@ -111,16 +111,47 @@ try {
     if ($generation -ge 5 -and $generation -lt 8 -and $Preload) {
         & "$repo\dev\test$generation\Seed.ps1" -Cache $cache -Prefix $cachePrefix
     }
+    $plan17 = $null
+    if ($generation -eq 17) {
+        . "$repo\dev\test8\Cache.ps1"
+        . "$repo\dev\test16\Assets.ps1"
+        . "$repo\dev\test17\Cache.ps1"
+        if ($Preload) {
+            Write-Host "Checking Test 17 game inputs and local cache folders in $cache"
+            $inputs17 = Get-PatrickInputs17 $GameExe $pin.commit
+            $plan17 = Resolve-PatrickCache17 $cache $inputs17 -Rescan:$Rescan17
+            if ($plan17.Ready) {
+                Write-Host 'Prepared files found. No new work detected. Returning to the menu.' -ForegroundColor Green
+                return
+            }
+        }
+    }
+    $packages = New-TestCache 'Packages' -Generation $generation
     Copy-TestSave (Join-Path $patrick 'UserData') $data
     & "$PSScriptRoot\Stage.ps1" -Runtime $runtime -Installed $installed -Packages $packages -Pin $pin -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
     if ($generation -ge 8) {
         . "$repo\dev\test8\Cache.ps1"
         $generationRoot=$cache
-        $cache=if ($Preload) { New-PatrickGeneration $generationRoot } else { Get-PatrickGeneration $generationRoot }
+        $cache=if ($plan17 -and $plan17.Path) { $plan17.Path }
+            elseif ($Preload) { New-PatrickGeneration $generationRoot }
+            else { Get-PatrickGeneration $generationRoot }
         if (!$cache) { throw "Prepare shaders for $Trial first using the shader preparation menu." }
         if ($generation -ge 16) {
             . "$repo\dev\test16\Assets.ps1"
-            if ($Preload) { Copy-PatrickPairs16 $generationRoot $cache $generation }
+            if ($Preload -and $plan17 -and $plan17.Path) {
+                # Keep the active shader, layout and PSO directories. Native audit
+                # uses create_new, so stage only metadata in this fresh run.
+                Write-Host "Reusing $cache and checking for missing or changed entries."
+                $stage17 = Join-Path $runtime 'Preload17'
+                [void][IO.Directory]::CreateDirectory($stage17)
+                Copy-PatrickPairs16 $generationRoot $stage17 17
+                if (!(Test-Path "$stage17\patrick-pairs16.csv") -and (Test-Path "$cache\patrick-pairs16.csv")) {
+                    $pairs17=@(Read-PatrickPairs16 "$cache\patrick-pairs16.csv" 17)
+                    if ($pairs17.Count) {
+                        [IO.File]::WriteAllLines("$stage17\patrick-pairs16.csv",[string[]]$pairs17,[Text.Encoding]::ASCII)
+                    }
+                }
+            } elseif ($Preload) { Copy-PatrickPairs16 $generationRoot $cache $generation }
         }
     }
     $launch = @{
@@ -136,8 +167,18 @@ try {
             $tool = & "$repo\Get-Patrick-Test16.ps1" -Package PresentMon -PackageDirectory $packages
             Write-Host "Verified PresentMon 2.6.0 in $tool"
         }
+        if ($plan17 -and $plan17.Path) { $launch.Repair17=$true }
         & "$repo\Run-Patrick-Test16.ps1" @launch -PrepareShaders
-        if ($generation -ge 8) { Set-PatrickGeneration $generationRoot $cache }
+        if ($plan17 -and $plan17.Path) { Publish-PatrickRepair17 $cache $stage17 }
+        if ($generation -ge 8 -and !($plan17 -and $plan17.Path -and $plan17.Active)) {
+            Set-PatrickGeneration $generationRoot $cache
+        }
+        if ($generation -eq 17) {
+            $inventory = [Patrick.Test17.CacheIndex]::Scan($cache,$false)
+            if ($inventory.Shaders -and $inventory.Assets) {
+                $inventory.Save("$cache\patrick-index17.txt",(Get-PatrickStamp17 $cache $inputs17))
+            }
+        }
         if ($generation -ge 16) { Show-PatrickAssets16 $cache }
         Write-Host 'Preload finished. Review any warnings before playing.'
         return
@@ -197,19 +238,26 @@ try {
         Assert-PlainPath $assetPath
         $available=Test-Path -LiteralPath $assetPath -PathType Container
         $requested=$env:PATRICK_ASSET16_DISABLE -ne '1'
-        $generated=@(if ($available) { Get-PlainFiles $assetPath })
         if ($generation -eq 17) {
-            $available = $available -and $generated.Count -gt 0
+            $layoutInfo=Get-PatrickLayouts17 $cache
+            $assetCount=$layoutInfo.Assets
+            $assetBytes=$layoutInfo.AssetBytes
+            $available = $available -and $assetCount -gt 0
             if ($requested -and !$available -and $env:PATRICK_TOPOLOGY17 -eq '0') {
                 throw 'Prepare shaders with option 1 before comparing triangle reuse.'
             }
+        } else {
+            $generated=@(if ($available) { Get-PlainFiles $assetPath })
+            $assetCount=$generated.Count
+            $assetBytes=[long]($generated | Measure-Object Length -Sum).Sum
         }
         $note += @("LayoutsRequested=$requested","LayoutsAvailable=$available",
-            "LayoutsEnabled=$($requested -and $available)","LayoutFiles=$($generated.Count)",
-            "LayoutBytes=$([long]($generated | Measure-Object Length -Sum).Sum)","GroupedPrepRequested=$($env:PATRICK_MESH16 -ne '0')")
+            "LayoutsEnabled=$($requested -and $available)","LayoutFiles=$assetCount",
+            "LayoutBytes=$assetBytes","GroupedPrepRequested=$($env:PATRICK_MESH16 -ne '0')")
         $note += @('RenderedTargetFPS=60' ,'FrameGeneration=Off','DeadlineCapture=PresentIntervals')
     }
     if ($generation -eq 17) {
+        $note += if ($env:PATRICK_T17_FULL_REPLAY -eq '1') { 'PipelineReplay=Full' } else { 'PipelineReplay=Drawn' }
         $note += @('ComputeVersion=17','PackedReaderVersion=17','BuiltInPairs=4125',
             "TopologyRequested=$($requested -and $available -and $env:PATRICK_TOPOLOGY17 -ne '0')",
             'TopologyLimitGroups=48','TopologySampleUnit=FourFaces')

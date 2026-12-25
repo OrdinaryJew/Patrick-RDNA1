@@ -5,6 +5,7 @@ $prefix=$pin.commit.Substring(0,12)
 $root="$env:LOCALAPPDATA\Patrick\Prerelease-1.0.2\Test17\Caches\$prefix-PatrickUnified"
 . "$PSScriptRoot\..\test1\Storage.ps1"
 . "$PSScriptRoot\..\test8\Cache.ps1"
+. "$PSScriptRoot\Cache.ps1"
 while ($true) {
     $local=$null
     $ready=$false
@@ -26,12 +27,10 @@ while ($true) {
     Write-Host "  Patrick Unified    1920 x 1080 native    $state"
     Write-Host ''
     if ($ready) {
-        $layouts=Join-Path $local 'PatrickLayouts16'
-        Assert-PlainPath $layouts
-        $count=if (Test-Path -LiteralPath $layouts -PathType Container) { @(Get-PlainFiles $layouts).Count } else { 0 }
+        $count=(Get-PatrickLayouts17 $local).Assets
         Write-Host "  Local asset files (including indexed shaders)    $count"
     }
-    Write-Host '  1   Prepare shaders, compact mesh layouts and raster readers'
+    Write-Host '  1   Check cache and prepare missing shaders and layouts'
     Write-Host '  2   Diagnostic drive    GPU timing + AMD sensors'
     Write-Host '  3   Clean drive         Performance check'
     Write-Host '  4   AMD Profile         Automatic GPU trace'
@@ -42,12 +41,21 @@ while ($true) {
     Write-Host '  8   Optional Clean drive with generated assets disabled'
     Write-Host '  9   Delete only active Test 17 generated assets'
     Write-Host '  10  Optional Clean drive with only triangle reuse disabled'
-    $action=(Read-Host '  Choose 1-10').Trim()
+    Write-Host '  11  Force a native rescan using the existing cache'
+    $replay=if ($env:PATRICK_T17_FULL_REPLAY -eq '1') { 'full' } else { 'previous draws and priorities' }
+    Write-Host "  Graphics pipeline startup    $replay"
+    $action=(Read-Host '  Choose 1-11').Trim()
     try {
         if ($action -eq '7') { return }
         if ($action -eq '6') { & "$PSScriptRoot\Recover.ps1"; continue }
         if ($action -eq '5') { & "$PSScriptRoot\..\test12\Clear-Caches.ps1" -Generation 17; continue }
         if ($action -eq '1') { & "$PSScriptRoot\Start.ps1" -Preload -BrowserFallback; continue }
+        if ($action -eq '11') {
+            if ((Read-Host '  Rescan all inputs? This can take several minutes [y/N]') -eq 'y') {
+                & "$PSScriptRoot\Start.ps1" -Preload -Rescan17 -BrowserFallback
+            }
+            continue
+        }
         if ($action -eq '9') { & "$PSScriptRoot\Clear-Layouts.ps1"; continue }
         if ($action -notin '2','3','4','8','10') { continue }
         if (!$ready) { Write-Warning 'Choose 1 to prepare shaders first.'; continue }

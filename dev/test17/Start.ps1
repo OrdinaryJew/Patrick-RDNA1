@@ -12,6 +12,7 @@ param(
     [switch]$CoarseGpu,
     [switch]$Preload,
     [switch]$PreloadAll,
+    [switch]$Rescan17,
     [switch]$BrowserFallback,
     [string]$CandidateZip
 )
@@ -20,6 +21,7 @@ if (!(Test-Path -LiteralPath "$PSScriptRoot\build.json" -PathType Leaf)) { throw
 [void]$PSBoundParameters.Remove('Clean')
 if ($Clean -and $CoarseGpu) { throw 'Coarse timing requires GPU profiling.' }
 $PSBoundParameters['ProfileGpu'] = !$Clean
+if ($Rescan17 -and !$Preload) { throw 'Use -Rescan17 with -Preload.' }
 if ($PreloadAll) { $PSBoundParameters['AllGeneration'] = 17 }
 if ($RgpCli -and ($Clean -or $Preload -or $PreloadAll)) { throw 'RGP requires a diagnostic drive' }
 if ($RgpCli) { $PSBoundParameters['RgpFrame']=$RgpFrame }

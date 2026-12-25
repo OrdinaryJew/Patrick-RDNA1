@@ -17,6 +17,7 @@ param(
     [switch]$TraceBindings,
     [switch]$GpuTiming,
     [switch]$PrepareShaders,
+    [switch]$Repair17,
     [string]$ReleaseUserDataRoot,
     [ValidateSet('borderless','windowed')][string]$DisplayMode
 )
@@ -156,6 +157,19 @@ if ($Trial) {
     $test13 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
         (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test13'
     $values.PATRICK_TRIAL = $Trial
+    $preparationRoot=$cacheRoot
+    if ($Repair17) {
+        if (!$test17 -or !$PrepareShaders) { throw 'Repair requires Test 17 shader preparation.' }
+        $preparationRoot=Join-Path $RuntimeRoot 'Preload17'
+    }
+    if ($test17) {
+        # Keep synchronous compute eager. Replay the drawn and priority graphics
+        # keys with their exact mask history instead of all permutations.
+        $selective17=!$PrepareShaders -and $env:PATRICK_T17_FULL_REPLAY -ne '1'
+        $values.LARP_LAZY_PIPELINES=[string][int]$selective17
+        $values.LARP_LAZY_DRAWN_REPLAY=[string][int]$selective17
+        $values.LARP_LAZY_COMPUTE='0'
+    }
     if ($test16 -or $test17) {
         . "$PSScriptRoot\dev\test1\Storage.ps1"
         $assets=Join-Path $cacheRoot 'PatrickLayouts16'
@@ -163,11 +177,11 @@ if ($Trial) {
         $values.PATRICK_ASSET_CACHE=$null
         $values.PATRICK_ASSET_REPORT=$null
         $values.PATRICK_PAIRS16=$null
-        $pairFile=Join-Path $cacheRoot 'patrick-pairs16.csv'
+        $pairFile=Join-Path $preparationRoot 'patrick-pairs16.csv'
         Assert-PlainPath $pairFile
         if (Test-Path -LiteralPath $pairFile -PathType Leaf) { $values.PATRICK_PAIRS16=$pairFile }
         if ($PrepareShaders) {
-            $values.PATRICK_ASSET_REPORT=Join-Path $cacheRoot 'patrick-assets16.csv'
+            $values.PATRICK_ASSET_REPORT=Join-Path $preparationRoot 'patrick-assets16.csv'
         } elseif ($ProfileGpu) {
             $values.PATRICK_ASSET_REPORT=Join-Path $RuntimeRoot 'logs\native.assets.csv'
         }
@@ -182,7 +196,10 @@ if ($Trial) {
                 } else { Write-Warning 'Skipping optional layout generation due to low disk space.' }
             }
             if (Test-Path -LiteralPath $assets -PathType Container) {
-                $count=(Get-PlainFiles $assets | Measure-Object).Count
+                if ($test17) {
+                    . "$PSScriptRoot\dev\test17\Cache.ps1"
+                    $count=(Get-PatrickLayouts17 $cacheRoot).Assets
+                } else { $count=(Get-PlainFiles $assets | Measure-Object).Count }
                 if (!$test17 -or $PrepareShaders -or $count -gt 0) { $values.PATRICK_ASSET_CACHE=$assets }
             }
         }
@@ -304,7 +321,7 @@ try {
         if ($Trial) {
             . "$PSScriptRoot\dev\test1\Storage.ps1"
             . "$PSScriptRoot\dev\test1\Preload.ps1"
-            Invoke-ShaderWarmup $exe (Split-Path -Parent $GameExe) $RuntimeRoot $cacheRoot $Trial $Console
+            Invoke-ShaderWarmup $exe (Split-Path -Parent $GameExe) $RuntimeRoot $preparationRoot $Trial $Console
             return
         }
         & $exe prepare-shaders --console $Console (Split-Path -Parent $GameExe)
