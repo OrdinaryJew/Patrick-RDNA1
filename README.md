@@ -4,20 +4,20 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-**[Test 14 guide](dev/test14/README.md)** · [Windows menu](Patrick-Test14.cmd) · [Test 13 measurements](docs/development-log.md#test-13-results)
+**[Test 15 guide](dev/test15/README.md)** · [Windows menu](Patrick-Test15.cmd) · [Test 14 baseline](dev/test14/README.md) · [Test 13 measurements](docs/development-log.md#test-13-results)
 
-Use `prerelease-1.0.2` and launch `Patrick-Test14.cmd`. Keep Patrick 1.0.1 installed. Each run uses an isolated copy of its save, one Patrick Unified profile and native 1920×1080. Choose **1** to generate local shaders, **2** to diagnose a drive, **3** to measure performance and **4** for a separate AMD trace. **6** recovers surviving logs from an interrupted Test 14 run.
+Use `prerelease-1.0.2` and launch `Patrick-Test15.cmd`. Keep Patrick 1.0.1 installed. Each run uses an isolated copy of its save, one Patrick Unified profile and native 1920×1080. Choose **1** to generate local shaders, **2** to diagnose a drive, **3** to measure performance and **4** for a separate AMD trace. **6** recovers surviving logs from an interrupted Test 15 run.
 
 The first eight minutes record automatically. Press **Ctrl+Shift+1** at the checkpoint for a three-minute drive and **Ctrl+Shift+0** to cancel a manual recording. Keep the console windows open until the Desktop ZIP is ready.
 
-Test 13’s clean drive averaged **84.91 ms (11.78 FPS)**. Its slowest submission took **179.19 ms**. Test 14 changes how Patrick prepares geometry, compute work and uploads. We are testing whether the same route can stay below 100 ms per frame, ideally below 80 ms. The longer-term targets are a 60 ms mean and 1 GiB of local memory headroom.
+Test 13’s clean drive averaged **84.91 ms (11.78 FPS)**. Its slowest submission took **179.19 ms**. Test 15 adds a pressure-sensitive shader cache in system RAM and measures geometry reuse, dispatch padding and upload costs. Compare against the same route in Test 14. We are testing whether the same route can stay below 100 ms per frame, ideally below 80 ms. The longer-term targets are a 60 ms mean and 1 GiB of local memory headroom.
 
 | Branch area | Purpose |
 |---|---|
-| [Test 14](dev/test14/) | Current runtime changes, build identity, menu, cache selection, measurements and shader cleanup |
+| [Test 15](dev/test15/) and [investigation plan](docs/development-log.md#test-15-plan) | Current runtime changes, build identity, menu, cache selection, measurements and shader cleanup |
 | [Shared harness](dev/test1/) | Windows staging, save isolation, shader worker and report packaging |
 | [Development log](docs/development-log.md) | Decisions, prior measurements and known limitations |
-| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the Test 14 patch for current Patrick changes |
+| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the Test 15 patch for current Patrick changes |
 | [Launcher](launcher/) and [release instructions](docs/RELEASE-1.0.1.md) | Published 1.0.1 baseline and save location |
 | [Windows validation](.github/workflows/) | Native tests, shader compilation, packaging and isolated launch checks |
 
