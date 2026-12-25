@@ -1,9 +1,10 @@
-param([Parameter(Mandatory)][string]$Root)
+param([Parameter(Mandatory)][string]$Root,[ValidateSet(17,18)][int]$Generation=17)
 $ErrorActionPreference='Stop'
-if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike 'Patrick Test17 *') { throw 'Expected isolated fixture' }
-& "$PSScriptRoot\Verify-Recovery.ps1"
-& "$PSScriptRoot\Verify-Fast.ps1"
-& "$PSScriptRoot\Verify-Route.ps1"
+if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike "Patrick Test$Generation *") { throw 'Expected isolated fixture' }
+$fixtureDir="$PSScriptRoot\..\test$Generation"
+& "$PSScriptRoot\Verify-Recovery.ps1" -Generation $Generation
+if ($Generation -eq 17) { & "$PSScriptRoot\Verify-Fast.ps1" }
+& "$fixtureDir\Verify-Route.ps1"
 
 $repo=(Resolve-Path "$PSScriptRoot\..\..").Path
 $out="$Root\session"
@@ -29,14 +30,14 @@ if ($f.Complete -ne 'True' -or $f.PeakFrameMs -ne 100 -or $f.AtLeast80ms -ne 2 -
 $f | Add-Member NoteProperty SampledSeconds 176
 $f | Add-Member NoteProperty MinHeadroomMiB 1200
 $f | Export-Csv "$dir\scene-summary.csv" -NoTypeInformation
-@('Generation=17','Trial=PatrickUnified','Scene=Driving - Clean','ProfileGpu=False','TraceBindings=False','RouteKeys=319','TraceTriggerFrame=0') | Set-Content "$out\active-profile.txt"
+@("Generation=$Generation",'Trial=PatrickUnified','Scene=Driving - Clean','ProfileGpu=False','TraceBindings=False','RouteKeys=319','TraceTriggerFrame=0') | Set-Content "$out\active-profile.txt"
 @('ForcedStop=False','PresentMonExit=0') | Set-Content "$out\capture-status.txt"
 @('DiagnosticCounters,Checks,ObsKnownSamples,indirect_records_clipped','True,OK,175,0') | Set-Content "$dir\workload-summary.csv"
 @('Profile,Matched,Internal,Output','PatrickUnified,True,1920x1080,1920x1080') | Set-Content "$out\resolution.csv"
-@('Patrick Test 17 native sizing from first query','title renders at 1920x1080 of a 1920x1080 output') | Set-Content "$out\larp-test.log"
-$header=(Select-String -LiteralPath "$PSScriptRoot\runtime.patch" -Pattern '^\+.*"elapsed_us,window,frame_us' | Select-Object -First 1).Line
+@("Patrick Test $Generation native sizing from first query",'title renders at 1920x1080 of a 1920x1080 output') | Set-Content "$out\larp-test.log"
+$header=(Select-String -LiteralPath "$fixtureDir\runtime.patch" -Pattern '^\+.*"elapsed_us,window,frame_us' | Select-Object -First 1).Line
 $keys=[regex]::Match($header,'broad_dispatches_total,(.*?),shader_hits_total').Groups[1].Value.Split(',')
-$new=@(& "$PSScriptRoot\..\test16\Counters.ps1" -Generation 17)
+$new=@(& "$PSScriptRoot\..\test16\Counters.ps1" -Generation $Generation)
 if (!$new.Count -or $keys.Count -ne (120+$new.Count) -or ($keys | Select-Object -Unique).Count -ne $keys.Count) { throw 'Bad native counter header' }
 $probe=[ordered]@{priority_first_ready_total=77}
 foreach ($k in $keys) { $probe[$k]=1 }
@@ -55,11 +56,11 @@ $probe.asset16_packed_bytes_total=65
 @('Complete,native_present_ok_delta,StartSecond,mesh_pair128_direct_draws_delta,mesh_pair128_indirect_draws_delta,mesh_pair128_fallback_draws_delta,mesh_pair128_narrow_draws_delta,single_dispatch_clamps_delta,multi_dispatch_clamps_delta,gather_flags_mismatch_delta,prep_card_us_delta,mesh_direct_keys_delta,mesh_prior_frame_keys_delta,compute_requested_threads_delta,compute_padded_threads_delta,ram_shader_hits_delta,ram_shader_misses_delta,ram_shader_hit_bytes_delta,ram_budget_samples_delta,ram_budget_mib_delta,ram_shader_live_bytes_delta,mesh_arg_prior_delta,mesh_indirect_unresolved_delta,copy_queue_bytes_delta,mesh_survey_ns_delta,hybrid_samples_delta,hybrid_enabled_delta,hybrid_live_bytes_delta,hybrid_reserved_bytes_delta,peer_reuse_count_delta,peer_new_count_delta,flags_srv_buffer_delta,hybrid_bytes_delta,mesh16_prep_records_delta,mesh16_prep_dispatches_delta,mesh16_prep_saved_delta,mem16_early_fallback_delta,hybrid_growth_denied_delta,asset16_compact_direct_delta,asset16_store_indirect_delta',
     'True,100,0,20,60,20,30,35,15,44,2100,200,30,300,100,4,1,2097152,10,2560,10485760,5,20,104857600,300000,10,7,10485760,41943040,6,2,200,524288,120,70,50,20,3,123,456') | Set-Content "$dir\bottleneck-windows.csv"
 & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $out
-& "$PSScriptRoot\Analyze.ps1" -Output $out
-$r=Import-Csv "$out\test17-summary.csv"
-$impact=Import-Csv "$out\test17-impact.csv"
-$assets=Import-Csv "$out\test17-assets.csv"
-$compile=Import-Csv "$out\test17-compute-compilations.csv"
+& "$fixtureDir\Analyze.ps1" -Output $out
+$r=Import-Csv "$out\test$Generation-summary.csv"
+$impact=Import-Csv "$out\test$Generation-impact.csv"
+$assets=Import-Csv "$out\test$Generation-assets.csv"
+$compile=Import-Csv "$out\test$Generation-compute-compilations.csv"
 if ($compile.fields -ne '6' -or $compile.shader -ne '39f0e9aeb156a61c' -or $assets.CompactReaders -ne '1') {
     throw 'Missing shader compilation evidence'
 }
@@ -68,13 +69,13 @@ if ($impact.CounterAgreement -ne 'True' -or $impact.CombinedGrowthRefusals -ne '
     $assets.MatchedPairs -ne '2' -or $assets.KnownPairs -ne '882' -or $assets.CompactVariants -ne '1' -or
     $assets.PrunedVariants -ne '1' -or $assets.IndexedVariants -ne '3' -or $assets.IndexedReady -ne '1' -or $assets.StandardVariants -ne '4' -or
     $impact.CompactDirectRequests -ne '123' -or $impact.PrunedIndirectRequests -ne '456' -or
-    $impact.EstimatedDirectBytesAvoided -or @(Import-Csv "$out\test17-decisions.csv").Count -ne 4) {
-    throw 'Test 17 layout or grouped dispatch accounting incorrect'
+    $impact.EstimatedDirectBytesAvoided -or @(Import-Csv "$out\test$Generation-decisions.csv").Count -ne 4) {
+    throw "Test $Generation layout or grouped dispatch accounting incorrect"
 }
-if ($r.Scene -ne 'Driving' -or [double]$r.TargetFPS -ne 60 -or $r.Status -ne 'Peak at or above 100 ms') { throw "Bad Test 17 peak qualification $r" }
-$display=Import-Csv "$out\test17-peaks.csv"
+if ($r.Scene -ne 'Driving' -or [double]$r.TargetFPS -ne 60 -or $r.Status -ne 'Peak at or above 100 ms') { throw "Bad Test $Generation peak qualification $r" }
+$display=Import-Csv "$out\test$Generation-peaks.csv"
 if ($display.DisplayAtLeast100 -ne 1 -or $display.DisplayPeakMs -ne 100) { throw 'Missing display peak' }
-$memory=Import-Csv "$out\test17-memory.csv"
+$memory=Import-Csv "$out\test$Generation-memory.csv"
 $w=Import-Csv "$dir\memory-windows.csv"
 if ($w.HybridEnabledPct -ne '70' -or $memory.SlabUsePct -ne '25' -or $memory.PeerReusePct -ne '75' -or
     $memory.PlacedMiB -ne '0.5' -or $w.MeanLiveMiB -ne '1' -or $w.flags_srv_buffer -or $w.HeapFailed) { throw 'Hybrid ratios or missing data incorrect' }
@@ -86,18 +87,19 @@ $high=$bands | Where-Object Band -eq 'AtLeast100'
 $low=$bands | Where-Object Band -eq 'Under80'
 if ($bands.Count -ne 3 -or $high.Frames -ne 1 -or $high.MsBetweenPresents_median -ne 100 -or
     $low.MsBetweenPresents_median -ne 50 -or $low.prep_close_us_delta_median) { throw 'Incorrect band medians' }
-$a=Import-Csv "$out\test17-paths.csv"
+$a=Import-Csv "$out\test$Generation-paths.csv"
 if ($a.QuadPct -ne 80 -or [double]$a.QuadNarrowPct -ne 37.5 -or $a.SingleClampPct) { throw "Bad clean counter coverage $a" }
-@('Generation=17','Trial=PatrickUnified','Scene=Driving','ProfileGpu=True','CaptureMode=Diagnostic') | Set-Content "$out\active-profile.txt"
-& "$PSScriptRoot\Analyze.ps1" -Output $out
-$a=Import-Csv "$out\test17-paths.csv"
-$memory=Import-Csv "$out\test17-memory.csv"
+@("Generation=$Generation",'Trial=PatrickUnified','Scene=Driving','ProfileGpu=True','CaptureMode=Diagnostic') | Set-Content "$out\active-profile.txt"
+& "$fixtureDir\Analyze.ps1" -Output $out
+$a=Import-Csv "$out\test$Generation-paths.csv"
+$memory=Import-Csv "$out\test$Generation-memory.csv"
 $w=Import-Csv "$dir\memory-windows.csv"
 if ($w.flags_srv_buffer -ne '200') { throw 'Missing gather rejection class' }
 if ($w.QueueMiBPerPresent -ne '1' -or $memory.PriorArgumentPct -ne '25' -or $w.SurveyCpuUsPerPresent -ne '3') { throw "Copy or indirect survey calculation failed $w" }
 if ($memory.PriorFrameKeyPct -ne '15' -or $memory.ThreadPaddingPct -ne '25') { throw "Incorrect binding reuse or thread padding $memory" }
 if ($a.GatherFailure -ne 'gather_flags_mismatch' -or $a.LargestPrepBucket -ne 'prep_card_us' -or $a.SingleClampPct -ne 70) { throw "Diagnostic path accounting $a" }
 
+if ($Generation -eq 18) { return }
 . "$PSScriptRoot\..\test1\Storage.ps1"
 $keep=New-TestCache '123456789abc-PatrickUnified' -Generation 16
 $owned=New-TestCache '123456789abc-PatrickUnified' -Generation 17

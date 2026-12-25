@@ -1,10 +1,11 @@
+param([ValidateSet(17,18)][int]$Generation=17)
 # Exercise the menu action against synthetic runs without touching a real Desktop or runtime.
 $ErrorActionPreference = 'Stop'
 $original = $env:LOCALAPPDATA
 $root = Join-Path $env:TEMP ('Patrick Recovery ' + [guid]::NewGuid().ToString('N'))
 $destination = Join-Path $root 'Desktop'
-$runs = Join-Path $root 'Patrick\Prerelease-1.0.2\Test17\Runs'
-$recover = Join-Path $PSScriptRoot 'Recover.ps1'
+$runs = Join-Path $root "Patrick\Prerelease-1.0.2\Test$Generation\Runs"
+$recover = Join-Path $PSScriptRoot "..\test$Generation\Recover.ps1"
 try {
     $env:LOCALAPPDATA = $root
     [void][IO.Directory]::CreateDirectory($destination)
@@ -13,12 +14,12 @@ try {
         $run = Join-Path $runs $stamp
         [void][IO.Directory]::CreateDirectory("$run\Runtime\logs")
         [void][IO.Directory]::CreateDirectory("$run\Capture")
-        @('Generation=17','Trial=PatrickUnified','ProfileGpu=False','Rgp=False') | Set-Content "$run\Runtime\active-profile.txt"
+        @("Generation=$Generation",'Trial=PatrickUnified','ProfileGpu=False','Rgp=False') | Set-Content "$run\Runtime\active-profile.txt"
         if ($stamp -ne $empty) { @('utc_ms,frame_us','12,123','13,') | Set-Content "$run\Runtime\logs\native.csv" }
     }
     @('Generation=12','Trial=PatrickUnified') | Set-Content "$runs\$wrong\Runtime\active-profile.txt"
     Set-Content "$runs\$moved\Capture\report-complete.txt" 'Published'
-    $existing = "$destination\Patrick 1.0.2 T17 - PatrickUnified - Driving - Clean - $published.zip"
+    $existing = "$destination\Patrick 1.0.2 T$Generation - PatrickUnified - Driving - Clean - $published.zip"
     Set-Content $existing 'keep'
     $run = Join-Path $runs $interrupted
     $session = Join-Path $run 'Capture'
@@ -47,7 +48,7 @@ try {
         throw 'Locked recording published or left a partial file.'
     }
     & $recover -Desktop $destination
-    $path = "$destination\Patrick 1.0.2 T17 - RECOVERED INCOMPLETE - Clean - $interrupted.zip"
+    $path = "$destination\Patrick 1.0.2 T$Generation - RECOVERED INCOMPLETE - Clean - $interrupted.zip"
     if (!(Test-Path $path) -or @(Get-ChildItem $destination -File).Count -ne 2) { throw 'Wrong recovery selection.' }
     $zip = [IO.Compression.ZipFile]::OpenRead($path)
     try {
@@ -71,14 +72,14 @@ try {
     if ((Test-Path $path) -or !(Test-Path "$destination\*RECOVERED*$older.zip") -or @(Get-ChildItem $destination -File).Count -ne 2) {
         throw 'Moved or published runs must be skipped. Native-only data should be recoverable.'
     }
-    @('Generation=17','Trial=PatrickUnified','ProfileGpu=True','Rgp=True') | Set-Content "$runs\$empty\Runtime\active-profile.txt"
+    @("Generation=$Generation",'Trial=PatrickUnified','ProfileGpu=True','Rgp=True') | Set-Content "$runs\$empty\Runtime\active-profile.txt"
     Set-Content "$runs\$empty\Capture\Patrick.rgp" 'fixture'
     & $recover -Desktop $destination
-    $zip = [IO.Compression.ZipFile]::OpenRead("$destination\Patrick 1.0.2 T17 - RECOVERED INCOMPLETE - AMD Profile - $empty.zip")
+    $zip = [IO.Compression.ZipFile]::OpenRead("$destination\Patrick 1.0.2 T$Generation - RECOVERED INCOMPLETE - AMD Profile - $empty.zip")
     try {
-        if (!$zip.GetEntry('Patrick T17 - AMD Profile.rgp')) { throw 'Interrupted AMD trace missing.' }
+        if (!$zip.GetEntry("Patrick T$Generation - AMD Profile.rgp")) { throw 'Interrupted AMD trace missing.' }
     } finally { $zip.Dispose() }
-    Write-Host 'Test 17 interrupted recording recovery passed.'
+    Write-Host "Test $Generation interrupted recording recovery passed."
 } finally {
     $env:LOCALAPPDATA = $original
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }

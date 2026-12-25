@@ -23,10 +23,10 @@ try {
             $_.Name -match '^(shader-misses\.csv|native(\.cpu|\.bindings|\.phases|\.assets)?\.csv|larp-.*\.log|patrick-.*\.txt)$'
         } | Copy-Item -Destination $Output
     }
-    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=1[1234567]$' -and (Test-Path "$Output\native.csv")) {
+    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=1[12345678]$' -and (Test-Path "$Output\native.csv")) {
         & "$repo\dev\test11\Validate.ps1" -Output $Output
     }
-    if ((Get-Content "$Output\active-profile.txt") -contains 'Generation=17') {
+    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=1[78]$') {
         . "$repo\dev\test17\Fast.ps1"
         Write-Host 'Report    Reading frame and CPU counters once...'
         $PatrickReport17 = New-PatrickReport17 -Output $Output
@@ -86,23 +86,23 @@ try {
         Write-Host 'Report    Analyzing GPU timings and workloads...'
     }
     $metadata = Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-    if ($metadata.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14','15','16','17') {
+    if ($metadata.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18') {
         & "$PSScriptRoot\..\test3\Analyze.ps1" -Output $Output
     } elseif ($metadata.Generation -eq '2') {
         & "$PSScriptRoot\..\test2\Analyze.ps1" -Output $Output
     }
     if ($PatrickReport17) { Write-PatrickStage17 $PatrickReport17 'GPU and workload' }
-    if ($metadata.Generation -in '4','5','6','7','8','9','10','11','12','13','14','15','16','17') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
-    if ($metadata.Generation -in '8','9','10','11','12','13','14','15','16','17') {
+    if ($metadata.Generation -in '4','5','6','7','8','9','10','11','12','13','14','15','16','17','18') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
+    if ($metadata.Generation -in '8','9','10','11','12','13','14','15','16','17','18') {
         & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $Output
         & "$PSScriptRoot\..\test8\Analyze.ps1" -Output $Output -Session $session
-        if ($metadata.Generation -in '9','10','11','12','13','14','15','16','17') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
+        if ($metadata.Generation -in '9','10','11','12','13','14','15','16','17','18') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
     }
     if ($PatrickReport17) {
         Write-PatrickStage17 $PatrickReport17 'Timeline and memory'
         Write-Host 'Report    Matching frames to assets and compute passes...'
     }
-    if ($metadata.Generation -in '13','14','15','16','17') {
+    if ($metadata.Generation -in '13','14','15','16','17','18') {
         & "$PSScriptRoot\..\test$($metadata.Generation)\Analyze.ps1" -Output $Output
     }
     if ($metadata.Generation -eq '12') {
@@ -125,14 +125,14 @@ try {
 } finally {
     if (Test-Path "$Output\active-profile.txt") {
         $flags=Get-Content "$Output\active-profile.txt"
-        if ($flags -match '^Generation=1[234567]$' -and $flags -contains 'Rgp=True') {
-            try { & "$PSScriptRoot\..\test12\CollectTrace.ps1" -Session $session -Output $Output -Generation $(if ($flags -contains 'Generation=17') { 17 } elseif ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } elseif ($flags -contains 'Generation=13') { 13 } else { 12 }) }
+        if ($flags -match '^Generation=1[2345678]$' -and $flags -contains 'Rgp=True') {
+            try { & "$PSScriptRoot\..\test12\CollectTrace.ps1" -Session $session -Output $Output -Generation $(if ($flags -contains 'Generation=18') { 18 } elseif ($flags -contains 'Generation=17') { 17 } elseif ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } elseif ($flags -contains 'Generation=13') { 13 } else { 12 }) }
             catch { Add-Content $status "AMD capture warning. $($_.Exception.Message)" }
         }
     }
     if ($PatrickReport17) {
         try {
-            & "$repo\dev\test17\Compare-Route.ps1" -Output $Output
+            & "$repo\dev\test$($metadata.Generation)\Compare-Route.ps1" -Output $Output
             Write-PatrickStage17 $PatrickReport17 'Trace and comparison'
         } catch { Add-Content $status "Comparison unavailable. $($_.Exception.Message)" }
     }
@@ -151,7 +151,7 @@ try {
             } finally { $archive.Dispose() }
         }
         [IO.File]::Move($partial,"$Output.zip")
-        if ($flags -match '^Generation=1[34567]$') {
+        if ($flags -match '^Generation=1[345678]$') {
             Set-Content -LiteralPath (Join-Path $session 'report-complete.txt') -Value 'Published' -Encoding ASCII -ErrorAction Continue
         }
     } finally {
@@ -159,28 +159,29 @@ try {
     }
     Write-Host "Upload the finished ZIP at $Output.zip"
     if (Test-Path $status) { Get-Content $status | Write-Host }
-    $gen = if ($flags -contains 'Generation=17') { 17 } elseif ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } else { 13 }
-    if ($gen -eq 17 -and (Test-Path "$Output\test17-topology.csv")) {
-        foreach ($sample in (Import-Csv "$Output\test17-topology.csv" | Where-Object Segment -like 'Manual*')) {
+    $gen = if ($flags -contains 'Generation=18') { 18 } elseif ($flags -contains 'Generation=17') { 17 } elseif ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } else { 13 }
+    if ($gen -ge 17 -and (Test-Path "$Output\test$gen-topology.csv")) {
+        foreach ($sample in (Import-Csv "$Output\test$gen-topology.csv" | Where-Object Segment -like 'Manual*')) {
             if ($sample.LiveReusePct -ne '') {
                 Write-Host "Triangle reuse    $($sample.LiveMatches) of $($sample.LiveBlocks) sampled live blocks    $($sample.LiveReusePct)%"
             } elseif ([long]$sample.DirectDraws -gt 0 -and $flags -contains 'TopologyRequested=True') {
-                Write-Host 'Triangle reuse active. Option 10 repeats Clean with just this feature disabled.'
+                Write-Host 'Triangle reuse active. Option 7 repeats Clean with just this feature disabled.'
             }
         }
     }
-    if ($flags -match '^Generation=1[34567]$' -and (Test-Path "$Output\test$gen-summary.csv")) {
-        if ($gen -in 16,17 -and (Test-Path "$Output\test$gen-assets.csv")) {
+    if ($flags -match '^Generation=1[345678]$' -and (Test-Path "$Output\test$gen-summary.csv")) {
+        if ($gen -in 16,17,18 -and (Test-Path "$Output\test$gen-assets.csv")) {
             $assets=Import-Csv "$Output\test$gen-assets.csv" | Select-Object -First 1
             Write-Host "Compact pipelines $($assets.CompactPipelines)    Pruned writes $($assets.StorePipelines)    Standard shaders $($assets.StandardReady)    Indexed shaders $($assets.IndexedReady)"
             if ($assets.Mode -eq 'Clean' -and $assets.LayoutsEnabled -eq 'True' -and [long]$assets.AcceptedPipelines -gt 0) {
-                Write-Host 'Optional comparison available. Use 8 for the same drive with generated assets disabled.'
+                $compare = if ($gen -ge 17) { 6 } else { 8 }
+                Write-Host "Optional comparison available. Use $compare for the same drive with generated assets disabled."
             }
         }
         foreach ($row in (Import-Csv "$Output\test$gen-summary.csv")) {
             Write-Host "$($row.Mode) $($row.Segment)    $($row.AverageFPS) FPS    Mean $($row.MeanFrameMs) ms    P99 $($row.P99ms) ms    Peak $($row.PeakFrameMs) ms"
             Write-Host "At least 80 ms = $($row.AtLeast80ms)    At least 100 ms = $($row.AtLeast100ms)    $($row.Status)"
-            if ($gen -in 16,17 -and (Test-Path "$Output\test$gen-deadlines.csv")) {
+            if ($gen -in 16,17,18 -and (Test-Path "$Output\test$gen-deadlines.csv")) {
                 $budget=Import-Csv "$Output\test$gen-deadlines.csv" | Where-Object { $_.Segment -eq $row.Segment -and $_.TargetFPS -eq '60' } | Select-Object -First 1
                 if ($budget) {
                     $tail=[math]::Round([double]$budget.P999Ms,3)

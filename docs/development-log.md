@@ -979,4 +979,29 @@ The December 25 RX 5500 XT diagnostic on 25a47b05a72c ended before the full open
 
 The old 256 MiB staging limit affected 574 inputs. The scanner matched 3,438 of 4,125 requested pairs. The new scanner releases a shader input when the last partner claims it and reports the peak pending bytes. The next hardware run should check the input limit, matched pairs, missing layouts, replay selection, draw drops and world wait time.
 
-[The Windows rebuild](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51774598283) produced [a75ac62fc014](../dev/test17/build.json). The native suites recorded 3,494 successful test executions including reruns, 79 ignored and zero failed. [The cache patch](../dev/test17/cache.patch) validates content before skipping compilation, retries damaged cache publications, and permits additional synchronous graphics preloads within memory limits. The launcher now requests full replay, waits on first-use pipelines, checks the prepared inventory before play and moves compatible driver records after verification. First launch may take longer. The build has yet to be timed on the test PC.
+[The Windows rebuild](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51774598283) produced [a75ac62fc014](../dev/test17/build.json). The native suites recorded 3,494 successful test executions including reruns, 79 ignored and zero failed. [The cache patch](../dev/test17/cache.patch) validates content before skipping compilation, retries damaged cache publications, and permits additional synchronous graphics preloads within memory limits. The launcher now requests full replay, waits on first-use pipelines, checks the prepared inventory before play and moves compatible driver records after verification. First launch may take longer. The following drives used that rebuild.
+
+## Test 17 driving results
+
+On December 25, 2026 the RX 5500 XT ran three separate 180-second manual Clean drives on a75ac62fc014. All three used native 1920 x 1080 and reported zero mesh pipeline misses. The automatic opening capture includes startup and is excluded here.
+
+| Generated features | Mean frame | FPS | P99 | Slowest frame | Minimum local budget margin |
+|---|---:|---:|---:|---:|---:|
+| Layouts and triangle reuse | 86.79 ms | 11.52 | 113.98 ms | 264.48 ms | -67 MiB |
+| Layouts only | 87.21 ms | 11.47 | 113.78 ms | 123.09 ms | -54 MiB |
+| Both off | 87.71 ms | 11.40 | 115.31 ms | 883.89 ms | +54 MiB |
+
+A negative margin means usage exceeded the reported dynamic budget at a sample. The slowest frame with both off coincided with about 846 ms of pipeline building. Route variation, cache warming and that spike all affect this comparison. Repeat small differences in reverse order. The fastest mean still needs a 26.79 ms reduction (30.9%) to reach 60 ms.
+
+The separate Diagnostic covered 1,913 GPU frames in 33 windows. Compute averaged 40.93 ms and the mesh stage group averaged 24.71 ms. The twelve targeted programs accounted for 18.89 ms within compute. Even eliminating that entire cost would leave a gap to the goal. GPU intervals overlap other measurements and cannot be summed with PresentMon time. Only 6.504% of sampled live triangle blocks matched. The geometry survey lacked complete write histories for every sampled draw. Repeated bindings alone cannot establish immutable geometry.
+
+## Test 18 implementation
+
+[Windows build 80489ed33215](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51788016877) produced the [pinned runtime](../dev/test18/build.json). Native suites recorded 3,508 successful test executions including filtered reruns, 79 ignored and zero failed. The [testing guide](../dev/test18/README.md) describes the Windows checks and hardware runs. Test 18 has no measured gameplay result yet.
+
+- **Compute** targets twelve fully identified shaders. Eligible constant-buffer accesses share exact values within a basic block. Lane reads, masked permutations, bit counts and packed byte operations have specialized paths. Compare compiler counters against GPU time, dispatch counts and time per span on the same route.
+- **Patrick Mesh and Render** can combine up to four independent preparation inputs in one dispatch, retaining the previous path when grouping cannot save work. Indexed raster readers use simpler addresses and combine compatible reads. The focus fix, lighting path, native resolution and triangle validation remain active.
+- **Assets** adds 1,598 observed shader pair IDs, bringing the built-in set to 5,723. Up to 4,517 local IDs fit alongside them. These guide discovery. They do not guarantee that every pair is available, eligible or used. Repeated successful validation of identical reader bytes can be reused in the same process. The diagnostic now records descriptor sources, unresolved ranges, writes and cross-frame binding recurrence. Static geometry replay remains disabled until all inputs and changes can be verified.
+- **Pipeline** keeps full startup replay and first-use waits. It prioritizes 295 additional stall keys and limits speculative retention by class and memory availability. The launcher can move matching driver entries and a complete creation history from the active, matching Test 17 install without mixing sessions. A return to the old test may require preparation. Always keep unique unmatched source data.
+- **Memory** uses finer upload size classes and reclaims idle pool slack. The hybrid policy keeps its 8 GiB free-memory guard. Inspect pressure samples, minimum DXGI margin, refusals and slow frames together.
+- **Evidence** includes a 2,372-row Test 17 Diagnostic reference, a per-program comparison, pipeline admission reports, allocation pressure, mesh preparation dispatches and separate groups of frames taking at least 100 and 150 ms. Pipeline wait counters can overlap GPU work. Keep the Clean manual drive as the performance result and AMD traces separate.

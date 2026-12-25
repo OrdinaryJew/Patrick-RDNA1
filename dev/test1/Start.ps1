@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [switch]$Test18,
     [switch]$Test17,
     [switch]$Test16,
     [switch]$Test15,
@@ -18,7 +19,7 @@ param(
     [switch]$CoarseGpu,
     [switch]$Preload,
     [switch]$PreloadAll,
-    [ValidateRange(1,17)][int]$AllGeneration=1,
+    [ValidateRange(1,18)][int]$AllGeneration=1,
     [switch]$BrowserFallback,
     [string]$CandidateZip
 )
@@ -49,6 +50,7 @@ if ($PreloadAll) {
         15 { @('PatrickUnified') }
         16 { @('PatrickUnified') }
         17 { @('PatrickUnified') }
+        18 { @('PatrickUnified') }
     }
     $index = 0
     try {
@@ -56,7 +58,7 @@ if ($PreloadAll) {
             $index++
             Write-Host "Test $AllGeneration | Profile $index of $($trials.Count) | $name" -ForegroundColor Cyan
             if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Status "$name ($index of $($trials.Count))" -PercentComplete (100*($index-1)/$trials.Count) }
-            & "$PSScriptRoot\Start.ps1" -Test17:($AllGeneration -eq 17) -Test16:($AllGeneration -eq 16) -Test15:($AllGeneration -eq 15) -Test14:($AllGeneration -eq 14) -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
+            & "$PSScriptRoot\Start.ps1" -Test18:($AllGeneration -eq 18) -Test17:($AllGeneration -eq 17) -Test16:($AllGeneration -eq 16) -Test15:($AllGeneration -eq 15) -Test14:($AllGeneration -eq 14) -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
         }
         Write-Host "Finished all $index profile scans." -ForegroundColor Green
     } finally { if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Completed } }
@@ -64,8 +66,8 @@ if ($PreloadAll) {
 }
 $Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified') | Where-Object { $_ -eq $Trial }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
-$generation = if ($Test17 -and $Trial -eq 'PatrickUnified') { 17 } elseif ($Test16 -and $Trial -eq 'PatrickUnified') { 16 } elseif ($Test15 -and $Trial -eq 'PatrickUnified') { 15 } elseif ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
-if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 17.' }
+$generation = if ($Test18 -and $Trial -eq 'PatrickUnified') { 18 } elseif ($Test17 -and $Trial -eq 'PatrickUnified') { 17 } elseif ($Test16 -and $Trial -eq 'PatrickUnified') { 16 } elseif ($Test15 -and $Trial -eq 'PatrickUnified') { 15 } elseif ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
+if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 18.' }
 $diagnostic = $generation -eq 3 -and $ProfileGpu
 $manifest = if ($diagnostic) { 'profile.json' } else { 'build.json' }
 $pin = Get-Content "$repo\dev\test$generation\$manifest" -Raw | ConvertFrom-Json
@@ -89,7 +91,7 @@ if ($generation -ge 12) {
     $mode = if ($RgpCli) { 'AMD Profile' } elseif ($ProfileGpu) { 'Diagnostic' } else { 'Clean' }
     $reportName = "$reportScene - $mode"
     if ($generation -ge 16 -and $env:PATRICK_ASSET16_DISABLE -eq '1') { $reportName += ' - Layouts Off' }
-    elseif ($generation -eq 17 -and $env:PATRICK_TOPOLOGY17 -eq '0') { $reportName += ' - Topology Off' }
+    elseif ($generation -ge 17 -and $env:PATRICK_TOPOLOGY17 -eq '0') { $reportName += ' - Topology Off' }
 } else { $reportName=$reportScene }
 # Only drives write a Desktop report. Preload needs the game and local cache only.
 if (!$Preload) {
@@ -110,10 +112,11 @@ try {
     if ($generation -ge 5 -and $generation -lt 8 -and $Preload) {
         & "$repo\dev\test$generation\Seed.ps1" -Cache $cache -Prefix $cachePrefix
     }
+    $health17 = $null
     $plan17 = $null
     $repairBeforeDrive = $false
     $prepared17 = $false
-    if ($generation -eq 17) {
+    if ($generation -ge 17) {
         . "$repo\dev\test8\Cache.ps1"
         . "$repo\dev\test16\Assets.ps1"
         . "$repo\dev\test17\Cache.ps1"
@@ -130,28 +133,28 @@ try {
                 !$health17.Covers($index17,$null))
         }
         if ($Preload -or $repairBeforeDrive) {
-            Write-Host "Checking Test 17 game inputs and local cache folders in $cache"
-            Import-PatrickHistory17 $cache
+            Write-Host "Checking Test $generation game inputs and local cache folders in $cache"
+            Import-PatrickHistory17 $cache $generation
             $inputs17 = Get-PatrickInputs17 $GameExe $pin.commit
-            $plan17 = Resolve-PatrickCache17 $cache $inputs17
+            $plan17 = Resolve-PatrickCache17 $cache $inputs17 $generation
         }
     }
     $packages = New-TestCache 'Packages' -Generation $generation
-    if ($generation -ne 17) { Copy-TestSave (Join-Path $patrick 'UserData') $data }
-    if ($generation -eq 17 -and (Test-Path -LiteralPath $run)) { throw 'Expected a fresh staging directory.' }
+    if ($generation -lt 17) { Copy-TestSave (Join-Path $patrick 'UserData') $data }
+    if ($generation -ge 17 -and (Test-Path -LiteralPath $run)) { throw 'Expected a fresh staging directory.' }
     & "$PSScriptRoot\Stage.ps1" -Runtime $runtime -Installed $installed -Packages $packages -Pin $pin -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
     if ($plan17 -and $plan17.Path) {
         $check17=Invoke-PatrickCheck17 $runtime $plan17.Path
         if ($check17.Repair -or !$check17.Total) { $plan17.Ready=$false }
         if ($plan17.Ready -and $Preload) {
             if (!$plan17.Active) { Set-PatrickGeneration $cache $plan17.Path }
-            Move-PatrickPipelines17 $plan17.Path $runtime
+            Move-PatrickPipelines17 $plan17.Path $runtime $generation -GameExe $GameExe
             $prepared17=$true
             Write-Host 'Cache verified. No shader preparation required. Returning to the menu.' -ForegroundColor Green
             return
         }
     }
-    if ($generation -eq 17) { Copy-TestSave (Join-Path $patrick 'UserData') $data }
+    if ($generation -ge 17) { Copy-TestSave (Join-Path $patrick 'UserData') $data }
     if ($generation -ge 8) {
         . "$repo\dev\test8\Cache.ps1"
         $generationRoot=$cache
@@ -167,9 +170,9 @@ try {
                 Write-Host "Reusing $cache and checking for missing or changed entries."
                 $stage17 = Join-Path $runtime 'Preload17'
                 [void][IO.Directory]::CreateDirectory($stage17)
-                Copy-PatrickPairs16 $generationRoot $stage17 17
+                Copy-PatrickPairs16 $generationRoot $stage17 $generation
                 if (!(Test-Path "$stage17\patrick-pairs16.csv") -and (Test-Path "$cache\patrick-pairs16.csv")) {
-                    $pairs17=@(Read-PatrickPairs16 "$cache\patrick-pairs16.csv" 17)
+                    $pairs17=@(Read-PatrickPairs16 "$cache\patrick-pairs16.csv" $generation)
                     if ($pairs17.Count) {
                         [IO.File]::WriteAllLines("$stage17\patrick-pairs16.csv",[string[]]$pairs17,[Text.Encoding]::ASCII)
                     }
@@ -192,7 +195,7 @@ try {
         }
         if ($plan17 -and $plan17.Path) { $launch.Repair17=$true }
         & "$repo\Run-Patrick-Test16.ps1" @launch -PrepareShaders
-        if ($generation -eq 17) {
+        if ($generation -ge 17) {
             $check17=Invoke-PatrickCheck17 $runtime $cache
             if ($check17.Repair -or !$check17.Total) { throw 'Cache verification failed after repair. Keep the logs and choose 1 again.' }
             if ($plan17.Path) {
@@ -204,14 +207,14 @@ try {
                 throw 'The new shader or layout inventory is incomplete. Old cache retained.'
             }
             $inventory.Save("$cache\patrick-index17.txt",(Get-PatrickStamp17 $cache $inputs17))
-            $issue=Get-PatrickCacheIssue17 $cache $inventory $inputs17 @(Read-PatrickPairs16 "$generationRoot\observed16.csv" 17)
+            $issue=Get-PatrickCacheIssue17 $cache $inventory $inputs17 @(Read-PatrickPairs16 "$generationRoot\observed16.csv" $generation) $generation
             if ($issue) { throw "Cache check failed ($issue). Old cache retained." }
         }
         if ($generation -ge 8 -and !($plan17 -and $plan17.Path -and $plan17.Active)) {
             Set-PatrickGeneration $generationRoot $cache
         }
-        if ($generation -eq 17) {
-            Move-PatrickPipelines17 $cache $runtime
+        if ($generation -ge 17) {
+            Move-PatrickPipelines17 $cache $runtime $generation -GameExe $GameExe
             $prepared17=$true
         }
         if ($generation -ge 16) { Show-PatrickAssets16 $cache }
@@ -250,7 +253,7 @@ try {
     }
     $seconds = if ($generation -ge 10) { '180' } else { '300' }
     if ($generation -ge 10) {
-        $note += @('Scheduler=Patrick Pipeline',$(if ($generation -eq 17) { "RouteKeys=319" } elseif ($generation -eq 16) { "RouteKeys=309" } elseif ($generation -ge 15) { "RouteKeys=305" } elseif ($generation -ge 14) { "RouteKeys=303" } elseif ($generation -ge 12) { "RouteKeys=299" } else { "RouteKeys=292" }),'TargetFrameMs=60','ManualSeconds=180',"CacheGeneration=$(Split-Path $cache -Leaf)")
+        $note += @('Scheduler=Patrick Pipeline',$(if ($generation -ge 17) { "RouteKeys=319" } elseif ($generation -eq 16) { "RouteKeys=309" } elseif ($generation -ge 15) { "RouteKeys=305" } elseif ($generation -ge 14) { "RouteKeys=303" } elseif ($generation -ge 12) { "RouteKeys=299" } else { "RouteKeys=292" }),'TargetFrameMs=60','ManualSeconds=180',"CacheGeneration=$(Split-Path $cache -Leaf)")
     }
     if ($generation -eq 9) {
         $note += @('Scheduler=Patrick Pipeline','RouteKeys=58',"CacheGeneration=$(Split-Path $cache -Leaf)")
@@ -273,8 +276,12 @@ try {
         Assert-PlainPath $assetPath
         $available=Test-Path -LiteralPath $assetPath -PathType Container
         $requested=$env:PATRICK_ASSET16_DISABLE -ne '1'
-        if ($generation -eq 17) {
-            $layoutInfo=Get-PatrickLayouts17 $cache
+        if ($generation -ge 17) {
+            # The health check has already counted all keyed assets. Use
+            # the fresh inventory instead after an automatic repair.
+            $layoutInfo=if ($generation -eq 18 -and $repairBeforeDrive) { $inventory }
+                elseif ($generation -eq 18 -and $health17) { $health17 }
+                else { Get-PatrickLayouts17 $cache }
             $assetCount=$layoutInfo.Assets
             $assetBytes=$layoutInfo.AssetBytes
             $available = $available -and $assetCount -gt 0
@@ -291,7 +298,7 @@ try {
             "LayoutBytes=$assetBytes","GroupedPrepRequested=$($env:PATRICK_MESH16 -ne '0')")
         $note += @('RenderedTargetFPS=60' ,'FrameGeneration=Off','DeadlineCapture=PresentIntervals')
     }
-    if ($generation -eq 17) {
+    if ($generation -ge 17) {
         $migration=Join-Path $cache 'patrick-cache17.txt'
         Assert-PlainPath $migration
         if ([IO.File]::Exists($migration)) {
@@ -302,7 +309,11 @@ try {
             }
         }
         $note += @('PipelineReplay=Full','WaitForFirstUse=True','PreloadNoDepth=All','CacheValidation=Native')
-        $note += @('ComputeVersion=17','PackedReaderVersion=17','BuiltInPairs=4125',
+        if ($generation -eq 18) {
+            $note += @('BuiltInPairs=5723','StallKeys=295','SpeculativeShadowMax=4096','SpeculativeOtherMax=1024',
+                'SpeculativeFloorMiB=8192','MultistreamRequested=True','StaticGeometryReuse=False')
+        } else { $note += 'BuiltInPairs=4125' }
+        $note += @("ComputeVersion=$generation","PackedReaderVersion=$generation",
             "TopologyRequested=$($requested -and $available -and $env:PATRICK_TOPOLOGY17 -ne '0')",
             'TopologyLimitGroups=48','TopologySampleUnit=FourFaces')
     }
@@ -384,7 +395,7 @@ try {
         $worker.Dispose()
     }
 } finally {
-    if ($taken -and $generation -eq 17 -and $Preload -and $prepared17) {
+    if ($taken -and $generation -ge 17 -and $Preload -and $prepared17) {
         # This invocation's successfully completed temporary staging only.
         # Never delete a driving session or data needed for error recovery.
         try {

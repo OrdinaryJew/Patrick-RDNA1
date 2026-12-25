@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $profile = Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
 # Early T12 labels included the capture mode in the scene. Separate it
 # before selecting targets, including when reviewing historical reports.
-if ($profile.Generation -in '12','13','14','15','16','17' -and $profile.Scene -match '^(\w+) - (Clean|Diagnostic|AMD Profile)$') {
+if ($profile.Generation -in '12','13','14','15','16','17','18' -and $profile.Scene -match '^(\w+) - (Clean|Diagnostic|AMD Profile)$') {
     $profile.Scene=$Matches[1]
     $profile.CaptureMode=$Matches[2]
 }
@@ -22,7 +22,7 @@ if ($log) {
     # Keep evidence even if the process exited before PresentMon captured a frame.
     $sizes = [regex]::Matches($body,'renders\s+at\s+(\d+x\d+)\s+of\s+a\s+(\d+x\d+)\s+output')
     $pairs = @($sizes | ForEach-Object { "$($_.Groups[1].Value) -> $($_.Groups[2].Value)" } | Select-Object -Unique)
-    $generation = if ($profile.Generation -in '8','9','10','11','12','13','14','15','16','17') { [int]$profile.Generation } else { 7 }
+    $generation = if ($profile.Generation -in '8','9','10','11','12','13','14','15','16','17','18') { [int]$profile.Generation } else { 7 }
     $pinned = $body -match "Patrick\s+Test\s+$generation\s+native\s+sizing\s+from\s+first\s+query"
     $res | Add-Member NoteProperty FirstQueryPin $pinned -Force
     $res | Add-Member NoteProperty FirstInternal $(if ($sizes.Count) { $sizes[0].Groups[1].Value } else { 'unknown' }) -Force
@@ -57,12 +57,12 @@ if ($log) {
 function Get-Delay($Row,$From,$To) {
     if ($Row[$From] -and $Row[$To] -ge $Row[$From]) { [math]::Round(($Row[$To]-$Row[$From])/1000.0,3) }
 }
-$eleven=$profile.Generation -in '11','12','13','14','15','16','17'
-$ten=$profile.Generation -in '10','11','12','13','14','15','16','17'
+$eleven=$profile.Generation -in '11','12','13','14','15','16','17','18'
+$ten=$profile.Generation -in '10','11','12','13','14','15','16','17','18'
 $requiredSeconds=if ($ten) { 162 } else { 270 }
 $requiredSamples=if ($ten) { 150 } else { 250 }
 $requiredWindows=if ($ten) { 18 } else { 29 }
-$target = switch ($profile.Scene) { Driving { if ($profile.Generation -in '16','17') { 60 } elseif ($ten) { 1000.0/60 } elseif ($profile.Generation -in '8','9','10','11','12','13','14','15','16','17') { 15 } else { 20 } } Quiet { 30 } default { 0 } }
+$target = switch ($profile.Scene) { Driving { if ($profile.Generation -in '16','17','18') { 60 } elseif ($ten) { 1000.0/60 } elseif ($profile.Generation -in '8','9','10','11','12','13','14','15','16','17','18') { 15 } else { 20 } } Quiet { 30 } default { 0 } }
 $summary = foreach ($dir in (Get-ChildItem -LiteralPath $Output -Directory -Filter 'Manual*')) {
     if ($dir.Name -notmatch '^Manual\d+-(\d+)$') { continue }
     $id = $Matches[1]
@@ -113,14 +113,14 @@ $summary = foreach ($dir in (Get-ChildItem -LiteralPath $Output -Directory -Filt
         $profile.ProfileGpu -eq 'False' -and $profile.TraceBindings -eq 'False' -and
         $w.Checks -eq 'OK' -and [int]$w.ObsKnownSamples -ge $requiredSamples
     $verdict = if (!$native) { 'Check resolution' } elseif (!$enough -or !$target -or $frameCoverage -lt $requiredWindows -or !$s.Worst30sFPS) { 'Review' }
-        elseif ($profile.Generation -in '15','16','17' -and $profile.ProfileGpu -eq 'False' -and $w.Checks -and $w.Checks -ne 'OK') { "Review Clean capture - $($w.Checks)" }
+        elseif ($profile.Generation -in '15','16','17','18' -and $profile.ProfileGpu -eq 'False' -and $w.Checks -and $w.Checks -ne 'OK') { "Review Clean capture - $($w.Checks)" }
         elseif (!$clean) { 'Diagnostic only' }
         elseif ($eleven -and $profile.Scene -eq 'Driving') {
-            if ($profile.Generation -in '13','14','15','16','17' -and $s.PeakBelow100ms -notin 'True','False') { 'Review peak data' }
-            elseif ($profile.Generation -in '13','14','15','16','17' -and $s.PeakBelow100ms -ne 'True') { 'Peak at or above 100 ms' }
+            if ($profile.Generation -in '13','14','15','16','17','18' -and $s.PeakBelow100ms -notin 'True','False') { 'Review peak data' }
+            elseif ($profile.Generation -in '13','14','15','16','17','18' -and $s.PeakBelow100ms -ne 'True') { 'Peak at or above 100 ms' }
             elseif ($s.MeanWithin60 -ne 'True') { 'Above 60 ms mean' }
             elseif ([double]$s.MinHeadroomMiB -lt 1024) { 'Mean met, below VRAM margin' }
-            elseif ($profile.Generation -in '16','17') { '60 ms milestone met. Check 60 FPS timing separately.' }
+            elseif ($profile.Generation -in '16','17','18') { '60 ms milestone met. Check 60 FPS timing separately.' }
             else { 'Mean and margin met. Verify visuals and pacing.' }
         }
         elseif (($ten -and [long]$s.Over60ms -gt 0) -or $slow -or [double]$s.MinHeadroomMiB -lt 1024 -or [double]$s.Worst30sFPS -lt $target -or [double]$s.AverageFPS -lt $target) { 'Below target' }

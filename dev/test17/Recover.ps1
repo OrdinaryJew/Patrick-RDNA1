@@ -1,13 +1,13 @@
 # Keep interrupted captures separate from the scored reports. Never rerun -Split on a live session.
 [CmdletBinding()]
-param([string]$Desktop = [Environment]::GetFolderPath('Desktop'))
+param([ValidateSet(17,18)][int]$Generation=17,[string]$Desktop = [Environment]::GetFolderPath('Desktop'))
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\..\test1\Storage.ps1"
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 function Get-PatrickRecoveryStatus($Files) {
-    'INCOMPLETE | Recovered Test 17 diagnostics only. No benchmark score.'
+    "INCOMPLETE | Recovered Test $Generation diagnostics only. No benchmark score."
     'Raw rows may be truncated. Spans include gaps and do not prove continuous coverage.'
     $exitInfo = if ($Files['capture-status.txt']) { Get-Content -LiteralPath $Files['capture-status.txt'] }
     if ($exitInfo -notcontains 'PresentMonExit=0' -or $exitInfo -notcontains 'ForcedStop=False') {
@@ -50,7 +50,7 @@ function Get-PatrickRecoveryStatus($Files) {
     } catch { 'Incomplete timing metadata. Review the raw files.' }
 }
 
-$runs = Join-Path $env:LOCALAPPDATA 'Patrick\Prerelease-1.0.2\Test17\Runs'
+$runs = Join-Path $env:LOCALAPPDATA "Patrick\Prerelease-1.0.2\Test$Generation\Runs"
 $lock = [Threading.Mutex]::new($false,'Local\Patrick102Test1')
 $taken = $false
 try {
@@ -62,7 +62,7 @@ try {
     Assert-PlainPath $runs
     Assert-PlainPath $Desktop
     if (!(Test-Path -LiteralPath $Desktop -PathType Container)) { throw 'Desktop folder unavailable.' }
-    if (!(Test-Path -LiteralPath $runs -PathType Container)) { Write-Warning 'No Test 17 runs found.'; return }
+    if (!(Test-Path -LiteralPath $runs -PathType Container)) { Write-Warning "No Test $Generation runs found."; return }
     $candidates = Get-ChildItem -LiteralPath $runs -Directory |
         Where-Object { $_.Name -match '^\d{8}-\d{6}-\d{3}-[a-f0-9]{6}$' } | Sort-Object Name -Descending
     foreach ($run in $candidates) {
@@ -75,11 +75,11 @@ try {
         Assert-PlainPath $session
         if (!(Test-Path -LiteralPath $session -PathType Container) -or (Test-Path -LiteralPath $done)) { continue }
         if (Test-Path -LiteralPath (Join-Path $session 'report-complete.txt')) { continue }
-        if (Get-ChildItem -LiteralPath $Desktop -File -Filter "Patrick 1.0.2 T17 - * - $stamp.zip") { continue }
+        if (Get-ChildItem -LiteralPath $Desktop -File -Filter "Patrick 1.0.2 T$Generation - * - $stamp.zip") { continue }
         Assert-PlainPath $profileFile
         if (!(Test-Path -LiteralPath $profileFile -PathType Leaf)) { continue }
         $flags = @(Get-Content -LiteralPath $profileFile)
-        if ($flags -notcontains 'Generation=17' -or $flags -notcontains 'Trial=PatrickUnified') { continue }
+        if ($flags -notcontains "Generation=$Generation" -or $flags -notcontains 'Trial=PatrickUnified') { continue }
         $mode = if ($flags -contains 'Rgp=True') { 'AMD Profile' } elseif ($flags -contains 'ProfileGpu=True') { 'Diagnostic' } else { 'Clean' }
 
         # Only known telemetry. Never copy UserData, shader caches or unrelated files.
@@ -94,7 +94,7 @@ try {
         Assert-PlainPath $logs
         if (Test-Path -LiteralPath $logs -PathType Container) {
             $sources[$logs] += @(Get-ChildItem -LiteralPath $logs -File | Where-Object {
-                $_.Name -match '^(larp-\d{8}-\d{6}\.log|patrick-test17-profile-\d{8}-\d{6}-\d{3}\.txt)$'
+                $_.Name -match '^(larp-\d{8}-\d{6}\.log|patrick-test1[78]-profile-\d{8}-\d{6}-\d{3}\.txt)$'
             } | Select-Object -ExpandProperty Name)
         }
         foreach ($folder in $sources.Keys) {
@@ -111,13 +111,13 @@ try {
             if ($files['Patrick.rgp']) { $status += 'AMD trace completeness is unverified. Review before sharing.' }
             else { $status += 'AMD trace missing or empty.' }
         }
-        $zip = Join-Path $Desktop "Patrick 1.0.2 T17 - RECOVERED INCOMPLETE - $mode - $stamp.zip"
-        $temp = Join-Path $Desktop ("Patrick-T17-" + [guid]::NewGuid().ToString('N') + '.partial')
+        $zip = Join-Path $Desktop "Patrick 1.0.2 T$Generation - RECOVERED INCOMPLETE - $mode - $stamp.zip"
+        $temp = Join-Path $Desktop ("Patrick-T$Generation-" + [guid]::NewGuid().ToString('N') + '.partial')
         $archive = [IO.Compression.ZipFile]::Open($temp, [IO.Compression.ZipArchiveMode]::Create)
         try {
             try {
                 foreach ($name in $files.Keys) {
-                    $target = if ($name -eq 'Patrick.rgp') { 'Patrick T17 - AMD Profile.rgp' } else { $name }
+                    $target = if ($name -eq 'Patrick.rgp') { "Patrick T$Generation - AMD Profile.rgp" } else { $name }
                     [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$files[$name],$target,[IO.Compression.CompressionLevel]::Fastest)
                 }
                 $writer = [IO.StreamWriter]::new($archive.CreateEntry('status.txt').Open())
@@ -134,7 +134,7 @@ try {
         Write-Host "Recovered raw diagnostics at $zip"
         return
     }
-    Write-Warning 'No unreported Test 17 captures with saved telemetry.'
+    Write-Warning "No unreported Test $Generation captures with saved telemetry."
 } finally {
     if ($taken) { $lock.ReleaseMutex() }
     $lock.Dispose()

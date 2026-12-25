@@ -4,12 +4,12 @@
 param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 $meta=Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -ne '17') { throw 'Expected a Test 17 recording.' }
+if ($meta.Generation -notin '17','18') { throw 'Expected a Test 17 or 18 recording.' }
 & "$PSScriptRoot\..\test16\Analyze.ps1" -Output $Output
 foreach ($kind in 'assets','decisions','impact','peaks','paths','memory','deadlines') {
     $shared=Join-Path $Output "test16-$kind.csv"
     if (Test-Path -LiteralPath $shared -PathType Leaf) {
-        Move-Item -LiteralPath $shared -Destination "$Output\test17-$kind.csv" -Force
+        Move-Item -LiteralPath $shared -Destination "$Output\test$($meta.Generation)-$kind.csv" -Force
     }
 }
 & "$PSScriptRoot\Topology.ps1" -Output $Output
@@ -26,5 +26,5 @@ if (Test-Path -LiteralPath $preload -PathType Leaf) {
         }
         if ($row.Contains('dxil_bytes')) { [pscustomobject]$row }
     }
-    if ($reports) { $reports | Export-Csv "$Output\test17-compute-compilations.csv" -NoTypeInformation }
+    if ($reports) { $reports | Export-Csv "$Output\test$($meta.Generation)-compute-compilations.csv" -NoTypeInformation }
 }

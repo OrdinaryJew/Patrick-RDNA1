@@ -32,8 +32,8 @@ $rows=foreach ($part in (Get-ChildItem $Output -Directory -Filter 'Manual*')) {
             'narrow_direct_bytes_saved','wide_ordered','pass39_groups','pass8b_groups','pass2d_groups','passdf_groups',
             'other_compute_groups','broad_dispatches','heap_candidates','heap_written',
             'limit_only_flush','direct_output_bytes','mesh_direct_output_bytes','pso_build_us','pressure_peer_wait_us'))) {
-            if ($meta.Generation -in '15','16','17' -and $meta.ProfileGpu -ne 'True' -and
-                $field -match '^(mesh_(direct_key|prior_|arg_|same_|key_|indirect_unresolved|survey_)|compute_(requested|padded|unknown|clamped|thread_)|copy_queue_|copy_tile_|readback_declared_|helper_|flags_)') { continue }
+            if ($meta.Generation -in '15','16','17','18' -and $meta.ProfileGpu -ne 'True' -and
+                $field -match '^(assets18_|mesh_(direct_key|prior_|arg_|same_|key_|indirect_unresolved|survey_)|compute_(requested|padded|unknown|clamped|thread_)|copy_queue_|copy_tile_|readback_declared_|helper_|flags_)') { continue }
             $key=$field+'_delta'
             $entry[$field+'_per_present']=if (($meta.ProfileGpu -eq 'True' -or $field -notmatch 'groups$|broad_dispatches|^prep_|^pass(19|91)_|^gather_.*(missing|mismatch)|_dispatch_clamps$') -and $win.$key -match '^\d+$') {
                 [math]::Round([double]$win.$key/[double]$win.native_present_ok_delta,4)
@@ -59,8 +59,8 @@ $rows=foreach ($part in (Get-ChildItem $Output -Directory -Filter 'Manual*')) {
             'other_compute_groups','broad_dispatches','heap_candidates','heap_written',
             'large_dispatches','shape_cache_hits','shape_cache_misses','reserve_held','reserve_released_mb','pressure_paging',
             'pressure_refused','pressure_peer_wait_us','missing_mesh_pso'))) {
-            if ($meta.Generation -in '15','16','17' -and $meta.ProfileGpu -ne 'True' -and
-                $field -match '^(mesh_(direct_key|prior_|arg_|same_|key_|indirect_unresolved|survey_)|compute_(requested|padded|unknown|clamped|thread_)|copy_queue_|copy_tile_|readback_declared_|helper_|flags_)') { continue }
+            if ($meta.Generation -in '15','16','17','18' -and $meta.ProfileGpu -ne 'True' -and
+                $field -match '^(assets18_|mesh_(direct_key|prior_|arg_|same_|key_|indirect_unresolved|survey_)|compute_(requested|padded|unknown|clamped|thread_)|copy_queue_|copy_tile_|readback_declared_|helper_|flags_)') { continue }
             $key=$field+'_delta'
             $valid=@($all | Where-Object { $_.$key -match '^\d+$' })
             $row[$field+'_per_present']=if ($valid.Count -eq $all.Count -and

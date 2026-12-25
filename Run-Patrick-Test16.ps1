@@ -146,8 +146,11 @@ $values = @{
 }
 if ($Trial) {
     # Identical Release settings except for one selected experiment.
+    $test18 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
+        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test18'
+    # Both generations use the same repair, replay and blocking contract.
     $test17 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
-        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test17'
+        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -in 'patrick-1.0.2-test17','patrick-1.0.2-test18'
     $test16 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
         (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test16'
     $test15 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
@@ -159,7 +162,7 @@ if ($Trial) {
     $values.PATRICK_TRIAL = $Trial
     $preparationRoot=$cacheRoot
     if ($Repair17) {
-        if (!$test17 -or !$PrepareShaders) { throw 'Repair requires Test 17 shader preparation.' }
+        if (!$test17 -or !$PrepareShaders) { throw 'Repair requires shader preparation for Test 17 or later.' }
         $preparationRoot=Join-Path $RuntimeRoot 'Preload17'
     }
     if ($test17) {
@@ -199,7 +202,22 @@ if ($Trial) {
             if (Test-Path -LiteralPath $assets -PathType Container) {
                 if ($test17) {
                     . "$PSScriptRoot\dev\test17\Cache.ps1"
-                    $count=(Get-PatrickLayouts17 $cacheRoot).Assets
+                    if ($test18) {
+                        Assert-PlainPath $assets
+                        $count=0
+                        if (!$PrepareShaders) {
+                            foreach ($dir in [IO.Directory]::EnumerateDirectories($assets)) {
+                                Assert-PlainPath $dir
+                                if ((Split-Path $dir -Leaf) -cnotmatch '^[a-f0-9]{2}$') { continue }
+                                foreach ($file in [IO.Directory]::EnumerateFiles($dir)) {
+                                    if ([IO.Path]::GetFileName($file) -cnotmatch '^[a-f0-9]{62}$') { continue }
+                                    Assert-PlainPath $file
+                                    if ([IO.FileInfo]::new($file).Length -gt 32) { $count=1; break }
+                                }
+                                if ($count) { break }
+                            }
+                        }
+                    } else { $count=(Get-PatrickLayouts17 $cacheRoot).Assets }
                 } else { $count=(Get-PlainFiles $assets | Measure-Object).Count }
                 if (!$test17 -or $PrepareShaders -or $count -gt 0) { $values.PATRICK_ASSET_CACHE=$assets }
             }
@@ -335,7 +353,7 @@ try {
     $manifest = Join-Path $logDir "patrick-test16-profile-$stamp.txt"
     if ($values.ContainsKey('PATRICK_SEGMENTS')) {
         if ($Trial -eq 'PatrickUnified') {
-            $unified = if ($test17) { 17 } elseif ($test16) { 16 } elseif ($test15) { 15 } elseif ($test14) { 14 } elseif ($test13) { 13 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test12') { 12 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test11') { 11 } else { 10 }
+            $unified = if ($test18) { 18 } elseif ($test17) { 17 } elseif ($test16) { 16 } elseif ($test15) { 15 } elseif ($test14) { 14 } elseif ($test13) { 13 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test12') { 12 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test11') { 11 } else { 10 }
             $manifest = Join-Path $logDir "patrick-test$unified-profile-$stamp.txt"
             Write-Host "Patrick Unified | Test $unified | native 1920x1080"
         } elseif ($nine) {

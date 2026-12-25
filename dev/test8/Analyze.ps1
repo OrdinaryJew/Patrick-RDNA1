@@ -28,7 +28,7 @@ function Get-WindowCost($Rows,$Field,$From,$To) {
     if ($weight -gt 0) { [math]::Round($sum/$weight,3) }
 }
 $profile=Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-$useCache17 = $profile.Generation -eq '17' -and $PatrickReport17 -and $PatrickReport17.Output -eq $Output
+$useCache17 = $profile.Generation -in '17','18' -and $PatrickReport17 -and $PatrickReport17.Output -eq $Output
 if ($useCache17) { $native = $PatrickReport17.Frames }
 else { $native=@(Read-Rows "$Output\native.csv") }
 $hardware=@(Read-Rows "$Output\hardware.csv")
@@ -50,7 +50,7 @@ foreach ($name in $last.PSObject.Properties.Name) {
 [pscustomobject]$inventory | Export-Csv "$Output\session-counters.csv" -NoTypeInformation
 $cpuBins=@{}
 $processRows=@()
-if ($profile.Generation -in '9','10','11','12','13','14','15','16','17') {
+if ($profile.Generation -in '9','10','11','12','13','14','15','16','17','18') {
     $processRows=@(Read-Rows "$Output\process-memory.csv")
     if ($useCache17) { $cpuRows = $PatrickReport17.Cpu }
     else { $cpuRows = @(Read-Rows "$Output\native.cpu.csv") }
@@ -118,7 +118,7 @@ foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory | Where-Object 
         foreach ($key in 'DedicatedBytes','SharedBytes','CommittedBytes','FaultsPerSec','SystemPagesInPerSec','ReadBytesPerSec','ProcessCPUPercentAllCores') {
             $row["Peak$key"]=Get-Percentile $b.hardware $key 1
         }
-        if ($profile.Generation -in '15','16','17') {
+        if ($profile.Generation -in '15','16','17','18') {
             $avail=@($b.hardware | Where-Object { $_.FreeMiB -match '^\d+$' })
             $row.MinAvailableMiB=if ($avail.Count) { ($avail | Measure-Object FreeMiB -Minimum).Minimum }
             $usage=@(foreach ($sample in $b.hardware) {
@@ -134,7 +134,7 @@ foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory | Where-Object 
         foreach ($key in 'submission_prepare_us','submission_wait_us','residency_us','pso_wait_us','present_call_us','heapfeed_us','shared_used_bytes','pressure_level','reserve_bytes') {
             $row["${key}_p95"]=Get-Percentile $n $key 0.95
         }
-        if ($profile.Generation -in '9','10','11','12','13','14','15','16','17') {
+        if ($profile.Generation -in '9','10','11','12','13','14','15','16','17','18') {
             $samples=@(foreach ($point in $n) {
                 if ($cpuBins.ContainsKey([string]$point.elapsed_us)) { $point }
             })
