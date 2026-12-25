@@ -1,9 +1,10 @@
 # Run in a clean Windows build environment with the 1.0.1 recipe checked out separately.
 [CmdletBinding()]
-param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[Parameter(Mandatory)][string]$Recipe,
+param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[Parameter(Mandatory)][string]$Recipe,
       [Parameter(Mandatory)][string]$SourceRoot,
       [ValidateSet('Tests','Release','All')][string]$Phase='All')
 $ErrorActionPreference = 'Stop'
+if ($Test17) { $Test16 = $true }
 if ($Test16) { $Test15 = $true }
 if ($Test15) { $Test14 = $true }
 if ($Test14) { $Test13 = $true }
@@ -123,6 +124,10 @@ try {
         $assets16 = (Resolve-Path "$PSScriptRoot/../test16/assets.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $assets16
     }
+    if ($Test17) {
+        $seventeenth = (Resolve-Path "$PSScriptRoot/../test17/runtime.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $seventeenth
+    }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
     if ($Phase -ne 'Tests') {
@@ -138,6 +143,7 @@ try {
         if ($Test12) { Add-Content $report "PatrickTest12Patch=$((Get-FileHash $twelfth).Hash)" }
         if ($Test13) { Add-Content $report "PatrickTest13Patch=$((Get-FileHash $thirteenth).Hash)" }
         if ($Test14) { Add-Content $report "PatrickTest14Patch=$((Get-FileHash $fourteenth).Hash)" }
+        if ($Test17) { Add-Content $report "PatrickTest17Patch=$((Get-FileHash $seventeenth).Hash)" }
         if ($Test16) { Add-Content $report "PatrickAssets16Patch=$((Get-FileHash $assets16).Hash)" }
         if ($Test16) { Add-Content $report "PatrickTest16Patch=$((Get-FileHash $sixteenth).Hash)" }
         if ($Test15) { Add-Content $report "PatrickHybridPatch=$((Get-FileHash $hybrid).Hash)" }
