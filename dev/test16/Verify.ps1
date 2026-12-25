@@ -3,6 +3,7 @@ $ErrorActionPreference='Stop'
 if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike 'Patrick Test16 *') { throw 'Expected isolated fixture' }
 & "$PSScriptRoot\Verify-Recovery.ps1"
 & "$PSScriptRoot\Verify-PeakFrames.ps1"
+& "$PSScriptRoot\Verify-Survey.ps1"
 & "$PSScriptRoot\..\test13\Verify-CacheWindows.ps1"
 
 $repo=(Resolve-Path "$PSScriptRoot\..\..").Path
@@ -34,7 +35,7 @@ $f | Export-Csv "$dir\scene-summary.csv" -NoTypeInformation
 @('DiagnosticCounters,Checks,ObsKnownSamples,indirect_records_clipped','True,OK,175,0') | Set-Content "$dir\workload-summary.csv"
 @('Profile,Matched,Internal,Output','PatrickUnified,True,1920x1080,1920x1080') | Set-Content "$out\resolution.csv"
 @('Patrick Test 16 native sizing from first query','title renders at 1920x1080 of a 1920x1080 output') | Set-Content "$out\larp-test.log"
-$header=(Select-String -LiteralPath "$PSScriptRoot\runtime.patch" -Pattern '^\+.*"elapsed_us,window,frame_us' | Select-Object -First 1).Line
+$header=(Select-String -LiteralPath "$PSScriptRoot\assets.patch" -Pattern '^\+.*"elapsed_us,window,frame_us' | Select-Object -First 1).Line
 $keys=[regex]::Match($header,'broad_dispatches_total,(.*?),shader_hits_total').Groups[1].Value.Split(',')
 $new=@(& "$PSScriptRoot\Counters.ps1")
 if (!$new.Count -or $keys.Count -ne (120+$new.Count) -or ($keys | Select-Object -Unique).Count -ne $keys.Count) { throw 'Bad native counter header' }
@@ -42,17 +43,27 @@ $probe=[ordered]@{priority_first_ready_total=77}
 foreach ($k in $keys) { $probe[$k]=1 }
 $probe.asset16_original_bytes_total=100
 $probe.asset16_packed_bytes_total=65
-'Patrick assets16 candidates=36 created=3 reused=1' | Set-Content "$out\patrick-preload.txt"
+@('Patrick assets16 candidates=4 created=1 reused=1',
+  'Patrick assets16 pairs=882 matched=2 meshes=2 pixels=2 indexed_ready=3 input_limit=0 bytes_written=500 report_failed=false standard_ready=4') | Set-Content "$out\patrick-preload.txt"
+@('mesh,pixel,variant,kind,status,unpack,standard',
+  '0011223344556677,8899aabbccddeeff,0,compact,created,created,created',
+  '0011223344556677,8899aabbccddeeff,1,compact,no_removable_tail,created,created',
+  '0123456789abcdef,0011223344556677,0,stores,reused,reused,created',
+  '0123456789abcdef,0011223344556677,1,compact,original_link,indexed_ineligible,created') | Set-Content "$out\patrick-assets16.csv"
 [pscustomobject]$probe | Export-Csv "$out\probe-totals.csv" -NoTypeInformation
-@('Complete,native_present_ok_delta,StartSecond,mesh_pair128_direct_draws_delta,mesh_pair128_indirect_draws_delta,mesh_pair128_fallback_draws_delta,mesh_pair128_narrow_draws_delta,single_dispatch_clamps_delta,multi_dispatch_clamps_delta,gather_flags_mismatch_delta,prep_card_us_delta,mesh_direct_keys_delta,mesh_prior_frame_keys_delta,compute_requested_threads_delta,compute_padded_threads_delta,ram_shader_hits_delta,ram_shader_misses_delta,ram_shader_hit_bytes_delta,ram_budget_samples_delta,ram_budget_mib_delta,ram_shader_live_bytes_delta,mesh_arg_prior_delta,mesh_indirect_unresolved_delta,copy_queue_bytes_delta,mesh_survey_ns_delta,hybrid_samples_delta,hybrid_enabled_delta,hybrid_live_bytes_delta,hybrid_reserved_bytes_delta,peer_reuse_count_delta,peer_new_count_delta,flags_srv_buffer_delta,hybrid_bytes_delta,mesh16_prep_records_delta,mesh16_prep_dispatches_delta,mesh16_prep_saved_delta,mem16_early_fallback_delta,hybrid_growth_denied_delta',
-    'True,100,0,20,60,20,30,35,15,44,2100,200,30,300,100,4,1,2097152,10,2560,10485760,5,20,104857600,300000,10,7,10485760,41943040,6,2,200,524288,120,70,50,20,3') | Set-Content "$dir\bottleneck-windows.csv"
+@('Complete,native_present_ok_delta,StartSecond,mesh_pair128_direct_draws_delta,mesh_pair128_indirect_draws_delta,mesh_pair128_fallback_draws_delta,mesh_pair128_narrow_draws_delta,single_dispatch_clamps_delta,multi_dispatch_clamps_delta,gather_flags_mismatch_delta,prep_card_us_delta,mesh_direct_keys_delta,mesh_prior_frame_keys_delta,compute_requested_threads_delta,compute_padded_threads_delta,ram_shader_hits_delta,ram_shader_misses_delta,ram_shader_hit_bytes_delta,ram_budget_samples_delta,ram_budget_mib_delta,ram_shader_live_bytes_delta,mesh_arg_prior_delta,mesh_indirect_unresolved_delta,copy_queue_bytes_delta,mesh_survey_ns_delta,hybrid_samples_delta,hybrid_enabled_delta,hybrid_live_bytes_delta,hybrid_reserved_bytes_delta,peer_reuse_count_delta,peer_new_count_delta,flags_srv_buffer_delta,hybrid_bytes_delta,mesh16_prep_records_delta,mesh16_prep_dispatches_delta,mesh16_prep_saved_delta,mem16_early_fallback_delta,hybrid_growth_denied_delta,asset16_compact_direct_delta,asset16_store_indirect_delta',
+    'True,100,0,20,60,20,30,35,15,44,2100,200,30,300,100,4,1,2097152,10,2560,10485760,5,20,104857600,300000,10,7,10485760,41943040,6,2,200,524288,120,70,50,20,3,123,456') | Set-Content "$dir\bottleneck-windows.csv"
 & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $out
 & "$PSScriptRoot\Analyze.ps1" -Output $out
 $r=Import-Csv "$out\test16-summary.csv"
 $impact=Import-Csv "$out\test16-impact.csv"
 $assets=Import-Csv "$out\test16-assets.csv"
 if ($impact.CounterAgreement -ne 'True' -or $impact.CombinedGrowthRefusals -ne '23' -or
-    $impact.DispatchReductionPct -ne '41.667' -or $assets.LayoutReductionPct -ne '35' -or $assets.Generated -ne '3') {
+    $impact.DispatchReductionPct -ne '41.667' -or $assets.LayoutReductionPct -ne '35' -or $assets.Generated -ne '1' -or
+    $assets.MatchedPairs -ne '2' -or $assets.KnownPairs -ne '882' -or $assets.CompactVariants -ne '1' -or
+    $assets.PrunedVariants -ne '1' -or $assets.IndexedVariants -ne '3' -or $assets.IndexedReady -ne '1' -or $assets.StandardVariants -ne '4' -or
+    $impact.CompactDirectRequests -ne '123' -or $impact.PrunedIndirectRequests -ne '456' -or
+    $impact.EstimatedDirectBytesAvoided -or @(Import-Csv "$out\test16-decisions.csv").Count -ne 4) {
     throw 'Test 16 layout or grouped dispatch accounting incorrect'
 }
 if ($r.Scene -ne 'Driving' -or [double]$r.TargetFPS -ne 60 -or $r.Status -ne 'Peak at or above 100 ms') { throw "Bad Test 16 peak qualification $r" }
@@ -112,6 +123,22 @@ $active="$current\local-112233445566"
 [IO.File]::WriteAllText("$current\active.txt",'local-112233445566')
 [IO.File]::WriteAllText("$active\patrick-preload.txt",'ExitCode=0')
 [IO.File]::WriteAllText("$active\PatrickLayouts16\layout.bin",'fixture')
+. "$PSScriptRoot\Assets.ps1"
+Show-PatrickAssets16 $out
+$audit="$out\native.assets.csv"
+@('mesh,pixel,variant,kind,status',
+    '1122334455667788,1122334455667788,,runtime,unknown_pair,',
+    '1122334455667788,1122334455667788,,runtime,unknown_pair,',
+    'ffeeddccbbaa9988,ffeeddccbbaa9988,,runtime,compact_accepted,',
+    'not_an_identifier,0011223344556677,,runtime,unknown_pair,') | Set-Content $audit
+Save-PatrickPairs16 $current $audit
+Copy-PatrickPairs16 $current $active
+Add-Content $audit '00aabbccddeeff11,1122334455667788,,runtime,unknown_pair,'
+Save-PatrickPairs16 $current $audit
+if (@(Read-PatrickPairs16 "$current\observed16.csv").Count -ne 2 -or
+    [IO.File]::ReadAllText("$active\patrick-pairs16.csv").Trim() -cne '1122334455667788,1122334455667788') {
+    throw 'Invalid IDs, repeated pairs or mutable comparison inventory'
+}
 & "$PSScriptRoot\Clear-Layouts.ps1" -Confirm:$false
 if ((Test-Path "$active\PatrickLayouts16") -or !(Test-Path "$active\patrick-preload.txt") -or
     !(Test-Path "$current\active.txt")) { throw 'Layout cleanup changed the shader generation' }

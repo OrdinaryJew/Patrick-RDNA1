@@ -29,7 +29,7 @@ while ($true) {
         $layouts=Join-Path $local 'PatrickLayouts16'
         Assert-PlainPath $layouts
         $count=if (Test-Path -LiteralPath $layouts -PathType Container) { @(Get-PlainFiles $layouts).Count } else { 0 }
-        Write-Host "  Local layout cache files    $count"
+        Write-Host "  Local asset files (including indexed shaders)    $count"
     }
     Write-Host '  1   Prepare shaders and generate compatible mesh layouts'
     Write-Host '  2   Diagnostic drive    GPU timing + AMD sensors'
@@ -39,8 +39,8 @@ while ($true) {
     Write-Host '  5   Delete Test 16 shader and layout caches'
     Write-Host '  6   Recover an interrupted run'
     Write-Host '  7   Exit'
-    Write-Host '  8   Optional Clean drive with generated layouts disabled'
-    Write-Host '  9   Delete only active Test 16 generated layouts'
+    Write-Host '  8   Optional Clean drive with generated assets disabled'
+    Write-Host '  9   Delete only active Test 16 generated assets'
     $action=(Read-Host '  Choose 1-9').Trim()
     try {
         if ($action -eq '7') { return }

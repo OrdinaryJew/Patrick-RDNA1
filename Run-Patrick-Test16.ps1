@@ -159,6 +159,17 @@ if ($Trial) {
         $assets=Join-Path $cacheRoot 'PatrickLayouts16'
         Assert-PlainPath $assets
         $values.PATRICK_ASSET_CACHE=$null
+        $values.PATRICK_ASSET_REPORT=$null
+        $values.PATRICK_PAIRS16=$null
+        $pairFile=Join-Path $cacheRoot 'patrick-pairs16.csv'
+        Assert-PlainPath $pairFile
+        if (Test-Path -LiteralPath $pairFile -PathType Leaf) { $values.PATRICK_PAIRS16=$pairFile }
+        if ($PrepareShaders) {
+            $values.PATRICK_ASSET_REPORT=Join-Path $cacheRoot 'patrick-assets16.csv'
+        } elseif ($ProfileGpu) {
+            $values.PATRICK_ASSET_REPORT=Join-Path $RuntimeRoot 'logs\native.assets.csv'
+        }
+        if ($values.PATRICK_ASSET_REPORT) { Assert-PlainPath $values.PATRICK_ASSET_REPORT }
         if ($PrepareShaders -or $env:PATRICK_ASSET16_DISABLE -ne '1') {
             if ($PrepareShaders) {
                 $drive=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($assets))

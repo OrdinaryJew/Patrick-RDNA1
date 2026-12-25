@@ -6,8 +6,14 @@ $meta=Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
 $status="$Output\status.txt"
 $last=Import-Csv "$Output\probe-totals.csv" | Select-Object -Last 1
 $seen=$made=$reused=$null
+$standard=$pairs=$matched=$meshes=$pixels=$indexed=$limited=$written=$failed=$null
 if (Test-Path "$Output\patrick-preload.txt") {
     foreach ($s in (Get-Content "$Output\patrick-preload.txt")) {
+        if ($s -match '^Patrick assets16 pairs=(\d+) matched=(\d+) meshes=(\d+) pixels=(\d+) indexed_ready=(\d+) input_limit=(\d+) bytes_written=(\d+) report_failed=(true|false)') {
+            $pairs=$Matches[1]; $matched=$Matches[2]; $meshes=$Matches[3]; $pixels=$Matches[4]
+            $indexed=$Matches[5]; $limited=$Matches[6]; $written=$Matches[7]; $failed=$Matches[8]
+        }
+        if ($s -match '^Patrick assets16 pairs=.+ standard_ready=(\d+)') { $standard=$Matches[1] }
         if ($s -match '^Patrick assets16 candidates=(\d+) created=(\d+) reused=(\d+)') {
             $seen=$Matches[1]; $made=$Matches[2]; $reused=$Matches[3]
         }
@@ -19,13 +25,43 @@ function Get-PatrickPercent16($Amount,$Base) {
     }
 }
 $shrink=Get-PatrickPercent16 $last.asset16_packed_bytes_total $last.asset16_original_bytes_total
+$compact=$stores=$null
+$selection=foreach ($source in 'patrick-assets16.csv','native.assets.csv') {
+    $path=Join-Path $Output $source
+    if (!(Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+    $audit=@(Import-Csv -LiteralPath $path)
+    if ($source -eq 'patrick-assets16.csv' -and $audit.Count -and $failed -eq 'false') {
+        $ready=@($audit | Where-Object { $_.status -in 'created','reused' })
+        $compact=@($ready | Where-Object kind -eq 'compact').Count
+        $stores=@($ready | Where-Object kind -eq 'stores').Count
+        if ($ready.Count -ne ([int]$made+[int]$reused)) { Add-Content $status 'Incomplete layout decision audit.' }
+    }
+    foreach ($g in ($audit | Group-Object kind,status,unpack,standard)) {
+        $first=$g.Group[0]
+        [pscustomobject]@{
+            Source=$source; Kind=$first.kind; Status=$first.status; Indexed=$first.unpack; Standard=$first.standard
+            Rows=$g.Count; DistinctPairs=@($g.Group | ForEach-Object { "$($_.mesh),$($_.pixel)" } | Sort-Object -Unique).Count
+        }
+    }
+}
+if ($selection) { $selection | Export-Csv "$Output\test16-decisions.csv" -NoTypeInformation }
+if ($failed -eq 'true') { Add-Content $status 'Preload audit incomplete. Check the preload counters.' }
+if ([long]$limited) { Add-Content $status 'Preload input retention limit reached. Some pairs could not be scheduled.' }
 $session=[pscustomobject]@{
     Build=$meta.Native; Mode=$meta.CaptureMode; LayoutsEnabled=$meta.LayoutsEnabled
     LayoutsRequested=$meta.LayoutsRequested; LayoutsAvailable=$meta.LayoutsAvailable
     CacheFiles=$meta.LayoutFiles; CacheBytes=$meta.LayoutBytes
+    KnownPairs=$pairs; MatchedPairs=$matched; MeshShaders=$meshes; PixelShaders=$pixels
+    CompactVariants=$compact; PrunedVariants=$stores; IndexedVariants=$indexed; StandardVariants=$standard
+    PreloadInputLimits=$limited; AssetBytesWritten=$written; PreloadReportFailed=$failed
     CandidateVariants=$seen; Generated=$made; Reused=$reused
     Requests=$last.asset16_requests_total; LayoutMatches=$last.asset16_hits_total
     Misses=$last.asset16_misses_total; LookupCpuUs=$last.asset16_lookup_us_total
+    PipelineCandidates=$last.asset16_color_candidates_total; UnknownPairRequests=$last.asset16_unknown_pairs_total
+    StandardHits=$last.asset16_standard_hits_total; StandardMisses=$last.asset16_standard_misses_total
+    StandardLookupAndValidationUs=$last.asset16_standard_us_total; StandardReady=$last.asset16_standard_ready_total
+    IndexedHits=$last.asset16_index_hits_total; IndexedReady=$last.asset16_index_ready_total
+    CompactPipelines=$last.asset16_compact_pipelines_total; StorePipelines=$last.asset16_store_pipelines_total
     AcceptedPipelines=$last.asset16_accepted_total
     LayoutReductionPct=$(if ($null -ne $shrink) { [math]::Round(100-$shrink,3) })
     GroupedPrepReady=$last.mesh16_pipeline_ready_total; GroupedPrepFailed=$last.mesh16_pipeline_failed_total
@@ -36,7 +72,9 @@ if ($meta.LayoutsRequested -eq 'True' -and $meta.LayoutsAvailable -eq 'False') {
     Add-Content $status 'Layout cache absent. Running with the original shaders. Option 1 rebuilds the layouts.'
 }
 if ($meta.LayoutsEnabled -eq 'True' -and [long]$session.AcceptedPipelines -eq 0) {
-    Add-Content $status 'No generated color layout accepted. Keep the original shader fallback. Skip the layouts-off comparison.'
+    if ([long]$session.IndexedReady -or [long]$session.StandardReady) {
+        Add-Content $status 'Only prebuilt unpack shaders were used. Option 8 can compare startup. No smaller mesh records were accepted.'
+    } else { Add-Content $status 'No generated assets accepted. Skip the assets-off comparison.' }
 }
 if ([long]$session.GroupedPrepFailed) { Add-Content $status 'Grouped mesh preparation unavailable. Check native PSO creation.' }
 if ([long]$session.LightingFallback) { Add-Content $status 'Shared probe resolve unavailable. Confirm previous lighting path.' }
@@ -47,7 +85,9 @@ $segments=foreach ($folder in Get-ChildItem -LiteralPath $Output -Directory -Fil
     $valid=@($all | Where-Object { $_.Complete -eq 'True' -and [long]$_.native_present_ok_delta -gt 0 })
     if (!$valid.Count) { continue }
     $sums=@{}
-    foreach ($field in 'mesh16_prep_records','mesh16_prep_dispatches','mesh16_prep_saved','mesh16_batches',
+    foreach ($field in 'asset16_compact_direct','asset16_compact_indirect','asset16_direct_groups',
+        'asset16_direct_saved_bytes','asset16_store_direct','asset16_store_indirect',
+        'mesh16_prep_records','mesh16_prep_dispatches','mesh16_prep_saved','mesh16_batches',
         'mesh16_fallback_batches','mesh16_fences_saved','mesh_pair128_indirect_draws','mem16_early_fallback',
         'mem16_growth_bytes','hybrid_growth_denied','hybrid_placed','hybrid_bytes','missing_mesh_pso') {
         $key=$field+'_delta'
@@ -62,6 +102,9 @@ $segments=foreach ($folder in Get-ChildItem -LiteralPath $Output -Directory -Fil
     [pscustomobject]@{
         Segment=$folder.Name; Mode=$meta.CaptureMode; LayoutsEnabled=$meta.LayoutsEnabled
         Windows=$valid.Count; AvailableWindows=$all.Count; MeshMisses=$sums.missing_mesh_pso
+        CompactDirectRequests=$sums.asset16_compact_direct; CompactIndirectRequests=$sums.asset16_compact_indirect
+        DirectGroupsRequested=$sums.asset16_direct_groups; EstimatedDirectBytesAvoided=$sums.asset16_direct_saved_bytes
+        PrunedDirectRequests=$sums.asset16_store_direct; PrunedIndirectRequests=$sums.asset16_store_indirect
         Batches=$sums.mesh16_batches; FallbackBatches=$sums.mesh16_fallback_batches
         Records=$sums.mesh16_prep_records; Dispatches=$sums.mesh16_prep_dispatches
         DispatchesSaved=$sums.mesh16_prep_saved; CounterAgreement=$consistent

@@ -36,6 +36,9 @@ public static class OfflineFixture {
         if(version=="patrick-1.0.2-test16") {
             string assets=Environment.GetEnvironmentVariable("PATRICK_ASSET_CACHE");
             if (!Directory.Exists(assets) || Path.GetFileName(assets)!="PatrickLayouts16") return 16;
+            string parent=Path.GetDirectoryName(assets);
+            if (Environment.GetEnvironmentVariable("PATRICK_ASSET_REPORT")!=Path.Combine(parent,"patrick-assets16.csv") ||
+                Environment.GetEnvironmentVariable("PATRICK_PAIRS16")!=Path.Combine(parent,"patrick-pairs16.csv")) return 17;
             Console.WriteLine("Patrick assets16 candidates=2 created=1 reused=0");
         }
         if (t14 && !profiles.Contains("915ed81ea580a276=balancedsinkremat")) return 15;
@@ -72,6 +75,7 @@ public static class OfflineFixture {
 param($Console,$ShadowMode,$GameExe,$StreamBudget,$CardBudget,$DisplayMode)
 "$env:LARP_UPSCALER|$env:LARP_RENDER_SCALE|$env:LARP_UPSCALER_SCALE" | Set-Content "$PSScriptRoot\display.txt"
 "policy=$env:LARP_SHADER_PROFILES" | Set-Content "$PSScriptRoot\policy.txt"
+"$env:PATRICK_ASSET_REPORT" | Set-Content "$PSScriptRoot\audit-setting.txt"
 "Cache=$env:PATRICK_ASSET_CACHE" | Set-Content "$PSScriptRoot\layout-setting.txt"
 @($env:PATRICK_TRIAL,$env:LARP_RESOLUTION,$env:LARP_CARD_TIMES,$env:LARP_INDIRECT_ADAPTIVE_SPLIT,
 $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScriptRoot\probe.txt"
@@ -79,10 +83,12 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
     foreach ($name in $profiles) {
         $cache = New-TestCache "0123456789ab-$name" -Generation $Generation
         $args4 = @{RuntimeRoot=$runtime; GameExe="$game\game.exe"; ReleaseUserDataRoot="$root\UserData"; Trial=$name; TestCache=$cache; ProfileGpu=$true}
+        if ($Generation -eq 16) { '0011223344556677,8899aabbccddeeff' | Set-Content "$cache\patrick-pairs16.csv" -Encoding ASCII }
         & "$repo\Run-Patrick-Test16.ps1" @args4 -PrepareShaders
         if (!(Test-Path "$cache\patrick-preload.txt")) { throw 'Missing preload record' }
         & "$repo\Run-Patrick-Test16.ps1" @args4
         if ($Generation -eq 16) {
+            if ((Get-Content "$runtime\audit-setting.txt") -ne "$runtime\logs\native.assets.csv") { throw 'No diagnostic audit path' }
             if ((Get-Content "$runtime\layout-setting.txt") -ne "Cache=$cache\PatrickLayouts16") { throw 'Launch did not receive the preload layout cache' }
             if (!(Select-String -Path "$cache\patrick-preload.txt" -Pattern '^Patrick assets16 candidates=2 created=1 reused=0')) {
                 throw 'Missing layout generation metrics'

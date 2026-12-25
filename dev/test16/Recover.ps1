@@ -87,8 +87,8 @@ try {
         $sources = @{
             $session = 'continuous.csv','markers.csv','events.csv','opening-anchor.csv','capture-status.txt','presentmon-stderr.txt',
                 'process-memory.csv','hardware.csv','hardware-status.txt','amd-adlx.csv','amd-status.txt'
-            $runtime = 'active-profile.txt','BUILD-ID.txt','test16-runtime-build.txt','patrick-preload.txt'
-            $logs = 'native.csv','native.cpu.csv','native.phases.csv','native.bindings.csv','shader-misses.csv','patrick-previous.txt'
+            $runtime = 'active-profile.txt','BUILD-ID.txt','test16-runtime-build.txt','patrick-preload.txt','patrick-assets16.csv'
+            $logs = 'native.csv','native.cpu.csv','native.phases.csv','native.assets.csv','native.bindings.csv','shader-misses.csv','patrick-previous.txt'
         }
         if ($mode -eq 'AMD Profile') { $sources[$session] += 'Patrick.rgp' }
         Assert-PlainPath $logs

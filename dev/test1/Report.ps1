@@ -16,9 +16,10 @@ try {
         if (Test-Path -LiteralPath $file) { Copy-Item -LiteralPath $file -Destination $Output }
     }
     if (Test-Path "$runtime\patrick-preload.txt") { Copy-Item "$runtime\patrick-preload.txt" -Destination $Output }
+    if (Test-Path "$runtime\patrick-assets16.csv") { Copy-Item "$runtime\patrick-assets16.csv" -Destination $Output }
     if (Test-Path "$runtime\logs") {
         Get-ChildItem -LiteralPath "$runtime\logs" -File | Where-Object {
-            $_.Name -match '^(shader-misses\.csv|native(\.cpu|\.bindings|\.phases)?\.csv|larp-.*\.log|patrick-.*\.txt)$'
+            $_.Name -match '^(shader-misses\.csv|native(\.cpu|\.bindings|\.phases|\.assets)?\.csv|larp-.*\.log|patrick-.*\.txt)$'
         } | Copy-Item -Destination $Output
     }
     if ((Get-Content "$Output\active-profile.txt") -match '^Generation=1[123456]$' -and (Test-Path "$Output\native.csv")) {
@@ -131,9 +132,9 @@ try {
     if ($flags -match '^Generation=1[3456]$' -and (Test-Path "$Output\test$gen-summary.csv")) {
         if ($gen -eq 16 -and (Test-Path "$Output\test16-assets.csv")) {
             $assets=Import-Csv "$Output\test16-assets.csv" | Select-Object -First 1
-            Write-Host "Layout cache files $($assets.CacheFiles)    Matched $($assets.LayoutMatches)    Accepted pipelines $($assets.AcceptedPipelines)"
+            Write-Host "Compact pipelines $($assets.CompactPipelines)    Pruned writes $($assets.StorePipelines)    Standard shaders $($assets.StandardReady)    Indexed shaders $($assets.IndexedReady)"
             if ($assets.Mode -eq 'Clean' -and $assets.LayoutsEnabled -eq 'True' -and [long]$assets.AcceptedPipelines -gt 0) {
-                Write-Host 'Optional comparison available. Use 8 for the same drive with generated layouts disabled.'
+                Write-Host 'Optional comparison available. Use 8 for the same drive with generated assets disabled.'
             }
         }
         foreach ($row in (Import-Csv "$Output\test$gen-summary.csv")) {

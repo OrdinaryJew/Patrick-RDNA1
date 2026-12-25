@@ -42,7 +42,7 @@ $deltas = $prep + @('mip_send_us','texture_drain_us','texture_flip_us','mip_burs
     'mesh_pending','mesh_terminal','mesh_missed_color','mesh_missed_depth','mesh_missed_groups','indirect_records_clipped',
     'hybrid_placed','hybrid_bytes','hybrid_growth_denied','hybrid_heap_failed','hybrid_placement_failed','hybrid_hold_failed','hybrid_budget_denied','hybrid_pressure_denied','hybrid_ram_denied','peer_new_count','peer_reuse_bytes','peer_pool_trim_bytes','ram_shader_read_us')
 # Keep diagnostic-only lighting counters absent during Clean captures.
-$extra16 = @(& "$PSScriptRoot\Counters.ps1" | Where-Object { $profiled -or $_ -notlike 'flags_*' })
+$extra16 = @(& "$PSScriptRoot\Counters.ps1" | Where-Object { $profiled -or ($_ -notlike 'flags_*' -and $_ -notlike 'geo16_*') })
 $deltas += $extra16
 $columns = @('utc_ms','window','native_present_ok_total') + $timings + @($deltas | ForEach-Object { $_ + '_total' })
 $native = @(if (Test-Path -LiteralPath "$Output\native.csv") {

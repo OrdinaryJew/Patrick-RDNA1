@@ -115,6 +115,10 @@ try {
         $generationRoot=$cache
         $cache=if ($Preload) { New-PatrickGeneration $generationRoot } else { Get-PatrickGeneration $generationRoot }
         if (!$cache) { throw "Prepare shaders for $Trial first using the shader preparation menu." }
+        if ($generation -eq 16) {
+            . "$repo\dev\test16\Assets.ps1"
+            if ($Preload) { Copy-PatrickPairs16 $generationRoot $cache }
+        }
     }
     $launch = @{
         RuntimeRoot=$runtime; GameExe=$GameExe; ReleaseUserDataRoot=$data; Trial=$Trial
@@ -131,6 +135,7 @@ try {
         }
         & "$repo\Run-Patrick-Test16.ps1" @launch -PrepareShaders
         if ($generation -ge 8) { Set-PatrickGeneration $generationRoot $cache }
+        if ($generation -eq 16) { Show-PatrickAssets16 $cache }
         Write-Host 'Preload finished. Review any warnings before playing.'
         return
     }
@@ -150,6 +155,11 @@ try {
         Assert-PlainPath $pre
         if (Test-Path -LiteralPath $pre) { Copy-Item -LiteralPath $pre -Destination $runtime }
         else { Write-Warning 'No full preload record found for this profile.' }
+        if ($generation -eq 16) {
+            $audit=Join-Path $cache 'patrick-assets16.csv'
+            Assert-PlainPath $audit
+            if (Test-Path -LiteralPath $audit -PathType Leaf) { Copy-Item -LiteralPath $audit -Destination $runtime }
+        }
     }
     if ($generation -ge 5) {
         $prior = Join-Path $cache 'patrick-startup.txt'
@@ -251,6 +261,10 @@ try {
             if ($generation -ge 4) {
                 try { & "$repo\dev\test4\History.ps1" -Runtime $runtime -Cache $cache }
                 catch { Write-Warning "Shader history unavailable. $_" }
+            }
+            if ($generation -eq 16 -and $ProfileGpu) {
+                try { Save-PatrickPairs16 $generationRoot "$runtime\logs\native.assets.csv" }
+                catch { Write-Warning "New pair history unavailable. $_" }
             }
             & "$PSScriptRoot\Report.ps1" -Run $run -Output $output
             if (!$StartupCheck -and $generation -ge 5 -and (Test-Path "$output\shader-summary.csv")) {
