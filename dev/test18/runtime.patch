@@ -1,0 +1,3658 @@
+diff --git a/crates/larp-gpu/src/benchmark.rs b/crates/larp-gpu/src/benchmark.rs
+index 6989724..1bf02a4 100644
+--- a/crates/larp-gpu/src/benchmark.rs
++++ b/crates/larp-gpu/src/benchmark.rs
+@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+ use std::time::{Duration, Instant};
+ 
+ // Cumulative, cross-thread diagnostics. No GPU readback or locks on draw paths.
+-static PROBES: [AtomicU64; 434] = [const { AtomicU64::new(0) }; 434];
++static PROBES: [AtomicU64; 450] = [const { AtomicU64::new(0) }; 450];
+ 
+ pub(crate) fn probe(slot: usize, count: u64) {
+     if capture_requested() {
+@@ -15,7 +15,7 @@ pub(crate) fn probe(slot: usize, count: u64) {
+ 
+ fn enabled(mode: &str, name: &str) -> bool {
+     if mode == "PatrickUnified" {
+-        return name == mode || name == "Test17" || name == "Test16" || name == "Test15" || name == "Test14" || name == "Test13" || name == "Test12" || name == "Test11" || name == "Test10" || enabled("PatrickFlow",name);
++        return name == mode || name == "Test18" || name == "Test17" || name == "Test16" || name == "Test15" || name == "Test14" || name == "Test13" || name == "Test12" || name == "Test11" || name == "Test10" || enabled("PatrickFlow",name);
+     }
+     if matches!(mode, "PatrickFlow" | "PatrickTile" | "PatrickBoost") {
+         return name == mode || name == "Test9" || enabled("PatrickCore", name);
+@@ -325,7 +325,7 @@ fn capture() -> Option<&'static Mutex<Capture>> {
+                 return None;
+             }
+         });
+-        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,direct_draw_bypass_total,direct_indices_total,paired_direct_total,paired_indirect_total,mesh_faces128_total,mesh_faces256_total,mesh_otherfaces_total,mesh_short_vertex_total,mesh_long_vertex_total,compact_direct_total,compact_indirect_total,priority_hint_total,priority_ready_total,priority_cold_total,queue_depth_samples_total,queue_depth_sum_total,queue_over64_total,dispatch_tiny_total,dispatch_medium_total,dispatch_large_total,dispatch_volume39_total,dispatch_volume8b_total,reserve_saturated_total,reserve_negative_total,reserve_safe_total,reserve_growth_total,reserve_return_total,indirect_compute_calls_total,indirect_compute_records_cap_total,indirect_compute_counted_total,indirect_compute_parts_total,indirect_8bbc_total,indirect_8bbc_parts_total,indirect_2dc3_total,indirect_2dc3_parts_total,indirect_df11_total,indirect_39f0_total,indirect_split_calls_total,indirect_split_full_total,indirect_post_clamp_total,tile128_direct_total,tile128_indirect_total,priority_enqueued_total,priority_promoted_total,priority_first_ready_total,priority_first_cold_total,small_dispatches_total,empty_dispatches_total,large_dispatches_total,gather_layout_checks_total,gather_layout_matches_total,gather_layout_padded_total,reserve_held_total,reserve_released_mb_total,shape_cache_hits_total,shape_cache_misses_total,mesh_aux_reuse_total,mesh_direct_candidates_total,mesh_indirect_candidates_total,mesh_direct_output_bytes_total,arena_batches_total,arena_output_total,arena_index_total,arena_transitions_saved_total,heap_candidates_total,heap_written_total,arg_arenas_total,arg_transitions_saved_total,narrow_direct_total,narrow_indirect_total,narrow_direct_bytes_saved_total,wide_ordered_total,pass39_groups_total,pass8b_groups_total,pass2d_groups_total,passdf_groups_total,other_compute_groups_total,broad_dispatches_total,mesh_pair128_direct_draws_total,mesh_pair128_indirect_draws_total,mesh_pair128_narrow_draws_total,mesh_pair128_fallback_draws_total,gather_output_missing_total,gather_flags_missing_total,gather_flags_mismatch_total,gather_mask_missing_total,gather_list_missing_total,gather_grid_mismatch_total,gather_extent_mismatch_total,single_dispatch_clamps_total,multi_dispatch_clamps_total,pass19_groups_total,pass91_groups_total,pass19_indirect_calls_total,pass91_indirect_calls_total,render_tile_ready_total,render_tile_fallback_total,prep_lists_us_total,prep_copy_us_total,prep_upload_us_total,prep_objects_us_total,prep_card_us_total,prep_close_us_total,prep_settle_us_total,prep_submissions_total,prep_list_count_total,flags_undeclared_total,flags_unbound_total,flags_view_rejected_total,mip_send_us_total,texture_drain_us_total,texture_flip_us_total,mip_burst_us_total,mip_ops_total,compute_words_saved_total,raster_words_saved_total,mesh_direct_keys_total,mesh_prior_frame_keys_total,mesh_same_frame_keys_total,mesh_key_conflicts_total,mesh_direct_key_bytes_total,mesh_prior_key_bytes_total,mesh_indirect_unresolved_total,mip_targets_total,mip_uploads_total,mip_gpu_uploads_total,mip_copy_regions_total,mip_footprint_bytes_total,mip_gpu_footprint_bytes_total,mip_waves_total,mip_barriers_total,compute_thread_dispatches_total,compute_requested_threads_total,compute_padded_threads_total,compute_unknown_shape_total,compute_clamped_total,pso_shared_hits_total,pso_shared_inserts_total,pso_trimmed_total,ram_shader_hits_total,ram_shader_misses_total,ram_shader_admit_bytes_total,ram_shader_release_bytes_total,ram_shader_hit_bytes_total,ram_pressure_samples_total,ram_budget_samples_total,ram_budget_mib_total,ram_shader_live_bytes_total,ram_shader_read_us_total,ram_shader_hit_us_total,mip_repeat_targets_total,mesh_arg_prior_total,mesh_arg_same_total,mesh_arg_conflicts_total,copy_queue_bytes_total,copy_queue_regions_total,copy_queue_lists_total,copy_tile_dependencies_total,readback_declared_bytes_total,helper_texture_barriers_total,helper_buffer_barriers_total,mesh_survey_ns_total,hybrid_samples_total,hybrid_tight_total,hybrid_enabled_total,hybrid_free_mib_total,hybrid_commit_mib_total,hybrid_ws_mib_total,hybrid_live_bytes_total,hybrid_reserved_bytes_total,hybrid_small_heaps_total,hybrid_growth_denied_total,hybrid_heap_failed_total,hybrid_placement_failed_total,hybrid_hold_failed_total,hybrid_bad_class_total,hybrid_budget_denied_total,hybrid_pressure_denied_total,hybrid_ram_denied_total,hybrid_placed_total,hybrid_bytes_total,hybrid_large_bytes_total,hybrid_large_candidates_total,hybrid_large_candidate_bytes_total,peer_reuse_count_total,peer_new_count_total,peer_reuse_bytes_total,peer_pool_trim_bytes_total,peer_hybrid_ticks_total,flags_placed_buffer_total,flags_placed_texture_total,flags_srv_buffer_total,flags_srv_mip_total,flags_srv_array_total,flags_srv_other_total,flags_wrong_type_total,flags_copy_absent_total,flags_extent_invalid_total,mesh16_batches_total,mesh16_prep_records_total,mesh16_prep_dispatches_total,mesh16_prep_saved_total,mesh16_fences_saved_total,mesh16_fallback_batches_total,mesh16_pipeline_ready_total,mesh16_pipeline_failed_total,flags_nonzero_mip_total,flags_empty_mips_total,flags_nonzero_plane_total,flags_lod_clamp_total,flags_valid_stencil_total,flags_valid_mip_total,resolve_shared_ready_total,resolve_shared_fallback_total,asset16_requests_total,asset16_hits_total,asset16_misses_total,asset16_lookup_us_total,asset16_accepted_total,asset16_original_bytes_total,asset16_packed_bytes_total,mem16_page_requests_total,mem16_micro_requests_total,mem16_growth_bytes_total,mem16_early_fallback_total,geo16_direct_total,geo16_direct_bytes_total,geo16_indirect_total,geo16_no_srv_total,geo16_table_total,geo16_direct_samples_total,geo16_indirect_samples_total,geo16_sample_bytes_total,geo16_same_total,geo16_next_total,geo16_short_total,geo16_long_total,geo16_prior_changed_total,geo16_prior_bytes_total,geo16_indirect_prior_total,geo16_conflicts_total,geo16_unknown_version_total,geo16_cpu_ns_total,geo16_bound_views_total,geo16_range_bytes_total,geo16_unresolved_total,geo16_pending_total,geo16_deferred_total,geo16_in_flight_total,geo16_write_samples_total,asset16_index_hits_total,asset16_index_ready_total,asset16_store_pipelines_total,asset16_compact_direct_total,asset16_compact_indirect_total,asset16_direct_groups_total,asset16_direct_saved_bytes_total,asset16_store_direct_total,asset16_store_indirect_total,asset16_color_candidates_total,asset16_unknown_pairs_total,asset16_compact_pipelines_total,asset16_standard_hits_total,asset16_standard_misses_total,asset16_standard_us_total,asset16_standard_ready_total,topo17_draws_total,topo17_groups_total,topo17_empty_built_total,topo17_empty_hit_total,topo17_live_built_total,topo17_live_hit_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
++        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,direct_draw_bypass_total,direct_indices_total,paired_direct_total,paired_indirect_total,mesh_faces128_total,mesh_faces256_total,mesh_otherfaces_total,mesh_short_vertex_total,mesh_long_vertex_total,compact_direct_total,compact_indirect_total,priority_hint_total,priority_ready_total,priority_cold_total,queue_depth_samples_total,queue_depth_sum_total,queue_over64_total,dispatch_tiny_total,dispatch_medium_total,dispatch_large_total,dispatch_volume39_total,dispatch_volume8b_total,reserve_saturated_total,reserve_negative_total,reserve_safe_total,reserve_growth_total,reserve_return_total,indirect_compute_calls_total,indirect_compute_records_cap_total,indirect_compute_counted_total,indirect_compute_parts_total,indirect_8bbc_total,indirect_8bbc_parts_total,indirect_2dc3_total,indirect_2dc3_parts_total,indirect_df11_total,indirect_39f0_total,indirect_split_calls_total,indirect_split_full_total,indirect_post_clamp_total,tile128_direct_total,tile128_indirect_total,priority_enqueued_total,priority_promoted_total,priority_first_ready_total,priority_first_cold_total,small_dispatches_total,empty_dispatches_total,large_dispatches_total,gather_layout_checks_total,gather_layout_matches_total,gather_layout_padded_total,reserve_held_total,reserve_released_mb_total,shape_cache_hits_total,shape_cache_misses_total,mesh_aux_reuse_total,mesh_direct_candidates_total,mesh_indirect_candidates_total,mesh_direct_output_bytes_total,arena_batches_total,arena_output_total,arena_index_total,arena_transitions_saved_total,heap_candidates_total,heap_written_total,arg_arenas_total,arg_transitions_saved_total,narrow_direct_total,narrow_indirect_total,narrow_direct_bytes_saved_total,wide_ordered_total,pass39_groups_total,pass8b_groups_total,pass2d_groups_total,passdf_groups_total,other_compute_groups_total,broad_dispatches_total,mesh_pair128_direct_draws_total,mesh_pair128_indirect_draws_total,mesh_pair128_narrow_draws_total,mesh_pair128_fallback_draws_total,gather_output_missing_total,gather_flags_missing_total,gather_flags_mismatch_total,gather_mask_missing_total,gather_list_missing_total,gather_grid_mismatch_total,gather_extent_mismatch_total,single_dispatch_clamps_total,multi_dispatch_clamps_total,pass19_groups_total,pass91_groups_total,pass19_indirect_calls_total,pass91_indirect_calls_total,render_tile_ready_total,render_tile_fallback_total,prep_lists_us_total,prep_copy_us_total,prep_upload_us_total,prep_objects_us_total,prep_card_us_total,prep_close_us_total,prep_settle_us_total,prep_submissions_total,prep_list_count_total,flags_undeclared_total,flags_unbound_total,flags_view_rejected_total,mip_send_us_total,texture_drain_us_total,texture_flip_us_total,mip_burst_us_total,mip_ops_total,compute_words_saved_total,raster_words_saved_total,mesh_direct_keys_total,mesh_prior_frame_keys_total,mesh_same_frame_keys_total,mesh_key_conflicts_total,mesh_direct_key_bytes_total,mesh_prior_key_bytes_total,mesh_indirect_unresolved_total,mip_targets_total,mip_uploads_total,mip_gpu_uploads_total,mip_copy_regions_total,mip_footprint_bytes_total,mip_gpu_footprint_bytes_total,mip_waves_total,mip_barriers_total,compute_thread_dispatches_total,compute_requested_threads_total,compute_padded_threads_total,compute_unknown_shape_total,compute_clamped_total,pso_shared_hits_total,pso_shared_inserts_total,pso_trimmed_total,ram_shader_hits_total,ram_shader_misses_total,ram_shader_admit_bytes_total,ram_shader_release_bytes_total,ram_shader_hit_bytes_total,ram_pressure_samples_total,ram_budget_samples_total,ram_budget_mib_total,ram_shader_live_bytes_total,ram_shader_read_us_total,ram_shader_hit_us_total,mip_repeat_targets_total,mesh_arg_prior_total,mesh_arg_same_total,mesh_arg_conflicts_total,copy_queue_bytes_total,copy_queue_regions_total,copy_queue_lists_total,copy_tile_dependencies_total,readback_declared_bytes_total,helper_texture_barriers_total,helper_buffer_barriers_total,mesh_survey_ns_total,hybrid_samples_total,hybrid_tight_total,hybrid_enabled_total,hybrid_free_mib_total,hybrid_commit_mib_total,hybrid_ws_mib_total,hybrid_live_bytes_total,hybrid_reserved_bytes_total,hybrid_small_heaps_total,hybrid_growth_denied_total,hybrid_heap_failed_total,hybrid_placement_failed_total,hybrid_hold_failed_total,hybrid_bad_class_total,hybrid_budget_denied_total,hybrid_pressure_denied_total,hybrid_ram_denied_total,hybrid_placed_total,hybrid_bytes_total,hybrid_large_bytes_total,hybrid_large_candidates_total,hybrid_large_candidate_bytes_total,peer_reuse_count_total,peer_new_count_total,peer_reuse_bytes_total,peer_pool_trim_bytes_total,peer_hybrid_ticks_total,flags_placed_buffer_total,flags_placed_texture_total,flags_srv_buffer_total,flags_srv_mip_total,flags_srv_array_total,flags_srv_other_total,flags_wrong_type_total,flags_copy_absent_total,flags_extent_invalid_total,mesh16_batches_total,mesh16_prep_records_total,mesh16_prep_dispatches_total,mesh16_prep_saved_total,mesh16_fences_saved_total,mesh16_fallback_batches_total,mesh16_pipeline_ready_total,mesh16_pipeline_failed_total,flags_nonzero_mip_total,flags_empty_mips_total,flags_nonzero_plane_total,flags_lod_clamp_total,flags_valid_stencil_total,flags_valid_mip_total,resolve_shared_ready_total,resolve_shared_fallback_total,asset16_requests_total,asset16_hits_total,asset16_misses_total,asset16_lookup_us_total,asset16_accepted_total,asset16_original_bytes_total,asset16_packed_bytes_total,mem16_page_requests_total,mem16_micro_requests_total,mem16_growth_bytes_total,mem16_early_fallback_total,geo16_direct_total,geo16_direct_bytes_total,geo16_indirect_total,geo16_no_srv_total,geo16_table_total,geo16_direct_samples_total,geo16_indirect_samples_total,geo16_sample_bytes_total,geo16_same_total,geo16_next_total,geo16_short_total,geo16_long_total,geo16_prior_changed_total,geo16_prior_bytes_total,geo16_indirect_prior_total,geo16_conflicts_total,geo16_unknown_version_total,geo16_cpu_ns_total,geo16_bound_views_total,geo16_range_bytes_total,geo16_unresolved_total,geo16_pending_total,geo16_deferred_total,geo16_in_flight_total,geo16_write_samples_total,asset16_index_hits_total,asset16_index_ready_total,asset16_store_pipelines_total,asset16_compact_direct_total,asset16_compact_indirect_total,asset16_direct_groups_total,asset16_direct_saved_bytes_total,asset16_store_direct_total,asset16_store_indirect_total,asset16_color_candidates_total,asset16_unknown_pairs_total,asset16_compact_pipelines_total,asset16_standard_hits_total,asset16_standard_misses_total,asset16_standard_us_total,asset16_standard_ready_total,topo17_draws_total,topo17_groups_total,topo17_empty_built_total,topo17_empty_hit_total,topo17_live_built_total,topo17_live_hit_total,assets18_lists_total,assets18_tables_total,assets18_memory_total,assets18_structures_total,assets18_promoted_total,assets18_root_cbv_total,assets18_root_srv_total,assets18_stable_direct_total,assets18_stable_indirect_total,assets18_repeat_bytes_total,assets18_write_busy_total,assets18_range_unknown_total,assets18_table_only_total,assets18_quiet_sample_total,assets18_reader_reuse_total,assets18_reader_checks_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
+             tracing::warn!(?path, "benchmark CSV header could not be written");
+             return None;
+         }
+@@ -621,10 +621,10 @@ fn patrick_nine_keeps_the_core_visual_path() {
+ 
+ #[test]
+ fn patrick_ten_native_contract() {
+-    for f in ["Test17","Test16","Test15","Test14","Test13","Test12","Test11","Test10","Test9","Mesh7","PatrickRender","Combined","Atlas","Fusion"] {
++    for f in ["Test18","Test17","Test16","Test15","Test14","Test13","Test12","Test11","Test10","Test9","Mesh7","PatrickRender","Combined","Atlas","Fusion"] {
+         assert!(enabled("PatrickUnified",f));
+     }
+     assert!(!enabled("PatrickUnified","PatrickBoost"));
+     assert!(!enabled("PatrickFlow","Test10"));
+-    assert_eq!(PROBES.len(),434);
++    assert_eq!(PROBES.len(),450);
+ }
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 31a0512..140ac5d 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -10642,6 +10642,11 @@ impl State {
+             && crate::benchmark::experiment("Test16");
+         let mut source16 = crate::mesh_emu::GeometrySource16::default();
+         if sample {
++            source16.path18 = [
++                plan.lists, !plan.tables.is_empty(), plan.memory, plan.structures,
++                !stage.promoted_srvs.is_empty() || !stage.promoted_table_srvs.is_empty() || stage.promoted_bundle.is_some(),
++                !stage.root_cbvs.is_empty(), !stage.root_srvs.is_empty(),
++            ];
+             source16.table = plan.lists || !plan.tables.is_empty();
+             source16.unresolved = plan.memory || plan.structures || !stage.promoted_srvs.is_empty()
+                 || !stage.promoted_table_srvs.is_empty() || stage.promoted_bundle.is_some();
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 9e80c8a..dde7ca2 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -121,6 +121,7 @@ fn shadow15_distinguishes_reuse_and_collisions() {
+ // immutability. This survey never controls draws or retains a live resource.
+ #[derive(Default, Clone, Copy)]
+ pub(crate) struct GeometrySource16 {
++    pub(crate) path18: [bool;7],
+     key: u64,
+     bytes: u64,
+     views: u16,
+@@ -203,12 +204,30 @@ impl Visit16 {
+     }
+ }
+ 
++// A recurring root binding cannot prove a static mesh. Count partial
++// evidence and remaining dependencies independently, without exporting
++// addresses or authorizing reuse of any vertices.
++fn recurring18(prior: Visit16, epoch: u64, source: u64, binding: u64) -> bool {
++    prior.epoch.is_some_and(|e| e < epoch) && prior.source == source && prior.binding == binding
++}
++
++#[test]
++fn recurring18_excludes_same_frame_and_changed_inputs() {
++    let prior = Visit16 { epoch: Some(1), source: 7, binding: 9 };
++    assert!(recurring18(prior,2,7,9));
++    assert!(!recurring18(prior,1,7,9));
++    assert!(!recurring18(prior,2,8,9));
++    assert!(!recurring18(prior,2,7,10));
++    assert!(!recurring18(Visit16::default(),2,0,0));
++}
++
+ fn survey16(items: &[PendingMeshDraw]) {
+     use std::hash::{Hash, Hasher};
+     if !crate::benchmark::experiment("Test16") { return; }
+     let started = std::time::Instant::now();
+     let now = crate::benchmark::epoch15();
+     let mut t = [0u64;25];
++    let mut path = [0u64;14];
+     SOURCE16.with_borrow_mut(|table| {
+         for d in items {
+             let a = d.cs_binding.source16;
+@@ -228,6 +247,12 @@ fn survey16(items: &[PendingMeshDraw]) {
+             t[22] += u64::from(a.deferred);
+             t[23] += u64::from(a.in_flight);
+             t[24] += u64::from(a.sampled);
++            for (count, present) in path.iter_mut().zip(a.path18) { *count += u64::from(present); }
++            let busy = a.pending != 0 || a.deferred != 0 || a.in_flight != 0;
++            path[10] += u64::from(busy);
++            path[11] += u64::from(a.unresolved);
++            path[12] += u64::from(a.table && a.views == 0);
++            path[13] += u64::from(a.sampled != 0 && !busy);
+             if a.views == 0 { continue; }
+             // Include partial sets only as location observations. Unknown
+             // dependencies are separately visible in the unresolved count.
+@@ -246,9 +271,17 @@ fn survey16(items: &[PendingMeshDraw]) {
+             if indirect { (d.args_base,d.args_off,d.cap).hash(&mut h); }
+             if table.is_empty() { table.resize(8192, Visit16::default()); }
+             let bin = (source as usize & 4095) + if indirect { 4096 } else { 0 };
+-            table[bin].observe(source,h.finish(),now,bytes,indirect,&mut t);
++            let binding = h.finish();
++            if recurring18(table[bin],now,source,binding) {
++                path[if indirect {8} else {7}] += 1;
++                path[9] = path[9].saturating_add(bytes);
++            }
++            table[bin].observe(source,binding,now,bytes,indirect,&mut t);
+         }
+     });
++    for (i,value) in path.into_iter().enumerate() {
++        if value != 0 { crate::benchmark::probe(434 + i, value); }
++    }
+     t[17] = started.elapsed().as_nanos() as u64;
+     for (i,value) in t.into_iter().enumerate() {
+         if value != 0 { crate::benchmark::probe(387 + i, value); }
+@@ -315,6 +348,11 @@ static STAT_INDEXED_UNPACK: AtomicU64 = AtomicU64::new(0);
+ static STAT_PREP_SKIPPED: AtomicU64 = AtomicU64::new(0);
+ static STAT_SCOPED_BARRIERS: AtomicU64 = AtomicU64::new(0);
+ static STAT_GLOBAL_BARRIERS: AtomicU64 = AtomicU64::new(0);
++// Report the actual number of mixed-source preparation dispatches and
++// records. The normal cumulative probe totals still cover all prep paths.
++static MULTI18_EXTRA_SAVED: AtomicU64 = AtomicU64::new(0);
++static MULTI18_CALLS: AtomicU64 = AtomicU64::new(0);
++static MULTI18_RECORDS: AtomicU64 = AtomicU64::new(0);
+ static STAT_PREP_ROOT_ELIDED: AtomicU64 = AtomicU64::new(0);
+ static STAT_EXTRA_ROOT_ELIDED: AtomicU64 = AtomicU64::new(0);
+ 
+@@ -343,6 +381,12 @@ pub(crate) fn report(frames: f64) {
+     if db + di + ib + ii + sk + fl == 0 {
+         return;
+     }
++    let calls = MULTI18_CALLS.swap(0, Ordering::Relaxed);
++    let records = MULTI18_RECORDS.swap(0, Ordering::Relaxed);
++    let extra_saved = MULTI18_EXTRA_SAVED.swap(0, Ordering::Relaxed);
++    if calls != 0 || records != 0 || extra_saved != 0 {
++        tracing::info!(calls, records, extra_saved, "Patrick Mesh 18 multistream prep");
++    }
+     let avg_batch = if fl > 0 { fi as f64 / fl as f64 } else { 0.0 };
+     tracing::info!(
+         "mesh_emu/frame: direct={:.0} (batch {:.0}, imm {:.0}), indirect={:.0} (batch {:.0}, imm {:.0}), flushes={:.0} (avg_batch={:.1}), shadow_skip={:.0}, direct_groups={:.0}, direct_Mverts={:.2}, fast_direct={:.0}, fast_indirect={:.0}, indexed_unpack={:.0}, prep_skipped={:.0}, scoped_barriers={:.0}, global_barriers={:.0}, prep_root_elided={:.0}, extra_root_elided={:.0}",
+@@ -2495,16 +2539,51 @@ void main(uint lane : SV_GroupIndex) {
+ }
+ "#;
+ 
++// Each of the four live source addresses is a separately bound root SRV.
++// No descriptor indexing, host argument reads or cross-resource offsets.
++// A lane writes the same two disjoint destinations as PREP_ARENA16.
++const PREP_STREAMS18: &str = r#"
++cbuffer Pack : register(b0) {
++    uint4 record0, record1, record2, record3;
++};
++ByteAddressBuffer src0 : register(t0);
++ByteAddressBuffer src1 : register(t1);
++ByteAddressBuffer src2 : register(t2);
++ByteAddressBuffer src3 : register(t3);
++RWByteAddressBuffer dispatches : register(u0);
++RWByteAddressBuffer headers : register(u1);
++[numthreads(4,1,1)]
++void main(uint lane : SV_GroupIndex) {
++    uint4 r = lane == 0u ? record0 : lane == 1u ? record1 : lane == 2u ? record2 : record3;
++    [branch] if (r.x == 0u) return;
++    uint gx;
++    [branch] if (lane == 0u) gx = src0.Load(record0.y);
++    else if (lane == 1u) gx = src1.Load(record1.y);
++    else if (lane == 2u) gx = src2.Load(record2.y);
++    else gx = src3.Load(record3.y);
++    uint n = gx <= 65535u ? min(gx, r.x) : 0u;
++    dispatches.Store3(r.z, uint3(n,1u,1u));
++    headers.Store4(r.w, uint4(n * 384u,1u,0u,0u));
++    headers.Store(r.w + 16u, 0u);
++}
++"#;
++
+ type MeshProgram16 = (ID3D12RootSignature, ID3D12PipelineState);
+ 
+ struct Arena16 {
+     prepare: MeshProgram16,
++    streams18: Option<MeshProgram16>,
+     index: MeshProgram16,
+ }
+ impl Arena16 {
+     fn new(device: &ID3D12Device) -> Option<Self> {
+         Some(Self {
+             prepare: create_mesh_prep(device, PREP_ARENA16, 16)?,
++            streams18: if crate::benchmark::experiment("Test18") {
++                create_prep18(device)
++            } else {
++                None
++            },
+             index: create_compact_pipeline(device, &arena16_source(), 7)?,
+         })
+     }
+@@ -2541,6 +2620,132 @@ impl PackedPrep16 {
+     }
+ }
+ 
++#[derive(Clone, Copy, Default)]
++struct Sources18 {
++    words: [u32; 16],
++    sources: [u64; 4],
++    len: usize,
++}
++impl Sources18 {
++    fn push(&mut self, base: u64, off: u32, cap: u32, dispatch: u64, header: u64) -> bool {
++        if self.len == 4 || base == 0 || base % 16 != 0 || off > 12 || off % 4 != 0
++            || base.checked_add(u64::from(off) + 3).is_none()
++            || !(1..=MAX_GROUP_CAP).contains(&cap)
++            || dispatch > u64::from(u32::MAX - 12) || header > u64::from(u32::MAX - 20) {
++            return false;
++        }
++        self.sources[self.len] = base;
++        let i = self.len * 4;
++        self.words[i..i + 4].copy_from_slice(&[cap, off, dispatch as u32, header as u32]);
++        self.len += 1;
++        true
++    }
++    fn bind(&self, list: &ID3D12GraphicsCommandList, previous: &mut Option<Self>) -> u64 {
++        let mut elided = 0;
++        // All four SRVs must be valid even in a partial dispatch. For inactive
++        // lanes use the first source, whose first dword is readable. All input
++        // resources remain owned by the pending draws for the whole batch.
++        let mut now = *self;
++        now.sources[self.len..].fill(self.sources[0]);
++        // SAFETY: The streams root signature contains 16 constants and
++        // t0..t3 at parameters 1, 4, 5, 6. The cache is local to this bind.
++        unsafe {
++            if previous.as_ref().is_some_and(|p| p.words == self.words) {
++                elided += 1;
++            } else {
++                list.SetComputeRoot32BitConstants(0, 16, self.words.as_ptr().cast(), 0);
++            }
++            for (i, param) in [1u32, 4, 5, 6].into_iter().enumerate() {
++                if previous.as_ref().is_some_and(|p| p.sources[i] == now.sources[i]) {
++                    elided += 1;
++                } else {
++                    list.SetComputeRootShaderResourceView(param, now.sources[i]);
++                }
++            }
++        }
++        *previous = Some(now);
++        elided
++    }
++}
++
++// Only PREP writes are grouped. Per-draw emulation, draw order and all
++// original resource barriers remain untouched. Reject the entire candidate
++// before emitting any command if a source cannot be represented.
++fn emit_streams18(
++    list: &ID3D12GraphicsCommandList,
++    bufs: &Buffers,
++    program: &MeshProgram16,
++    items: &[PendingMeshDraw],
++    mask: u64,
++) -> Option<(u64, u64)> {
++    let mut packs = [Sources18::default(); RING / 4];
++    let mut leaders = 0u64;
++    let mut seen = 0u64;
++    let mut previous_source = None;
++    let mut legacy_runs = 0u64;
++    for d in items {
++        let bit = 1u64 << d.slot_index;
++        if mask & bit == 0 { continue; }
++        let slot = bufs.slot(d.slot_index);
++        let source = (slot.arena, windows::core::Interface::as_raw(d.args_resource.as_ref()?));
++        if previous_source != Some(source) {
++            legacy_runs += 1;
++            previous_source = Some(source);
++        }
++        if seen & bit != 0 || slot.arena != (d.slot_index & !3)
++            || !packs[slot.arena / 4].push(d.args_base, d.args_off, d.cap, slot.args_offset, slot.compact_offset) {
++            return None;
++        }
++        seen |= bit;
++        leaders |= 1u64 << slot.arena;
++    }
++    // Existing packs already combine neighbors with a common source.
++    // Use the narrower root when our new program saves no dispatch.
++    // A 4 GiB address split can only increase the old run count.
++    let calls = u64::from(leaders.count_ones());
++    if seen != mask || calls >= legacy_runs { return None; }
++    let mut previous = None;
++    let mut elided = 0;
++    // SAFETY: Each occupied slot belongs to one physical four-slot arena.
++    // PREP uses its allocated byte offsets, never the order within the pack.
++    unsafe {
++        list.SetComputeRootSignature(&program.0);
++        list.SetPipelineState(&program.1);
++        for i in arena_indices(leaders) {
++            elided += packs[i / 4].bind(list, &mut previous);
++            let leader = bufs.slot(i);
++            list.SetComputeRootUnorderedAccessView(2, leader.indirect_va);
++            list.SetComputeRootUnorderedAccessView(3, leader.compact_va);
++            list.Dispatch(1, 1, 1);
++        }
++    }
++    MULTI18_EXTRA_SAVED.fetch_add(legacy_runs - calls, Ordering::Relaxed);
++    MULTI18_CALLS.fetch_add(calls, Ordering::Relaxed);
++    MULTI18_RECORDS.fetch_add(u64::from(seen.count_ones()), Ordering::Relaxed);
++    Some((calls, elided))
++}
++
++#[test]
++fn patrick18_sources_keep_exact_offsets_and_validate_all_lanes() {
++    let mut pack = Sources18::default();
++    for (lane, source) in [0x5000, 0x1_0000_8000, 0x1000, 0x5000].into_iter().enumerate() {
++        let off = 12 - 4 * lane as u32;
++        let dest = 3 - lane as u64;
++        assert!(pack.push(source, off, 8, dest * 256, dest * 4096));
++        assert_eq!(pack.sources[lane], source);
++        assert_eq!(&pack.words[lane*4..lane*4+4], &[8, off, dest as u32*256, dest as u32*4096]);
++        assert!(pack.words[lane*4+4..].iter().all(|x| *x == 0));
++    }
++    assert!(!pack.push(256, 0, 1, 0, 0));
++    let mut bad = Sources18::default();
++    assert!(!bad.push(0, 0, 1, 0, 0));
++    assert!(!bad.push(257, 0, 1, 0, 0));
++    assert!(!bad.push(256, 16, 1, 0, 0));
++    assert!(!bad.push(256, 0, MAX_GROUP_CAP + 1, 0, 0));
++    assert!(!bad.push(256, 0, 1, 0, 1 << 32));
++    assert_eq!(bad.len, 0);
++}
++
+ fn emit_arena16(
+     l: &ID3D12GraphicsCommandList,
+     bufs: &Buffers,
+@@ -2548,6 +2753,10 @@ fn emit_arena16(
+     items: &[PendingMeshDraw],
+     mask: u64,
+ ) -> (u64, u64) {
++    if let Some(streams) = &program.streams18
++        && let Some(result) = emit_streams18(l, bufs, streams, items, mask) {
++        return result;
++    }
+     let mut draws = items.iter().filter(|d| mask & (1u64 << d.slot_index) != 0).peekable();
+     let mut bindings = PrepBindings::<16>::new();
+     let mut elided = 0;
+@@ -2612,7 +2821,7 @@ fn patrick16_mesh_packed_offsets() {
+ 
+ #[test]
+ fn patrick16_mesh_arena_compiles_and_matches_ordered_count() {
+-    for source in [PREP_ARENA16.to_owned(), arena16_source()] {
++    for source in [PREP_ARENA16.to_owned(), PREP_STREAMS18.to_owned(), arena16_source()] {
+         let mut code = None;
+         // SAFETY: source and output live throughout compilation.
+         unsafe { D3DCompile(source.as_ptr().cast(), source.len(), s!("patrick_mesh16"), None, None,
+@@ -3448,6 +3657,7 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+         indexed_ready = ordered_index.is_some(),
+         pair128_ready = pair128.is_some(),
+         grouped_ready = arena16.is_some(),
++        multistream18 = arena16.as_ref().is_some_and(|p| p.streams18.is_some()),
+         root_delta = root_delta_enabled(),
+         fast,
+         out_va_range = format_args!("{out_va_min:#x}..{out_va_max:#x}"),
+@@ -3623,8 +3833,18 @@ fn create_prep_compact_pipeline(
+     create_mesh_prep(device, PREP_COMPACT_SOURCE, 4)
+ }
+ 
++fn create_prep18(device: &ID3D12Device) -> Option<MeshProgram16> {
++    create_mesh_prep_root(device, PREP_STREAMS18, 16, true)
++}
++
+ fn create_mesh_prep(device: &ID3D12Device, source: &str, constants: u32) -> Option<MeshProgram16> {
+-    let params = [
++    create_mesh_prep_root(device, source, constants, false)
++}
++
++fn create_mesh_prep_root(
++    device: &ID3D12Device, source: &str, constants: u32, streams: bool,
++) -> Option<MeshProgram16> {
++    let mut params = vec![
+         D3D12_ROOT_PARAMETER {
+             ParameterType: D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
+             Anonymous: D3D12_ROOT_PARAMETER_0 {
+@@ -3667,6 +3887,20 @@ fn create_mesh_prep(device: &ID3D12Device, source: &str, constants: u32) -> Opti
+             ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
+         },
+     ];
++    if streams {
++        for register in 1..=3 {
++            params.push(D3D12_ROOT_PARAMETER {
++                ParameterType: D3D12_ROOT_PARAMETER_TYPE_SRV,
++                Anonymous: D3D12_ROOT_PARAMETER_0 {
++                    Descriptor: D3D12_ROOT_DESCRIPTOR {
++                        ShaderRegister: register,
++                        RegisterSpace: 0,
++                    },
++                },
++                ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
++            });
++        }
++    }
+     let root_desc = D3D12_ROOT_SIGNATURE_DESC {
+         NumParameters: params.len() as u32,
+         pParameters: params.as_ptr(),
+@@ -4060,6 +4294,34 @@ mod tests {
+             let commands = make(D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+             let index = make(D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+             let output = make(D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_FLAG_NONE);
++            // Check the four independent SRVs on WARP with non-consecutive
++            // destination offsets. The second call is a two-slot partial
++            // pack and must not write either inactive record to offset zero.
++            let streams = create_prep18(&device).expect("multistream prep");
++            let cmds18 = make(D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
++            let hdr18 = make(D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
++            list.SetComputeRootSignature(&streams.0);
++            list.SetPipelineState(&streams.1);
++            list.SetComputeRootUnorderedAccessView(2, cmds18.GetGPUVirtualAddress());
++            list.SetComputeRootUnorderedAccessView(3, hdr18.GetGPUVirtualAddress());
++            let mut prior = None;
++            let mut multi = Sources18::default();
++            let input_va = inputs.GetGPUVirtualAddress() + 3072;
++            assert!(multi.push(sources[0].GetGPUVirtualAddress(), 4, 10, 256, 32)); // 8
++            assert!(multi.push(input_va, 4, 10, 512, 64)); // 65536 -> 0
++            assert!(multi.push(sources[1].GetGPUVirtualAddress(), 0, 9, 0, 0)); // 11 -> 9
++            assert!(multi.push(input_va, 8, 14, 768, 96)); // 4096 -> 14
++            assert_eq!(multi.bind(&list, &mut prior), 0);
++            list.Dispatch(1,1,1);
++            let mut partial = Sources18::default();
++            assert!(partial.push(sources[0].GetGPUVirtualAddress(), 0, 9, 1024, 128)); // 3
++            assert!(partial.push(sources[1].GetGPUVirtualAddress(), 4, 21, 1280, 160)); // 16
++            assert_eq!(partial.bind(&list, &mut prior), 1);
++            list.Dispatch(1,1,1);
++            transition(&list, &cmds18, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
++            transition(&list, &hdr18, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
++            list.CopyBufferRegion(&back, 2048, &hdr18, 0, 192);
++            list.CopyBufferRegion(&back, 2304, &cmds18, 0, 1536);
+             let mut packed = PackedPrep16::default();
+             let header = [0u32,1600,1664,2496];
+             for (i, &offset) in header.iter().enumerate() {
+@@ -4096,7 +4358,13 @@ mod tests {
+             device.GetDeviceRemovedReason().unwrap();
+             let mut ptr = std::ptr::null_mut();
+             back.Map(0, None, Some(&mut ptr)).unwrap();
+-            let words = std::slice::from_raw_parts(ptr.cast::<u32>(), 512);
++            let words = std::slice::from_raw_parts(ptr.cast::<u32>(), 960);
++            for (i, n) in [9u32, 8, 0, 14, 3, 16].into_iter().enumerate() {
++                let header = 512 + i * 8;
++                let dispatch = 576 + i * 64;
++                assert_eq!(&words[header..header+5], &[n*384, 1, 0, 0, 0]);
++                assert_eq!(&words[dispatch..dispatch+3], &[n, 1, 1]);
++            }
+             for (i, &groups) in expected.iter().enumerate() {
+                 let row = &words[i * 16..(i + 1) * 16];
+                 assert_eq!(&row[..3], &[groups, 1, 1]);
+diff --git a/crates/larp-gpu/src/ownedslab.rs b/crates/larp-gpu/src/ownedslab.rs
+index ab51164..d4851a4 100644
+--- a/crates/larp-gpu/src/ownedslab.rs
++++ b/crates/larp-gpu/src/ownedslab.rs
+@@ -174,7 +174,10 @@ fn allocate<H: Clone>(
+         return None;
+     }
+     let bytes = size.next_multiple_of(ALIGN);
+-    let index = kind.bin(bytes);
++    // Keep unlike shared-upload sizes out of each other's bump tails.
++    // Class zero stays the single-page class, including the early fit check.
++    let compact = kind == Kind::Shared && crate::benchmark::experiment("Test18");
++    let index = if compact { shared_bin18(bytes) } else { kind.bin(bytes) };
+     let mut locked = slabs.lock().unwrap_or_else(|e| e.into_inner());
+     let counts = locked.counts;
+     let bin = &mut locked.bins[index];
+@@ -192,8 +195,12 @@ fn allocate<H: Clone>(
+     let reserved = counts.reserved.load(Relaxed);
+     let mut capacity = kind.capacity(bytes, reserved.saturating_sub(live));
+     let hybrid = kind == Kind::Shared && hybrid15();
+-    if hybrid {
+-        capacity = shared_capacity15(live,reserved,bytes);
++    if hybrid || compact {
++        capacity = if compact {
++            shared_capacity18(live, reserved, bytes)
++        } else {
++            shared_capacity15(live, reserved, bytes)
++        };
+         if bytes == ALIGN { crate::benchmark::probe(383,1); }
+         if capacity <= 512<<10 { crate::benchmark::probe(384,1); }
+         if capacity < HEAP { crate::benchmark::probe(332,1); }
+@@ -206,11 +213,11 @@ fn allocate<H: Clone>(
+     });
+     drop(locked);
+     drop(gone);
+-    if hybrid && !admitted { crate::benchmark::probe(333,1); }
+-    if hybrid && admitted { crate::benchmark::probe(385,capacity); }
++    if (hybrid || compact) && !admitted { crate::benchmark::probe(333,1); }
++    if (hybrid || compact) && admitted { crate::benchmark::probe(385,capacity); }
+     let mut book = reservation?;
+     let heap = make(capacity).or_else(|| {
+-        if hybrid { crate::benchmark::probe(334,1); }
++        if hybrid || compact { crate::benchmark::probe(334,1); }
+         None
+     })?;
+     let mut locked = slabs.lock().unwrap_or_else(|e| e.into_inner());
+@@ -224,6 +231,9 @@ fn allocate<H: Clone>(
+     }
+     counts.kept.fetch_add(capacity, Relaxed);
+     book.published = true;
++    if compact && capacity <= 512 << 10 {
++        SMALL_HEAPS18.fetch_add(1, Relaxed);
++    }
+     let mut now = Now { heap, next: 0, book: Arc::new(book), last_used: 0 };
+     let placed = now.place(bytes);
+     let replaced = bin.replace(now);
+@@ -577,6 +587,9 @@ pub(crate) fn sweep() {
+         return;
+     };
+     let idle = |stamp| crate::host::long_ago(stamp, ms, frames);
++    if crate::benchmark::experiment("Test18") {
++        trim_bump_idle(&SHARED, idle);
++    }
+     if reuse_enabled() {
+         REUSE_SLABS.sweep(|stamp| f.over_budget() || idle(stamp));
+     } else {
+@@ -845,15 +858,117 @@ fn shared_capacity15(live: u64, reserved: u64, size: u64) -> u64 {
+     };
+     target.min(room / ALIGN * ALIGN).max(size)
+ }
+-fn hybrid_state15(previous: bool, memory: [Option<u64>;4], local: Option<(u64,u64)>, shared: u64) -> bool {
+-    let ([Some(ws),_,Some(free),Some(commit)],Some((budget,used)))=(memory,local) else {return false};
+-    shared==0 && ws<19456 && free>=8192 && commit>=8192 &&
+-        (4<<30..=8<<30).contains(&budget) && budget.saturating_sub(used) < (if previous {1280<<20} else {1024<<20})
++// A brief loss of hybrid headroom must not revert ordinary uploads
++// to 16 MiB reservations. Packing is independent of permission to spill.
++// This only sizes newly allocated heaps. It does not recycle a live range.
++fn shared_bin18(bytes: u64) -> usize {
++    (bytes / ALIGN - 1) as usize
++}
++
++fn shared_capacity18(live: u64, reserved: u64, bytes: u64) -> u64 {
++    let slack = reserved.saturating_sub(live);
++    let slots = if slack >= 128 << 20 { 4 } else if slack >= 64 << 20 { 8 } else { 16 };
++    let cap = shared_capacity15(live, reserved, bytes).min(slots * bytes);
++    // Keep only full placements of this size in the bin. The earlier
++    // helper already rounds down to ALIGN, never below the first slot.
++    cap / bytes * bytes
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Gate18 {
++    Active,
++    LowFree,
++    LowCommit,
++    HighWorking,
++    SharedPressure,
++    Unsuitable,
++    NoPressure,
++}
++
++fn gate18(previous: bool, memory: [Option<u64>; 4], local: Option<(u64, u64)>, shared: u64) -> Gate18 {
++    let ([Some(ws), _, Some(free), Some(commit)], Some((budget, used))) = (memory, local)
++        else { return Gate18::Unsuitable; };
++    if !(4 << 30..=8 << 30).contains(&budget) { return Gate18::Unsuitable; }
++    if shared != 0 { return Gate18::SharedPressure; }
++    if ws >= 19456 { return Gate18::HighWorking; }
++    if free < 8192 { return Gate18::LowFree; }
++    if commit < 8192 { return Gate18::LowCommit; }
++    let threshold = if previous { 1280 << 20 } else { 1024 << 20 };
++    if budget.saturating_sub(used) < threshold { Gate18::Active } else { Gate18::NoPressure }
+ }
++
++#[cfg(test)]
++fn hybrid_state15(previous: bool, memory: [Option<u64>; 4], local: Option<(u64, u64)>, shared: u64) -> bool {
++    gate18(previous, memory, local, shared) == Gate18::Active
++}
++
++// One mutually exclusive reason per host sample. The snapshot is cumulative
++// across startup and driving. Adjacent snapshots can be differenced.
++static SMALL_HEAPS18: AtomicU64 = AtomicU64::new(0);
++fn sample_gate18(reason: Gate18) {
++    static REASONS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
++    static SAMPLES: AtomicU64 = AtomicU64::new(0);
++    REASONS[reason as usize].fetch_add(1, Relaxed);
++    let samples = SAMPLES.fetch_add(1, Relaxed) + 1;
++    if samples == 1 || samples.is_multiple_of(30) {
++        let count = |gate: Gate18| REASONS[gate as usize].load(Relaxed);
++        tracing::info!(
++            samples,
++            active = count(Gate18::Active),
++            low_free = count(Gate18::LowFree),
++            low_commit = count(Gate18::LowCommit),
++            high_working = count(Gate18::HighWorking),
++            shared_pressure = count(Gate18::SharedPressure),
++            unsuitable = count(Gate18::Unsuitable),
++            no_pressure = count(Gate18::NoPressure),
++            small_heaps = SMALL_HEAPS18.load(Relaxed),
++            "Patrick memory18"
++        );
++    }
++}
++
++#[test]
++fn patrick18_shared_cohorts_stay_aligned_and_bounded() {
++    for n in 1..=LARGEST / ALIGN {
++        let bytes = n * ALIGN;
++        assert_eq!(shared_bin18(bytes), (n - 1) as usize);
++        assert!(shared_bin18(bytes) < CLASSES);
++        for live in [0, 24 << 20, 192 << 20] {
++            for slack in [0, 32 << 20, 64 << 20, 128 << 20, 240 << 20, 256 << 20] {
++                let reserved = live + slack;
++                let cap = shared_capacity18(live, reserved, bytes);
++                assert!(cap >= bytes && cap <= shared_capacity15(live, reserved, bytes));
++                assert_eq!(cap % bytes, 0);
++                if may_grow(live, reserved, bytes, bytes) {
++                    assert!(may_grow(live, reserved, bytes, cap));
++                }
++            }
++        }
++    }
++    assert_eq!(shared_capacity18(192 << 20, 320 << 20, ALIGN), 4 * ALIGN);
++}
++
++#[test]
++fn patrick18_preserves_hybrid_floor_and_reports_first_constraint() {
++    let ok = [Some(12000), None, Some(8192), Some(8192)];
++    let local = Some((7 << 30, 6500 << 20));
++    assert_eq!(gate18(false, ok, local, 0), Gate18::Active);
++    assert_eq!(gate18(true, [ok[0], None, Some(8191), ok[3]], local, 0), Gate18::LowFree);
++    assert_eq!(gate18(true, [ok[0], None, ok[2], Some(8191)], local, 0), Gate18::LowCommit);
++    assert_eq!(gate18(true, [Some(19456), None, ok[2], ok[3]], local, 0), Gate18::HighWorking);
++    assert_eq!(gate18(false, ok, None, 0), Gate18::Unsuitable);
++    assert_eq!(gate18(true, ok, local, 1), Gate18::SharedPressure);
++    assert_eq!(gate18(false, ok, Some((7 << 30, 6 << 30)), 0), Gate18::NoPressure);
++}
++
+ pub(crate) fn sample15(memory:[Option<u64>;4]) {
+     let local=crate::cardmem::figures().map(|f|(f.budget,f.used));
+-    let enabled=hybrid_state15(hybrid15(),memory,local,crate::cardmem::shared_pressure());
++    let reason = gate18(hybrid15(), memory, local, crate::cardmem::shared_pressure());
++    let enabled = reason == Gate18::Active;
+     HYBRID15.store(u64::from(enabled),Relaxed);
++    if crate::benchmark::experiment("Test18") {
++        sample_gate18(reason);
++    }
+     if let [Some(ws),_,Some(free),Some(commit)]=memory {
+         let tight=local.is_some_and(|(b,u)| b>0 && b.saturating_sub(u)<1024<<20);
+         for (i,n) in [1,u64::from(tight),u64::from(enabled),free,commit,ws,
+@@ -896,7 +1011,7 @@ pub(crate) fn shared_upload(size: u64) -> Option<(ID3D12Resource, Placed)> {
+     let extended=large && hybrid15();
+     // Skip expensive host RAM queries only for an impossible growth with
+     // no suitable existing space. A stale negative takes the ordinary path.
+-    if size == ALIGN && hybrid15() {
++    if size == ALIGN && (hybrid15() || crate::benchmark::experiment("Test18")) {
+         let counts = &SHARED_COUNTS;
+         let fits = || may_grow(counts.live.load(Relaxed),counts.reserved.load(Relaxed),size,size);
+         if !fits() {
+diff --git a/crates/larp-gpu/src/patrick17-pairs.csv b/crates/larp-gpu/src/patrick17-pairs.csv
+index a08e4c1..f89821b 100644
+--- a/crates/larp-gpu/src/patrick17-pairs.csv
++++ b/crates/larp-gpu/src/patrick17-pairs.csv
+@@ -3241,3 +3241,1601 @@ ffbde0193343abe2,3cf158d08df68277
+ ffe003eb4e755b01,d0813c4ca7fdf6ef
+ ffef6fc85b3c948e,c7a8e2d1dcb8d9fe
+ fff2ba2c6830a6b3,0138efd0a9713d6f
++00016378f245f610,bea237f1691371df
++00360cf6340e16cb,da5e6fc3a02ffda4
++006e237c7e1a2fcf,aca59af5d1698de3
++014d916ff6522908,751f3b5e292b7f9d
++0167f33d19d0923b,bea237f1691371df
++01775aec18942095,4e99640f6a215df3
++0238278576b1e88a,dff9c1a82386e668
++02a5d9af62e3c921,18554cac08781df2
++02a5d9af62e3c921,2364dd00e96086fc
++02a5d9af62e3c921,3f47030d05e7be0c
++02a5d9af62e3c921,55d0ddc8ce819716
++02a5d9af62e3c921,5ae608c99b0a7246
++02a5d9af62e3c921,5e5fa79fae14a20f
++02a5d9af62e3c921,631bc11a99bb105b
++02a5d9af62e3c921,6f0d44635571f0fd
++02a5d9af62e3c921,7e47c0719e31bfef
++02a5d9af62e3c921,841c2a418e59e93f
++02a5d9af62e3c921,e2de7251455fb12c
++02a5d9af62e3c921,f03c69b31d0c8add
++02a5d9af62e3c921,f0b2e429a21aebd6
++032bb76044ceb8e4,c041f09d6e9e4bc4
++0333deef61393cd5,22b85000fb806baf
++0353fa6ae3f2d8da,1dea3d4ba22a461e
++03b33c129cfeaa5a,389620767a7fa637
++0404dad84665a538,17748098c897e162
++048f576800b6d60c,9e585c93bbd785c8
++049c45c767807001,c037caa5abdff14f
++049ee220a43ed7c7,cd74f8686c08087b
++04a476614783166d,e369e11e5f36ba96
++04a99e6c9e534733,c3fbb0d4cc5991f6
++052e365ca656d85f,345231746a0ecdbf
++052e365ca656d85f,89d5a095bc21a6dd
++055eb4f74f2249c4,af7fc1a73a424dae
++0591d784444976c4,bc98108576aa7ac8
++05c16dbf5c47e349,be80b557f82da875
++06a8af4c912176a2,78c36346b0aabc8d
++06a8af4c912176a2,e800edaa546cf628
++06c09da3d8f493f8,f22dcae5619c1490
++06ccbbeb647e6b73,3b776f00b3a0ac16
++06d3a384fece418c,ff1116252f04f1d0
++06f784a746988e85,069a75f8d03ed851
++0706ac2410db6650,ea0ddb6c7bfc6d9d
++0738192ab69d9ba6,7d2e20f353fc43ae
++0744423bb196666c,4e13872c3f5ca37c
++0762d3239e9263b8,13e58302fdaccf52
++07819a7ff11a1d07,5678705385d65b83
++07998dbd0384cf18,143f858fda3aa21c
++079d1059fa8b760a,f69befe4645981c0
++08c82841ef1d6c5f,1ebaf49238763085
++0974bf211d0e577b,64e3fe8556c88111
++09c2a6fcbb60ab5c,1633d3e521a6dd72
++09c2be8fee6ff911,34a256b6aa5b7db4
++09c940800ebf75c0,d04cfe41b6227c96
++09e685e9f9cad8b8,a5de081aea816a1a
++09f35a71c8c780d1,dfa0365d51be494e
++0a128d43c1ca69be,2cadd2696a3926b6
++0a8d510c44cd36da,d68210fc4c6f047b
++0ac3d80b6159b642,14715c875f8a0873
++0aecefb79b19ff2c,ec7eada5e345fab7
++0b02c2ec96b1b21d,c7ed175a81c98e2a
++0b0cbbc0ae173add,abcef219d84b51c0
++0b3594f45649ecb4,b395da86e9102033
++0b7390fde70e88a2,934a03f6b113dcb5
++0b9587290196d2e1,85cf9aabbb1c7dfb
++0bbd9c7a95dbb355,854001928038834d
++0bc0015c811d25d4,98489c139e79881d
++0bdc1850f862c575,b8d6398221a3a602
++0bdc5afc7d428eb4,8aae0a02c6fa6a09
++0c231424853a2125,7c073848477fdcd2
++0c2dfb97a690f38c,26465d1f37307b96
++0c563da58659d2c7,0f629788c9a4ff23
++0c6c5a3a58e6616b,8a10315cac5601d0
++0c6c8dffaf3ad4e1,4b5a93933644f4df
++0ca0631aaa0e2072,6e5375c8056feb13
++0cbe6b2ee9a43fc6,3853839f1eb581d8
++0cc7ddbde12fe7d7,5e6f0fc1beb28ac0
++0cfc3232756284cf,fd1077a882d40494
++0d0080996e460a3d,5b679a8a10c201eb
++0d1bb7669a573ccc,6db40ac6983aa39e
++0d458c6691515bf4,0feb23a9c2add530
++0d52264481f469bd,648accd28018d643
++0d6cf4839a0a2192,87fa74738d4768e9
++0da66c97242b41ef,62cffd2a35b1ebc8
++0db398643577ec27,0d2f4e89f13dde98
++0db398643577ec27,599efbbe0e185b54
++0db398643577ec27,5ae2781037d68e40
++0db398643577ec27,71c3e97501cc2180
++0db398643577ec27,80fc64aa41a00b0b
++0db398643577ec27,94092fcb48a0c355
++0db398643577ec27,98e6e4e528641b84
++0db398643577ec27,9a5a64dec9de80c3
++0db398643577ec27,ac188e0d1dc8dc87
++0db398643577ec27,c002598f37534141
++0db398643577ec27,c0fc11917ed06810
++0db398643577ec27,e2c33d47a5e7b3db
++0db398643577ec27,ef0225cdd161b623
++0db398643577ec27,f2d8fc4ba30b5a84
++0e1b873054a1b6ea,b64c9dd3024acd84
++0ef151b6bfa27800,2c251011bacd346c
++0f0418dff3e09564,6ec09e486254e522
++0f07d6cc4eff7cbc,3f65f395c64b2cab
++0f556d24707abe03,24600e37577f9468
++0f879447719307b5,241a6768317e2bfd
++104500245318a046,098212741e18afc8
++10ff08bd425e78f9,c07d287f7e063bbf
++110bebe349f577fb,9a339211c9663d85
++1161bd6a9f995e77,bc12ff65ba1e56e9
++1181f2cc7b87f082,bf4f060fafc8bdf3
++1197b86788e457c2,e8f42f94de0b5ea9
++11a904f30770098d,047405e78e7190c2
++11a904f30770098d,3bf607be4b0de44b
++11a904f30770098d,b890dc5280a9772a
++11e0aac9a48a1126,22e569172a071c2f
++12640f2cf4aad897,a6917fc9f4bcb01f
++12b79224622492cb,59a1c8de5ac9ad6c
++12e8dcf5b9a0575a,4a0a1cd65440f208
++12e8dcf5b9a0575a,b8df750021544608
++13354ce573ce87fd,8b5712eddfa43081
++1342de7b295a9ebb,e95847ea54ab0a14
++139c253139f50571,5e799366a2adeccf
++13a7437d97fb5e6e,34f1a529324e6965
++13ab2bb08e76acde,34221763629e531c
++13ddfb7186ed746a,fbf88aa2bcdaf946
++13e3486c5f3a7392,043179d754536a32
++140d53fe85fae49c,32eeb2bd74bff706
++1411b6d06cc5c4ab,f034363ccd6d74d7
++141b46d91200593e,e4d118484999c2ae
++145e7701f2a49f7d,f584949e134d87f9
++14c028d7768023d0,84d9c872bb37b4f8
++150dbc8499497a35,2e2979480f7d24d7
++1542bfa9c40f6d2b,3945e585e2456103
++154ebce9dd3062b5,34253efd1ddae527
++15c3c0904dbb248a,7b481d9557d35920
++15e0330d7bfc37fb,dc52c9c2601ac3b4
++160a550ec2e6bed0,e65c44e46e3646c8
++162d74c29724f6a8,4105f716574e2f20
++16a3ff4a07f83e1b,c0a3656a2f25ec7f
++16ad41c433ba7861,af36ce4d3708a88f
++17717b00148a8804,53fa68c575b9a641
++177a7d1a0fd9ffc0,c0cd2143c8be63d9
++17adc23594546a4a,143f858fda3aa21c
++181c6dd47105615a,76b31f1b4fb84e8a
++182f5db162513379,341b60d1bf478e2c
++1845f84ac6b4a62d,18085d297745cc62
++18516bc3a937079e,5251e0fcb2f86fc1
++18b783afdab9fc6a,cfc0d27e7e5224df
++18d8ad6656ffe8d3,7f34abc4ade548a8
++18f68f04cf4cf1c3,5c7b43708542c362
++194568bb7ee97c89,7532a5e3b523654e
++196417f5b047ca77,e3f2f2ccd52f5ab2
++19a594ef1d1b924f,1f4fd542d917d9ac
++19b14e55eff94114,0da5f62bd58869a6
++19dd8f03445c314c,225839da03c42606
++19dd8f03445c314c,436fe89b18987776
++19dd8f03445c314c,4919f66647c6e0c9
++19dd8f03445c314c,4c045da33ae69bdf
++19dd8f03445c314c,9002920c52330629
++19dd8f03445c314c,95fda8d9395044ab
++19dd8f03445c314c,9ef67bcc865d2686
++19dd8f03445c314c,a03c0c4d75ac7308
++19dd8f03445c314c,a35dd5d1a063d2a3
++19dd8f03445c314c,aaa522263eaab356
++19dd8f03445c314c,ad458f18f15b6bd7
++19dd8f03445c314c,d70c62a894f4abdc
++19dd8f03445c314c,ed4d27023dd45735
++19dd8f03445c314c,f6b6c39ce5f232f2
++19e7043ba6299bc5,32de9e3d59a95acb
++19f661fb5f709c66,2b409134a0fe72c4
++1a68ef5cc0c1583c,65280f667ce64624
++1a6e768810bb0b1e,f2f84ee432112387
++1ace76638711a1a7,111257bf9f434208
++1bb1b62f135c5fbe,56e88b75af12df6c
++1bcbb740b050b8f1,fed9a9fa9a6476a6
++1bd3e7677cc02336,e40fd5a0c47fd507
++1c006d0cc857c381,2da5ff0db37257ed
++1c1c925f8ba1fe55,5e3dbd64c7f5079d
++1c3b07b063d1e7be,fff9e635a53db20f
++1c7323a72102ec59,ce0bc8797eca9c68
++1c84103d301d2724,98a6baa255cc3426
++1ce3d7ded56d8803,ef247abe09f34890
++1d04a607cfe5ffac,8e47c849a846f34e
++1d04a607cfe5ffac,ced86cd226f25b2e
++1d075ba16e59cd9d,1498d3a9052d9f6a
++1d075ba16e59cd9d,28c747a84e3dd3f1
++1d075ba16e59cd9d,298237770069039b
++1d075ba16e59cd9d,54f4e5276c07b290
++1d075ba16e59cd9d,559ba6f5df7c0ca3
++1d075ba16e59cd9d,5f89f15dd138b0f3
++1d075ba16e59cd9d,6cd490f5da1f0ace
++1d075ba16e59cd9d,795eec57bbc4825b
++1d075ba16e59cd9d,aa6ac11ce33e8e4f
++1d075ba16e59cd9d,ce55802e3a5b0f1f
++1d075ba16e59cd9d,d46abb11dae47a4d
++1d075ba16e59cd9d,e3bf8c503775689b
++1d075ba16e59cd9d,e5c0d21f0e7c45fb
++1d075ba16e59cd9d,fce91b89d6133a69
++1d658ac862dd69e2,70034096a9f70eae
++1d7678c337c72ee8,97afb894850d021c
++1d7678c337c72ee8,af65d472a5fe0b19
++1dc6b5034db19cd2,0b79156cb8d08e5f
++1ddbbe892f490a2c,27cda4ec01fd6129
++1de24adf31ecb6d8,62098e10c7ea0bca
++1e13959d3994867d,182d067af68b4928
++1e13959d3994867d,26b6e298c34ee52f
++1e13959d3994867d,35f4d312a2668745
++1e13959d3994867d,3f18deb62eef94dc
++1e13959d3994867d,632a313f614ebfe8
++1e13959d3994867d,6ff4348ed41a4aa5
++1e13959d3994867d,7b62ddd26ca86869
++1e13959d3994867d,7e54e1eb79dfba60
++1e13959d3994867d,95c3e03129fb7b8c
++1e13959d3994867d,9df946bcec88cc49
++1e13959d3994867d,a3d370e14c76d4ea
++1e13959d3994867d,ac5c3bcb9b62863b
++1e13959d3994867d,be24e3e0bcb44e7e
++1e13959d3994867d,c54f5e52e11c90d3
++1e1a2d3bce401d8c,bf445eb3943fccf8
++1e1a2d3bce401d8c,c4c920f5e1b3aed6
++1e7e7e00567b4d4e,99ac8af3a923e258
++1ed8d183ea4b360d,3b59a812e5f04a83
++1efc5bafd6235e91,5bcc37133f0a29f0
++1f062d904a8e3998,75349bed0f201e34
++1f2b84e78bf1e1f2,c63af8f7fc4a38e8
++1f43fc2335f9fd4c,81ddceb778099e10
++1f61450b38fa067e,1cbeb4461066d13b
++1f9fd89dc98a4e2e,7af1544492ed3aea
++1ff578513fc85a36,a8bb5937cb6a6451
++200aaaf7beb35aaf,97afb894850d021c
++200aaaf7beb35aaf,af65d472a5fe0b19
++2024f91dff5e6d2f,246acae179834993
++208decad38f6fcf6,fadc4dc39df649f5
++215fa67a52cafb9c,d4e1864ca66f1129
++2185b8a45e6c3dc4,4977f970b94acea5
++22424342aff5c9ed,056c6fcef6048213
++225e41385d351e14,32de9e3d59a95acb
++227d2480eafb948e,3310562a77a1e1b8
++2293bead340db975,cc794e56f64fd7c5
++22a6006aa817d9ed,44832fdf5a656a8e
++22abb00e9353933c,4fc4bb199f2d1624
++22ffc8f24fbf90ef,4fb4827d93207cf6
++22ffc8f24fbf90ef,7c41ed10c8593a2f
++230432f9352a0836,68548fd9371cb320
++2342589c7d3c1c03,520063ae1aecceb1
++23dd6a3775477825,ba356296f0319825
++240b57304ad63ab3,fd651fdafa3f997d
++2414f2b7e2bbabae,8821dd689d3ace69
++241e90ee18b652e5,589ad2291b62465f
++24360abab8e22e17,6ec09e486254e522
++244ca58c13650317,1dfc731666f925ff
++244ca58c13650317,564ae734b38b6c61
++24af671755bddefd,b7cad23edfa7d63d
++250ac2477e9330f3,dc52c9c2601ac3b4
++251a98936edff95c,71917148bb3a18d9
++258b6c5bafd3fb35,7c80a583bd588500
++25aaeb329a2a1ebc,6e46a91a84600831
++25cc50242bab5d76,62cffd2a35b1ebc8
++266f5d28c7a524a1,e92377e2ec881089
++26805d94130e7a65,14a49ed7e7997149
++26cfa085a0825ae7,799a85f213beee2e
++26f5f24d65ac6c23,00fdf77a6530ad31
++274715d3b14a4d47,99a71c4bc5240337
++27631f96794c67a9,f70152015c149370
++278e061368277c74,0ba011716ffeeff1
++278e061368277c74,0edaccc882262826
++278e061368277c74,59da4aa0a65c6016
++278e061368277c74,6af07ef558e10482
++278e061368277c74,73b3a9e731ff74ec
++278e061368277c74,7a82c2fbe6210cac
++278e061368277c74,8074d76d7f0c03e9
++278e061368277c74,8864c47ffa13f837
++278e061368277c74,89d63694dad16a7f
++278e061368277c74,a30d910f4941e4b6
++278e061368277c74,e0325f8621199653
++278e061368277c74,e9c0e0dcbdf8a2c6
++278e061368277c74,f2aacabaff629be6
++278e061368277c74,f4b4190e3c1a1ee8
++27a93ec930fd56b4,ca93282835ccf568
++27c71fbc29ca1d4e,c6bb67781186666c
++27d719edb09ca249,236527d1320817ba
++28128af63ae2d083,130125cd4ac4d7a2
++2826c6d76f5295ab,27e8b9c90cd4fe63
++28ce940cd7dbe789,d080383eea00f526
++28d1b5464db36223,68b4998d50a4f5d1
++28d666df7dd7c42d,718b3c7d00457d99
++28e7e23c7ff5875d,0321e6d406baa025
++29168f4ada8494ec,4c7e0145f1530e54
++2924309d63528172,402c7ef8b5ef309a
++29887049d1df329f,aade80009b82fe71
++2a4e4c05668ca8ba,fce687d6dafde485
++2a9881742d685e7c,d8f3961dcdc6aad8
++2ad2cfb60332ecac,a79b53dc64dbc6b9
++2ad2cfb60332ecac,c008de68e24f3a24
++2ad2cfb60332ecac,ef3c26559cad6bc2
++2b9405b788ac441b,d28ff2dfd841f42d
++2c02dc462ba98ab9,0aaba8d28281d3fa
++2c276a03a8d25f3e,b706afa71b27fd20
++2cad9a78872d3d23,08718f700ba63f0e
++2cad9a78872d3d23,a702fe08c42e8aaf
++2cf212f5f1ab43ff,1443bee315da02e5
++2d087577a1d204b4,b3cab1cf5f517d0a
++2d77deac20d35de5,1b371170d952d715
++2e1477c136adfead,bf4f060fafc8bdf3
++2ec73717f9d064e4,796415ec6f4fad54
++2f5d58fda42bf594,806fbdca51f8924a
++2f75431ae2ab32c8,60a2d4cfed4ec067
++300d9b62a702b427,c0cd2143c8be63d9
++304c0a0662b4b61d,854001928038834d
++3076e04fae08945f,c97fa6be49252e12
++30aeb77553ab3b22,f08af47e6ea01eaa
++3121e67bbd71dbb6,34fa4815fa14d79e
++313550ce182bf67a,b79b91d3b7726879
++314c4b654eeaed1d,908cf448b3437e81
++3175872bbe63395b,81d2cca0e8c7e02c
++31bd21b7525ae346,177b0c3010bbaaa0
++31c4fac44b2c4beb,193d6b4721f016e1
++3219068805330d56,6fcb5ff6d798d1ce
++3247554a372357d6,d04cc4c4dc9c1fa4
++32d49f6beffd78ea,aef76c6e2921e7d3
++32dd24a32a6a9b2f,b668581b60d3df76
++330c6dfcfbd651bd,973bdfa084c8169a
++3320a83f5410ef80,48469bd65e870305
++338912aa1e78cf74,65a2638de1c37758
++3399239176b418c5,279c7071ccc46ee0
++33cd1dc37197b27a,673360465b9ff139
++33ce35d932d1dc35,db76658a6e5bc14c
++3417cc239e993a9e,0aaba8d28281d3fa
++34680b01df8dd696,c2c38aeb07cdfa3e
++347e1456936157a7,48f223597c8d08ea
++347e1456936157a7,df6e5e3a9ec6f477
++35430c5e082e86d7,529d0c05fd40e8ac
++3553da7bb3a4ac05,dbe4356c105f539b
++3559f1cf77990f26,3310562a77a1e1b8
++3665c28c15af7266,2a28a30f058c4d4f
++3683dee4965bd394,eefc6de8d653f0a6
++369d9d810d1f37e9,15481ea7851e0be5
++369d9d810d1f37e9,214696739343ad89
++369d9d810d1f37e9,233f75ca7b6f6b5b
++369d9d810d1f37e9,2bef70ac2740af95
++369d9d810d1f37e9,363e53e51f67acac
++369d9d810d1f37e9,3d6734604b806f85
++369d9d810d1f37e9,53abfe626300295e
++369d9d810d1f37e9,bb53ece26a2cbc3f
++369d9d810d1f37e9,cbd838e0e8fa46c9
++369d9d810d1f37e9,d51022cb4b1ecdd0
++369d9d810d1f37e9,d751333b40e0e8f2
++369d9d810d1f37e9,dcbe12d7b4b2f555
++369d9d810d1f37e9,e8c9c9aef45b7dbf
++369d9d810d1f37e9,f814b9db95405860
++36d08440f087d810,74c5a246600728b9
++372bd9f146bfd05e,04357bdd338e36d9
++372bd9f146bfd05e,05f96becf9c4e341
++372bd9f146bfd05e,16b025221415c149
++372bd9f146bfd05e,2265ac244698cd65
++372bd9f146bfd05e,3dca81c8c8a3483c
++372bd9f146bfd05e,58f592549a8f5f60
++372bd9f146bfd05e,5e76d4c78807d24a
++372bd9f146bfd05e,b2a55cd634f736bb
++372bd9f146bfd05e,c24b07c16c51a41d
++372bd9f146bfd05e,e5e0f0e5e4d42603
++372bd9f146bfd05e,f19b5e07337a77c5
++372bd9f146bfd05e,f384a7192f0b4a78
++372bd9f146bfd05e,f91c6e6c0744a665
++372bd9f146bfd05e,fe8d222f183ba933
++377c7541c1afe447,cae8e4ccbf973af7
++37f3d4fe14c0c4e1,772a4d028eb3a6c9
++37f3d4fe14c0c4e1,84daf764998ec15e
++37f3d4fe14c0c4e1,e2c38dd793af6312
++37f900ebe8bb50c3,bb5ae77c73b6dd48
++382d4487bfed08c5,3f332e86715d1636
++382f26ede22181ee,ceb803c332d673ce
++38431420bb16a48f,b191898de5dd19b0
++387eb971c24b78db,9d623e172337cf40
++388cebfbc8f73fe9,22f1da83fc79fdd5
++389bac7034fc2205,c8b9fbb7ea311bde
++38d7a05a71b688dd,3762ce28abb056e3
++398f26a47695a2d3,9772602b3b4fb4ee
++3a1c22ba7fd03c2b,a2002988df37261d
++3aa9b346dbbb39c2,79008e93e98ac85a
++3b1abd5905b2cd37,ec777023e11ce59e
++3b3ad5e804713909,27cda4ec01fd6129
++3ba40181f4a2a4a4,aade93fc2a545117
++3c0863664f2f18b5,9ff8d30abf3f4730
++3c1100d355a5216f,01a5cee320e55f84
++3c1100d355a5216f,71ca097f3ae8c734
++3c124e450cb81688,a164c56fb1b0234e
++3c15dc3905869c51,27ddaebb32c38e61
++3c182d5a637e0e48,a1c10b692dc3d878
++3c7b33daeb53e138,8f5882a80434064b
++3c997186c8832e03,0da5f62bd58869a6
++3cc9795399bdc639,0ccd13cc98a1361c
++3d1fe91f5d71a45b,0cf3341ab3067a0e
++3d3f6059b80d007d,f9443177366dbaff
++3d4ef261f42fe172,0ed5f07b60aadedd
++3d5ad77a3b65fceb,1072b3386f92637b
++3d8c120873eeacf7,f0a7d70af0bd1a34
++3dd4cabe7afc78ac,aca59af5d1698de3
++3dff964986754abc,c8ff26fb6f264ce5
++3e3830ce1257e94a,94009e05b9c657d7
++3e5365b3fe5c0973,130125cd4ac4d7a2
++3e5ed711244d78f7,0c41d922a8966b81
++3e8bcf4fa709f94d,07b1ee9e7aba015e
++3eafdd633a58842c,3edbedcde66b8868
++3f58e7b8ce614a5f,12e5e4f3f161c48f
++3f60ac1356a1edba,b6d844cb30b82e18
++3f7be82b20fcca95,5486197d35ed06a7
++3f7be82b20fcca95,a0ae352b18d4fa3a
++3f8cc505512020b2,9a5dc32295dd5c91
++3f987184f6811003,e50ff7e1b016593f
++3fbc7dffffebcd76,6dd4fccaab213e4d
++3fe3bd9622ef16b2,bc532d6ab7945f77
++4000a39f9364f0e1,1410701169c91122
++400d0d8b69d96c38,0d5acb0d37ff8667
++40141ed88b9dd5bc,ace8526ad9e94662
++401a7030ba880240,82a182f798da19ca
++4047d77ba64f5d80,6384d72b15e2efe8
++40749e85e938914b,eb68319bc9da4ece
++407b645422fe0b55,6fb43c400aabb17e
++408374d74bb21414,34253efd1ddae527
++40ab6a37ca17b930,67e99e25597ae0e3
++40d28145bd82232a,164096f4b6b34fa0
++40f490021bfd638b,b2eb583c5473a431
++41b47d9a93029d84,8c46c4908df280bf
++42108aeebb01580b,0fa3ea7f6b5d9873
++42834c125f78752e,ea74a561287eaba0
++42ccb84ac0f341ed,14fbd9b957d2c10d
++42e6c506a27e1686,e567257d5b097e9f
++42e93e508bcd716b,d61780bf6d915148
++432dd7c44af86c98,528cfc12271d54a1
++4359dd88c66bcfef,299e6a816971632e
++435d2b80cc8eaa85,255ae9814dd7963a
++43889cd138fc0059,aa208c040e71c67a
++439c0832fa8f56a1,a6b5aa4fcb2658e1
++44028e845f6d9825,7d161420affde602
++444223b575e09db8,c324e9d2dc0d06c1
++445e727a3f5a8ecf,5c7b43708542c362
++44be7dd034863170,b4f00ea4a47b40b1
++44c6dd1139287409,fea16fdb685ed9aa
++4518515ae431c0ba,61ec498ef9ddadff
++451aa1e8ad308cf7,4d28245ee93eeb67
++452a6c65e1d36bc0,2679e87524c81123
++45714b369c451d02,25924bd5285b1873
++45eba1e7793c8799,2f12f240994e13c6
++4649d8b320dc4698,96f049930345f1f5
++46a15ec8b2ebe830,a164c56fb1b0234e
++46b7d1b41c1f22ad,e7d76f8eaa6a0360
++46c519f07a305347,2dab43cc474ca610
++46f9542e4118ee37,4a006b688555feda
++46fa2285f2d7c271,c2c87ebee5108bd4
++476e27958010df55,84fa6e4689a8039c
++47ce5f3404bc1686,c851d1022756a8fa
++47db0438fae81a62,c329ed5f9834e41a
++47f44a8f2a0565db,759ded50af072c15
++47f8c10c016f4db1,bf5b3b01bdb40808
++48aaf5cf64941fce,8e6c9b77f9abc76f
++48ae3a664e331879,d02f6045816d2d8f
++49202b4dd5076de6,0ed5f07b60aadedd
++49366e352dcb4f1f,f0b3730959c7d46f
++494a19bffab9044a,b4e4e64772314ec7
++49d704e1755b529b,9f2da82aa3fb3863
++4a2ebf94d9636f16,69511b9d1e22f1fa
++4a90056110fff9ea,c389acb3803f7508
++4b0e6b350fd1042a,3e39d7305e199a90
++4b2f81462ac8d267,59b452190d234962
++4b848884ca20cabc,34a7315249aa0bae
++4b9abe8c71f743e3,a6cb42230fef2e7f
++4bf63ce280e9e05d,bb0b52ae3e1a1780
++4c1bea621471c197,c62dd39851451195
++4c8364c53f3aa982,5e4637d594ce42d8
++4c8364c53f3aa982,af036fcb013c3442
++4cb93ab5e103942c,8056ac5dab050812
++4cba1e2a44359983,e6145f734e8d058f
++4cc64e0e379e2541,bf445eb3943fccf8
++4cc64e0e379e2541,c4c920f5e1b3aed6
++4cff6df1d8ddb97f,72d4ef8100209b97
++4d2d9f121053ada8,56bb45a617d8b275
++4d61a2eccc1ef75c,341b60d1bf478e2c
++4d65498deef445c3,57928f31aa662427
++4d6f15c75a068a08,59a1c8de5ac9ad6c
++4d77277f4b3a98b6,121a764d2a1808ff
++4e707e552b59b98b,62cffd2a35b1ebc8
++4f0198431fc2babb,56bb45a617d8b275
++4f06c593dbc201ac,fe0a8898875fb834
++4f10a6f046e59f17,28e4b4ad324378f1
++4f38e01345900fc9,d68210fc4c6f047b
++4f80befad501eb16,aa88e1f1ad43dd74
++4f9ba306239a63a5,81726848e63d011c
++4f9bf34e941b71f6,dff9c1a82386e668
++5005d978cc490d0e,331e1c52e0868ecb
++501043941f485a85,528cfc12271d54a1
++51105b0689b259b5,451de7757f39fc6e
++5161ff02199d1a30,e0c587b351506b8f
++5191befb21ad76fb,59bb02e02e419dd1
++51a27b490f0bbf35,ea22e6ce1dec91ff
++5266c3d9d965439a,3aaaa046724d84e1
++5266c3d9d965439a,7d58912fa1250146
++5266c3d9d965439a,ac2b903c784dd5ea
++5284128989f12047,4c34e89b59631ec7
++52b0242952c47dc6,878c5150a5fcda07
++53c6486264303b51,024d8d6885b3781d
++5417f78ee214bcee,b6990ca72ffeb818
++54fd1fade75bb662,9bbec8ce692d7468
++554d0d94a0474c65,64a1ae440bbbdce1
++55e3f91a62346034,c8ff26fb6f264ce5
++560ef32b8f3d33c2,8270a00802a0d2df
++562c46891e33330d,c9616d8de0c18bbb
++562cd7fa936aee20,d00fb2fcf624199e
++56776dc7e5c015e4,57811bfe960bdf71
++5695096dc173ca4c,55ff324933d19664
++57012ca33c812b1e,07b1ee9e7aba015e
++572667619a105aa2,29f22fe44b47d5d5
++5749329941216d65,837ee54d9c15d8fe
++574c0feeacbc6158,e85dee880b968376
++575463d67ca35be4,9ed2ddb94a681e86
++57baa71f66edaf1f,03f08c5a1b977341
++57bd1af94ad53e94,87a06e279a507994
++57c4cd8d4e915593,54ea3b77e7cb4053
++57d603c5ba5ea02e,7405138ee71c454c
++57f5dfe52f77ada7,0c1ef2458fee6f0c
++5810d86e1f859db0,4504cff05e70ddd6
++5899ab8d14dac411,f357213dffbcc4a2
++58db76c1910265c7,b3f556e0000175a2
++58ffc2533c38270b,3607380b73046bab
++59091117e67fb659,b0abeb3d5dbffa51
++59148d0924a15231,af154250784c57c0
++5947bb527629dd56,7fde7989e037311e
++594e40277d1bb745,d17d6624933a8856
++59a2de72e683aab0,1736b1ee21284c59
++5a062c094268fa76,4c75cad5e1d1f417
++5a628084114db2b9,807ead6482c5a13b
++5a641c7213187eb3,87fa74738d4768e9
++5aa15bb27f2a06be,72bfad904b906a1c
++5aec8e34d22e1ac1,5a9762e5c5f9624a
++5b5dce5d52a3b7c6,854001928038834d
++5b6aab0d377e8fea,79b48793018a4502
++5b732069f172c437,1b371170d952d715
++5b7442f3d4e2ab09,1a6101f024148411
++5b7442f3d4e2ab09,f2c26027daaa2e04
++5b7bcc6259619ad4,606606d63519ae30
++5b7bcc6259619ad4,6b44d3e9801224e6
++5b7bcc6259619ad4,b18516e3b60ec88c
++5b9cd27afc3c1018,c2c38aeb07cdfa3e
++5ba5e4bbd97b9884,341b60d1bf478e2c
++5bee5fb4df35a879,8e97cd4157559d0d
++5c1958b68f657b6d,fd4e5722d810e350
++5c412f83871dd176,d0b7f4b18ac98674
++5c808485beea20ec,a1509a8882a89054
++5d0f9c69fa6c716a,30e018c4f4ac41cb
++5d0f9c69fa6c716a,31e590cf05eb00cd
++5d0f9c69fa6c716a,394d8151e563b6b0
++5d0f9c69fa6c716a,53ca6860619a92b9
++5d0f9c69fa6c716a,6eb16034e7a467ec
++5d0f9c69fa6c716a,750ec222bcdb0f24
++5d0f9c69fa6c716a,770c62d9d0308bb3
++5d0f9c69fa6c716a,8c8bcf0c28ac438a
++5d0f9c69fa6c716a,8d299ff0297c6a13
++5d0f9c69fa6c716a,97828fba04091e13
++5d0f9c69fa6c716a,a29da4c18e8910cd
++5d0f9c69fa6c716a,b36e539d91f46ff6
++5d0f9c69fa6c716a,cbbec7c3f6627e38
++5d0f9c69fa6c716a,d694f524a93a6301
++5d271db195095704,e04812da46ff36ca
++5d66b6a9b438796f,45133b0597964923
++5da2476d75998324,664e865341440c3d
++5de679fe6cf0cfc9,cfc0d27e7e5224df
++5e1fd6f5c9f500b3,3b44c2f0c08dfa0e
++5e2368824ed9f1f5,341b60d1bf478e2c
++5e4246be0b1d79b7,680f29302ab19d09
++5e489a9e3df714fd,9bc0dc77ddaeb0e7
++5e4a9b8c0a9b71dc,7b5da91057aa7b71
++5e5e5f9a3a1030c0,67cc612b05359ac5
++5ebc90b1da31b511,578e2ba641dbe64e
++5ef72bfaf219ae78,a69f262571729084
++5f1baff69fb929e2,d7ac3b320757a12f
++5f3aee5ba5255f45,0ccf6f561259e459
++5f57aa53bcc18325,e705d4695d889abf
++5f80305cb4ae4bbe,2a3ba3bf6e85bf3e
++5f9347325d5c7c21,cbb4d2c6e15bca51
++5fb02217ccb52728,b8646896f9ada173
++5fb7e0e0886be4b1,ac08d419d9b8382c
++5fcc82a284efa4ff,15af7ff048633380
++60292d6bff0d80c2,eb68319bc9da4ece
++60999152f79f0899,4d8b1d7b9a6df489
++60c8c53aaa3a85fb,2e09b6b09b3c4325
++6134413f190ea996,0c0a37d285ecf485
++61432822aa3141e5,72aae882e6d1e684
++614e0e7a60fe8e54,41e230d07e7fe12b
++61639b410d703998,4f84e7e865b2a941
++617f0a79e2ac9757,1e947a3e61b469b7
++617f0a79e2ac9757,de52c93f9e8086b1
++61bee97c32687b6a,14715c875f8a0873
++61ccdceb9075f346,0077625a414fa7ce
++61ffd339c3df8476,518a5065d5d3c79f
++62ae012b3ba4a12b,97e4ff6d466e5ec9
++62c17bb082a18413,13ae58197008d04b
++62e73dbf73274715,64a1ae440bbbdce1
++62f199b37be4ff79,a53f2a556ac8aa89
++62facf315706bcff,454f37befac582cb
++6324a60fa7620458,8970619638f893c8
++632920c79f26d5cc,d6f5f8b65feebd1b
++637fe8f4278a376e,93989659465725b3
++639109c51add5fbd,873dba7844204efc
++63a133d85a861568,8efcd81892c41608
++63c0f2ff07d2e045,047405e78e7190c2
++63c0f2ff07d2e045,a9c2bf6cb6b7753e
++63c0f2ff07d2e045,b890dc5280a9772a
++63c560f12bce7cff,abe1326bde6adec5
++63e4667cdc5ac14d,4d48794f8ae7ed7b
++64017fe289111fc0,215f1b9f2167dd3a
++6411e8c380bebd94,5bab17d94d7ea5d6
++64821899202dabf4,697a1e4cb4fba642
++649d0451c20a8b79,9a5dc32295dd5c91
++64a520a7d344ab88,f10db8b7531b8dbb
++64d3ce4699bfaaeb,d2da2cbc02f7ab86
++64d9861617fc00c1,5c04d1b923ee8e24
++64dcbe652bf69638,56bb45a617d8b275
++653f247606dc1fa9,d5a5950ea25145d7
++656ffb21996bbcc1,182d067af68b4928
++656ffb21996bbcc1,26b6e298c34ee52f
++656ffb21996bbcc1,35f4d312a2668745
++656ffb21996bbcc1,3f18deb62eef94dc
++656ffb21996bbcc1,632a313f614ebfe8
++656ffb21996bbcc1,6ff4348ed41a4aa5
++656ffb21996bbcc1,7b62ddd26ca86869
++656ffb21996bbcc1,7e54e1eb79dfba60
++656ffb21996bbcc1,95c3e03129fb7b8c
++656ffb21996bbcc1,9df946bcec88cc49
++656ffb21996bbcc1,a3d370e14c76d4ea
++656ffb21996bbcc1,ac5c3bcb9b62863b
++656ffb21996bbcc1,be24e3e0bcb44e7e
++656ffb21996bbcc1,c54f5e52e11c90d3
++65942369043a1d8d,328dc060e99e2f6d
++65942369043a1d8d,eec22d436eac0246
++65c339ec822cc45d,58445250bb505bbc
++65e1d73f43e2ff39,b981f49d863bc952
++66068b842ea3edbf,1cbba47fdc525b3e
++660947c066128618,fed0f473d6ce3d34
++662a664633317ebe,6231d4a8e88f458c
++664af0e7f579fa7e,9bbb24f79f168cc5
++664c339acd7206ad,e13c46695a4a95e2
++66746d184e58114a,cdd24e73d0d62fb4
++6685e1c28e153894,4e52a5161f5b3a78
++67250420f42ff229,34253efd1ddae527
++6783a59696bf70e5,0596cebc44a10482
++67d8c8a6f5535e8e,5045d166f83029d0
++67d8c8a6f5535e8e,59b522add4761900
++67d8c8a6f5535e8e,5a11ebe2bd2f6d58
++67e7c9b1237e5322,48afa15958606afc
++683efbfaa8f8488c,b6d35054fe99e09c
++68900e4f1f024c35,371a20cda5b9587c
++68ab877f66ce6410,103ae8af81a984d7
++68ab877f66ce6410,52f41f2332ffc501
++68b5455cd536ee8e,51ebdc978564eb15
++68c84b42e8c20daf,90cbcdc59c1d18f7
++69147b8ff554d30a,457284c7e0aa97c3
++6948226bc3d3c0da,56cd236bfc7aaa0b
++69e78387df9d710c,031d45bda359c00c
++6a571b3e573743c4,8aeeef88394a7619
++6a677822aedec380,3887d346fe830b77
++6b8abbc9300edf6f,0f27ee89a8bf32c8
++6b93b46c7455c460,b125929c24c65526
++6b93b46c7455c460,e54ace63a896e625
++6b99e6e8b9641b45,3f35e0817551883a
++6bd4753c0ea80b6a,31795a857317d53a
++6c571aff71f7f5a0,2a3524ecb78e6b3e
++6ce785f9a3e65af2,7e298c4058831916
++6d233a96719a81eb,f07c8cb1b545f986
++6d2bfedab5e16071,db76658a6e5bc14c
++6d527c90a9ed1721,8970619638f893c8
++6d66d5fce7b03ecc,7b481d9557d35920
++6dc0fde00a8ef811,38af8b2804a3fdec
++6de7ba7bf55be63f,fba39a12a598b64c
++6e40ba475146e831,c4eb51264e114ccf
++6e52d4736755783a,ec2c34ef1a7a8320
++6e7a4cf0c103e0ae,d35600d652bd0a9d
++6e86994dd0142d9f,84992112f141372f
++6e86994dd0142d9f,f4b0c80a64b68fdf
++6f0b22999f71cdfe,fe1e2a53c58db1af
++6f1100b5943cd5aa,17c80a362b2d85b0
++6f2e2597652d761d,4317fdd757cf523f
++6f326d058c0eeed2,b7ebbf4a63aa5983
++6f5bdde03861adf6,f215a3d0a09e78ba
++6fc3443003f90647,e9062562032726d4
++70391f2a20738d57,d0a1c5599c47a367
++7084927434b3ec32,6d7cd490a67d0f53
++713b4f7ec20bc48b,ccc7009928b3e5e2
++71ab64d39dee01bc,e63804cd35f40b6b
++71abf785c87edb85,5ed13dfe0abc2fe3
++727d6cde3aadd3e9,5c18769650682b33
++72e0449dab60fd2f,2e0a60d9a4942f9d
++72e0449dab60fd2f,5045d166f83029d0
++72e0449dab60fd2f,59b522add4761900
++72ee1d119f68bb42,658ca178fe293ae5
++72fae6c84ac052e4,da9822933e71f4ef
++736b337d48bc0c57,6f5d6d9e080c70a8
++7370ab9a600c9ad2,a0008bd68e66f6cc
++739a3f73bb3fedf8,e95847ea54ab0a14
++73d781a9a38c1cf8,855258d13f1088a5
++73e9ef6e889134cd,a9bab77a572cb777
++73ee597b654e4ca1,67e991d114bf9f4a
++74bd34f9e4e0ebbc,af7fc1a73a424dae
++74c197266ce2dd85,a1c585a21d99852a
++74d2f1c00a8acc06,64412a62bd4c7374
++75409b972ec3a005,908cf448b3437e81
++7555ddc511bd4a25,1fd285b09d720ca9
++757f544cb1bdf311,1560c3371143fe15
++758a73392154189a,fb92ea586d7aee01
++75c0ed78d77ea918,1f8f33cb07f331e9
++7608db750ef5968d,0ed1bb759f4a1b36
++76305a2129e01895,fd2c3540c7de960f
++7637c0f8afc3989e,b3cab1cf5f517d0a
++767645e95d405653,ec7eada5e345fab7
++76a38180f607f58b,44219ebb5139c608
++76cc371d0c03bea9,81ddceb778099e10
++7731919bacdf3fd2,48f223597c8d08ea
++7731919bacdf3fd2,de9176dae32f72d5
++7731919bacdf3fd2,df6e5e3a9ec6f477
++775316434719e47b,5f229cede880f8fe
++775377d11c81d80e,734238889bec8b4a
++777105ea1cc43c50,6c9cca97d663e77e
++77bc84ac54cb7cd5,cbe6dd114fc43a1e
++77dfa126367c2d1e,2f3c0011dba8475f
++77fa9b5794a05910,ea1ff551722115db
++780971bac43bb9b8,bde6026721f2259a
++7824435aae935a2b,fff9e635a53db20f
++78504032feeebb0f,87fa74738d4768e9
++785fa27c88588b16,1ab003ce6cba7abd
++78cd518ce3aec793,914492519080d4ab
++78dd44692a3ea5fb,ffac83f47b0a6d6f
++78f788def53565f8,1f8a740c118078b1
++7908f2ef20ff05dd,7bfcf48d1d8203cf
++79220e64cfb346b5,1f44e256e72cc9e7
++7922388936c7b2ea,12e7f79ac002c594
++797818806830b600,831f490e6da8b241
++797ec7494b0e12b7,8e47c849a846f34e
++797ec7494b0e12b7,a6190d2a6036892f
++79aa10e912700ee4,cd078f115e32fe20
++7a203e0eed9e263b,4f270341c1d3a4b1
++7a400f9330e55d79,d6473f20148edd15
++7a49161ce2f18cc3,18085d297745cc62
++7a4d652e1b535e48,e4c8f70df6a3c9e6
++7aee3c07205640a6,0eb275c1781f5dd3
++7afa1e5b537c97ab,23cc6de893520e54
++7b3f4313226a6309,3fca794be26eebaf
++7b473d434662f417,8fe9b8e37af12872
++7b681f582d744621,dc13e31fa63f40f0
++7b77aa4a4cff5768,854001928038834d
++7bb5849c919c5fdd,0c38ef3d286ed9b0
++7bd4a89d0d51642e,a98f6bc661ef42b0
++7be579145c5c23fa,4d28245ee93eeb67
++7c0fcf7408d14fea,677baa8e09637861
++7c26f76b03232b1a,704f4d9a7a7032ad
++7cb3b5c5fab01175,2f8ccfeeb6aee70a
++7d1dcb79264de8bb,9a339211c9663d85
++7d371b55c67942b1,f2ea31ff7b7531ab
++7d69d86a57a252f4,3b89c0771da05189
++7d966079f550187c,3887d346fe830b77
++7dc092b2c680ff16,30fb0374d3957152
++7dc092b2c680ff16,4014d08370e88a36
++7dc092b2c680ff16,4e769155a9161a8e
++7dc092b2c680ff16,5f656981af4564d4
++7dc092b2c680ff16,6910cf3ae01b8ccf
++7dc092b2c680ff16,6b7eaea0e62850a5
++7dc092b2c680ff16,7b0eaf5daa2c32d4
++7dc092b2c680ff16,7f5549d1d5e3d0dc
++7dc092b2c680ff16,add022699b8c853a
++7dc092b2c680ff16,b5edbec4872f3ef6
++7dc092b2c680ff16,d6948765cba0004d
++7dc092b2c680ff16,d9990162e524c14c
++7dc092b2c680ff16,f03cf52cde607d39
++7dc092b2c680ff16,f705a240077a8c98
++7e146de1571b8870,88580c68264bb7f5
++7e1f8fc4a83650d0,6154adb0f8d72d62
++7e2dfd6448a583a7,0be9693973407a56
++7e2dfd6448a583a7,26cb566e039cc4df
++7e2dfd6448a583a7,2b6bd34327f3a434
++7e2dfd6448a583a7,2c06f5e40bf33d35
++7e2dfd6448a583a7,5b56a097c91e6b97
++7e2dfd6448a583a7,5e5c9bd4aaca2b27
++7e2dfd6448a583a7,93512b40bc24b463
++7e2dfd6448a583a7,9d933b29bdd63435
++7e2dfd6448a583a7,b08e62adfd31235f
++7e2dfd6448a583a7,b6bce23d6b519396
++7e2dfd6448a583a7,ba214c154d082151
++7e2dfd6448a583a7,dced17e5f4fc7816
++7e2dfd6448a583a7,eab9c25d933a28eb
++7e2dfd6448a583a7,eb392e7ad4e1ba80
++7e8580492e7a51fe,d74e04807558b191
++7e932d5c4f127048,ba14124efb2df1c4
++7e9f8d1cceff4553,d5ff51949c4c4978
++7f0d954eb8f1de66,6b44d3e9801224e6
++7f0d954eb8f1de66,b18516e3b60ec88c
++7f2f591a8d58d8fe,8e5cca3fb65bad6d
++7f34e48026b26dda,e50ff7e1b016593f
++7f4a1ced3e79390e,e3ef85d589174ba0
++7f4cb5a46f026a8a,ce20f334bcb3614f
++7f5b9f2086a43c01,9a3acc60433be38a
++7f69902cbec9614d,5e2babee7979058a
++7f9388d3e704879b,1bf085998fad178e
++7fed62191e375103,14b793adda04c707
++800559dd98fb7737,a10ac1d3e9668f02
++8035e3c49345a3b5,2e3c14cab756161c
++8036749086294df2,eb3c599ac4278a5e
++808297241df892cd,96fc812e57872f16
++81027915713d5571,ad8eea69dcae580d
++811c47cb081d217e,2dcd08e12f24a1ba
++812ea12b1380ca7b,7532a5e3b523654e
++8181991854708a99,6a856999a2b1652f
++8184cdee55687fb8,3617a505e2fddef7
++818a227e794f5fc2,0ddc09b347d2fff1
++818d0ea26eee0ca6,79b158846e85405a
++81c1398d7ea127f7,4a1f88b08e3edc65
++81df72880e5d8f0c,58445250bb505bbc
++82015244f26f5caf,31ce765e0cc2e520
++8239068ba0114608,801567146dc3328d
++823aa7870721c5a5,46ff29fff90f345e
++82586a8c4aebee95,f8a73f92881ed292
++82634a418dd45e9b,2b87e1129c8bc40c
++82ded83521c1947f,0bc99a383ecf0bc4
++82ded83521c1947f,cad3ecfdcdcf2a7d
++82ded83521c1947f,cd6f13ce3abbf924
++82ded83521c1947f,ebfb563a1b35ca8b
++82ea3a39249bece9,bbdb880df5459b9d
++832ec41e5e319af7,336edb7f8a7ada2f
++833a37229e9b180a,0c9ac7f3bbc656c7
++83a85ebe0d22e0d3,44ae4ca270ede5dd
++840b093312b09de1,38be566cb820c617
++845e43ad8fd96abe,a7affb7c50047808
++848169a21660bc54,53e41dccb92e9759
++849eab37d8d11220,8fe9b8e37af12872
++84a1ebecc583333b,0e5b35cb0d397825
++84a1ebecc583333b,3f9addf0fdbbe115
++84a1ebecc583333b,53d855ad857b5967
++84a1ebecc583333b,735b916ea548b752
++84a1ebecc583333b,813eaa70a803b077
++84a1ebecc583333b,820f8ba708da93a5
++84a1ebecc583333b,a3f3cd9b623559e8
++84a1ebecc583333b,a58c5e2ba5c3b4eb
++84a1ebecc583333b,a5f489cb3593f045
++84a1ebecc583333b,ebe20c06e8f9bb8d
++84a1ebecc583333b,f1894a5d7d977ce7
++84a1ebecc583333b,f1cfec08f7f365be
++84a1ebecc583333b,f8cf70ea572dc789
++84a1ebecc583333b,ff8d53c0d65a62e1
++84a756536ddf265a,0443e5acd6e1c154
++84a756536ddf265a,0a1e4b0c963c7ec5
++84a756536ddf265a,23eac722190a40a9
++84a756536ddf265a,4353baea26dbee87
++84a756536ddf265a,46ca970ecb661ef3
++84a756536ddf265a,560a9f39097c021d
++84a756536ddf265a,6165239867942290
++84a756536ddf265a,861b575ab3c3841e
++84a756536ddf265a,a6ff658e4011de37
++84a756536ddf265a,a8f6ab6c2fa5d001
++84a756536ddf265a,be209e06d71fab56
++84a756536ddf265a,e7bc406d0b09e796
++84a756536ddf265a,f0114a81600edbfc
++84a756536ddf265a,f1c0460f4131e3a8
++851e17a6c4688a4d,6364bb688c6d2ee7
++858e70942752e2ab,6208a8de28ba9445
++85c4628aeba6ba0c,4a0a1cd65440f208
++85c4628aeba6ba0c,b8df750021544608
++85ccdafb28879e66,3328d07cc75c67fa
++862c8f72a7bdf751,1a6101f024148411
++862c8f72a7bdf751,f2c26027daaa2e04
++863766fa689ea541,2b409134a0fe72c4
++8649ecf18c770632,a0060a6a2e14b293
++8678d3f43fd2b498,49742f7f87c8db32
++86839367cad8717f,60148f32b3844602
++86ad42cef6d083c3,df24325d65fe16a5
++86b935035de20c96,7ea2c71a240a173f
++86b935035de20c96,9d7d74aaaf63d411
++86d576a1911c58df,024d8d6885b3781d
++8719f9cdf4987d93,34253efd1ddae527
++874d8e3f92d7bca4,888e7bbab3118365
++87836f07b3b98e3d,95996ee553711b68
++87a5f17bffabf4ab,16ca54ea048a463a
++87a9d2039bfd39c0,f57a0e9b7548458e
++87ea2c32aa010811,eb68319bc9da4ece
++88a7da46778cc932,eb6659907e780112
++88e47ffb13b95f2a,1a4e886d8d0dcaaf
++896b0f4107ce3dbf,1c8450987aed28b6
++899b346dbe5287be,75349bed0f201e34
++89af7a6b85bacc0c,3c34a0203ac9a0d5
++89f010411c2deabc,ba186e867fbfd7a1
++8a2e75a6b86e8fe6,a29bc2114010add3
++8a469a5ce3f8d763,ed093d63cfd7b1ec
++8a5c081760da7a68,df2d5d85824ab281
++8abc13072b34add8,d0c70bd9938a0c31
++8ae6d63bd27bae13,cf62198f21d15eed
++8ae9d08a640e9053,575b9d9c3fb82da7
++8b0a749459aaec82,76b31f1b4fb84e8a
++8b3c92f76b36f5da,0734d8f2dd2ae7ae
++8bdc60bb14edc830,29fd14e70016b33d
++8bfcfacaecea3700,366713a383fb848b
++8c2864a9943e4d51,31ce7847845225d2
++8c68053ceec2ec05,f61fb5e644c076ab
++8c98aab1e395a873,b4e4e64772314ec7
++8cbcd24e38d9384d,d68210fc4c6f047b
++8d9c9e5769d6b8c9,b1f75fcb8397674f
++8dac6f083aed6383,cdb36e2788eff74e
++8deb4fd9bc583e93,92ed67cfc4251a16
++8e2ba396420a176c,1eef849d636acea9
++8e72996e3c08a32a,9c707380b6da2a2b
++8efe32db614b69f7,1072b3386f92637b
++8f16dd4b5c42e4ee,fcaa91a837300204
++8f69723e9672b8d8,031d45bda359c00c
++90136f765ac6cc0c,5b70f0702d0810d4
++901eb53c6c3616d2,8283d162f5eafbc0
++9021f8a8be846155,5e3dbd64c7f5079d
++9034cbb5569347cd,1736c20fd1e95c0a
++90bf52716cb38163,fc533196b1e4851c
++90cc442f495136a9,4a225a50ac982de2
++912a86cc7e06ff62,b1b77e728b6afa4c
++91ec1e95b6f5d0aa,cdd24e73d0d62fb4
++92646ff40ccbb3af,d9f282501014ce76
++929bcf3648881f8e,3fca794be26eebaf
++9327c28f2d57f2b1,04d4092f9b76973c
++9327c28f2d57f2b1,0ad3724567c563b1
++9327c28f2d57f2b1,25c435c9051c4a37
++9327c28f2d57f2b1,370fa8f2ce076a1c
++9327c28f2d57f2b1,68698d5497688412
++9327c28f2d57f2b1,7961d01ea2b7cf0c
++9327c28f2d57f2b1,9237c41e1058bf0e
++9327c28f2d57f2b1,94be29d3b18450ea
++9327c28f2d57f2b1,9a59b804981f570d
++9327c28f2d57f2b1,ad3e95d39aa02725
++9327c28f2d57f2b1,ba326704d62b7e7a
++9327c28f2d57f2b1,cbd45ff65036c55a
++9327c28f2d57f2b1,ce6b667b1471eca9
++9327c28f2d57f2b1,e4d33dbbb7118639
++93a2be6db7cebd09,ae20a99b340fad50
++93c2e75531df8081,59d04dfeb06ddcde
++93fda87abd57a7b1,854001928038834d
++9429f3533b740549,7bfa14e7c3148cf8
++94921336dde4a3ff,072b38b8c1927ac9
++94a82d5dedc77eaa,c5bd9fa372ad37d2
++94d387e00ed1d4c1,c4eb51264e114ccf
++94f18db329b368ad,393b2fbfa6f9a289
++954c22ce06412198,9a48d18673df007c
++9551fb365d568b7a,34f5ca2bb34304c3
++956b95403ba8ca72,e95847ea54ab0a14
++9594fd759cb67b93,963e0d7d8385946e
++95f6e327f5cc6f31,2ece3d0f2e0fc4f7
++961a6b14170336af,f87dda0c8e09d11c
++9654d9597d49f78c,56bb45a617d8b275
++968afaa2e0b7ae2c,d0f913ec48205be0
++969a200d8d4d1ab7,240901c7300f1a11
++9730d41518c9a2d1,d0813c4ca7fdf6ef
++97356b4fcf9fbb3f,2840e47df8d8dda7
++97380589aacd9121,853521c549a33d48
++9749c27429902684,37cabe47b81051f0
++97777c9ad78cb524,2330035d71aaafe6
++97d27a87d8f17b5f,2e9bd3b6979148da
++97e2d4f8076c1ffa,739ee1e6e716321c
++97f454b21d2ffde7,56aa39c0df4aa002
++97fe877b9d9fd57b,aa208c040e71c67a
++9826a6f80ede3ec0,01466e72d4ab7f14
++9826a6f80ede3ec0,081d059d50c254cf
++9826a6f80ede3ec0,26fa47489ed79e2c
++9826a6f80ede3ec0,3e35b515e8cd5408
++9826a6f80ede3ec0,3e5f16aeabfbbfdf
++9826a6f80ede3ec0,53c37d0a43c07826
++9826a6f80ede3ec0,56a3db66b90c504c
++9826a6f80ede3ec0,7bc313367baca0b1
++9826a6f80ede3ec0,8b3fa2e5ab45541c
++9826a6f80ede3ec0,959799c61dcfbb27
++9826a6f80ede3ec0,9892bbdccbdde260
++9826a6f80ede3ec0,98f67e16f098c36f
++9826a6f80ede3ec0,ad7e990895e1c9d1
++9826a6f80ede3ec0,b119c105f69791c3
++985bc289d9f8df2c,33e795faa23831a8
++986413f4073f40b7,ef039ae898e7e295
++98703e4924d844e8,81ddceb778099e10
++98c35e6a66277c07,e15d166127b14e61
++9908ba44974c9e78,56aa39c0df4aa002
++9928208693b3d170,891b2b5baee84693
++993ba03ebe6eb4b8,75ebd37159f2b273
++9948606633227a8f,031d45bda359c00c
++9954ebf99d449e66,34253efd1ddae527
++997e1054d3ecfd37,2a41d0f8d45ecfc1
++997e1054d3ecfd37,f4d151ca2ce4e8be
++99869e4365d4b537,6b7fe80f2f2deff5
++9a04c72584926fd8,853ceb06d36af9f1
++9a1267ea13150fdb,10c4edbd2da06e2e
++9a577e23bfb03405,c1a56cd2359b68a5
++9a74b0c8a93e73da,6efe23a680282a5f
++9a8793b23ba6b2d6,cd078f115e32fe20
++9a9ef1b21d7d1956,8713c609f45d0b55
++9aa5dd1a9b11bb00,ddfce1b1b4b8ae61
++9aec25a956e30f90,a9d2915911067b11
++9af6f4519c734f4d,909790facd23ecd1
++9b367fbd09ee9744,c8b9fbb7ea311bde
++9bb98eedfc5d0abd,cda382b12c482f92
++9be7707518f7cb24,6364bb688c6d2ee7
++9c25418db50dca0c,f32e3854127cdfb9
++9c66c45963b0cc5c,47f5a351daddd53b
++9c7b93f8dc26600f,7bd1c714c12736dc
++9cb8c3fb769314d2,746c3c8de382ee21
++9ce406cb1180451e,70e30b3651d0c8f6
++9d5cc8ebed8aff8d,76b31f1b4fb84e8a
++9d7a784be2c33ccc,8fa1f9c6ccec61e5
++9d9d28ec518e95e7,2a930df58f8cf238
++9db74cac2752e7c5,e610b8a80d76d9b8
++9dc075b49f6799ac,44b474fa09978757
++9e975b2bd1bbd21d,d68210fc4c6f047b
++9eb1f5fd26222069,51ad602473c45f5e
++9ede9e3ea37a6b48,adc59552bb808ad6
++9f4a9b8b6b873417,7dd78fbbe431dae5
++9ff1f6b5fc656287,a2c71a6a7d843e5c
++a00066d8bf7d98ef,07e866daa9fbda31
++a0736f50e2be83cd,311213b7265cbf69
++a0f24dd0b7ab07f8,357504843992b816
++a0f293d6819b22e4,f4dc4fdfbfcdfd1a
++a13a7b08ef87e9af,b31a5d8334d2d125
++a13cd571dfbe3632,18a74a2749d7650e
++a13cd571dfbe3632,2b87e1129c8bc40c
++a15b393727b159eb,93e3704ebd337874
++a15f7156d4e93a5f,1caa5f936fa351f4
++a15f7156d4e93a5f,950bf930e304c993
++a17ba73ae90b0802,f0c28be43517dadc
++a1f5ecfaa1dbb1fc,d537353f4ca958ca
++a21e221b132904d7,9d70ff199baf071a
++a21e221b132904d7,e52c9e3006d730d5
++a22473284a7a00f2,a79b53dc64dbc6b9
++a22473284a7a00f2,c008de68e24f3a24
++a2bfe92df8ef16d7,f70152015c149370
++a2ff7e7837e7739e,ed94b3dd2fd3df9f
++a3da9c2bf9e561b4,308eca8147ac13e8
++a3e248458c376ce7,14a49ed7e7997149
++a415ffdff0515755,ff6589382b342131
++a489e052634dc33e,138dd007c738ce80
++a4c45623a3b3ee82,024d8d6885b3781d
++a569d742eeada832,5678705385d65b83
++a5705c9c2066223c,46aa2c2d52263d2c
++a5bbf02d04de5e08,ff1116252f04f1d0
++a5e941fd1e05ef3d,09a0f243a082a625
++a6aeae41864a0368,74fbb3dc243649eb
++a6b558ca79b04be2,3f00449252285408
++a6cd3206a3e6a858,495834764d38c03e
++a73a0a12ba3d5eb0,84f0c24b4fd5cb5b
++a7671f43fdf8204b,0ef6493d15d82dd2
++a7671f43fdf8204b,23bd3182df2dc723
++a7671f43fdf8204b,375f73d0dc38ddcd
++a7671f43fdf8204b,654080bbb2a6ede8
++a7671f43fdf8204b,7aff20cfd7447d55
++a7671f43fdf8204b,7f13a44f5b06806c
++a7671f43fdf8204b,8adc4e4f36c62c60
++a7671f43fdf8204b,a25020591abd677d
++a7671f43fdf8204b,cb258ce7a1c5c6dd
++a7671f43fdf8204b,cefba3a7a7612408
++a7671f43fdf8204b,d46e9ebcbcf8be08
++a7671f43fdf8204b,dd7fc37bb5425bba
++a7671f43fdf8204b,dda0d680e7b1df40
++a7671f43fdf8204b,e5f8085d3f8dd15f
++a78cb30992f71eef,82f7fe5155dda4c9
++a7e6f56e963ae8d6,eef0b7ea7de68843
++a7ea5758a53401f1,eb68319bc9da4ece
++a8670fcf2a0f6983,9b35f9806f6b7ba5
++a8edff2a78c84d14,9f9368d59949d75f
++a9134eb1ccd09e70,09afa6431e5834ea
++a9134eb1ccd09e70,556b180cdec642c6
++a939100e88ac8f10,778ebe70190e44d8
++a958ba780efc914b,97bd91e243807c7c
++a97324c4bb2786ec,6e2893acb3328167
++a9e9afd1d4a92886,8d77764e8e922e56
++aa017fca6b1feb21,f7bcda3436ac84d2
++aa51a7a04f4b9a88,3d8aa75a3dc0b6e0
++ab1629b187b6aead,a8bdd2ae18c09ecf
++abd982e6536429f5,6efe23a680282a5f
++ac1bf57bfbc7a5a9,2e72a181197d1ae5
++ac29300dbecfe528,df4470eb25700153
++ac37fe6d5da68f4b,67bc3b1d5414f72a
++ac388d0f0963a1fc,00c4cbecb9ae79f6
++ac4bf05248236bbc,7c41ed10c8593a2f
++acb1fa331d61dab9,e1debd5de617ea6f
++ad1fbab977fd65ab,0fd63d6c5ac6267f
++ad2338cdd3e51530,32de9e3d59a95acb
++ad3ebf5a32697b31,6abffcf46a6393c3
++ae080428006c5f0b,56bb45a617d8b275
++ae24a0377c7a2e2b,1477c4fef2fc1245
++ae331749da22bd30,763f2e9edef445c0
++af3bd8c6697fddea,cf62198f21d15eed
++af49eee109b47a7e,5cf062ff56932b7c
++af699733316b4979,2a3ba3bf6e85bf3e
++afcf77b4f3087ead,033ad459d9f03fa7
++afd69631378d7618,033ad459d9f03fa7
++afe314bfee3738d8,18085d297745cc62
++afe891916982a3d0,23df1a1b4995cbfa
++b0110c7a85439669,f0b3730959c7d46f
++b0136d6f09e05c03,b7b339bcc44e9be0
++b04242ab0716ca8f,ef5361a9eb90383b
++b09dc7f0d2645156,0492441c1be87f0d
++b0c25c474da417b3,49a4bf4278c74b5f
++b0c25c474da417b3,9a3acc60433be38a
++b10830545a113125,f61fa4aa66b4bb25
++b1365f9f2a20ca17,6d8f8b0b591b9a5c
++b136c62e9252cdcd,7ccd2abdf533099e
++b13e097b85d21531,5cda07d962402b7a
++b13e097b85d21531,b1e50bc20f75ed15
++b15381136f987236,34dced34ee9390ca
++b15efeb0310b8249,f10db8b7531b8dbb
++b192a0fb63570a13,077e21ec4e7a6901
++b192a0fb63570a13,56ecc843f77eb4f6
++b1c6739848870138,e9062562032726d4
++b1f2e58561e6d752,993904ef5114ada6
++b20b635c856f9a20,c97fa6be49252e12
++b26132458c78c85f,ceb803c332d673ce
++b2d70c3e1e2ee24c,f57a0e9b7548458e
++b31fe1e1371ad182,816603f9afe82213
++b322cd3ae57089e3,ad2e53658b731531
++b3e2947e53f84432,f69befe4645981c0
++b41434d2ae752775,e593c84abeaa9646
++b41f218febc89f7f,106119298d224162
++b42bfe2ee4c0da4f,e8f42f94de0b5ea9
++b43838907d50bbb1,2076a62a3d665a8c
++b45c06317fd7d7ef,aca59af5d1698de3
++b472b8c2f5ea2b43,444225cf448ce035
++b47c257564281b00,0e69b4418871af95
++b4ae0676a48463c4,a7faf3a0961ee706
++b4b7bcc7bd78c228,6515d09bfce0723a
++b50a42a98e03f56b,0bc99a383ecf0bc4
++b50a42a98e03f56b,cad3ecfdcdcf2a7d
++b50a42a98e03f56b,ebfb563a1b35ca8b
++b544342e3fe999ed,7e69a88038878bc6
++b590578dccc5ad39,0c03683ba3fcd40f
++b5a4ab5c4825def7,d08d6b5f307138fb
++b5cc60da66223dd7,67e1132643120573
++b667f0fe70600830,e04812da46ff36ca
++b6754ab0febd166b,cb770b8a653d415d
++b6d3319ae58e5ee9,f697698667ffbcca
++b70b44a8015adf54,ef71abfbafefb349
++b70dfc8aaa0649f6,e560942326a8900c
++b7634c4b84c0c9a1,2c96fce23206eb1c
++b7b25c4922a8ba45,72e086b207fa40f2
++b80e993d8d22a7ae,fe815c11661438b4
++b838c2882b114fa6,8d7ed86ff01cfbb6
++b85bb234b5ccab1b,f67c22998dde4222
++b8822fd1babbc04a,c6bb67781186666c
++b8a9dda4785d5ff3,4ddd7148e9a0f8a5
++b903c805595a3f9b,4e35ff42dae8d7db
++b990616cb5f269ca,eb68319bc9da4ece
++b9b3b6d5582775fb,82bd491244e8e7a8
++ba8d52f4ea1a1bac,49742f7f87c8db32
++ba9a408c8c018f34,9caa5031b0acc712
++bb3c854e7a2d9cc8,4e4facf4c88ba6a1
++bb41bcf8bff2aa20,da5e6fc3a02ffda4
++bb85c54ff4c63dde,248908da7a1c9094
++bbab79d95052856e,65ec9023b53ce651
++bbd057d59c4a172c,c8c0ba842e3dd9f8
++bc059e463e205b9d,f263625f4525d49b
++bc386818a62730f3,e44451c5bae6963c
++bc6fcac48ad6920b,af36ce4d3708a88f
++bcb8a1f8dfa7dcd3,fa73ce5d24d92fbe
++bccec744d49936ca,c99c4acb297ecb0c
++bcd1f3065192df7e,8bd75b735ac87bea
++bce4f2509bbace8a,bc532d6ab7945f77
++bce4f2509bbace8a,d2484f3f0e3b9cce
++bdaad77c625cf826,af36ce4d3708a88f
++bdc637b7af47a879,8711a3ebba5d99df
++bddf311db2b85703,4f8f5d9c62e4689c
++bdf0eecf5a887763,0f9a514d840157ec
++be7352ef277ae815,4f8f5d9c62e4689c
++be7cb028c31b0895,1470fbc64c04f350
++be7cb028c31b0895,32f21722ae81441a
++be8dec1f7522c64a,024d8d6885b3781d
++beb3ad41d4ce6951,1b993c05893b1c97
++bf35f41ee9f59a05,7d2e20f353fc43ae
++bffea2cf5770298a,c507a07f9c013427
++c05168dbecd7a037,e0a7c60d3f0b1f01
++c0ba762493fbea2c,72e086b207fa40f2
++c0d2ab7d937f4004,1956d79acad7369a
++c12b5d4f7536f85e,328dc060e99e2f6d
++c1504bbaf5a3b17e,04357bdd338e36d9
++c1504bbaf5a3b17e,05f96becf9c4e341
++c1504bbaf5a3b17e,16b025221415c149
++c1504bbaf5a3b17e,2265ac244698cd65
++c1504bbaf5a3b17e,3dca81c8c8a3483c
++c1504bbaf5a3b17e,58f592549a8f5f60
++c1504bbaf5a3b17e,5e76d4c78807d24a
++c1504bbaf5a3b17e,b2a55cd634f736bb
++c1504bbaf5a3b17e,c24b07c16c51a41d
++c1504bbaf5a3b17e,e5e0f0e5e4d42603
++c1504bbaf5a3b17e,f19b5e07337a77c5
++c1504bbaf5a3b17e,f384a7192f0b4a78
++c1504bbaf5a3b17e,f91c6e6c0744a665
++c1504bbaf5a3b17e,fe8d222f183ba933
++c16959e38ee1b3de,9563f2de8e846c93
++c16ae2af22c2c298,c7d8964ced364f1e
++c1bc046904f022d9,8b875bf055df0493
++c209a58eb1ac6d8b,5664bce0214a5832
++c2148a1562eeb2fa,44e21ef2146c4071
++c2148a1562eeb2fa,b1b77e728b6afa4c
++c2af9ad59b2e7ebb,389620767a7fa637
++c2d4f63daa0bd92d,bcd3ff2c6c23e37e
++c2eba533ffc882ca,531184365bd2fc55
++c2eef19b12304cab,62183c5f7b48e9f6
++c2eef19b12304cab,a24807baa1180477
++c3105d39fd35b0d1,fc7f66dbbaf05ec2
++c3878dc7ac24813e,472bbf599d4d59f7
++c3b55684f87b6c76,0ccf6f561259e459
++c45b2e277facbfd3,f4dc4fdfbfcdfd1a
++c4f5e36d183c2555,16ca54ea048a463a
++c53c69116e9f28fc,00e6d4cfb7e55c17
++c561c88399e5a1fa,6364bb688c6d2ee7
++c5e6c8bd421becec,8b5712eddfa43081
++c5ffa556ab926155,9130b9a248289e95
++c614008f566cb2a4,6d396155cc78dc52
++c6559e5081b9d61b,44da3b8d784af926
++c691903bed0aab6d,318611c68332a937
++c6f07c7ac85bf019,854001928038834d
++c7091890bb4be317,5707fba8d146a4d6
++c741974ada7d5ac8,8cc0cd71a0340847
++c774e4edbd8e2f5e,af87e2db69e6b3c3
++c78159b1fea184b9,1e9a637bddcff931
++c7d168e40ed1290e,7f1d01926eac7d38
++c89bcd8facd641f6,c8de7a6287e14734
++c8aa7d6909c08431,d9f282501014ce76
++c8d70bc3a3b5ed86,704f4d9a7a7032ad
++c908001e7117c686,2840e47df8d8dda7
++c9211b4e3f47e1e0,a1b63ae11ef75d65
++c9254ddabed0b8b3,b920edd4cce2fae9
++c95a80610f5877ea,62005b326cd8e338
++ca45312c7a35cdc0,7ffafadcee4076af
++ca780bf84aa5bfaa,34253efd1ddae527
++cab21189b3cc59f0,ba186e867fbfd7a1
++cac547a85eaa98e6,06ce04570895759a
++cac547a85eaa98e6,09655186803e25a8
++cac547a85eaa98e6,0f3a8cd8cb910aa8
++cac547a85eaa98e6,2e2466c8c4acd038
++cac547a85eaa98e6,47a643771c57a3b8
++cac547a85eaa98e6,55af534f121a5eba
++cac547a85eaa98e6,5c6cd11b0da60777
++cac547a85eaa98e6,63af12155085fe9c
++cac547a85eaa98e6,63bd4531a9404254
++cac547a85eaa98e6,9a74deac728a35ca
++cac547a85eaa98e6,aa8083c1d263af6e
++cac547a85eaa98e6,b134f8927df6b56b
++cac547a85eaa98e6,d28eee57dfa80614
++cac547a85eaa98e6,d65c819209c56168
++cae2477d493c3988,5185d533387b5eb8
++cae2477d493c3988,6ef1721f1fd72de9
++cae2477d493c3988,9b0b7f4d1fdd2ee1
++cae2477d493c3988,b8576a8b55dbeb96
++cb0f24d6dc4faa33,e4411e7787922627
++cb21095f5048359b,aa88e1f1ad43dd74
++cb94eff8656ac81b,0ad7874705a587cd
++cba48b640fe41cd4,024d8d6885b3781d
++cbb18855acdb2c64,37d6ff19311b861c
++cbc038eaa3f5a249,9caa5031b0acc712
++cc0063441f83dd50,205b9d931eb7d70a
++cc8931f9f38c14aa,25ccb77ed613f075
++cc981766061e37b2,34fa4815fa14d79e
++cc981766061e37b2,50e4494af8739f51
++cc981766061e37b2,b17e42cd89cd4338
++ccafd7e7194297d3,3f3ca489a2d677c8
++ccebd5a71cef944b,d08d6b5f307138fb
++cd7d0d736bbc2d16,12ca1ad65fd87e93
++cdde711ea7ecb15b,39095e8afe9161ca
++ce12d56b267ee911,6e2893acb3328167
++ce2b4fae4ae64907,72aae882e6d1e684
++ce2caeb451354540,424d2dcb3330c784
++ce5785e852515436,c66cc1b87d1ebe42
++ced03768cf58da3a,4402c3d99450f7cd
++cf8988a972ec5441,9aed905d2c970ac8
++cfd505acd74aee17,0c4e9402a1be1eee
++cff995fc7e4b02ce,2dce678b290ae4f8
++d0098b7645081204,75ce6e58aa54ec1d
++d01bb75559a6cfd8,cd923ba92bf8def6
++d04087a4bd8de86b,6bdccb5f4be43275
++d04087a4bd8de86b,bfb49f898e08c0fe
++d04aaf254ec312c2,d1ed1b120617af38
++d060ce80318a5415,93e3704ebd337874
++d089df48fded5bc1,2ae17d362286b788
++d0c2cc9fd4abb7ed,bb5ae77c73b6dd48
++d0cacf763e9876bd,1a898cff1439a4d3
++d10d8441ad8dafad,7d2e20f353fc43ae
++d12804864579e92c,1e947a3e61b469b7
++d12804864579e92c,de52c93f9e8086b1
++d1c97ff81c6891af,d4c568b6de4d5f72
++d1edca443a1942a8,a4e25b52d1c5cd98
++d1f758f4b544cafb,71917148bb3a18d9
++d20f5ac03a79cc54,15481ea7851e0be5
++d20f5ac03a79cc54,214696739343ad89
++d20f5ac03a79cc54,233f75ca7b6f6b5b
++d20f5ac03a79cc54,2bef70ac2740af95
++d20f5ac03a79cc54,363e53e51f67acac
++d20f5ac03a79cc54,3d6734604b806f85
++d20f5ac03a79cc54,53abfe626300295e
++d20f5ac03a79cc54,bb53ece26a2cbc3f
++d20f5ac03a79cc54,cbd838e0e8fa46c9
++d20f5ac03a79cc54,d51022cb4b1ecdd0
++d20f5ac03a79cc54,d751333b40e0e8f2
++d20f5ac03a79cc54,dcbe12d7b4b2f555
++d20f5ac03a79cc54,e8c9c9aef45b7dbf
++d20f5ac03a79cc54,f814b9db95405860
++d24a66d3d4543230,991eab22cff4911d
++d2b3c1ca3e6f529d,89a5ecf13bad86f7
++d301e3d8145875f7,cbb4d2c6e15bca51
++d354583b02f6671d,024d8d6885b3781d
++d3676457027f54e3,16ca54ea048a463a
++d3d8ba0e7bff938d,3887d346fe830b77
++d4111a6e6ea49d91,2b513c8ea407f169
++d4111a6e6ea49d91,539dad8defb1f6ff
++d4111a6e6ea49d91,5e0e1ad237fa557f
++d4111a6e6ea49d91,6444338756ee0749
++d4111a6e6ea49d91,92eeb90a04d3207b
++d4111a6e6ea49d91,9f8bd3df3565f255
++d4111a6e6ea49d91,b0609f9485b8996f
++d4111a6e6ea49d91,b136528e22e4f460
++d4111a6e6ea49d91,b308215845845182
++d4111a6e6ea49d91,e7f47e8e6a050839
++d4111a6e6ea49d91,f747359d0ab50dd0
++d44cfc32210d460e,78f64f1d1f26bc13
++d44ff82e7c6f7666,767647611d2a0a1d
++d46399398af39ae6,013cec26864cbd96
++d46399398af39ae6,08c864b9d55dd4ac
++d46399398af39ae6,2276b1ea79d0e02b
++d46399398af39ae6,2535a5f409370a05
++d46399398af39ae6,34e92f387d0125c2
++d46399398af39ae6,3b4c38e76fef4972
++d46399398af39ae6,3e1b886408f77088
++d46399398af39ae6,6c38341e6198360d
++d46399398af39ae6,9e70bb3411592b7f
++d46399398af39ae6,afff67508a4b874d
++d46399398af39ae6,c1f4a4e4ff9d2fd5
++d46399398af39ae6,cddcd2cfffeb6f33
++d46399398af39ae6,e52208f26d8ad32f
++d46399398af39ae6,f72790ef9e47efdf
++d49a1e8b5fc63a2c,998bd60041b8f357
++d49f1772771720d3,ca1cc448b76123e0
++d51fbc78f29441a3,1f16246bf7f25899
++d555c38ad48e1b53,30e67170d83b02f7
++d5aafec3a3301637,0b7e1ac7ec29bd47
++d5dfd7bbeb17e2b3,b4f00ea4a47b40b1
++d61be1a0b1c26bbe,876560a4e2b4f90c
++d63bdcbb7106c9dd,87c048fdba2d0497
++d6e06ad4d62f5c48,a68c6790cc85c426
++d7363e999b0e37c7,cabf75c7602cc1bb
++d737fc9c630ea368,92544525282f9fa7
++d7602e59468e3430,1dc2768997aac3db
++d77124050e19a94c,aa208c040e71c67a
++d7832bf28b7105e2,81726848e63d011c
++d7aac14a64bfcf14,bdd5f9579f4f990e
++d82f5b6b22796c10,341b60d1bf478e2c
++d836e0545cd5c881,a6b5aa4fcb2658e1
++d866505bcedb7d95,bbc3155047316f85
++d8ba5487a8fb91f4,5d94efe099a390f1
++d8dbeb35ea8cf02f,9ff8d30abf3f4730
++d8e0dc965c405938,8820c8d4ca148779
++d906df088c16b334,a13ff932149914fb
++d93abd2d1f992f33,6ba015d6df3d2ca4
++d9533df2676263b9,854001928038834d
++d980060473e9099b,b8de622394b51849
++d9a215232d01524e,e26cc474271f8aec
++d9d9ace5f3e3024d,077e21ec4e7a6901
++da3f0fad05a97698,8606d59b97c4bcde
++dac300c9a3c6226f,0d370d95437e9930
++dae36de7192693d0,0706618b734d837d
++db271ad94225a05d,8fc4f891072e0250
++db3b2c7d449cf72c,5ea19fcdfad0c4c5
++db4516d910f05569,6a9e9d341422c5bd
++db4516d910f05569,e6145f734e8d058f
++dbed09233fa903a7,c507a07f9c013427
++dc244c81ba909a31,156279f78d232fdb
++dc2477e242987cdf,262dc9f257196338
++dc4d6ccd7b9a0148,0a95d1bb9f84aaeb
++dc8b872bbaa7f273,60a2d4cfed4ec067
++dcb7d2c3e0bb3ce7,8aae0a02c6fa6a09
++dccd01768a1bc451,7395190d0b814af1
++dd88d15642d97e23,b999796548ccbcb1
++ddce69afd7f15b57,7b654953ca288630
++de2568a8e34c2389,62183c5f7b48e9f6
++de44d1a7d415aa60,bf4f060fafc8bdf3
++de495a2bff6d7c46,ef50fea338da14ae
++de4b86f1b8c1ad17,45c68b87416abe80
++de54f4aff70abdf3,46b5bf2ef3d121e6
++def84d8133e0e541,a4191e88429170fe
++df0816d7d5f1f1a2,48217cdfc8483ee5
++df2c3f114d9a498b,e65c44e46e3646c8
++df576e1b2216cba4,ccee60df36411e78
++df6a7eba81c5a097,138dd007c738ce80
++dfa864cf5f748a5a,78c36346b0aabc8d
++dfa864cf5f748a5a,e800edaa546cf628
++dfb1692eb1f1d7fc,1f8f33cb07f331e9
++e01a4ce2bdac3f2d,0077625a414fa7ce
++e051bb5afaa316b0,c0f96e4b81538b50
++e09816c1b808745b,34253efd1ddae527
++e0ff8d0b1ca2bfad,8029bff08293710c
++e11ae4057a2bc874,1dea3d4ba22a461e
++e135eaf39576263a,3853839f1eb581d8
++e1496628611784e2,33b496375ce15aec
++e18be789791c735f,73f1458caee5c1b9
++e1ea77ce574aeb22,827654f3d621d7cf
++e243533079eb3934,efe4bccad1f76e09
++e2832b99e7c2e232,46718dac7d19e259
++e2b2f42fb5f71d5c,bde622683b200fe4
++e2ca0143385a9006,5d47c937abd6ae1e
++e2e0bb512043dcb7,71a02e6cb47638bb
++e2e7836400d2eeef,ddff9a40d204bf86
++e2f15063e61f79f9,c5bd9fa372ad37d2
++e312b49ee9a68123,9ee224e323126b31
++e34b0750a91b392b,0b045f426e934f2e
++e3a40a3bd973f2f1,ca93282835ccf568
++e3c739e5e7eeb950,b0abeb3d5dbffa51
++e3dfd789bd1e3b77,c0aa0ddec5e11cff
++e3f1075828fc559d,25ab5cdb5d6f0073
++e3f1075828fc559d,404448831275c489
++e3f1075828fc559d,584435565974dca5
++e3f1075828fc559d,711b753a733bedd7
++e3f1075828fc559d,7240230d8de2b3c0
++e3f1075828fc559d,7f7f5bc2e40de6d8
++e3f1075828fc559d,87f286fa50a41da0
++e3f1075828fc559d,8fe20007c77c43eb
++e3f1075828fc559d,9800dc14a049120f
++e3f1075828fc559d,a1057b0b09ba9bd8
++e3f1075828fc559d,d04d86fe173eec57
++e3f1075828fc559d,d73e05d48bf90514
++e3f1075828fc559d,d9a493fd659c5bf7
++e3f1075828fc559d,edf04faa62e20758
++e4326d2dac8c0de7,1caa5f936fa351f4
++e4326d2dac8c0de7,950bf930e304c993
++e50092d9da5765af,92ed67cfc4251a16
++e531ae166605a62a,23a39a2def19a31d
++e559fc5d753bdf3f,b2df93f708a5eb96
++e5da283bfff38e91,0ba011716ffeeff1
++e5da283bfff38e91,0edaccc882262826
++e5da283bfff38e91,59da4aa0a65c6016
++e5da283bfff38e91,6af07ef558e10482
++e5da283bfff38e91,73b3a9e731ff74ec
++e5da283bfff38e91,7a82c2fbe6210cac
++e5da283bfff38e91,8074d76d7f0c03e9
++e5da283bfff38e91,8864c47ffa13f837
++e5da283bfff38e91,89d63694dad16a7f
++e5da283bfff38e91,a30d910f4941e4b6
++e5da283bfff38e91,e0325f8621199653
++e5da283bfff38e91,e9c0e0dcbdf8a2c6
++e5da283bfff38e91,f2aacabaff629be6
++e5da283bfff38e91,f4b4190e3c1a1ee8
++e63ea27ccfc9ecc8,cf6b45f244a943ba
++e6d4f8d0c82b2d6f,b64c9dd3024acd84
++e7dcef4b802cda13,09afa6431e5834ea
++e82167c773a77ee3,039978e593fea2a1
++e8b3ceecaf8be224,854001928038834d
++e8be270289da068a,4d28245ee93eeb67
++e8d76e7870b40c63,00c0ccb29fe9f9d9
++e8e5e3080d5c40e1,dedbb2d054561674
++e9317196407c56ea,e4c8f70df6a3c9e6
++e963d21c1067aa70,6e5375c8056feb13
++e9f7dc0f469f68f3,d3218e1fab9a8401
++ea01377dbfad7307,e3d3a4de66496cd0
++ea5d7ce3289ddaee,7114df030e3da043
++ea6a18516d5001d8,84992112f141372f
++ea6a18516d5001d8,f4b0c80a64b68fdf
++ea7f55d69bbff662,143c23d348172e18
++ea7f55d69bbff662,94009e05b9c657d7
++ea9cf88101698177,b66114e49c2582ac
++eaf10cec1f79b330,e00478fb1b429d4d
++eaf10cec1f79b330,f9a4d2f8d13f46ef
++eaf415e139719207,91a1a296fd21c3a2
++eb257c4231b9f70f,b341445ae42c9acb
++eb3aaea9ec05106d,e6e3b0d21343808e
++eb781f55f2c60ffe,b6c82ee4c5886dd3
++eb7f8e47cc697f55,7f44975302e32c80
++eb8ecfcc8644b889,35c7e4da770a7405
++eb8ecfcc8644b889,42f2724955dd7cd4
++eba7e9bab68e688c,0df87774f7865ac4
++ec5027e46652effd,6d06d9f69aa686ba
++ec7a789c9c7107b0,bde5d0bee3b94e78
++ecc144f7edf508e0,9881dce8b48f750d
++ece30055b216f2bb,fafa643ea1aff6a5
++ecffdb6be421d420,20d209ef81d646af
++ed0f3b7e990a292e,13ae58197008d04b
++ed1713d7633048e5,5f05abcbc1089b74
++ed91ab006f4a6737,63b24ab16432aa24
++edad1470bd26959d,f8a682e501f2b4d1
++edefd060ee432199,80aa9b98079964b6
++ee11178264fd6169,10c4edbd2da06e2e
++ee2d37a734e03997,f6e857718891ba6c
++ee6edc18eea4ef95,987040b967f3572e
++ee807684c924559c,e95847ea54ab0a14
++ee85d9b681010828,2dfedbde938bc4f0
++ee866eb6e313859a,336edb7f8a7ada2f
++ee8869d376db4d67,eb3c599ac4278a5e
++ef03fb3790a5459f,bf16c94fde7567e3
++ef044bf57ec94273,6f8aa82ab3b128de
++f05e65dc45822593,3ceff2a9c5d61f25
++f074ee4455275bcf,3a69fb7c36c70b3d
++f0d87aa084b3d51e,1dc2768997aac3db
++f0eb65421a0de840,4ee871c85a3b9483
++f0f9f214d13da3e6,16ca54ea048a463a
++f10082225403cd7d,217d69610fbf5c49
++f10480fbac888411,853521c549a33d48
++f12cf09bf21d1223,fc839067429fde2d
++f19b38d7d1e523c1,d9bfbded2dfcc56f
++f1dc155e4c323eb4,bf16c94fde7567e3
++f20868ec378b04b9,853ceb06d36af9f1
++f21c09babe60eb8d,fd651fdafa3f997d
++f22edf8f6dbd4554,07d4fa0ce0bd3a4a
++f236eb2b8b6fafd1,d5470313e42868c0
++f254e99b0880f9ef,ae627c7c8e60416d
++f30b874d2fdd6a2b,69f85b0fe0df609b
++f39b772b7fcc07ca,48605036e85d2459
++f400526974c217ba,dedbb2d054561674
++f40365f81e1a6d14,387eec15207cd262
++f443d746ef09b024,cb2eb95cc135bda2
++f4488afe4bd7e0bf,6b243b1af419b934
++f4def3f489ea0019,1cd1ff1deac82878
++f518b5599bd4cf6e,16ca54ea048a463a
++f58b093db100d216,af927d16b665c0f3
++f5cd6cb3370928c1,b536958c0db22628
++f5d9d08718a492e8,c07588f9e8351239
++f60ebd1906ecca20,c611fdf3453763a5
++f63572b5977ac3a4,846f00a94870f090
++f638b039aaebacdf,4f3392e0e52d83b9
++f64592f3c743a85a,26de396c12b91f87
++f648c8d266c7bbcd,7172f823a56f1c14
++f6ebef950452cce2,32e07be51edf5df4
++f6f3337f169a8456,61c6e3a0a13ddfff
++f7270f3affa349b3,6e5d154bb7a87830
++f73eaadccff9e0f3,2f12f240994e13c6
++f761022607b341ce,17b3e9df187c1981
++f761022607b341ce,495834764d38c03e
++f7bf1c7e7fdfbaac,1d6d3c007044253a
++f7c7f871a89bf6e5,615c729107616dce
++f805d7b9afa8be21,855e766430c7127c
++f8145000beee8f02,8e5cca3fb65bad6d
++f82c986b6980b3d3,e705d4695d889abf
++f84a7aa96ecc46a5,041028ac18896656
++f84fa6626772ebf0,27f6a504dd2c1b36
++f84fa6626772ebf0,e00478fb1b429d4d
++f84fa6626772ebf0,f9a4d2f8d13f46ef
++f8547b8a7a5f6896,245272c5acad0b85
++f86477a17656d7d2,21b18a6702443bc8
++f86477a17656d7d2,ef247abe09f34890
++f875aa8f850fc650,59b452190d234962
++f88a907c57bd6b3f,e92377e2ec881089
++f88c6bb204c2dce6,e40fd5a0c47fd507
++f8cf72dbfe13714a,04e665a7b41cb865
++f8d3411a2b307528,da312f2337b1848f
++f9124deff2568658,5080120415b8f552
++f922043235ff219e,3aaaa046724d84e1
++f922043235ff219e,7d58912fa1250146
++f922043235ff219e,887e9fde6698b848
++f922043235ff219e,ac2b903c784dd5ea
++f93088525171118f,1443bee315da02e5
++f93a3dd2be6d6362,8aeeef88394a7619
++f94e610a697449d7,6d7cd490a67d0f53
++f9af368c6463f375,0007edff6531e906
++f9af368c6463f375,200e5eb0cebbf140
++f9af368c6463f375,24689a09d874e051
++f9af368c6463f375,3d06b40b32f88686
++f9af368c6463f375,561eb40c32c83e89
++f9af368c6463f375,897b94d801cf1470
++f9af368c6463f375,951789120fafbfc2
++f9af368c6463f375,9b19067e90874b86
++f9af368c6463f375,9b6da9769b446f0b
++f9af368c6463f375,cb4ff74d9289b601
++f9af368c6463f375,d6e34b82b70b7bb6
++f9af368c6463f375,ebb46885f9c0677a
++f9af368c6463f375,eeca340eabccfa6c
++f9af368c6463f375,f657695476238bc5
++f9f732c256a74a84,ab19c7629c2cc33b
++fa62e2fb2fe94a28,69f85b0fe0df609b
++fa8ae61d28cccafb,16ca54ea048a463a
++fa8b3a740d618573,f8bac7de547baf66
++fa9ebfbde3a01664,742c844d41b05ada
++fb587d94b38fa474,0ba0a4f66f7ca548
++fb675c98f50f6480,e0c587b351506b8f
++fb744e6bf8eca8bf,92ee7d0d4cdfb541
++fc0ac04d8580f3ee,876560a4e2b4f90c
++fc771261a157cb70,08718f700ba63f0e
++fc771261a157cb70,a702fe08c42e8aaf
++fc7c8004c621c302,0775f529d62830ed
++fc85eaad6ca0acdd,945b482b05749f6c
++fc892a7444906338,64106a406a039a40
++fc9376570c1a66dc,3c148ea72c02f46f
++fcb36db8c1123b94,469ab0a058a38fa3
++fcb7cd662bb7c0fb,2f223093c6da3f91
++fcdd42e662bc0cb9,9bbb24f79f168cc5
++fcfcc8580ac696e7,efc87a81fb9aaafa
++fd525ca0b3632fd4,32708a79ebc91afe
++fdeb084602bf71ca,29ebcaf1dccf90b2
++fe296346c7adc244,d35600d652bd0a9d
++fe31c20e62d2a7b2,1c7faa3b936a6513
++fe62965b435fcc02,a2ab1d79c0c82e8a
++fea7083cd109d1aa,f43f290205cf271c
++feb2e0cca4b7228e,0b7e1ac7ec29bd47
++fed2f671abf0fad7,1dea3d4ba22a461e
++ff0dd7b95cf2cc05,52342af1141a5d1e
++ff11d66d8b59e2cf,772a4d028eb3a6c9
++ff11d66d8b59e2cf,84daf764998ec15e
++ff11d66d8b59e2cf,e2c38dd793af6312
++ff27e8160742956e,a0ad3090624a2c4f
++ff2e7ab4821203d4,fbf88aa2bcdaf946
++ffb085fdd5d8b999,32708a79ebc91afe
++ffb085fdd5d8b999,434375508da892a6
++ffdf2d21168ee7f3,1073555ba1e6db56
++ffe534b6077a9558,f07c8cb1b545f986
+diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
+index 4105ce3..f5341c8 100644
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -321,6 +321,440 @@ fn preload_allowed_for(tier: u8) -> bool {
+     allowed
+ }
+ 
++
++// T17 recorded 303 distinct graphics keys with >=50 ms draw waits across
++// five launches. Eight already live in the route table. Keys identify
++// existing creations only. Always require the matching local description.
++const STALL_KEYS18: &[&str] = &[
++    "00f67a58049b716837f87bdff949e303",
++    "02502f24e98d195538fad65e1189b212",
++    "035e247a03268de9144baaa00b29532f",
++    "037d3b3494d2abae0960d5a97dea25e1",
++    "05b37ccd5e25af2be34f15da93584237",
++    "080c83235dc1e4e0c6577e83426fdc19",
++    "0881bb2b680ac3d2a9e27b63198589d5",
++    "08c5669801ca7f56016bc63591464fa2",
++    "0934634597d4123c3105fd908432a35f",
++    "0937d4ea9bf328ef66632595488a288d",
++    "0b3f36a9db1b30fd7f870c91786bd0e6",
++    "0bf9487ba7ceec5d5bdb7f476ae44ea0",
++    "0c9ea3ed7c2deb3a7ebf2d847c34fcf5",
++    "0eed6853c48a7e3edc6ab18cc89c2d47",
++    "0f3ca9da3fd436b9f7cf810195385ac2",
++    "102829d547f56f64e855ab9f50f716b5",
++    "104ab2ebdace546f4cab80d2141b4025",
++    "106212ebdc24901cb8c22ecf389386d7",
++    "10e5cad2ea8b54380193c575a3f8be5f",
++    "11e26863024745e0f0a60e785c9f63f8",
++    "11f1512759dd63418b22fa411facd578",
++    "120b727690fae355877e7c666909c6da",
++    "127b2845e4a16a4e50c3db602213dd6d",
++    "142f63b4c4e1c403363fe47ed00fb9ec",
++    "14fbf35edcf408d4fcc72b44c3d3b129",
++    "153850b823f15520ff64805127d718c0",
++    "156d1968a5672181d9a850262a5878d1",
++    "15dfc4407d56e0b1323bc11ac81125fe",
++    "15e2b409a5787b17afb9040dac73261c",
++    "161f3d88686660bfa54222426e67f9a3",
++    "17afa8f8d0443caa3475cd2ba300a951",
++    "17e385993bdb96b278540d33a390d604",
++    "194c4bfb2aa8bedc9a4e3e611765f846",
++    "19b6c01c154102e3441a57d384b08e84",
++    "1a71ed37f5f0af1524c6c3764beaf7b3",
++    "1d96c7d3ec09a613e047212c47c7ed8c",
++    "1d9c943b2278d9977c976c3339e277e0",
++    "1e6c03a75674387f83fb3203d3590bb5",
++    "1f4b81ff20c5716d150981a332622686",
++    "1f8bf1ab9bf6f7bb5d153c023f4d847e",
++    "212964be418f593cb3c01a377cea621b",
++    "259e6f2a3de62266276565cc997703b9",
++    "26f0681d5156c2990867f1f0293ab676",
++    "29ba843af3dc3dac85d576699223c034",
++    "2ae1b9e5a209c0a25354c880c40ccbdc",
++    "2cb1c114924f9a1d18dc6af6bb05ffdf",
++    "2ceb9b75124e654666603aca3017570f",
++    "30a647d9b75d7103e42d153f801522c7",
++    "30d8dab0843dff86f0edebffe5d74415",
++    "311dafde7f1354ecd32f6595773cc599",
++    "3125b78577d1f1ffa8610c7f31aa68ef",
++    "32d69579c4537cb5b47d6b5b468c7eb0",
++    "338404a36ac99eadb7ca0a0a154f885b",
++    "340c7c1d474b224cc80f71dc681e4387",
++    "35540aee661d46799a72a1d4c43f9d13",
++    "36047a2cee4c8f06c62efc6f2009d34f",
++    "3639a9f6096773c40d69077683ee980f",
++    "365360d2381445076ac6279ad10bdb05",
++    "380716ab8d14b61180da5b076fb68112",
++    "394129274273538bdb0bb393bd8604db",
++    "3a24a64ceb55eb36a82b09cd97638604",
++    "3ad3487e95e68ce357af04c50dec390b",
++    "3aeab34ce77b7f60910bec4378491873",
++    "3e36597c8effa0aff211043acc1f459c",
++    "3ee57bbc527cbf02a8e8d997fdc22676",
++    "3ff138482c80fb58eecbd6fd5e94fb67",
++    "4032dee355dc0c4f68baa48e232ed6c4",
++    "409c01ab60a5ea5986ffe4e3ffbc7918",
++    "4176d0c7335e64095af6e812f9a7a4b3",
++    "417f5325767f24606724130b254504ed",
++    "422004a503923d76cc77c054f71f1a5a",
++    "4289878e047fa6310c500afa3fc3fe3c",
++    "436bd96a213c358087a7f07dc19d414c",
++    "441e174ae1176b7281464645c6ae8576",
++    "447702cd101a84f5ee998babfe502ed3",
++    "4719fc711f27451504e3d28f532be8fd",
++    "479fbf448a82f51f7a0b8833b22cb866",
++    "484e82f7b1f86e78f94222c9c8a71cfd",
++    "4a550b68485ed697d830a36ea283252f",
++    "4ace7ea4fd665db202d6e26e73981543",
++    "4c490372b31be9db4756d3f5963b2a6f",
++    "4d5118cd0be2fac4c80eafa55bb57439",
++    "4dabd006addbc2d9c98cd3b169895086",
++    "4df0bf9a68fb93e093e9cb5494e78452",
++    "4e7c23423759549183fa5a83d3e1c1f2",
++    "510c42bf83dadc899b4a31c5b8e2f4b7",
++    "5113b36384a633888ae3e38615d66631",
++    "51c62823af7f99ec4373d176f171fed8",
++    "522505051d6a99400f0426a0d1f8b621",
++    "52c6f8dbedc90be1c7ba150261e18eed",
++    "5312fddcce5be81d2928eee0322ab3df",
++    "53267d926b8c4155cd3e5d98a0df5745",
++    "532819c28ce3551160b37b3af94c3342",
++    "56aef1444c48706a846f607ce4cd24ad",
++    "56e6cd60fe6e42506c82f12a5c1570a5",
++    "58a7a1c3f8982df02f4a89a57259075f",
++    "59eed167b33f655d0a1215eb42c3b11c",
++    "5a5c507c60d7d152b7625300cb872aea",
++    "5c57ac080595b36caba750615bc08e56",
++    "5c8e5d7a6ca2faa57e27d861df407aef",
++    "5d24dcdfcd01db4d2245750c0371e1cc",
++    "5d2ed2f0b99fcece3507aa946b6f00cc",
++    "5e122a380e64578677f1b138d416a8b9",
++    "5ebee9198bcf12016710cae73dd69519",
++    "5f7b52c47f23bd1698238cae8b165a29",
++    "5ffffb3971c93d471d28ec1eaddb37e3",
++    "606e34ee9a33d79d5e248bc9bd09d714",
++    "608708d6bd14d5217676f43e42041375",
++    "619001eb4ca58f4d34bd9e68adbe266b",
++    "626c7fec5455e128cb46772f2e5f86c2",
++    "6278c61172dbb364c62c2a6f4b4b3f77",
++    "62eb85473f04cf88bcefbf7e8ae48015",
++    "62f351fa5bb32b7b3b685431a2cb2031",
++    "62f6abad5edd6635b34f23df614620cf",
++    "631f639ab34e5cafc776d00657c634bc",
++    "63af32e305ae5550cae391dd73513395",
++    "68267b031fbb6fd5cfef6490292cdd29",
++    "687c860d5637389f5ebb1f56b528c00d",
++    "68db3223f79737b10c75a418a06a8c22",
++    "6a67af3c29b8fc6458a66343497b3510",
++    "6a72c689f44a72b8f13691204cc2644f",
++    "6b24159c57fc7731b0d0a092cea42526",
++    "6b486ca2034c9b4cde18d20033006d68",
++    "6b5c74487cc8a36ad25f262890743c5e",
++    "6c5e035526d80e795264c94734e9b4d1",
++    "6d3f7f1b9b655094d094de308029fc1d",
++    "6de1f69aaa83cbf0a8723c7ddc1f929a",
++    "6e2345355928d3997dd277eca94575af",
++    "6f1fc5ebe7a6a3ff7e9fe7fa35c5f93d",
++    "6f565764e708b98323ba901f605e3ba4",
++    "6fc80fb1e81b2879d5a93fe46aa1abb3",
++    "71f5bd6e8baeb6beb98b5796df00a377",
++    "71f87e00a3164be9445044dd71e79a2f",
++    "72fab606f4f50df5fb2695882942129c",
++    "738eea4335ab9174eb4f8a34fd69207d",
++    "7403284bb9f340253911815c58d37427",
++    "74223ea8d05ff8dd31165a0313a8b5c3",
++    "74d84aaa13b5d6a31ca2b4cbd73b8d5c",
++    "75c7f8776fad4f5295886d4f7dccd635",
++    "789bacaa8da0dcd12c2c1c0f6c6c7a77",
++    "78de86ac6bdcef7f97bd26499f9417ac",
++    "7aaffb9dcdab85602283681cabc15a01",
++    "7ac4f3d42c6dfea13c4ed6e1aedfe02d",
++    "7ac96972d681ee0c8f3ae93b5447da27",
++    "7b7fc2aca4bd313735f257c00c64b1ff",
++    "7c7d3f423de249e72486669af19a86d1",
++    "7cad2c17c4a3cae0ca8525dc48a169b4",
++    "7d5247ee896dbb73a119a3485a6c9f37",
++    "81015f2cb2ec68e6e7fdf8f8064cd7e9",
++    "814e617e5bde4befd491a376fc4219a8",
++    "8215aca97b6dc3e63392ef456f41d412",
++    "82323f4c35ae9555a8087e0a064daed2",
++    "82d29db395ff31ec3a6dbb8a17a74722",
++    "8333a6d5545a0e3e6ddb79743f9bb028",
++    "8522af58eecdc3e4fc973221600e459b",
++    "87c94c7966689366f540872a2b55328b",
++    "880da12f0ff4b6f5b810037a0f68aabc",
++    "892115739ddcdb29c28a9bf7ac2fc1a8",
++    "894764994e622c91ca80a560f4e0d5b1",
++    "8b6cbc2ba34cdf22196563ceaf1149a7",
++    "8c7f2e07b5a5802898b914b38c7e2198",
++    "8d366ea8a7b9eafb092ca0ba8dcbf6e9",
++    "90cee6c6eeb0f5686f08a9ef128b4642",
++    "916ddf7f2f3f1cbf5ad8b3dc83c08499",
++    "94946e3d3b12c5325333185e3e255d86",
++    "953a2a8779cfb9dc193d40dda7fe0d75",
++    "9689e054ffcaa0ffa3205653d3a1f595",
++    "9a7d6bd62dd261fc08afc809e987b77b",
++    "9ad21d1817ab152854f21579febb9429",
++    "9b2865747e80880050a6339a4ceba23c",
++    "9c9397755f005852759f36be69c79f5c",
++    "9c96589c4ef1bbcd1a036eee9a54dacc",
++    "9ce2622f404d30cd224b70ee0dacfc53",
++    "9da426d6d85d48fb3c5f8b5e03f2d430",
++    "9f9d21a23c20b761debfb58ce05e4109",
++    "a02d8036827d1d1078163666ea73d3b7",
++    "a044a88aaba0a68dafe496514827e3b6",
++    "a0ea865df2e006d822e67709d9da6498",
++    "a1a336e627048c33ac39f628883d9296",
++    "a1ac9801c2cb875d5a5780382f909512",
++    "a1e92f4a4f0308a6ec13acf4cdc11f94",
++    "a4a4837a45141f186cbcab114b76bca3",
++    "a9b7b2ce6c717fdf05a11025e4f5de5d",
++    "aa503a3debefa421c133440d5bd0b138",
++    "aaa8c0161d945c88d87c7173bf65ca71",
++    "ab049e4d297123c568aff7a3990857ea",
++    "ac7f7dc7aebe622db8ade188ab98ee14",
++    "ad015c89189d050e820190917094a157",
++    "ad7ace77dbf9bea2e4d9acb05b5802f0",
++    "b0d686eddcfa6aaf9a5d2cf8118ccd7b",
++    "b15c8b3d30a49317a1bf7ec27ccee18f",
++    "b1eb913ae1bc81df48615eb92e3dc55a",
++    "b23ff5c4b55c720e38464adf3c040bf4",
++    "b25beb2f5f9587c6c7a7943994770f50",
++    "b301efc59ad47ef8266e76d0398b89a9",
++    "b30b805889c9407d14f6e715e0c10394",
++    "b35240479c294be64e1a981e03be3853",
++    "b358b6114b6395365a71aa52313056cc",
++    "b55d6ccf0ae8af983c7c1d6c21ff325d",
++    "b6a54e4cb4e1f54d5e6b173704c5365a",
++    "b7bbb13f3c621ee4e317e90235b993f3",
++    "b7f73712fe7fcccea7d1ebbbd19aaea5",
++    "b87d5dbd4b453a9a1270247f32b352c9",
++    "b8af3ff893c7879e4f24be9216d36d32",
++    "b99afb78fd7c80e78a98ad6ee74d324f",
++    "b9c4157cd0413554881beace43af6cc5",
++    "b9de858dd0c1a1c8579621eb1a9abd9b",
++    "ba076e1ed5e3bb98ab5c685fd2e31dd5",
++    "bb2e8cbd7c8e45665c58cbc40162835a",
++    "bb3da818ee8a76c8a98e671ff8b2cd71",
++    "bb61289dfc49cfb037bbc6ef41a452b1",
++    "bfcabcab196ace722f9c52d60de500bd",
++    "c0c18c4f1f3d838fa9ac80559c4490ae",
++    "c1034a7847564dca0094a56757895447",
++    "c3840e8edfaf3cc8234fd121ab86692d",
++    "c3c28f2135fbdfa84c0b9eeb2be6c5bf",
++    "c3f9eb46384044591826f09cfceea78b",
++    "c48b68af0a81f37721e9e6003b555b15",
++    "c4d12f2a3de33ad96b709a0afb059679",
++    "c50639811d08a05d58ad6bfb20374c50",
++    "c5a5f1e3793122fa5e08350556a01599",
++    "c6025b18d5541427a69a0f5deb6fdb32",
++    "c6a8cc6bc4090e9078e8c614d6144218",
++    "c6adfe84291aeb85f3858c7c1befb909",
++    "c6bbd4beeea26af077aa87d805acccd9",
++    "c6c3b2549c7ba6509ac0b6e67f922f17",
++    "c6dc41dcd6730cd39cf5c7a3872a406d",
++    "c705968441d43948d40958b3a9025152",
++    "c73e4b4bf8856e244ff2dd6d437c81d5",
++    "c7581ed007496e5f5dfc2ce18d6a6eaa",
++    "c7f82a1300fe05e8294a7e6c2a94a7a9",
++    "c885b8ba0990fd0d3fc60079f5cb8243",
++    "c93769579da3e77cc562be720c7014bf",
++    "c96288677b27b0f472f0db1d90f46559",
++    "ca8218da0d962ddee6134808d8a37a86",
++    "cb09195b90ced20b635387ca59766bf6",
++    "cbb573a2586929f480663ddabd2b7033",
++    "cd2268cef2f403f4e948bd1746f67575",
++    "cdcb211dfd91f27f0978fa33be4ced37",
++    "cf904d5e8a76d24090d6e93162fd6f4c",
++    "d07e6e6792c307cf33f174fa4541d3c3",
++    "d0bbc53fa9bada8523d8ed29e258ef3b",
++    "d11e40e47af58751ac9819d00dd00a06",
++    "d14226796c2a05ee01e5bb68b1aac62a",
++    "d262d15d40d9964c09c513b66dc0919c",
++    "d39ff65ac116c33bf6eaa867651c1f2e",
++    "d41a2f76752b5db802eff3d0af64d10d",
++    "d70018ab40c88008d3ab19989ec2b3fd",
++    "d8227bad949b76660ad7446d87e30f63",
++    "d881e1e7acc7a23c026c1e3e1fc4cd12",
++    "da093de249cd1ebf8642a336b6d0a471",
++    "dc61544bf95787d6278129f340b71d36",
++    "de27578a3d5e76892f5c916d931d754b",
++    "debc91777772ec0edfd0d52640139143",
++    "df1fa39f2f17b48973c259f69657e7dc",
++    "df3964934dfb6ec93a972100db8cb1c1",
++    "df70b1696fab83dc34253d44265475aa",
++    "e214d586a1fafdaa5cb6b488bc66f1df",
++    "e30b11a205392ccd2618bccff05910bc",
++    "e5d560f1483e0f7a2148f26542edf6d0",
++    "e65d699b8f414784b9fa35b9c5eaca70",
++    "e66c9b32b3f0fd3cc4f23f82ea10f14c",
++    "e6d09c0db2d851084b3292b02e1f2588",
++    "e765117d551d08e0cad8b22223820a2b",
++    "e88b2c36b5a47885420303053d55ff5e",
++    "e903a439103ed3ff9804678f6ee426fa",
++    "e919b4c099b64cbb82ad60710414e932",
++    "e92eea3bb59fa9a7933350fcbf85c1ee",
++    "ea2b6dc4a4ff682ff22ce529063cc4b7",
++    "eb46c07500058ce62c5ba0036009a83b",
++    "eb840d488fc302c4d0788d9badb6fd66",
++    "ebae64a1f5b395b7b3f39515af605b46",
++    "ebe9abf5d87f8b13d693cebab69451c8",
++    "eda2cfc28437fef280840ea044e127aa",
++    "edbdb4eb0b661b5fe795978667f36423",
++    "ef1599913ca6d7c44a5db5d4aac48ed9",
++    "ef563d4ec32f0739b90c3bb0be5c47a8",
++    "ef721e5823ee0a045141ce5e0bd5d63f",
++    "f02f78c64cdefc7aadf49f60953b107d",
++    "f0612165718932bc5fa03c3e001ba3ec",
++    "f09cabf0f08c0e1cae91700cb13459c5",
++    "f13df87bebe926f05823c28c60bc3535",
++    "f1fb0f5d4cf3339f7f52d8ceab4024ec",
++    "f2ea3d57ac4ec9341395cd6e9b3b590e",
++    "f32f76150a228f30afdde489380404e3",
++    "f384aab7ff0d53df1560ae23638dde6d",
++    "f4352e44f442d7c987f0ca8cfbe9c2f8",
++    "f43f310512fe9731547093ad1f9c8fd5",
++    "f5b3fea0c4c3ae7d228673b9015209d5",
++    "f646fb4c1d57aafb9ecc394c15b04b8b",
++    "f92112a964af3f715fa68ba6ed8bedd3",
++    "fa3c8e97e4abeca25ebfd60a87c38e7d",
++    "ff71064aca7dc80607cc07a3e08e3ae5",
++    "ff9fa02ab714006cb2c8f65e6efa0e50",
++    "fff9113b2e0c213041e0e1130c35798d",
++];
++
++fn hot18(key: &str) -> bool {
++    STALL_KEYS18.binary_search(&key).is_ok()
++}
++
++// The startup replay is exhaustive. Restrict only the number of speculative
++// host objects surviving it. The counters reserve attempts before the driver
++// call, so competing workers cannot overbook. Even a failed make spends one
++// ticket. No published or requested PSO is evicted to free a ticket.
++const SHADOW_LIMIT18: u64 = 4096;
++const OTHER_LIMIT18: u64 = 1024;
++const SPECULATIVE_FLOOR18: u64 = 8 << 30;
++
++#[derive(Default)]
++struct Tickets18 {
++    shadow: AtomicU64,
++    other: AtomicU64,
++}
++
++impl Tickets18 {
++    fn lane(&self, tier: u8) -> Option<(&AtomicU64, u64)> {
++        match tier {
++            TIER_NO_DEPTH_SHADOW => Some((&self.shadow, SHADOW_LIMIT18)),
++            TIER_NO_DEPTH_OTHER => Some((&self.other, OTHER_LIMIT18)),
++            _ => None,
++        }
++    }
++
++    fn admit(&self, tier: u8, room: impl FnOnce() -> bool) -> Option<bool> {
++        let (lane, limit) = self.lane(tier)?;
++        if lane.load(Ordering::Relaxed) >= limit {
++            return Some(false);
++        }
++        if !room() {
++            return None;
++        }
++        Some(lane.fetch_update(Ordering::Relaxed, Ordering::Relaxed,
++            |n| (n < limit).then_some(n + 1)).is_ok())
++    }
++}
++
++static TICKETS18: Tickets18 = Tickets18 { shadow: AtomicU64::new(0), other: AtomicU64::new(0) };
++static HOT18: AtomicU64 = AtomicU64::new(0);
++static DRAWN18: AtomicU64 = AtomicU64::new(0);
++static CAP18: AtomicU64 = AtomicU64::new(0);
++static RAM18: AtomicU64 = AtomicU64::new(0);
++static CARD18: AtomicU64 = AtomicU64::new(0);
++
++fn retain18(tier: u8, key: &str) -> bool {
++    if tier == TIER_DRAWN {
++        if !preload_allowed_for(tier) {
++            RAM18.fetch_add(1, Ordering::Relaxed);
++            return false;
++        }
++        DRAWN18.fetch_add(1, Ordering::Relaxed);
++        if hot18(key) {
++            HOT18.fetch_add(1, Ordering::Relaxed);
++        }
++        return true;
++    }
++    if crate::benchmark::experiment("PatrickLean")
++        || preload_floor_for(preload_no_depth_mode(), tier).is_none() {
++        return false;
++    }
++    let admit = TICKETS18.admit(tier, || {
++        if !shadow_preload_room() {
++            CARD18.fetch_add(1, Ordering::Relaxed);
++            return false;
++        }
++        // Never apply the lower drawn floor or guess missing host telemetry
++        // for work with no evidence of use. A bounded sample stride avoids
++        // probing on the thousands of creations already above the cap.
++        if !PRELOAD_CHECKS.allows(tier, SPECULATIVE_FLOOR18,
++            || Some(avail_memory_headroom().unwrap_or((0, 0)))) {
++            PRELOAD_RAM_SKIPPED.fetch_add(1, Ordering::Relaxed);
++            RAM18.fetch_add(1, Ordering::Relaxed);
++            return false;
++        }
++        true
++    });
++    if admit == Some(false) {
++        CAP18.fetch_add(1, Ordering::Relaxed);
++    }
++    if admit != Some(true) {
++        crate::benchmark::probe(136, 1);
++    }
++    admit == Some(true)
++}
++
++fn retention_checkpoint18(checkpoint: &'static str) {
++    if crate::benchmark::experiment("Test18") {
++        tracing::info!(
++            checkpoint, hot_keys = STALL_KEYS18.len(),
++            hot_admitted = HOT18.load(Ordering::Relaxed),
++            drawn_admitted = DRAWN18.load(Ordering::Relaxed),
++            shadow_admitted = TICKETS18.shadow.load(Ordering::Relaxed),
++            other_admitted = TICKETS18.other.load(Ordering::Relaxed),
++            cap_skips = CAP18.load(Ordering::Relaxed),
++            ram_skips = RAM18.load(Ordering::Relaxed),
++            card_skips = CARD18.load(Ordering::Relaxed),
++            "Patrick retention18"
++        );
++    }
++}
++
++#[test]
++fn patrick18_stalls_extend_history_without_duplicates() {
++    assert_eq!(STALL_KEYS18.len(), 295);
++    assert!(STALL_KEYS18.windows(2).all(|w| w[0] < w[1]));
++    assert!(STALL_KEYS18.iter().all(|key| key.len() == 32
++        && key.bytes().all(|b| b.is_ascii_hexdigit()) && !priority_ten(key) && hot18(key)));
++    assert!(!hot18("unknown"));
++}
++
++#[test]
++fn patrick18_caps_are_atomic_separate_and_pressure_safe() {
++    let tickets = Tickets18::default();
++    assert_eq!(tickets.admit(TIER_DRAWN, || unreachable!()), None);
++    assert_eq!(tickets.admit(TIER_NONE, || unreachable!()), None);
++    assert_eq!(tickets.admit(TIER_NO_DEPTH_OTHER, || false), None);
++    assert_eq!(tickets.other.load(Ordering::Relaxed), 0);
++    tickets.other.store(OTHER_LIMIT18 - 1, Ordering::Relaxed);
++    std::thread::scope(|s| {
++        for _ in 0..8 {
++            s.spawn(|| { let _ = tickets.admit(TIER_NO_DEPTH_OTHER, || true); });
++        }
++    });
++    assert_eq!(tickets.other.load(Ordering::Relaxed), OTHER_LIMIT18);
++    assert_eq!(tickets.admit(TIER_NO_DEPTH_OTHER, || unreachable!()), Some(false));
++    assert_eq!(tickets.admit(TIER_NO_DEPTH_SHADOW, || true), Some(true));
++    assert_eq!(tickets.shadow.load(Ordering::Relaxed), 1);
++}
++
+ pub(super) mod compiler_guard;
+ mod prebind;
+ 
+@@ -510,6 +944,9 @@ impl Pending {
+             // Never pin all base PSOs. Protect actual demand and rely on disk
+             // warming for unseen work. Never reclaim a published, shared PSO.
+             if tier == TIER_NONE { return false; }
++            if crate::benchmark::experiment("Test18") {
++                return retain18(tier, self.key());
++            }
+             if tier != TIER_DRAWN {
+                 let lean = crate::benchmark::experiment("PatrickLean");
+                 // Test 17 also covers synchronous lighting and UI passes. Keep
+@@ -1980,6 +2417,9 @@ fn prior_draws() -> &'static HashSet<String> {
+     static DRAWN: OnceLock<HashSet<String>> = OnceLock::new();
+     DRAWN.get_or_init(|| {
+         let mut local = super::created::drawn();
++        if crate::benchmark::experiment("Test18") {
++            local.extend(STALL_KEYS18.iter().map(|k| (*k).to_owned()));
++        }
+         if crate::benchmark::experiment("Test9") {
+             if crate::benchmark::experiment("Test10") {
+                 local.extend(TEN_ROUTE.iter().map(|k| (*k).to_owned()));
+@@ -2330,9 +2770,15 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
+             }
+             Some(shared(p))
+         });
++        let exact_quads18 = !lazy && crate::benchmark::experiment("Test18");
+         let mut related_preloads = 0;
+         let mut enqueue = |p: Arc<Pending>, variant: bool| {
+-            if (lazy && variant) || drawn_keys.contains(p.key()) {
++            // Full replay also honors exact base/quad history. A prior
++            // variant may survive without its target-set history file.
++            // Do not pin all speculative variants of the same target set.
++            let exact = exact_quads18 && p.graphics.is_some()
++                && (with_variant.contains(p.key()) || drawn_keys.contains(&quad_key(p.key())));
++            if (lazy && variant) || exact || drawn_keys.contains(p.key()) {
+                 p.mark_preload_drawn();
+                 drawn_marked += 1;
+             } else if predict {
+@@ -2348,9 +2794,9 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
+             if !no_hold() || drawn_keys.contains(p.key()) {
+                 queued += u64::from(queue(&p));
+             }
+-            if variant {
++            if variant || exact {
+                 let q = shared(Pending::quad_of(&p));
+-                if lazy || drawn_keys.contains(q.key()) {
++                if lazy || exact || drawn_keys.contains(q.key()) {
+                     q.mark_preload_drawn();
+                     drawn_marked += 1;
+                 }
+@@ -2534,6 +2980,7 @@ pub fn wait_until_all_made() {
+     super::shed_dxil();
+     let held_ms = began.elapsed().as_millis() as u64;
+     super::blobs::checkpoint("render phases");
++    retention_checkpoint18("phases");
+     tracing::info!(
+         queued_at_its_start = waiting,
+         ms = held_ms,
+@@ -2822,6 +3269,7 @@ fn progress(baseline: ProgressCounts) {
+                     end_startup();
+                     sync_driver_compiler_priority(false);
+                     super::blobs::startup_drained();
++                    retention_checkpoint18("startup");
+                     tracing::info!(
+                         made,
+                         skipped_with_blob = super::blobs::PASSED_OVER.load(Ordering::Relaxed),
+diff --git a/crates/larp-gpu/src/shader_cache.rs b/crates/larp-gpu/src/shader_cache.rs
+index 32d50e9..652d897 100644
+--- a/crates/larp-gpu/src/shader_cache.rs
++++ b/crates/larp-gpu/src/shader_cache.rs
+@@ -1722,10 +1722,10 @@ static REUSED16: AtomicU64 = AtomicU64::new(0);
+ 
+ // Only use observed shader pairs. Identifiers filter the work list, while
+ // cache keys cover all source bytes, code generation settings and interfaces.
+-// Test 16 driving and AMD profiling. These are discovery hints, never
++// Tests 16 and 17 driving and AMD profiling. These are discovery hints, never
+ // cache identities. All generated artifacts still use full content keys.
+ const PAIRS17: &str = include_str!("patrick17-pairs.csv");
+-const MAX_PAIRS16: usize = 8192;
++const MAX_PAIRS16: usize = 10240;
+ const MAX_SCAN16: usize = 256 << 20;
+ const MAX_DISK16: u64 = 512 << 20;
+ static DISK16: AtomicU64 = AtomicU64::new(0);
+@@ -1766,7 +1766,8 @@ fn patrick17_pair_ledger_is_unique_and_bounded() {
+         work.add(m,p);
+         assert!(work.contains(m,p));
+     }
+-    assert!(work.pairs > 882 && work.pairs < MAX_PAIRS16);
++    assert_eq!(work.pairs, 5723);
++    assert!(work.pairs < MAX_PAIRS16);
+     assert_eq!(work.pairs, PAIRS16.len() + PAIRS17.lines().count());
+ }
+ 
+@@ -1865,8 +1866,8 @@ fn save16(cache: &Cache, lookup: &Lookup, bytes: &[u8]) -> Result<(),&'static st
+ // It never contributes to packed geometry counts. Runtime still validates DXIL.
+ fn indexed_key16(ms: &[u8], layout: &MeshEmu, ps: &[u8]) -> Option<Lookup> {
+     lookup16(ms,layout,ps,if emit::mesh_position_guard_enabled() {
+-        "patrick-indexed17-guard-v1"
+-    } else { "patrick-indexed17-v1" })
++        "patrick-indexed18-guard-v2"
++    } else { "patrick-indexed18-v2" })
+ }
+ fn unpack_body16(key: &CacheKey, mut bytes: Vec<u8>) -> Option<Vec<u8>> {
+     let len=bytes.len().checked_sub(blake3::OUT_LEN)?;
+@@ -1920,6 +1921,53 @@ fn generate_standard16(cache: &Cache, ms: &[u8], layout: &MeshEmu, ps: &[u8]) ->
+     save16(cache,&lookup,&bind_body(&lookup.key,code))?;
+     Ok("created")
+ }
++// The file digest and full input key are still checked on every read. Only
++// reuse successful validation for byte-identical standard reader programs in
++// this process. Keep the original unsigned bytes for the driver cache key.
++#[derive(Default)]
++struct ReaderChecks18(std::collections::HashSet<[u8;32]>);
++impl ReaderChecks18 {
++    fn remember(&mut self, id: [u8;32]) {
++        if self.0.len() < 8192 { self.0.insert(id); }
++    }
++}
++
++fn check_reader18(code: &[u8]) -> Option<()> {
++    static OK: OnceLock<Mutex<ReaderChecks18>> = OnceLock::new();
++    let seen = OK.get_or_init(Default::default);
++    let digest = *blake3::hash(code).as_bytes();
++    if seen.lock().unwrap_or_else(|e| e.into_inner()).0.contains(&digest) {
++        crate::benchmark::probe(448,1);
++        return Some(());
++    }
++    crate::benchmark::probe(449,1);
++    // Never serialize driver work or share COM objects between workers.
++    use emit::validator::Validator;
++    std::thread_local! {
++        static LOCAL: std::cell::RefCell<Option<Validator>> = const { std::cell::RefCell::new(None) };
++    }
++    LOCAL.try_with(|slot| {
++        let mut value = slot.try_borrow_mut().ok()?;
++        if value.is_none() { *value = Some(Validator::load(Validator::default_path().as_deref()).ok()?); }
++        value.as_mut()?.validate(&mut code.to_vec()).ok()?;
++        Some(())
++    }).ok()??;
++    seen.lock().unwrap_or_else(|e| e.into_inner()).remember(digest);
++    Some(())
++}
++
++#[test]
++fn reader18_keeps_only_exact_verified_content() {
++    let mut records = ReaderChecks18::default();
++    let digest = *blake3::hash(b"verified").as_bytes();
++    records.remember(digest);
++    records.remember(digest);
++    assert_eq!(records.0.len(), 1);
++    assert!(!records.0.contains(blake3::hash(b"modified").as_bytes()));
++    for i in 0..8300u32 { records.remember(*blake3::hash(&i.to_le_bytes()).as_bytes()); }
++    assert_eq!(records.0.len(), 8192);
++}
++
+ pub(crate) fn standard16(ms: &[u8], layout: &MeshEmu, ps: &[u8]) -> Option<Vec<u8>> {
+     let cache = assets16()?;
+     let start = std::time::Instant::now();
+@@ -1927,8 +1975,7 @@ pub(crate) fn standard16(ms: &[u8], layout: &MeshEmu, ps: &[u8]) -> Option<Vec<u
+         let key=standard_key16(ms,layout,ps)?;
+         let code=unpack_body16(&key.key,body16(cache,&key)?)?;
+         // Keep the exact output of unpack_vertex_shader for stable PSO keys.
+-        let mut validator=emit::validator::Validator::load(emit::validator::Validator::default_path().as_deref()).ok()?;
+-        validator.validate(&mut code.clone()).ok()?;
++        check_reader18(&code)?;
+         Some(code)
+     })();
+     crate::benchmark::probe(if result.is_some() {424} else {425},1);
+diff --git a/crates/larp-shader/src/emit/by_hash.rs b/crates/larp-shader/src/emit/by_hash.rs
+index 50cda9e..eb1cc57 100644
+--- a/crates/larp-shader/src/emit/by_hash.rs
++++ b/crates/larp-shader/src/emit/by_hash.rs
+@@ -1150,7 +1150,7 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
+         any = true;
+     }
+     if patrick_compute17(h) {
+-        f.u64(0x4353_3137_5f56_3031); // CS17_V01
++        f.u64(0x4353_3138_5f56_3031); // CS18_V01: short CBV reads, lane and byte lowering
+         any = true;
+     }
+     if any { *f.0.finalize().as_bytes() } else { NO_RULES }
+diff --git a/crates/larp-shader/src/emit/lower.rs b/crates/larp-shader/src/emit/lower.rs
+index 4432ec3..abf0f25 100644
+--- a/crates/larp-shader/src/emit/lower.rs
++++ b/crates/larp-shader/src/emit/lower.rs
+@@ -1531,6 +1531,19 @@ struct Compute17 {
+     permutations: u32,
+     float_guards: u32,
+     half_sites: u32,
++    // Count lowering decisions before optimizer DCE. No data survives the translation.
++    cbv_short: u32,
++    cbv_hits: u32,
++    cbv_cache: HashMap<(usize, V, V), (V, usize)>,
++    dpp_plans: u32,
++    dpp_generic: u32,
++    lane_counts: u32,
++    byte_streams: u32,
++    zero_pairs: u32,
++    full_fields: u32,
++    wave_reads: u32,
++    wave_reused: u32,
++    read_cache: HashMap<(usize, V, V), (V, usize)>,
+ }
+ 
+ impl Compute17 {
+@@ -1544,9 +1557,27 @@ impl Compute17 {
+         let mut shared = 0usize;
+         let mut rays = 0usize;
+         let mut barriers = 0usize;
++        let mut atomics = 0usize;
++        let mut shuffles = 0usize;
++        let mut samples = 0usize;
++        let mut branches = 0usize;
++        let mut special = 0usize;
+         for inst in p.blocks.iter().flat_map(|b| &b.insts) {
+             let name = inst.name();
+             ops += 1;
++            // Overlapping instruction classes for selecting follow-up
++            // experiments. Never infer occupancy or execution count here.
++            if name.contains("_atomic_") || name.starts_with("ds_add_")
++                || name.starts_with("ds_cmpst_") || name.starts_with("ds_wrxchg_")
++            { atomics += 1; }
++            if name.starts_with("v_read") || name.starts_with("v_perm")
++                || name.starts_with("ds_bpermute") || name.starts_with("ds_swizzle")
++            { shuffles += 1; }
++            if name.starts_with("image_sample") || name.starts_with("image_gather") { samples += 1; }
++            if name.starts_with("s_cbranch") { branches += 1; }
++            if ["v_rcp_", "v_rsq_", "v_sqrt_", "v_div_", "v_exp_", "v_log_", "v_sin_", "v_cos_"]
++                .iter().any(|&prefix| name.starts_with(prefix))
++            { special += 1; }
+             if name.starts_with("image_bvh") {
+                 rays += 1;
+             } else if name.starts_with("image_") {
+@@ -1562,21 +1593,44 @@ impl Compute17 {
+         // Keep one line per compilation intact under parallel preload.
+         // A parent closing the pipe must never fail a gameplay translation.
+         let _ = writeln!(std::io::stdout().lock(),
+-            "Patrick compute17 shader={:016x} wave={} blocks={} ops={} image={} buffer={} ds={} bvh={} barriers={} cbv_words={} cbv_rows={} table_words={} raw_words={} raw_calls={} lane_plans={} lane_hits={} fields={} carry={} permutations={} float_guards={} half_sites={} ir_before_finish={} dxil_bytes={}",
++            "Patrick compute17 shader={:016x} wave={} blocks={} ops={} image={} buffer={} ds={} bvh={} barriers={} cbv_words={} cbv_rows={} table_words={} raw_words={} raw_calls={} lane_plans={} lane_hits={} fields={} carry={} permutations={} float_guards={} half_sites={} ir_before_finish={} dxil_bytes={} generation=18 cbv_short={} cbv_hits={} dpp_plans={} dpp_generic={} lane_counts={} byte_streams={} wave_reads={} wave_reused={} zero_pairs={} full_fields={} atomic_sites={} shuffle_sites={} sample_sites={} conditional_branches={} special_math={}",
+             super::by_hash::current_hash(), if p.wave64 { 64 } else { 32 },
+             p.blocks.len(), ops, images, buffers, shared, rays, barriers,
+             self.cbv_words, self.cbv_rows, self.table_words, self.raw_words, self.raw_calls,
+             self.lane_plans.len(), self.lane_hits, self.fields, self.carry,
+-            self.permutations, self.float_guards, self.half_sites, before_finish, bytes);
++            self.permutations, self.float_guards, self.half_sites, before_finish, bytes,
++            self.cbv_short, self.cbv_hits, self.dpp_plans, self.dpp_generic,
++            self.lane_counts, self.byte_streams, self.wave_reads, self.wave_reused,
++            self.zero_pairs, self.full_fields, atomics, shuffles, samples, branches, special);
+     }
+ }
+ 
++/// Reuse a pure result only in its own emitted block, and only at short
++/// distances. This avoids stretching a vector live range across a large block.
++/// Block identity also keeps a wave read inside its original active mask.
++fn recent18(cache: &HashMap<(usize, V, V), (V, usize)>, key: (usize, V, V), now: usize) -> Option<V> {
++    let &(v, start) = cache.get(&key)?;
++    (now.checked_sub(start)? <= 48).then_some(v)
++}
++
++/// DPP4 and DPP8 encode a mapping for every lane of their respective
++/// subgroups. Keep the high bits, specialize broadcasts, flips and partial
++/// broadcasts only if the entire selector matches a masked XOR.
++fn dpp_plan18(sel: u32, width: u32) -> Option<(u32, u32)> {
++    debug_assert!(matches!(width, 2 | 3));
++    let mask = (1u32 << width) - 1;
++    let pick = |i: u32| (sel >> (width * i)) & mask;
++    let flip = pick(0);
++    let keep = flip ^ pick(mask);
++    (0..=mask).all(|i| pick(i) == ((i & keep) ^ flip)).then_some((!mask | keep, flip))
++}
++
+ /// Index a real requested word in each row. The last offset is deliberately
+ /// count-1 instead of count: even an aligned request never touches another
+ /// row beyond the original access (including at 32-bit address wrap).
+ fn row_offsets17(count: u32) -> impl Iterator<Item = u32> {
+-    debug_assert!(matches!(count, 4 | 8 | 16));
+-    (0..=count / 4).map(move |r| 4 * (4 * r).min(count - 1))
++    debug_assert!(matches!(count, 2 | 3 | 4 | 8 | 16));
++    (0..=(count + 2) / 4).map(move |r| 4 * (4 * r).min(count - 1))
+ }
+ 
+ /// Slide the requested window across the loaded CBV words by 0..3 dwords.
+@@ -7160,6 +7214,26 @@ impl<'a> Lower<'a> {
+             return r;
+         }
+         let c = self.cur;
++        // With one literal +/-0, only its partner needs a bitwise zero
++        // test. When both are zeros, max takes the AND of their sign bits,
++        // min the OR. No comparison of floats, so NaN/subnormal handling
++        // and all nonzero results still go to the unmodified instruction.
++        if self.compute17.enabled {
++            for (v, partner) in [(a, b), (b, a)] {
++                if let Some(literal) = self.s.m.float_k(v)
++                    && literal.to_bits() & 0x7fff_ffff == 0
++                {
++                    let bits = self.as_int(partner);
++                    let mask = self.s.m.i32(0x7fff_ffff);
++                    let magnitude = self.s.m.bin(c, Bin::And, bits, mask);
++                    let zero = self.s.m.i32(0);
++                    let both = self.s.m.cmp(c, pred::EQ, magnitude, zero);
++                    let pick = if literal.is_sign_positive() == max { v } else { partner };
++                    self.compute17.zero_pairs += 1;
++                    return self.s.m.select(c, both, pick, r);
++                }
++            }
++        }
+         let (ia, ib) = (self.as_int(a), self.as_int(b));
+         let either = self.s.m.bin(c, Bin::Or, ia, ib);
+         let magnitude = self.s.m.i32(0x7FFF_FFFF);
+@@ -7435,6 +7509,10 @@ impl<'a> Lower<'a> {
+                         52,
+                         &[width, off, a],
+                     );
++                } else if self.compute17.enabled && let Some(o) = const_off && o + w >= 32 {
++                    self.compute17.full_fields += 1;
++                    let sh = self.s.m.i32(o);
++                    return self.s.m.bin(c, Bin::AShr, a, sh);
+                 } else if const_off.is_some_and(|o| o + w <= 32) {
+                     return self.s.op(
+                         c,
+@@ -7457,6 +7535,15 @@ impl<'a> Lower<'a> {
+         let off = self.s.m.bin(c, Bin::And, off, k31);
+         let shift = if signed { Bin::AShr } else { Bin::LShr };
+         let shifted = self.s.m.bin(c, shift, a, off);
++        // Above bit 31 a right shift already supplies all needed zero/sign
++        // bits. This also handles widths >= 32 from scalar instructions.
++        if self.compute17.enabled && let Some(raw) = self.s.m.int_value(width) {
++            let w = raw as u32;
++            if w >= 32 {
++                self.compute17.full_fields += 1;
++                return shifted;
++            }
++        }
+         if self.compute17.enabled && signed {
+             // An arithmetic right shift already supplies sign bits above
+             // the source. Re-signing the low width bits requires no mask.
+@@ -9813,14 +9900,27 @@ impl<'a> Lower<'a> {
+     }
+ 
+     fn read_lane(&mut self, x: V, lane: V) -> V {
+-        self.s.op(
++        let key = (self.cur, x, lane);
++        let track = self.compute17.enabled && !LANE_PAIRS.get();
++        if track {
++            self.compute17.wave_reads += 1;
++            if let Some(r) = recent18(&self.compute17.read_cache, key, self.s.m.inst_count() as usize) {
++                self.compute17.wave_reused += 1;
++                return r;
++            }
++        }
++        let r = self.s.op(
+             self.cur,
+             "waveReadLaneAt.i32",
+             Attr::NoUnwind,
+             self.s.t.i32,
+             117,
+             &[x, lane],
+-        )
++        );
++        if track {
++            self.compute17.read_cache.insert(key, (r, self.s.m.inst_count() as usize));
++        }
++        r
+     }
+ 
+     /// `by_hash::BATCHED_LANE_READS`: the lane read `inst` (`x` of console lane `lane`) of a console
+@@ -11668,14 +11768,7 @@ impl<'a> Lower<'a> {
+                         Some(&r) => r,
+                         None => {
+                             let ri = self.s.m.i32(byte >> 4);
+-                            let r = self.s.op(
+-                                c,
+-                                "cbufferLoadLegacy.i32",
+-                                Attr::ReadOnly,
+-                                self.s.t.cbuf_ret,
+-                                59,
+-                                &[h, ri],
+-                            );
++                            let r = self.cbv_row18(h, ri);
+                             rows.insert(byte >> 4, r);
+                             r
+                         }
+@@ -12066,8 +12159,9 @@ impl<'a> Lower<'a> {
+             return Some(self.raw_buffer_load_dwords(h, byte, None, count, false));
+         }
+         let column = self.s.m.int_value(offset).map(|v| (v as u32 >> 2) & 3);
+-        if column.is_none() && !matches!(count, 4 | 8 | 16) {
+-            return None;
++        if column.is_none() {
++            if !matches!(count, 2 | 3 | 4 | 8 | 16) { return None; }
++            if count < 4 { self.compute17.cbv_short += 1; }
+         }
+         self.compute17.cbv_words += count;
+         let row_at = |l: &mut Self, delta: u32| {
+@@ -12080,7 +12174,7 @@ impl<'a> Lower<'a> {
+             };
+             let four = l.s.m.i32(4);
+             let ri = l.s.m.bin(c, Bin::LShr, byte, four);
+-            l.s.op(c, "cbufferLoadLegacy.i32", Attr::ReadOnly, l.s.t.cbuf_ret, 59, &[h, ri])
++            l.cbv_row18(h, ri)
+         };
+         let mut words = Vec::with_capacity(count as usize + 3);
+         if let Some(col) = column {
+@@ -12101,7 +12195,7 @@ impl<'a> Lower<'a> {
+         // latter duplicates the previous row and no selected word uses it.
+         for delta in row_offsets17(count) {
+             let row = row_at(self, delta);
+-            let cols = if delta == 4 * (count - 1) { 3 } else { 4 };
++            let cols = if delta == 4 * (count - 1) { (count - 1).min(3) } else { 4 };
+             for component in 0..cols {
+                 words.push(self.s.m.extract(c, row, component));
+             }
+@@ -12115,19 +12209,31 @@ impl<'a> Lower<'a> {
+         Some(slide_rows17(&words, |i, yes, no| self.s.m.select(c, bits[i as usize], yes, no)))
+     }
+ 
++    /// Share a constant-buffer row by exact SSA handle and row identity.
++    /// No SRV, UAV, or table bytes are memoized. Match the emitted block
++    /// (including any descriptor validity guards), never the source block.
++    fn cbv_row18(&mut self, h: V, index: V) -> V {
++        let c = self.cur;
++        let key = (c, h, index);
++        if self.compute17.enabled
++            && let Some(row) = recent18(&self.compute17.cbv_cache, key, self.s.m.inst_count() as usize)
++        {
++            self.compute17.cbv_hits += 1;
++            return row;
++        }
++        let row = self.s.op(c, "cbufferLoadLegacy.i32", Attr::ReadOnly, self.s.t.cbuf_ret, 59, &[h, index]);
++        if self.compute17.enabled {
++            self.compute17.cbv_cache.insert(key, (row, self.s.m.inst_count() as usize));
++        }
++        row
++    }
++
+     /// The dword at a computed byte address of a constant buffer.
+     fn cbuffer_dword(&mut self, h: V, a: V) -> V {
+         let c = self.cur;
+         let four = self.s.m.i32(4);
+         let ri = self.s.m.bin(c, Bin::LShr, a, four);
+-        let r = self.s.op(
+-            c,
+-            "cbufferLoadLegacy.i32",
+-            Attr::ReadOnly,
+-            self.s.t.cbuf_ret,
+-            59,
+-            &[h, ri],
+-        );
++        let r = self.cbv_row18(h, ri);
+         let two = self.s.m.i32(2);
+         let three = self.s.m.i32(3);
+         let comp = self.s.m.bin(c, Bin::LShr, a, two);
+@@ -14803,8 +14909,33 @@ impl<'a> Lower<'a> {
+         let (sixteen_mask, low) = (k(self, !15), k(self, 15));
+         let row = self.s.m.bin(c, Bin::And, lane, sixteen_mask);
+         let pos = self.s.m.bin(c, Bin::And, lane, low);
++        // Preserve the caller's write masks, bounds, guard and wave-read
++        // semantics. Only the arithmetic producing the lane index changes.
++        let plan = if self.compute17.enabled {
++            let candidate = match dpp {
++                Dpp::Lanes { sel, .. } => Some((sel, 3)),
++                Dpp::Row { ctrl: ctrl @ 0..=0xff, .. } => Some((u32::from(ctrl), 2)),
++                _ => None,
++            };
++            candidate.and_then(|(sel, width)| {
++                let Some((keep, flip)) = dpp_plan18(sel, width) else {
++                    self.compute17.dpp_generic += 1;
++                    return None;
++                };
++                self.compute17.dpp_plans += 1;
++                let src = if keep == u32::MAX { lane } else {
++                    let mask = k(self, keep);
++                    self.s.m.bin(c, Bin::And, lane, mask)
++                };
++                Some(if flip == 0 { src } else {
++                    let bits = k(self, flip);
++                    self.s.m.bin(c, Bin::Xor, src, bits)
++                })
++            })
++        } else { None };
+         // Source lane, and whether it lies in the row.
+         let (src, inside, masks, zero) = match dpp {
++            Dpp::Lanes { .. } if plan.is_some() => (plan.unwrap(), None, None, false),
+             Dpp::Lanes { sel, .. } => {
+                 let (seven, not7, three) = (k(self, 7), k(self, !7), k(self, 3));
+                 let p = self.s.m.bin(c, Bin::And, lane, seven);
+@@ -14824,6 +14955,7 @@ impl<'a> Lower<'a> {
+             } => {
+                 let n = u32::from(ctrl & 15);
+                 let (src, inside) = match ctrl {
++                    0..=0xFF if plan.is_some() => (plan.unwrap(), None),
+                     0..=0xFF => {
+                         let (three, one, not3) = (k(self, 3), k(self, 1), k(self, !3));
+                         let p = self.s.m.bin(c, Bin::And, lane, three);
+@@ -16704,6 +16836,53 @@ impl<'a> Lower<'a> {
+         Ok(())
+     }
+ 
++    /// v_perm_b32 with runtime byte selectors. Materialize the sign table
++    /// once for all four destinations. Its byte i has the sign of source
++    /// half i replicated eight times. All candidate shifts stay below 32.
++    fn permute_dynamic18(&mut self, a: V, b: V, sel: V) -> V {
++        self.compute17.byte_streams += 1;
++        let c = self.cur;
++        let [zero, three, four, eight, twelve, byte] =
++            [0, 3, 4, 8, 12, 255].map(|k| self.s.m.i32(k));
++        // Move bits 15 and 31 of b to bits 0 and 8, and bits 15
++        // and 31 of a to bits 16 and 24. Multiplication by 255
++        // broadcasts each bit in its own byte, without carries.
++        let mut flags = zero;
++        for (v, op, n, bit) in [
++            (b, Bin::LShr, 15, 0), (b, Bin::LShr, 23, 8),
++            (a, Bin::Shl, 1, 16), (a, Bin::LShr, 7, 24),
++        ] {
++            let shift = self.s.m.i32(n);
++            let mask = self.s.m.i32(1u32 << bit);
++            let x = self.s.m.bin(c, op, v, shift);
++            let x = self.s.m.bin(c, Bin::And, x, mask);
++            flags = self.s.m.bin(c, Bin::Or, flags, x);
++        }
++        let signs = self.s.m.bin(c, Bin::Mul, flags, byte);
++        let mut packed = zero;
++        for i in 0..4 {
++            let at = self.s.m.i32(i * 8);
++            let id = self.s.m.bin(c, Bin::LShr, sel, at);
++            let id = self.s.m.bin(c, Bin::And, id, byte);
++            let high = self.s.m.bin(c, Bin::And, id, four);
++            let high = self.s.m.cmp(c, pred::NE, high, zero);
++            let data = self.s.m.select(c, high, a, b);
++            let plain = self.s.m.cmp(c, pred::IULT, id, eight);
++            let word = self.s.m.select(c, plain, data, signs);
++            let idx = self.s.m.bin(c, Bin::And, id, three);
++            let shift = self.s.m.bin(c, Bin::Shl, idx, three);
++            let picked = self.s.m.bin(c, Bin::LShr, word, shift);
++            let picked = self.s.m.bin(c, Bin::And, picked, byte);
++            let valid = self.s.m.cmp(c, pred::IULT, id, twelve);
++            let fill = self.s.m.cmp(c, pred::IUGT, id, twelve);
++            let fill = self.s.m.select(c, fill, byte, zero);
++            let part = self.s.m.select(c, valid, picked, fill);
++            let part = self.s.m.bin(c, Bin::Shl, part, at);
++            packed = self.s.m.bin(c, Bin::Or, packed, part);
++        }
++        packed
++    }
++
+     fn permute17(&mut self, a: V, b: V, sel: u32) -> V {
+         let c = self.cur;
+         let plan = byte_plan17(sel);
+@@ -16968,8 +17147,11 @@ impl<'a> Lower<'a> {
+                     _ => {
+                         // A computed selector: each byte picked at run time.
+                         let (a, b, sv) = (s(self, 0)?, s(self, 1)?, s(self, 2)?);
+-                        if self.compute17.enabled && let Some(sel) = self.s.m.int_value(sv) {
+-                            return Ok(self.permute17(a, b, sel as u32));
++                        if self.compute17.enabled {
++                            return Ok(match self.s.m.int_value(sv) {
++                                Some(sel) => self.permute17(a, b, sel as u32),
++                                None => self.permute_dynamic18(a, b, sv),
++                            });
+                         }
+                         let mut r = k(self, 0);
+                         for i in 0..4u32 {
+@@ -17127,6 +17309,23 @@ impl<'a> Lower<'a> {
+                     let low = self.s.m.cmp(c, pred::IULT, lane, k32);
+                     self.s.m.select(c, low, z, t)
+                 };
++                // Common lane-number idiom. Avoid mask construction and
++                // population count; full low half contributes exactly 32.
++                if self.compute17.enabled && let Some(bits) = self.s.m.int_value(a) {
++                    match bits as u32 {
++                        0 => {
++                            self.compute17.lane_counts += 1;
++                            return Ok(b);
++                        }
++                        u32::MAX => {
++                            self.compute17.lane_counts += 1;
++                            let bound = k(self, 32);
++                            let n = self.s.op(c, "binary.i32", Attr::ReadNone, self.s.t.i32, 40, &[below, bound]);
++                            return Ok(self.s.m.bin(c, Bin::Add, n, b));
++                        }
++                        _ => {}
++                    }
++                }
+                 // (1 << below) - 1, all ones from 32 on.
+                 let (one, k32, ones) = (k(self, 1), k(self, 32), k(self, u32::MAX));
+                 let sh = m31(self, below);
+@@ -20970,7 +21169,7 @@ mod compute17_tests {
+ 
+     #[test]
+     fn compute17_row_windows_read_exactly_the_original_rows_including_wrap() {
+-        for count in [4u32, 8, 16] {
++        for count in [2u32, 3, 4, 8, 16] {
+             for base in (0u32..96).chain(u32::MAX - 95..=u32::MAX) {
+                 let expected: Vec<_> = (0..count)
+                     .map(|k| base.wrapping_add(4 * k) >> 2)
+@@ -20981,10 +21180,10 @@ mod compute17_tests {
+                     let start = (base.wrapping_add(delta) >> 2) & !3;
+                     assert!(expected.iter().any(|w| w & !3 == start));
+                     rows += 1;
+-                    let cols = if delta == 4 * (count - 1) { 3 } else { 4 };
++                    let cols = if delta == 4 * (count - 1) { (count - 1).min(3) } else { 4 };
+                     words.extend(start..start + cols);
+                 }
+-                assert_eq!(rows, count / 4 + 1);
++                assert_eq!(rows, (count + 2) / 4 + 1);
+                 let selected = slide_rows17(&words, |i, yes, no| {
+                     if base & (4 << i) != 0 { yes } else { no }
+                 });
+@@ -21000,6 +21199,89 @@ mod compute17_tests {
+         }
+     }
+ 
++    #[test]
++    fn compute18_reuse_respects_block_operands_and_live_distance() {
++        use super::{V, recent18};
++        let a = V::Inst(1);
++        let b = V::Inst(2);
++        let row = V::Inst(3);
++        let cache = std::collections::HashMap::from([((4, a, b), (row, 100))]);
++        assert_eq!(recent18(&cache, (4, a, b), 100), Some(row));
++        assert_eq!(recent18(&cache, (4, a, b), 148), Some(row));
++        assert_eq!(recent18(&cache, (4, a, b), 149), None);
++        assert_eq!(recent18(&cache, (4, a, b), 99), None);
++        assert_eq!(recent18(&cache, (5, a, b), 105), None);
++        assert_eq!(recent18(&cache, (4, b, a), 105), None);
++    }
++
++    #[test]
++    fn compute18_dpp_preserves_subgroup_and_every_selected_lane() {
++        for width in [2u32, 3] {
++            let mask = (1u32 << width) - 1;
++            for keep in 0..=mask {
++                for flip in 0..=mask {
++                    let mut sel = 0;
++                    for id in 0..=mask { sel |= ((id & keep) ^ flip) << (id * width); }
++                    let (and_mask, xor) = super::dpp_plan18(sel, width).unwrap();
++                    for id in 0..64u32 {
++                        let pick = (sel >> ((id & mask) * width)) & mask;
++                        assert_eq!((id & and_mask) ^ xor, (id & !mask) | pick);
++                    }
++                    // Corrupt a middle lane without changing the two endpoints.
++                    assert!(super::dpp_plan18(sel ^ (1 << width), width).is_none());
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn compute18_dynamic_permute_all_signs_and_byte_codes() {
++        for pattern in 0u32..16 {
++            let b = 0x235a_63de | ((pattern & 1) << 15) | ((pattern & 2) << 30);
++            let a = 0x7661_00be | ((pattern & 4) << 13) | ((pattern & 8) << 28);
++            let flags = ((b >> 15) & 1) | ((b >> 23) & 256)
++                | ((a << 1) & 0x10000) | ((a >> 7) & 0x1000000);
++            let signs = flags * 255;
++            for id in 0..=255u32 {
++                let word = if id >= 8 { signs } else if id & 4 == 0 { b } else { a };
++                let picked = (word >> ((id & 3) * 8)) & 255;
++                let actual = if id < 12 { picked } else if id == 12 { 0 } else { 255 };
++                let expected = match id {
++                    0..=7 => u32::from([b, a][(id / 4) as usize].to_le_bytes()[(id & 3) as usize]),
++                    8..=11 => if pattern & (1 << (id - 8)) != 0 { 255 } else { 0 },
++                    12 => 0,
++                    _ => 255,
++                };
++                assert_eq!(actual, expected);
++            }
++        }
++    }
++
++    #[test]
++    fn compute18_zero_pairs_keep_the_same_sign() {
++        for max in [false, true] {
++            for literal in [0.0f32, -0.0] {
++                for partner in [0.0f32, -0.0] {
++                    let pick = if literal.is_sign_positive() == max { literal } else { partner };
++                    let (a, b) = (literal.to_bits(), partner.to_bits());
++                    assert_eq!(pick.to_bits(), if max { a & b } else { a | b });
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn compute18_mbcnt_low_high_prefix_and_wrap() {
++        for lane in 0..64u32 {
++            for below in [lane, lane.saturating_sub(32)] {
++                let mask = if below >= 32 { u32::MAX } else { (1u32 << below) - 1 };
++                for base in [0u32, 1, u32::MAX] {
++                    assert_eq!(base.wrapping_add(below.min(32)), base.wrapping_add(mask.count_ones()));
++                }
++            }
++        }
++    }
++
+     #[test]
+     fn compute17_lane_templates_preserve_rows_and_reject_partial_matches() {
+         for keep in 0u32..16 {
+@@ -21072,6 +21354,7 @@ mod compute17_tests {
+                         ((bits ^ sign) - sign) as i32
+                     };
+                     assert_eq!(actual, expected);
++                    if width + off >= 32 { assert_eq!(shifted, expected); }
+                 }
+             }
+             for b in cases {
+@@ -22807,7 +23090,7 @@ mod s_buffer_load_tests {
+         use super::int_image_load_tests::{emit_program, image_program};
+         use crate::emit::{by_hash, validator::Validator};
+         let _scope = by_hash::enter_hash(0x39f0_e9ae_b156_a61c);
+-        for (opcode, count) in [(0x0au8, 4u8), (0x0b, 8), (0x0c, 16)] {
++        for (opcode, count) in [(0x09u8, 2u8), (0x0a, 4), (0x0b, 8), (0x0c, 16)] {
+             // Vary the starting column through s0. Consume every loaded
+             // dword, so dead-code elimination cannot discard the window.
+             let mut words = vec![s_mov_b32(5, 0x80), s_mov_b32(7, 0x80)];
+diff --git a/crates/larp-shader/src/emit/mesh_emu.rs b/crates/larp-shader/src/emit/mesh_emu.rs
+index ba7a7c5..e9a08ec 100644
+--- a/crates/larp-shader/src/emit/mesh_emu.rs
++++ b/crates/larp-shader/src/emit/mesh_emu.rs
+@@ -136,7 +136,25 @@ struct AttributeLoad {
+     cols: u8,
+ }
+ 
+-fn attribute_loads(plan: &[UnpackOutput]) -> (Vec<AttributeLoad>, Vec<Option<(usize, u8)>>) {
++type AttributePlan18 = (Vec<AttributeLoad>, Vec<Option<(usize, u8)>>);
++
++fn attribute_loads(plan: &[UnpackOutput]) -> AttributePlan18 {
++    collect_loads18(plan, false)
++}
++
++// Raw vertex records are arrays of dwords. If a single contiguous read
++// serves both integer and float varyings, use an untyped i32 load and
++// reinterpret individual float lanes. Never fetch a gap to span a record.
++fn indexed_loads18(plan: &[UnpackOutput]) -> AttributePlan18 {
++    let typed = attribute_loads(plan);
++    if typed.0.iter().any(|l| l.float) && typed.0.iter().any(|l| !l.float) {
++        let merged = collect_loads18(plan, true);
++        if merged.0.len() < typed.0.len() { return merged; }
++    }
++    typed
++}
++
++fn collect_loads18(plan: &[UnpackOutput], raw: bool) -> AttributePlan18 {
+     let mut requests = Vec::new();
+     for (id, out) in plan.iter().enumerate() {
+         let (base, offset, avail) = match out.src {
+@@ -147,7 +165,7 @@ fn attribute_loads(plan: &[UnpackOutput]) -> (Vec<AttributeLoad>, Vec<Option<(us
+         };
+         let cols = out.sig.cols.min(avail).min(4);
+         if cols > 0 {
+-            requests.push((base, out.sig.comp == 9, offset, cols, id));
++            requests.push((base, !raw && out.sig.comp == 9, offset, cols, id));
+         }
+     }
+     requests.sort_unstable();
+@@ -219,6 +237,13 @@ fn packed_invalid_mask(max_vertices: u32) -> Option<u32> {
+     Some(0x8000_0000 | lane | (lane << 10) | (lane << 20))
+ }
+ 
++// Bytes outside the vertex array in each group. Indexed draws can
++// address the whole stream by (id - 1) * stride plus one gap per group.
++// The vertex header offset is still added once downstream.
++fn indexed_gap18(emu: &MeshEmu) -> u32 {
++    emu.index_bytes() + emu.max_primitives * emu.prim_stride_bytes()
++}
++
+ fn unpack_vertex_shader_mode(
+     emu: &MeshEmu, ps_dxil: Option<&[u8]>, indexed: bool, packed_plan: Option<ColorPlan17>,
+ ) -> Result<Vec<u8>, ShaderError> {
+@@ -279,13 +304,20 @@ fn unpack_vertex_shader_mode(
+     let (group_base, prim_idx, corner, packed, culled, indices, indexed_vertex) = if indexed {
+         let one = s.m.i32(1);
+         let adjusted = s.m.bin(e, Bin::Sub, vid, one);
+-        let mv = s.m.i32(emu.max_vertices);
+-        let group = s.m.bin(e, Bin::UDiv, adjusted, mv);
+-        let local = s.m.bin(e, Bin::URem, adjusted, mv);
+-        let stride = s.m.i32(emu.group_bytes());
+-        let base = s.m.bin(e, Bin::Mul, group, stride);
++        // Compute the group correction directly. No remainder or local
++        // index dependency. ID 0 still exits through the sentinel block
++        // before any SRV access, even though adjusted wraps for that ID.
++        let group = if emu.max_vertices.is_power_of_two() {
++            let shift = s.m.i32(emu.max_vertices.trailing_zeros());
++            s.m.bin(e, Bin::LShr, adjusted, shift)
++        } else {
++            let mv = s.m.i32(emu.max_vertices);
++            s.m.bin(e, Bin::UDiv, adjusted, mv)
++        };
++        let gap = s.m.i32(indexed_gap18(emu));
++        let base = s.m.bin(e, Bin::Mul, group, gap);
+         let culled = s.m.cmp(e, pred::EQ, vid, zero_i);
+-        (base, zero_i, zero_i, zero_i, culled, Vec::new(), Some(local))
++        (base, zero_i, zero_i, zero_i, culled, Vec::new(), Some(adjusted))
+     } else {
+         let k3 = s.m.i32(3);
+         let tri = s.m.bin(e, Bin::UDiv, vid, k3);
+@@ -418,8 +450,8 @@ fn unpack_vertex_shader_mode(
+         .any(|o| matches!(o.src, OutputSource::Prim { .. }));
+ 
+     let v_base = if needs_vert {
+-        let v_idx = if let Some(local) = indexed_vertex {
+-            local
++        let v_idx = if let Some(global) = indexed_vertex {
++            global
+         } else {
+             let k10 = s.m.i32(10);
+             let shift = s.m.bin(draw_bb, Bin::Mul, corner, k10);
+@@ -459,8 +491,37 @@ fn unpack_vertex_shader_mode(
+     }
+     let zero_f = s.m.f32(0);
+     let align4 = s.m.i32(4);
+-    let (loads, selected) = attribute_loads(&plan);
++    let (loads, selected) = if indexed { indexed_loads18(&plan) } else { attribute_loads(&plan) };
+     let mut loaded = vec![None; loads.len()];
++    let read = |s: &mut Shader, load: AttributeLoad| {
++        let base = match load.base {
++            LoadBase::Vertex => v_base.expect("vertex base"),
++            LoadBase::Prim => p_base.expect("prim base"),
++            LoadBase::Corner(k) => corners[k as usize].expect("corner base"),
++        };
++        let addr = if load.offset == 0 {
++            base
++        } else {
++            let disp = s.m.i32(load.offset * 4);
++            s.m.bin(draw_bb, Bin::Add, base, disp)
++        };
++        let mask = s.m.i8((1u8 << load.cols) - 1);
++        s.op(
++            draw_bb,
++            if load.float { "rawBufferLoad.f32" } else { "rawBufferLoad.i32" },
++            Attr::ReadOnly,
++            if load.float { s.t.res_ret } else { int_ret },
++            139,
++            &[buf, addr, undef_i32, mask, align4],
++        )
++    };
++    // On compact records, issue independent loads together before consuming
++    // any one result. Keep larger signatures on the shorter live-range path.
++    if indexed && (2..=4).contains(&loads.len()) {
++        for (i, &load) in loads.iter().enumerate() {
++            loaded[i] = Some(read(&mut s, load));
++        }
++    }
+     for (id, out) in plan.iter().enumerate() {
+         if let OutputSource::Weights = out.src {
+             for c in 0..out.sig.cols {
+@@ -483,26 +544,7 @@ fn unpack_vertex_shader_mode(
+         let load_cols = out.sig.cols.min(avail).min(4);
+         if let Some((index, _)) = selected[id] && loaded[index].is_none() {
+             let load = loads[index];
+-            let base = match load.base {
+-                LoadBase::Vertex => v_base.expect("vertex base"),
+-                LoadBase::Prim => p_base.expect("prim base"),
+-                LoadBase::Corner(k) => corners[k as usize].expect("corner base"),
+-            };
+-            let addr = if load.offset == 0 {
+-                base
+-            } else {
+-                let disp = s.m.i32(load.offset * 4);
+-                s.m.bin(draw_bb, Bin::Add, base, disp)
+-            };
+-            let mask = s.m.i8((1u8 << load.cols) - 1);
+-            loaded[index] = Some(s.op(
+-                draw_bb,
+-                if load.float { "rawBufferLoad.f32" } else { "rawBufferLoad.i32" },
+-                Attr::ReadOnly,
+-                if load.float { s.t.res_ret } else { int_ret },
+-                139,
+-                &[buf, addr, undef_i32, mask, align4],
+-            ));
++            loaded[index] = Some(read(&mut s, load));
+         }
+         for c in 0..out.sig.cols {
+             let suffix = if out.sig.comp == 9 { ".f32" } else { ".i32" };
+@@ -510,8 +552,14 @@ fn unpack_vertex_shader_mode(
+             // indirection or bit operations to the GPU's inner loop.
+             let lane = channels.as_ref().map_or(Some(c), |map| map[id].channel(c));
+             let val = match (selected[id], lane) {
+-                (Some((index, channel)), Some(lane)) if lane < load_cols =>
+-                    s.m.extract(draw_bb, loaded[index].expect("attribute load"), u32::from(channel + lane)),
++                (Some((index, channel)), Some(lane)) if lane < load_cols => {
++                    let value = s.m.extract(draw_bb, loaded[index].expect("attribute load"), u32::from(channel + lane));
++                    if out.sig.comp == 9 && !loads[index].float {
++                        s.m.cast(draw_bb, Cast::Bitcast, value, s.t.f32)
++                    } else {
++                        value
++                    }
++                }
+                 _ if out.sig.comp == 9 => zero_f,
+                 _ => zero_i,
+             };
+@@ -1725,6 +1773,44 @@ mod tests {
+         assert_eq!(selected[10], None);
+     }
+ 
++    #[test]
++    fn patrick18_indexed_affine_matches_group_and_local() {
++        let mut emu = sample_emu();
++        for vertices in [1u32, 3, 63, 64, 126, 127, 128, 256] {
++            emu.max_vertices = vertices;
++            for (faces, attributes, primitive) in [(128, 7, 0), (96, 12, 1), (256, 4, 3)] {
++                emu.max_primitives = faces;
++                emu.vertex_dwords = attributes;
++                emu.prim_dwords = primitive;
++                for group in [0u32, 1, 2, 255, 4095] {
++                    for local in 0..vertices {
++                        let v = group * vertices + local;
++                        let quotient = if vertices.is_power_of_two() { v >> vertices.trailing_zeros() } else { v / vertices };
++                        let old = group * emu.group_bytes() + local * emu.vertex_stride_bytes();
++                        assert_eq!(old, quotient * indexed_gap18(&emu) + v * emu.vertex_stride_bytes());
++                    }
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn patrick18_indexed_raw_loads_keep_lane_identity() {
++        let output = |offset, comp, cols| UnpackOutput {
++            sig: SigElement {
++                name: "TEST".into(), index: 0, kind: 0, comp, interp: 2,
++                row: Some(0), col: 0, cols, usage: 1, half: false,
++            },
++            src: OutputSource::Vertex { dword_offset: offset, avail_cols: cols },
++        };
++        let plan = [output(2, 5, 1), output(0, 9, 2), output(3, 9, 1), output(6, 5, 1)];
++        let (loads, selected) = indexed_loads18(&plan);
++        assert_eq!(loads.len(), 2);
++        assert_eq!(loads[0], AttributeLoad { base: LoadBase::Vertex, float: false, offset: 0, cols: 4 });
++        assert_eq!(loads[1].offset, 6);
++        assert_eq!(selected, [Some((0, 2)), Some((0, 0)), Some((0, 3)), Some((1, 0))]);
++    }
++
+     #[test]
+     fn indexed_plan_rejects_primitive_and_corner_dependencies() {
+         let emu = sample_emu();
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -488,5 +488,5 @@
+         );
+         if pin {
+-            tracing::info!("Patrick Test 17 native sizing from first query");
++            tracing::info!("Patrick Test 18 native sizing from first query");
+         }
+         pin
