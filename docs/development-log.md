@@ -799,12 +799,56 @@ Test 15 samples the local budget and host memory about once per second. On 4–8
 
 The cache takes no upfront allocation. Each successful memory sample uses the smallest of available RAM above 6,656 MiB, remaining commit above 4,096 MiB, and room below a 20 GiB process working set. Under 256 MiB of room or missing measurements disables and drains the cache on a successful sampling lock. Budget grows to 64 MiB at 256 MiB of room, 256 MiB at 1 GiB and 512 MiB at 2 GiB. In-flight reads can temporarily retain evicted buffers. Busy locks fall back to disk or skip the sample. This is a sampled policy, so available RAM can still cross the 6 GiB goal between samples. It does not reserve 20 GiB or change Windows virtual memory.
 
-### Test 16 redesign decisions
+## Test 16 redesign decisions
+
+**Design for 60 genuinely rendered FPS during sustained driving at native 1920×1080.** Keep the RX 5500 XT 8 GB and 32 GB system RAM as the reference machine. Preserve the Series S visual target, focus fix and existing save workflow. This is an architecture goal. The hardware ceiling remains unknown. Test 16 should produce a measured cost breakdown and working experiments even if the first build misses the target.
+
+Test 14 Clean averaged 84.89 ms between Presents and 84.16 ms of GPU busy time. Reaching 16.67 ms requires roughly 5.1 times the throughput. Diagnostic general compute alone measured 40.38 ms. Prioritize reducing submitted work alongside translation costs. A mesh cache alone cannot close that gap.
+
+### Frame budgets and proof of stability
+
+Keep timing independent of simulation update rates. Audit fixed 30 Hz assumptions, Present pacing, input, animation, physics and streaming before changing any limit. Support independent render scheduling where the runtime permits it. Check game speed against a wall clock. Report simulation rate, rendered frames and displayed frames separately when available.
+
+| Proposed non-overlapping work budget | 30 FPS (ms) | 60 FPS (ms) |
+|---|---:|---:|
+| Geometry and mesh | 8.00 | 4.00 |
+| General compute excluding lighting and post-processing | 10.00 | 5.00 |
+| Raster and materials | 5.00 | 2.50 |
+| Lighting and shadows | 4.00 | 2.00 |
+| Post-processing | 2.00 | 1.00 |
+| Streaming and synchronization on the critical path | 2.00 | 1.00 |
+| Other overhead | 2.33 | 1.17 |
+| **Frame interval** | **33.33** | **16.67** |
+
+Use these as starting allocations. Classify each GPU pass once, account for concurrent queues and measure CPU submission deadlines separately. Existing timestamp categories overlap. Never sum those categories to claim savings. Track 60 ms, 50 ms, 33.33 ms and 16.67 ms as separate milestones. A 60 ms frame yields only 16.67 FPS.
+
+For the proposed stability check, repeat three warmed Clean drives of 180 seconds each from the same checkpoint, plus a cold streaming run and a representative mission. For each warmed drive require at least 60 rendered FPS on average and P99 at or below 16.67 ms using unrounded intervals. Report P99.9, worst interval, longest sequence of missed deadlines, worst 30 seconds, display pacing and capture gaps. Publish cold and mission results separately. Reject speed claims with skipped work, corrupt visuals, incorrect simulation speed or incomplete coverage. Keep the 1,024 MiB minimum local margin as a separate goal.
+
+### Six investigation phases
+
+1. **Measure the minimum cost.** Start from Test 15, resolve pending mesh pipeline misses and check lighting fallback reasons. Compare the same route with individual passes temporarily bypassed or simplified in diagnostic builds. Measure CPU, GPU and frame deltas for geometry, compute, shadows, reflections, lighting, post-processing and streaming. Verify downstream work still makes sense. Treat missing-image experiments as bounds only. Record interactions and avoid adding isolated gains together.
+2. **Reduce game-side work.** Inventory reversible graphics settings, shader replacements, available resource interfaces, duplicated uploads, texture mip choice and distant LOD selection. Check whether existing visibility decisions survive translation. Prefer local overrides and generated intermediate assets. Keep original game files and saves intact. Prioritize by measured milliseconds per frame.
+3. **Redesign Patrick Mesh and geometry processing.** Separate static and dynamic inputs. Compare persistent indexed buffers, compute expansion, conventional vertex shaders and reusable indirect commands against the existing path. Test early conservative frustum, meshlet cone and hierarchical depth rejection where safe. Preserve two-sided materials, off-camera shadow casters, animated objects and newly revealed surfaces. Measure direct and indirect cost independently.
+4. **Redesign Patrick Compute and Pipeline.** Rank individual dispatches using GPU timestamps and AMD traces. Try specialized kernels, reduced padding, register and memory traffic reduction, precision changes with image checks, shared intermediates and compatible pass fusion. Test command reuse and asynchronous scheduling only after mapping producer, consumer and fence dependencies.
+5. **Integrate hybrid memory.** Use Test 15 placement, paging, CPU load and reuse measurements to choose among regeneration, RAM retention and GPU residency. Trial asynchronous texture decode, bounds preparation, draw preparation and resource classification on spare CPU cores. Keep active render resources local. Cancel stale prefetch, cap uploads per frame and measure queue starvation and eviction churn.
+6. **Validate visual quality and scaling.** Try cached static shadows, selective lower-resolution reflections, volumetrics, ambient occlusion and lighting, motion-aware history reuse, adaptive water, foliage and hair detail, and merged post-processing. Reset history on cuts, disocclusion and rapid motion. Keep native 1080p as the control. Evaluate reconstructed 900p or 720p and dynamic resolution separately if needed. Label internal resolution and effect scales. Evaluate optional frame generation only after stable real-frame performance, with latency and artifact checks. Generated frames never qualify toward the rendered target.
+
+### Locally generated assets for Patrick Mesh
+
+The first prototype should target one expensive, repeatable class of static geometry such as buildings. Prove that Patrick can identify unchanged source data before generating a persistent entry. A matching descriptor or GPU address alone is insufficient.
+
+- **Generate locally.** Extend shader preparation with optional geometry preparation when source data is available. For streamed resources, record eligible encounters and build asynchronously from stable CPU-visible inputs. Avoid blocking GPU readbacks. Store derived vertex and index buffers, meshlet bounds and layout metadata in a separate versioned local cache. Keep per-instance transforms, visibility and dynamic materials live. Do not commit or distribute generated assets.
+- **Validate and invalidate.** Key entries by source content, game build, translation version, layout, LOD and relevant shader and material variants. Include device compatibility for device-specific formats. Track writes, aliasing, streaming replacement and GPU-generated arguments. On unknown dependencies, missing data, animation, damage, stale entries or validation failure, use normal translation immediately. Retire GPU allocations only after their last fence completes.
+- **Keep loads bounded.** Use atomic writes, size and integrity checks, disk quotas, pressure-aware RAM retention and a small VRAM working set. Skip caching on insufficient space. Provide a cache-only purge and an independent disable switch. Leave shaders, originals and saves untouched.
+- **Prove net benefit.** Compare disabled, cold-build and warm-reuse runs with the same save and camera. Count eligible draws, hits, invalidations by reason, misses, bytes read and uploaded, build time, resident bytes, waits, CPU overhead and GPU expansion time avoided. Compare matched image and depth samples, shadow coverage and actual frame intervals. Expand only when warm reuse saves end-to-end time without unacceptable cold stalls or visual regressions.
+
+### Test 15 evidence and initial engineering priorities
+
+The percentages below guide investigation time. The earlier compute and mesh timing targets are intermediate checkpoints on the way to the stricter frame budgets above.
 
 Check the Clean capture for rendering errors and missing mesh pipelines first. Compare the three frame bands using the number of aligned observations for each event. Check whether pressure, failed placements, pool churn or pipeline work occurs disproportionately in the slow band. Use the corresponding windows to inspect GPU timings, CPU saturation and paging. Repeat a promising Clean drive before accepting a change. A single combined build cannot isolate the effect of each change.
 
 Keep hybrid uploads only if headroom improves without a repeatable pacing or paging regression. If extra shared placement has little effect, prioritize the largest measured GPU passes. Investigate indirect mesh processing separately from direct draws. Do not enable geometry reuse without a resource version and invalidation strategy. Classify rejected lighting views before attempting a new fast path.
-
 
 1. **Compute (30%).** Rank shaders by GPU time, split by dispatch size and screen region where supported. Inspect register pressure, occupancy, cache behavior, memory traffic and instruction mix in the AMD trace where available. Test redundant arithmetic removal, group sizing, intermediate texture reduction and compatible pass fusion. Investigate async scheduling only after mapping data dependencies. Lighting, reflections, Final Gather and temporal reuse require motion, camera cut, disocclusion and history reset tests. Aim for 25–30 ms of compute work.
 2. **Mesh (30%).** Establish source resource identity and write generations, including GPU-written arguments, transform and animation data, LOD changes and resource aliasing. Measure visibility, rejected meshlets, generated bytes and degenerate primitives with a bounded GPU sample before deciding on persistent expansion reuse. Test conservative frustum rejection, direct geometry consumption, lossless packing, batching and fewer transitions. Compare fast and fallback paths on moving vehicles, vegetation, shadows and streaming boundaries. Aim for 12–18 ms of mesh work.
