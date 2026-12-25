@@ -127,6 +127,11 @@ try {
     if ($Test17) {
         $seventeenth = (Resolve-Path "$PSScriptRoot/../test17/runtime.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $seventeenth
+        $cache17 = (Resolve-Path "$PSScriptRoot/../test17/cache.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $cache17
+        $testPackages = "'-p','larp-game','-p','larp-gpu'"
+        if (!$body.Contains($testPackages)) { throw 'Native test package list changed' }
+        $body = $body.Replace($testPackages, "'-p','larp-pipeline'," + $testPackages)
     }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
@@ -143,7 +148,10 @@ try {
         if ($Test12) { Add-Content $report "PatrickTest12Patch=$((Get-FileHash $twelfth).Hash)" }
         if ($Test13) { Add-Content $report "PatrickTest13Patch=$((Get-FileHash $thirteenth).Hash)" }
         if ($Test14) { Add-Content $report "PatrickTest14Patch=$((Get-FileHash $fourteenth).Hash)" }
-        if ($Test17) { Add-Content $report "PatrickTest17Patch=$((Get-FileHash $seventeenth).Hash)" }
+        if ($Test17) {
+            Add-Content $report "PatrickTest17Patch=$((Get-FileHash $seventeenth).Hash)"
+            Add-Content $report "PatrickCache17Patch=$((Get-FileHash $cache17).Hash)"
+        }
         if ($Test16) { Add-Content $report "PatrickAssets16Patch=$((Get-FileHash $assets16).Hash)" }
         if ($Test16) { Add-Content $report "PatrickTest16Patch=$((Get-FileHash $sixteenth).Hash)" }
         if ($Test15) { Add-Content $report "PatrickHybridPatch=$((Get-FileHash $hybrid).Hash)" }

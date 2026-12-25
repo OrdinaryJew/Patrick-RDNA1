@@ -1,0 +1,456 @@
+diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
+index 4651ce1..c76d407 100644
+--- a/apps/larp/src/main.rs
++++ b/apps/larp/src/main.rs
+@@ -13,6 +13,7 @@ mod hooks;
+ mod inspect;
+ mod mips;
+ mod mods;
++mod patrick_cache;
+ mod pieces;
+ mod rain;
+ mod record_room;
+@@ -92,6 +93,8 @@ struct Cli {
+ 
+ #[derive(Subcommand)]
+ enum Command {
++    /// Verify cached translations, layouts and native pipeline payloads without opening a device.
++    PatrickCheckCache { root: PathBuf },
+     /// Replay a private descriptor table trace on the CPU with the title closed.
+     #[cfg(feature = "replay")]
+     ReplayTables {
+@@ -328,6 +331,7 @@ fn main() -> Result<()> {
+         error.exit()
+     });
+     match cli.command {
++        Command::PatrickCheckCache { root } => patrick_cache::run(&root),
+         #[cfg(feature = "replay")]
+         Command::ReplayTables { capture, out, iterations, workers } => {
+             larp_gpu::tablefill::replay::run(&capture, &out, iterations, workers)
+diff --git a/apps/larp/src/patrick_cache.rs b/apps/larp/src/patrick_cache.rs
+new file mode 100644
+index 0000000..409cbb0
+--- /dev/null
++++ b/apps/larp/src/patrick_cache.rs
+@@ -0,0 +1,130 @@
++//! Read-only inventory of native cache records. The launcher owns the
++//! generation lock and handles repair only after a complete, successful check.
++use anyhow::{Result, ensure};
++use std::fs;
++use std::path::{Path, PathBuf};
++use std::sync::atomic::{AtomicUsize, Ordering};
++
++struct Entry {
++    file: PathBuf,
++    kind: &'static str,
++    key: String,
++}
++
++fn hex(s: &str, n: usize) -> bool {
++    s.len() == n && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
++}
++
++fn plain(path: &Path) -> Result<fs::Metadata> {
++    let meta = fs::symlink_metadata(path)?;
++    ensure!(!meta.is_symlink(), "linked cache path {}", path.display());
++    #[cfg(windows)]
++    {
++        use std::os::windows::fs::MetadataExt;
++        ensure!(meta.file_attributes() & 0x400 == 0, "redirected cache path {}", path.display());
++    }
++    Ok(meta)
++}
++
++fn collect(dir: &Path, kind: &'static str, all: &mut Vec<Entry>) -> Result<()> {
++    if !dir.try_exists()? { return Ok(()); }
++    ensure!(plain(dir)?.is_dir(), "invalid cache directory");
++    for item in fs::read_dir(dir)? {
++        let item = item?;
++        let name = item.file_name().to_string_lossy().into_owned();
++        if kind == "shader"
++            && let Some(key) = name.strip_prefix("warmed-pipelines-v1-").and_then(|s| s.strip_suffix(".bin"))
++            && hex(key, 64) {
++            all.push(Entry { file: item.path(), kind: "warm", key: key.to_owned() });
++            continue;
++        }
++        if !hex(&name, 2) { continue; }
++        ensure!(plain(&item.path())?.is_dir(), "invalid cache bucket");
++        for child in fs::read_dir(item.path())? {
++            let child = child?;
++            let leaf = child.file_name().to_string_lossy().into_owned();
++            if hex(&leaf, if kind == "pipeline" { 30 } else { 62 }) {
++                all.push(Entry { file: child.path(), kind, key: format!("{name}{leaf}") });
++            }
++        }
++    }
++    Ok(())
++}
++
++fn valid(kind: &str, key: &str, bytes: &[u8]) -> bool {
++    if kind == "pipeline" {
++        return bytes.len() > 32 && bytes.starts_with(b"VICBLOB1")
++            && u64::from_le_bytes(bytes[8..16].try_into().unwrap()) == (bytes.len() - 32) as u64
++            && blake3::hash(&bytes[32..]).as_bytes()[..16] == bytes[16..32];
++    }
++    let Ok(id) = blake3::Hash::from_hex(key) else { return false };
++    let Some((body, checksum)) = bytes.split_last_chunk::<32>() else { return false };
++    if kind == "warm" {
++        return body.len().is_multiple_of(32) && body.len() <= (1 + (1 << 20)) * 32
++            && body.starts_with(id.as_bytes()) && blake3::hash(body).as_bytes() == checksum;
++    }
++    // Same binding as shader_cache::entry_digest, including the path key.
++    (body.starts_with(b"VSH5") || body.starts_with(b"VSH6") || (kind == "layout" && body.starts_with(b"DXBC")))
++        && blake3::Hasher::new().update(id.as_bytes()).update(body).finalize().as_bytes() == checksum
++}
++
++pub(super) fn run(root: &Path) -> Result<()> {
++    ensure!(root.is_absolute() && plain(root)?.is_dir(), "expected absolute cache path");
++    let mut all = Vec::new();
++    collect(&root.join("shaders"), "shader", &mut all)?;
++    collect(&root.join("PatrickLayouts16"), "layout", &mut all)?;
++    let pipelines = root.join("pipelines");
++    if pipelines.try_exists()? {
++        ensure!(plain(&pipelines)?.is_dir(), "invalid pipeline directory");
++        collect(&pipelines.join("blobs"), "pipeline", &mut all)?;
++    }
++    let total = all.len();
++    let done = AtomicUsize::new(0);
++    let bad = AtomicUsize::new(0);
++    println!("PATRICK_CHECK 0 {total}");
++    std::thread::scope(|scope| -> Result<()> {
++        let mut workers = Vec::new();
++        for chunk in all.chunks(total.div_ceil(4).max(1)) {
++            let done = &done;
++            let bad = &bad;
++            workers.push(scope.spawn(move || -> Result<()> {
++                for entry in chunk {
++                    let meta = plain(&entry.file)?;
++                    ensure!(meta.is_file() && meta.len() <= 256 << 20, "unexpected file {}", entry.file.display());
++                    if !valid(entry.kind, &entry.key, &fs::read(&entry.file)?) {
++                        bad.fetch_add(1, Ordering::Relaxed);
++                        println!("PATRICK_BAD {} {}", entry.kind, entry.key);
++                    }
++                    let n = done.fetch_add(1, Ordering::Relaxed) + 1;
++                    if n.is_multiple_of(1024) { println!("PATRICK_CHECK {n} {total}"); }
++                }
++                Ok(())
++            }));
++        }
++        for worker in workers { worker.join().expect("cache checker worker")?; }
++        Ok(())
++    })?;
++    println!("PATRICK_COMPLETE {total} {}", bad.load(Ordering::Relaxed));
++    Ok(())
++}
++
++#[test]
++fn patrick_cache_rejects_same_size_damage_and_swapped_shader_keys() {
++    let key = blake3::hash(b"key");
++    let id = key.to_hex().to_string();
++    let mut bytes = b"VSH5fixture".to_vec();
++    let sum = blake3::Hasher::new().update(key.as_bytes()).update(&bytes).finalize();
++    bytes.extend_from_slice(sum.as_bytes());
++    assert!(valid("shader", &id, &bytes));
++    assert!(!valid("shader", &"0".repeat(64), &bytes));
++    bytes[6] ^= 1;
++    assert!(!valid("shader", &id, &bytes));
++    let mut blob = b"VICBLOB1".to_vec();
++    blob.extend_from_slice(&3u64.to_le_bytes());
++    blob.extend_from_slice(&blake3::hash(b"abc").as_bytes()[..16]);
++    blob.extend_from_slice(b"abc");
++    assert!(valid("pipeline", "", &blob));
++    blob[33] ^= 1;
++    assert!(!valid("pipeline", "", &blob));
++    assert!(!valid("pipeline", "", &blob[..20]));
++}
+diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
+index 641233e..4105ce3 100644
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -512,7 +512,12 @@ impl Pending {
+             if tier == TIER_NONE { return false; }
+             if tier != TIER_DRAWN {
+                 let lean = crate::benchmark::experiment("PatrickLean");
+-                if lean || tier != TIER_NO_DEPTH_SHADOW || !shadow_preload_room() {
++                // Test 17 also covers synchronous lighting and UI passes. Keep
++                // both the GPU reserve and the existing physical/commit floor.
++                let eligible = tier == TIER_NO_DEPTH_SHADOW || (tier == TIER_NO_DEPTH_OTHER
++                    && crate::benchmark::experiment("Test17")
++                    && preload_no_depth_mode() == PreloadNoDepthMode::All);
++                if lean || !eligible || !shadow_preload_room() {
+                     crate::benchmark::probe(136, 1);
+                     return false;
+                 }
+diff --git a/crates/larp-gpu/src/shader_cache.rs b/crates/larp-gpu/src/shader_cache.rs
+index 55d34b9..32d50e9 100644
+--- a/crates/larp-gpu/src/shader_cache.rs
++++ b/crates/larp-gpu/src/shader_cache.rs
+@@ -1992,12 +1992,53 @@ fn generate16(cache: &Cache, ms: &[u8], layout: &MeshEmu, ps: &[u8], m: &str, p:
+ 
+ struct Mesh16 { source: Vec<u8>, layout: MeshEmu, promoted: bool }
+ struct Pixels16 { variants: Vec<Vec<u8>>, promoted: bool }
++// Keep the identity after the last peer has been scheduled, so duplicates
++// cannot requeue it and the audit still counts every observed input. Workers
++// own an Arc while generating the actual layouts outside the scan lock.
++struct PairInput17<T> {
++    pending: Option<Arc<T>>,
++    remaining: usize,
++    bytes: usize,
++}
++impl<T> PairInput17<T> {
++    fn new(value: T, remaining: usize, bytes: usize) -> Self {
++        Self { pending: Some(Arc::new(value)), remaining, bytes }
++    }
++
++    fn claim(&mut self, retained: &mut usize) -> Option<Arc<T>> {
++        self.remaining = self.remaining.checked_sub(1)?;
++        if self.remaining == 0 {
++            *retained -= self.bytes;
++            self.pending.take()
++        } else {
++            self.pending.clone()
++        }
++    }
++}
++
++#[test]
++fn patrick17_pair_inputs_release_after_final_peer() {
++    let mut held = 112;
++    let mut mesh = PairInput17::new(7u8, 2, 80);
++    let mut pixel = PairInput17::new(8u8, 1, 32);
++    let first = mesh.claim(&mut held).unwrap();
++    assert_eq!(held, 112);
++    let p = pixel.claim(&mut held).unwrap();
++    assert_eq!(held, 80);
++    let last = mesh.claim(&mut held).unwrap();
++    assert!(Arc::ptr_eq(&first, &last));
++    assert!(mesh.pending.is_none() && pixel.pending.is_none());
++    assert!(mesh.claim(&mut held).is_none());
++    assert_eq!((held, *first, *p), (0, 7, 8));
++}
++
+ #[derive(Default)]
+ struct PairScan16 {
+-    meshes: std::collections::HashMap<String, Arc<Mesh16>>,
+-    pixels: std::collections::HashMap<String, Arc<Pixels16>>,
++    meshes: std::collections::HashMap<String, PairInput17<Mesh16>>,
++    pixels: std::collections::HashMap<String, PairInput17<Pixels16>>,
+     scheduled: std::collections::HashSet<(String,String)>,
+     bytes: usize,
++    peak_pending: usize,
+ }
+ static SCAN16: OnceLock<Mutex<PairScan16>> = OnceLock::new();
+ fn observe16(hash: &str, container: &[u8], base: &HostShader) {
+@@ -2018,24 +2059,43 @@ fn observe16(hash: &str, container: &[u8], base: &HostShader) {
+     }
+     let mut scan=SCAN16.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+     let cost=if variants.is_empty() { container.len() } else { variants.iter().map(Vec::len).sum::<usize>() };
+-    if scan.bytes+cost>MAX_SCAN16 { QUOTA16.fetch_add(1,Ordering::Relaxed); return; }
++    let mut held = scan.bytes + cost;
+     let mut work=Vec::new();
++    // When every peer is already available, the incoming input goes directly
++    // to this worker and cannot increase the retained queue, even at the cap.
+     if let (Some(layout),Some(peers))=(base.mesh_emu.as_ref(),mesh) {
+         if scan.meshes.contains_key(hash) { return; }
+-        let entry=Arc::new(Mesh16 { source: container.to_vec(), layout: layout.clone(), promoted: base.has_promotions() });
+-        scan.meshes.insert(hash.into(),entry.clone());
++        if held > MAX_SCAN16 && !peers.iter().all(|p| scan.pixels.contains_key(p)) {
++            QUOTA16.fetch_add(1,Ordering::Relaxed); return;
++        }
++        let mut entry = PairInput17::new(Mesh16 {
++            source: container.to_vec(), layout: layout.clone(), promoted: base.has_promotions()
++        }, peers.len(), cost);
+         for p in peers {
+-            if let Some(ps)=scan.pixels.get(p) { work.push((hash.to_owned(),p.clone(),entry.clone(),ps.clone())); }
++            if let Some(ps) = scan.pixels.get_mut(p).and_then(|ps| ps.claim(&mut held))
++                && let Some(ms) = entry.claim(&mut held) {
++                work.push((hash.to_owned(), p.clone(), ms, ps));
++            }
+         }
++        scan.meshes.insert(hash.into(),entry);
+     } else if let Some(peers)=pixel.filter(|_| !variants.is_empty()) {
+         if scan.pixels.contains_key(hash) { return; }
+-        let entry=Arc::new(Pixels16 { variants, promoted: base.has_promotions() });
+-        scan.pixels.insert(hash.into(),entry.clone());
++        if held > MAX_SCAN16 && !peers.iter().all(|m| scan.meshes.contains_key(m)) {
++            QUOTA16.fetch_add(1,Ordering::Relaxed); return;
++        }
++        let mut entry = PairInput17::new(Pixels16 {
++            variants, promoted: base.has_promotions()
++        }, peers.len(), cost);
+         for m in peers {
+-            if let Some(ms)=scan.meshes.get(m) { work.push((m.clone(),hash.to_owned(),ms.clone(),entry.clone())); }
++            if let Some(ms) = scan.meshes.get_mut(m).and_then(|ms| ms.claim(&mut held))
++                && let Some(ps) = entry.claim(&mut held) {
++                work.push((m.clone(), hash.to_owned(), ms, ps));
++            }
+         }
++        scan.pixels.insert(hash.into(),entry);
+     } else { return; }
+-    scan.bytes+=cost;
++    scan.bytes = held;
++    scan.peak_pending = scan.peak_pending.max(held);
+     for (m,p,_,_) in &work { scan.scheduled.insert((m.clone(),p.clone())); }
+     drop(scan);
+     for (m,p,ms,pixels) in work {
+@@ -2084,8 +2144,8 @@ fn summary16() {
+             }
+         }
+     }
+-    println!("Patrick render17 compact_readers={} fallback={} retained_bytes={}",
+-        READERS17.load(Ordering::Relaxed), MISSING17.load(Ordering::Relaxed), scan.bytes);
++    println!("Patrick render17 compact_readers={} fallback={} retained_bytes={} peak_pending_bytes={}",
++        READERS17.load(Ordering::Relaxed), MISSING17.load(Ordering::Relaxed), scan.bytes, scan.peak_pending);
+     println!("Patrick assets16 pairs={} matched={} meshes={} pixels={} indexed_ready={} input_limit={} bytes_written={} report_failed={} standard_ready={}",
+         list.pairs,scan.scheduled.len(),scan.meshes.len(),scan.pixels.len(),UNPACK16.load(Ordering::Relaxed),
+         QUOTA16.load(Ordering::Relaxed),DISK16.load(Ordering::Relaxed),LOGFAIL16.load(Ordering::Relaxed),STANDARD16.load(Ordering::Relaxed));
+diff --git a/crates/larp-gpu/src/pipeline/blobs.rs b/crates/larp-gpu/src/pipeline/blobs.rs
+--- a/crates/larp-gpu/src/pipeline/blobs.rs
++++ b/crates/larp-gpu/src/pipeline/blobs.rs
+@@ -515,17 +515,22 @@
+     false
+ }
+ 
+-/// Whether the entry named `name` is queued for the writer or on disk at
+-/// its full header's length (a damaged one is found when it is read).
++/// Only warm-only passes and the warm manifest call this. A name in the
++/// startup index cannot prove that a moved entry survived intact. Validate
++/// the payload before skipping the work. Normal draws validate in read().
+ pub(crate) fn on_disk(name: &str) -> bool {
+     if QUEUED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|q| q.contains_key(name)) {
+         return true;
+     }
+     let Some(dir) = entries() else { return false };
+-    if let Some(key) = parse_hex(name) {
+-        return disk_index(dir).contains(&key);
+-    }
+-    std::fs::metadata(path_of(dir, name)).is_ok_and(|m| m.is_file() && m.len() > HEADER as u64)
++    if let Some(key) = parse_hex(name)
++        && !disk_index(dir).contains(&key)
++    {
++        return false;
++    }
++    // Leave invalidation to the load path. Another writer may have just
++    // published a good entry after we opened the previous version.
++    valid_payload_at(&path_of(dir, name))
+ }
+ 
+ #[derive(Clone, Copy)]
+@@ -575,10 +580,14 @@
+ /// The offline preparation hint needs a valid payload, not just a filename.
+ /// Never use this as a substitute for driver validation when loading a PSO.
+ pub(super) fn valid_payload(name: &str) -> bool {
+-    // Check the file in place without building a second, resident PSO.
++    let Some(dir) = entries() else { return false };
++    valid_payload_at(&path_of(dir, name))
++}
++
++fn valid_payload_at(path: &Path) -> bool {
++    // Stream the checksum without building a second resident PSO.
+     use std::io::Read;
+-    let Some(dir) = entries() else { return false };
+-    let Ok(mut file) = std::fs::File::open(path_of(dir, name)) else { return false };
++    let Ok(mut file) = std::fs::File::open(path) else { return false };
+     let mut header = [0u8; HEADER];
+     if file.read_exact(&mut header).is_err() || &header[..8] != TAG {
+         return false;
+@@ -1123,7 +1132,9 @@
+     let _zone = larp_tracy::zone!("pipeline blob: write");
+     let path = path_of(dir, name);
+     let key = parse_hex(name);
+-    if !replace && std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() > HEADER as u64) {
++    // A raced write only counts as a cache hit if it is intact. Explicit
++    // driver refusals still force replacement even with a valid checksum.
++    if !replace && valid_payload_at(&path) {
+         if let Some(key) = key {
+             index.insert(key);
+         }
+@@ -1483,6 +1494,14 @@
+         assert_eq!(validated_payload(&bytes), Some(b"repaired".as_slice()));
+         bytes[HEADER] ^= 1;
+         assert!(validated_payload(&bytes).is_none());
++        std::fs::write(&path, &bytes)?;
++        assert!(!valid_payload_at(&path));
++        // A writer that originally saw a miss can encounter a damaged
++        // entry by publication time. Its next healthy peer must keep it.
++        write(&root, &index, name, b"repair race", false);
++        assert!(valid_payload_at(&path));
++        write(&root, &index, name, b"later writer", false);
++        assert_eq!(validated_payload(&std::fs::read(&path)?), Some(b"repair race".as_slice()));
+ 
+         std::fs::remove_file(&path)?;
+         std::fs::remove_dir(path.parent().unwrap())?;
+@@ -1532,9 +1551,11 @@
+                 damaged[HEADER] ^= 1;
+                 std::fs::write(&path, damaged)?;
+                 assert!(!valid_payload(name));
++                assert!(!on_disk(name), "warm manifest accepted damaged data");
+             }
+             std::fs::remove_file(path)?;
+             assert!(!valid_payload(name));
++            assert!(!on_disk(name), "warm manifest accepted a missing file");
+         }
+         std::fs::remove_dir(dir.join("00"))?;
+         std::fs::remove_dir(dir)?;
+diff --git a/crates/larp-pipeline/src/cache.rs b/crates/larp-pipeline/src/cache.rs
+--- a/crates/larp-pipeline/src/cache.rs
++++ b/crates/larp-pipeline/src/cache.rs
+@@ -81,11 +81,8 @@
+         let dir = path.parent().expect("hashed path has a parent");
+         std::fs::create_dir_all(dir)?;
+         // Write-then-rename so readers never see partial output.
+-        let tmp = tempfile_in(dir);
+-        let mut file = std::fs::OpenOptions::new()
+-            .write(true)
+-            .create_new(true)
+-            .open(&tmp)?;
++        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++        let (tmp, mut file) = tempfile_in(dir, &COUNTER)?;
+         let written = file.write_all(output);
+         drop(file);
+         if let Err(error) = written.and_then(|()| std::fs::rename(&tmp, &path)) {
+@@ -100,11 +97,19 @@
+     }
+ }
+ 
+-fn tempfile_in(dir: &Path) -> PathBuf {
+-    use std::sync::atomic::{AtomicU64, Ordering};
+-    static COUNTER: AtomicU64 = AtomicU64::new(0);
+-    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+-    dir.join(format!(".tmp-{}-{n}", std::process::id()))
++fn tempfile_in(dir: &Path, counter: &std::sync::atomic::AtomicU64) -> std::io::Result<(PathBuf, std::fs::File)> {
++    // An interrupted session can leave a temporary file under a recycled
++    // process ID. Never truncate or remove another writer's work.
++    let mut retries = 32;
++    loop {
++        let n = counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++        let path = dir.join(format!(".tmp-{}-{n}", std::process::id()));
++        match std::fs::File::create_new(&path) {
++            Ok(file) => return Ok((path, file)),
++            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && retries > 0 => retries -= 1,
++            Err(e) => return Err(e),
++        }
++    }
+ }
+ 
+ #[cfg(test)]
+@@ -204,6 +209,19 @@
+     }
+ 
+     #[test]
++    fn interrupted_cache_write_does_not_block_the_next_publication() {
++        let scratch = Scratch::new("interrupted");
++        let stale = scratch.0.join(format!(".tmp-{}-0", std::process::id()));
++        std::fs::write(&stale, b"previous").unwrap();
++        let counter = std::sync::atomic::AtomicU64::new(0);
++        let (next, file) = super::tempfile_in(&scratch.0, &counter).unwrap();
++        drop(file);
++        assert_ne!(next, stale);
++        assert_eq!(std::fs::read(stale).unwrap(), b"previous");
++        assert!(next.is_file());
++    }
++
++    #[test]
+     fn failed_rename_cleans_up_and_the_next_store_can_publish() {
+         let scratch = Scratch::new("rename");
+         let cache = Cache::open(&scratch.0).unwrap();
