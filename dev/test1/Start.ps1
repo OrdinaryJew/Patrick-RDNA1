@@ -15,6 +15,7 @@ param(
     [switch]$Preload,
     [switch]$PreloadAll,
     [ValidateRange(1,13)][int]$AllGeneration=1,
+    [switch]$BrowserFallback,
     [string]$CandidateZip
 )
 $ErrorActionPreference = 'Stop'
@@ -47,7 +48,7 @@ if ($PreloadAll) {
             $index++
             Write-Host "Test $AllGeneration | Profile $index of $($trials.Count) | $name" -ForegroundColor Cyan
             if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Status "$name ($index of $($trials.Count))" -PercentComplete (100*($index-1)/$trials.Count) }
-            & "$PSScriptRoot\Start.ps1" -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip
+            & "$PSScriptRoot\Start.ps1" -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
         }
         Write-Host "Finished all $index profile scans." -ForegroundColor Green
     } finally { if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Completed } }
@@ -98,7 +99,7 @@ try {
         & "$repo\dev\test$generation\Seed.ps1" -Cache $cache -Prefix $cachePrefix
     }
     Copy-TestSave (Join-Path $patrick 'UserData') $data
-    & "$PSScriptRoot\Stage.ps1" -Runtime $runtime -Installed $installed -Packages $packages -Pin $pin -CandidateZip $CandidateZip
+    & "$PSScriptRoot\Stage.ps1" -Runtime $runtime -Installed $installed -Packages $packages -Pin $pin -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
     if ($generation -ge 8) {
         . "$repo\dev\test8\Cache.ps1"
         $generationRoot=$cache

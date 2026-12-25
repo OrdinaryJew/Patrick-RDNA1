@@ -37,7 +37,7 @@ while ($true) {
         if ($action -eq '7') { return }
         if ($action -eq '6') { & "$PSScriptRoot\Recover.ps1"; continue }
         if ($action -eq '5') { & "$PSScriptRoot\..\test12\Clear-Caches.ps1" -Generation 13; continue }
-        if ($action -eq '1') { & "$PSScriptRoot\Start.ps1" -Preload; continue }
+        if ($action -eq '1') { & "$PSScriptRoot\Start.ps1" -Preload -BrowserFallback; continue }
         if ($action -notin '2','3','4') { continue }
         if (!$ready) { Write-Warning 'Choose 1 to prepare shaders first.'; continue }
         Write-Host 'After quitting the game, leave both windows open until the Desktop ZIP is ready.' -ForegroundColor Yellow

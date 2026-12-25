@@ -3,7 +3,8 @@ param([Parameter(Mandatory)][string]$Runtime,
       [Parameter(Mandatory)][string]$Installed,
       [Parameter(Mandatory)][string]$Packages,
       [Parameter(Mandatory)]$Pin,
-      [string]$CandidateZip)
+      [string]$CandidateZip,
+      [switch]$BrowserFallback)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Storage.ps1"
 if ($Pin.sha256 -notmatch '^[a-f0-9]{64}$' -or $Pin.commit -notmatch '^[a-f0-9]{40}$' -or "$($Pin.artifact)" -notmatch '^\d+$') {
@@ -16,26 +17,8 @@ $generation = if ($Pin.generation -in 2,3,4,5,6,7,8,9,10,11,12,13) { [int]$Pin.g
 $audit = $generation -eq 3 -and $Pin.kind -eq 'Profile'
 $tag = if ($audit) { '-Profile' } else { '' }
 $name = "Patrick-102-T$generation$tag-$($Pin.commit).zip"
-if (!$CandidateZip) {
-    $CandidateZip = Join-Path $Packages $name
-    if (!(Confirm-Archive $CandidateZip)) {
-        $local = Join-Path $env:USERPROFILE "Downloads\$name"
-        if (Confirm-Archive $local) {
-            $CandidateZip = $local
-        } else {
-            $url = "https://nightly.link/OrdinaryJew/Patrick-RDNA1/actions/artifacts/$($Pin.artifact).zip"
-            $temp = Join-Path $Packages "$([guid]::NewGuid()).partial"
-            try {
-                & "$env:SystemRoot\System32\curl.exe" -q --fail --location --proto '=https' --proto-redir '=https' --max-time 240 --retry 1 --output $temp $url
-                if ($LASTEXITCODE -or !(Confirm-Archive $temp)) {
-                    throw "Download $name from https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/$($Pin.run) and use -CandidateZip with the ZIP path."
-                }
-                Move-Item -LiteralPath $temp -Destination $CandidateZip -Force
-            } finally {
-                if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp }
-            }
-        }
-    }
+if (!$CandidateZip -or $generation -eq 13) {
+    $CandidateZip = & "$PSScriptRoot\Get-Candidate.ps1" -Pin $Pin -Packages $Packages -Name $name -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
 }
 if (!(Confirm-Archive $CandidateZip)) { throw 'Candidate ZIP checksum mismatch.' }
 Assert-PlainPath $Runtime

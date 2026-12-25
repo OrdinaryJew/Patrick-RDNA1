@@ -10,6 +10,7 @@ param(
     [switch]$CoarseGpu,
     [switch]$Preload,
     [switch]$PreloadAll,
+    [switch]$BrowserFallback,
     [string]$CandidateZip
 )
 $ErrorActionPreference = 'Stop'

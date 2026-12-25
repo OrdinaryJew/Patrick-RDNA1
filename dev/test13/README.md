@@ -17,7 +17,13 @@ if ($LASTEXITCODE) { throw 'Update failed.' }
 
 The default game path is `Desktop\GTA VI Game Files\game_scarlett_master.exe`. If yours differs, use `dev\test13\Start.ps1` with `-GameExe` and the full path. Add `-Preload` for shader preparation, omit it for diagnostics, or use `-Clean` for the performance run.
 
-Option 1 retrieves the [pinned Windows candidate](build.json) and verifies its archive, executable, AMD sampler and source patch chain. If the mirror fails, download the original `Patrick-102-T13-…` artifact from [GitHub Actions](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51551543779) before it expires. Keep the original ZIP name in Downloads and try option 1 again.
+Option 1 checks the package cache and Downloads, then tries the GitHub CLI when available and a short mirror request. It verifies the [pinned archive](build.json), executable, AMD sampler and source patches. No extra CLI installation is required.
+
+### If the mirror times out or returns HTTP 504
+
+1. Sign in to GitHub in your browser and [download the Test 13 ZIP](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51551543779/artifacts/17754787417). On the [build page](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51551543779), the artifact is named `Patrick-102-T13-99bf0ec5a06eb81a1ff881f48292ae83e104961f`.
+2. Leave the ZIP unopened in Downloads. Browser duplicates such as ` (1).zip` are supported. If option 1 has opened the browser, wait for the download to finish and press Enter in Patrick. You can also paste the full ZIP path at that prompt. If you already returned to the menu, choose 1 again.
+3. Wait for the local shader scan to finish. Patrick keeps a verified copy of the ZIP for subsequent launches. A 504 during the runtime download occurs before shader compilation and does not require clearing existing caches.
 
 ## Run in order
 

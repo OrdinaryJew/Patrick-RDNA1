@@ -92,7 +92,19 @@ jobs:
           if ($LASTEXITCODE -or (Get-FileHash $exe).Hash -ne '478d809d868fd34d6d968168e8e0c977ccb17d97748ad0107054a0964ecbdec9') { throw 'Unexpected release binary' }
           $p = Start-Process $exe -ArgumentList '--verify-runtime' -PassThru
           if (!$p.WaitForExit(120000) -or $p.ExitCode) { throw 'Release installation check failed' }
+      - name: Verify Test 13 direct download with Windows PowerShell 5.1
+        if: matrix.variant == 'test13'
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $pin=Get-Content .\dev\test13\build.json -Raw | ConvertFrom-Json
+          $name="Patrick-102-T13-$($pin.commit).zip"
+          $zip=& .\dev\test1\Get-Candidate.ps1 -Pin $pin -Name $name -Packages $env:RUNNER_TEMP -GitHubOnly
+          if (@($zip).Count -ne 1 -or (Get-FileHash -LiteralPath $zip).Hash -ne $pin.sha256) { throw 'Unverified CLI response' }
+          Copy-Item -LiteralPath $zip -Destination "$env:RUNNER_TEMP\test3.zip"
       - name: Retrieve pinned test archive as binary
+        if: matrix.variant != 'test13'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -109,7 +121,8 @@ jobs:
           $installed = "$env:LOCALAPPDATA\Patrick\Runtimes\Patrick-1.0.1-5806dd79"
           $target = "$env:RUNNER_TEMP\staged test\Runtime"
           New-Item -ItemType Directory -Path (Split-Path $target) | Out-Null
-          & .\dev\test1\Stage.ps1 -Runtime $target -Installed $installed -Packages $env:RUNNER_TEMP -Pin $pin -CandidateZip "$env:RUNNER_TEMP\test3.zip"
+          $inputZip=if ($env:VARIANT -ne 'test13') { "$env:RUNNER_TEMP\test3.zip" }
+          & .\dev\test1\Stage.ps1 -Runtime $target -Installed $installed -Packages $env:RUNNER_TEMP -Pin $pin -CandidateZip $inputZip
           if ($env:VARIANT -in 'test11','test12','test13') {
               & "$target\PatrickAmd.exe" --self-test
               if ($LASTEXITCODE -or !(Test-Path "$target\ADLX-LICENSE.txt")) { throw 'AMD package incomplete' }
@@ -168,7 +181,11 @@ jobs:
           '@ | Set-Content "$sandbox\Run-Patrick-Test16.ps1"
               $useProfile = $env:VARIANT -eq 'profile'
               if ($env:VARIANT -in 'test4','test5','test6','test7','test8','test9','test10','test11','test12','test13') {
-                  & "$sandbox\dev\$env:VARIANT\Start.ps1" -GameExe "$sandbox\fixture.exe" -CandidateZip "$env:RUNNER_TEMP\test3.zip" -PreloadAll
+                  if ($env:VARIANT -eq 'test13') {
+                      & .\dev\test13\Verify-Download.ps1 -Sandbox $sandbox -Archive "$env:RUNNER_TEMP\test3.zip"
+                  } else {
+                      & "$sandbox\dev\$env:VARIANT\Start.ps1" -GameExe "$sandbox\fixture.exe" -CandidateZip "$env:RUNNER_TEMP\test3.zip" -PreloadAll
+                  }
                   $expected = if ($env:VARIANT -in 'test10','test11','test12','test13') { 'PatrickUnified' } elseif ($env:VARIANT -eq 'test9') { 'PatrickFlow,PatrickTile,PatrickBoost' } elseif ($env:VARIANT -eq 'test8') { 'PatrickCore,PatrickLean,PatrickTune' } elseif ($env:VARIANT -eq 'test7') { 'NativeControl,PatrickMesh,PatrickRender' } elseif ($env:VARIANT -eq 'test6') { 'Continuity,Geometry,Performance' } elseif ($env:VARIANT -eq 'test5') { 'Foundation,Compute,Combined' } else { 'Replay,Fusion' }
                   if (((Get-Content "$sandbox\launched") -join ',') -cne $expected) { throw 'Wrong queue order' }
               } else {
