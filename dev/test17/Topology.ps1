@@ -34,17 +34,17 @@ $rows=foreach ($folder in (Get-ChildItem -LiteralPath $Output -Directory)) {
         Status=if (!$used) { 'Missing counters' } elseif (!$totals.draws) { 'Inactive or ineligible' }
             elseif (!$instrumented) { 'Clean - readback disabled' } elseif (!$n) { 'No retired samples' }
             elseif ($used -ne $available) { 'Partial window coverage' } else { 'Sampled' }
-        DirectDraws=if ($used) { $totals.draws }
-        DirectGroups=if ($used) { $totals.groups }
-        LiveBlocks=if ($sampled) { $live }
-        LiveMatches=if ($sampled) { $totals.live_hit }
-        LiveReusePct=if ($sampled -and $live) { [math]::Round(100.0*$totals.live_hit/$live,3) }
-        EmptyBlocks=if ($sampled) { $empty }
-        EmptyMatches=if ($sampled) { $totals.empty_hit }
-        MatchPct=if ($sampled) { [math]::Round(100.0*$hits/$n,3) }
+        DirectDraws=if ($used) { $totals.draws } else { $null }
+        DirectGroups=if ($used) { $totals.groups } else { $null }
+        LiveBlocks=if ($sampled) { $live } else { $null }
+        LiveMatches=if ($sampled) { $totals.live_hit } else { $null }
+        LiveReusePct=if ($sampled -and $live) { [math]::Round(100.0*$totals.live_hit/$live,3) } else { $null }
+        EmptyBlocks=if ($sampled) { $empty } else { $null }
+        EmptyMatches=if ($sampled) { $totals.empty_hit } else { $null }
+        MatchPct=if ($sampled) { [math]::Round(100.0*$hits/$n,3) } else { $null }
         # A hit reads 12 bytes. A miss reads 12 and writes 36, versus 24
         # bytes of baseline stores. No assumption about L2 or bus traffic.
-        LogicalIndexAndKeyBytesAvoidedPerSample=if ($sampled) { [math]::Round((36.0*$hits/$n)-24.0,3) }
+        LogicalIndexAndKeyBytesAvoidedPerSample=if ($sampled) { [math]::Round((36.0*$hits/$n)-24.0,3) } else { $null }
     }
 }
 if ($rows) { $rows | Export-Csv "$Output\test17-topology.csv" -NoTypeInformation }

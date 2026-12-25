@@ -117,7 +117,7 @@ $rows = foreach ($dir in $manual) {
         [pscustomobject]@{
             Segment=$dir.Name; Mode=$mode; Program=$key; IsTotal=$total; Status=$state
             Compute17Target=$targets.ContainsKey($key)
-            ObservedCompilations=if ($targets.ContainsKey($key)) { $targets[$key] }
+            ObservedCompilations=if ($targets.ContainsKey($key)) { $targets[$key] } else { $null }
             T16MeanMs=$base.MeanMs; T17MeanMs=$sample.MeanMs; DeltaMs=$delta; ReviewOnlyDeltaMs=$review
             T16SpansPerFrame=$base.SpansPerFrame; T17SpansPerFrame=$sample.SpansPerFrame
             T16UsPerSpan=$base.UsPerSpan; T17UsPerSpan=$sample.UsPerSpan
