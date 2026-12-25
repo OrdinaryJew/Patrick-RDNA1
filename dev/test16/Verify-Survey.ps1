@@ -71,6 +71,28 @@ try {
     & "$PSScriptRoot\Survey.ps1" -Output $root
     $mismatch=Import-Csv "$dir\compute-shapes.csv" | Select-Object -First 1
     if ($mismatch.TimingStatus -ne 'Review') { throw 'Inconsistent GPU clock coverage was accepted' }
+    @('mesh,pixel,variant,kind,status',
+        '0011223344556677,1111222233334444,1,compact,created',
+        '0011223344556677,1111222233334444,0,compact,no_removable_tail') | Set-Content "$root\patrick-assets16.csv"
+    @('mesh,pixel,variant,kind,status',
+        '0011223344556677,1111222233334444,,runtime,standard_accepted',
+        '0011223344556677,1111222233334444,,runtime,compact_accepted',
+        '0011223344556677,1111222233334444,,runtime,root_interface',
+        '0011223344556677,5555666677778888,,runtime,unknown_pair') | Set-Content "$root\native.assets.csv"
+    @('Program,TimingStatus,MeanMs',
+        '"mesh raster: [mesh 0011223344556677, pixel 5555666677778888]",Review,2.1',
+        '"mesh compute: [mesh 0011223344556677, pixel 1111222233334444]",OK,11.2',
+        '"mesh compute: [mesh 0011223344556677]",OK,0.3',
+        '"mesh compute: [mesh 0011223344556677, pixel 1111222233334444] (compute queue)",OK,60') |
+        Set-Content "$dir\mesh-sensitivity.csv"
+    & "$PSScriptRoot\PairCosts.ps1" -Output $root
+    $rank=@(Import-Csv "$dir\asset-pair-costs.csv")
+    if ($rank.Count -ne 3 -or $rank[0].SessionObservation -ne 'Reduced pipeline accepted' -or
+        $rank[0].PreloadDecisions -ne 'compact/created compact/no_removable_tail' -or
+        $rank[0].SessionDecisions -notmatch 'root_interface' -or $rank[1].TimingStatus -ne 'Review' -or
+        $rank[1].SessionObservation -ne 'New pair' -or $rank[2].SessionObservation -ne 'Mesh only') {
+        throw 'Manual pair ranking combined stages, lost decisions or included a different queue'
+    }
     Write-Host 'Test 16 manual geometry and compute shape surveys passed.'
 } finally {
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }

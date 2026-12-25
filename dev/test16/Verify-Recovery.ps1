@@ -26,6 +26,9 @@ try {
     Set-Content "$run\UserData\save.bin" 'keep'
     Set-Content "$session\unrelated.csv" 'keep'
     Set-Content "$run\Runtime\logs\other.log" 'keep'
+    Set-Content "$run\Runtime\patrick-assets16.csv" 'mesh,pixel,variant,kind,status'
+    Set-Content "$run\Runtime\logs\native.assets.csv" 'mesh,pixel,variant,kind,status'
+    Set-Content "$run\Runtime\logs\shader.bin" 'keep'
     @('QPC,Frequency,UTC','1000,1000,2026-12-24T03:00:00Z') | Set-Content "$session\opening-anchor.csv"
     @('Event,Scene,StartQPC,Frequency,Seconds,StartUTC',
         'Start,Manual01,1000,1000,180,2026-12-24T03:00:00Z',
@@ -49,7 +52,8 @@ try {
     $zip = [IO.Compression.ZipFile]::OpenRead($path)
     try {
         $names = @($zip.Entries | Select-Object -ExpandProperty FullName)
-        if ($names.Count -ne 6 -or $names -notcontains 'native.csv' -or $names -notcontains 'continuous.csv' -or
+        if ($names.Count -ne 8 -or $names -notcontains 'native.assets.csv' -or
+            $names -notcontains 'patrick-assets16.csv' -or $names -contains 'shader.bin' -or $names -notcontains 'native.csv' -or $names -notcontains 'continuous.csv' -or
             $names -match 'other\.log|unrelated|save\.bin|summary') { throw 'Recovery copied unrelated files or scored partial data.' }
         $reader = [IO.StreamReader]::new($zip.GetEntry('status.txt').Open())
         try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }

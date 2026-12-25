@@ -36,9 +36,14 @@ public static class OfflineFixture {
         if(version=="patrick-1.0.2-test16") {
             string assets=Environment.GetEnvironmentVariable("PATRICK_ASSET_CACHE");
             if (!Directory.Exists(assets) || Path.GetFileName(assets)!="PatrickLayouts16") return 16;
-            string parent=Path.GetDirectoryName(assets);
-            if (Environment.GetEnvironmentVariable("PATRICK_ASSET_REPORT")!=Path.Combine(parent,"patrick-assets16.csv") ||
-                Environment.GetEnvironmentVariable("PATRICK_PAIRS16")!=Path.Combine(parent,"patrick-pairs16.csv")) return 17;
+            // Windows TEMP can use either an 8.3 alias or the full profile path.
+            string parent=Path.GetDirectoryName(Path.GetFullPath(assets));
+            string audit=Environment.GetEnvironmentVariable("PATRICK_ASSET_REPORT");
+            string pairs=Environment.GetEnvironmentVariable("PATRICK_PAIRS16");
+            if (String.IsNullOrEmpty(audit) || !String.Equals(Path.GetFullPath(audit),
+                Path.Combine(parent,"patrick-assets16.csv"),StringComparison.OrdinalIgnoreCase)) return 17;
+            if (!File.Exists(pairs) || !String.Equals(Path.GetFullPath(pairs),
+                Path.Combine(parent,"patrick-pairs16.csv"),StringComparison.OrdinalIgnoreCase)) return 18;
             Console.WriteLine("Patrick assets16 candidates=2 created=1 reused=0");
         }
         if (t14 && !profiles.Contains("915ed81ea580a276=balancedsinkremat")) return 15;

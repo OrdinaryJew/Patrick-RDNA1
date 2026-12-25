@@ -98,10 +98,14 @@ function Invoke-ShaderWarmup {
         }
     }
     $lines | ForEach-Object { Write-Host $_ }
+    if ($code -ne 0) {
+        Get-Content -LiteralPath $stderr -Tail 10 | Out-Host
+        throw "Shader preparation exited with code $code. Check $stdout and $stderr"
+    }
     if (($single -or $Name -in 'PatrickCore','PatrickLean','PatrickTune') -and !($lines -match '^Patrick local containers=[1-9]')) {
         throw "Local variant scan was not confirmed. Check $stdout before running the drive."
     }
-    if ($code -ne 0 -or !($lines -match '^prepared\s+[1-9]\d*/[1-9]\d*\s+shaders')) {
+    if (!($lines -match '^prepared\s+[1-9]\d*/[1-9]\d*\s+shaders')) {
         Get-Content -LiteralPath $stderr -Tail 10 | Out-Host
         throw "Shader preparation failed or no containers found. Exit $code. See $stdout and $stderr"
     }

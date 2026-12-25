@@ -7,6 +7,7 @@ if ($meta.Generation -ne '16') { throw 'Expected Test 16 metadata.' }
 # PresentMon remains useful even after an interrupted native log.
 & "$PSScriptRoot\PeakFrames.ps1" -Output $Output
 & "$PSScriptRoot\Survey.ps1" -Output $Output
+& "$PSScriptRoot\PairCosts.ps1" -Output $Output
 & "$PSScriptRoot\Route.ps1" -Output $Output
 & "$PSScriptRoot\Memory.ps1" -Output $Output
 # Cross-check the raw counter reconstruction against the scene report.
