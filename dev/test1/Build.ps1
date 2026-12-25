@@ -22,6 +22,15 @@ if (git -C $Recipe status --porcelain --untracked-files=no) { throw 'Modified bu
 $base = Join-Path $Recipe 'Build-Patrick-Test16.ps1'
 $patch = (Resolve-Path (Join-Path $PSScriptRoot 'runtime.patch')).Path
 $body = [IO.File]::ReadAllText($base)
+# The original origin no longer serves this commit. Change only the
+# transport. The pinned recipe verifies the exact commit and tree before use.
+if ($Test14) {
+    $origin = 'https://github.com/skuza-oss/vodka.git'
+    if (!$body.Contains($origin) -or !$body.Contains('f6aff8e7f8bc2568f8f46377d91a373c3fb1cd41')) {
+        throw 'Unexpected upstream recipe'
+    }
+    $body = $body.Replace($origin,'https://github.com/isitrunningonounce/anachronic.git')
+}
 $boundary = '# All Rust changes are checked in as unified diffs against the pinned candidate.'
 if ($body.Split([string[]]@($boundary),[StringSplitOptions]::None).Count -ne 2) { throw 'Recipe boundary changed' }
 $hook = @'
