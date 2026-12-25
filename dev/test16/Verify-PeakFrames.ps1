@@ -73,19 +73,38 @@ try {
             }
         }
         $expected = @{}
+        $original = @{}
         foreach ($file in $paths) {
             $expected[$file] = (Get-FileHash -LiteralPath $file).Hash
+            $original[$file] = [IO.File]::ReadAllLines($file)
             Remove-Item -LiteralPath $file
         }
         $timer.Restart()
         & "$PSScriptRoot\PeakFrames.ps1" -Output $root
         $accelerated = $timer.ElapsedMilliseconds
         if ($PatrickReport17.FrameFields -ne 'Compiled') { throw 'Missing accelerated field reader' }
+        Write-Host "Frame timing including compilation. PowerShell $ms ms. Compiled $accelerated ms."
+        $changed = 0
         foreach ($file in $paths) {
-            if ((Get-FileHash -LiteralPath $file).Hash -ne $expected[$file]) {
-                throw "Compiled field reader changed $file"
+            if ((Get-FileHash -LiteralPath $file).Hash -eq $expected[$file]) { continue }
+            $changed++
+            $old = $original[$file]
+            $new = [IO.File]::ReadAllLines($file)
+            Write-Host "Mismatch in $file ($($old.Length) vs $($new.Length) lines)"
+            for ($i=0; $i -lt [math]::Min($old.Length,$new.Length); $i++) {
+                if ($old[$i] -ceq $new[$i]) { continue }
+                $firstDiff=0
+                while ($firstDiff -lt [math]::Min($old[$i].Length,$new[$i].Length) -and
+                    $old[$i][$firstDiff] -ceq $new[$i][$firstDiff]) { $firstDiff++ }
+                $start=[math]::Max(0,$firstDiff-40)
+                Write-Host "Row $i character $firstDiff"
+                foreach ($text in $old[$i],$new[$i]) {
+                    Write-Host $text.Substring($start,[math]::Min(150,$text.Length-$start))
+                }
+                break
             }
         }
+        if ($changed) { throw "Compiled field reader changed $changed files" }
         Write-Host "Test 17 frame analysis identical across $($paths.Count) files. Reference $ms ms, compiled $accelerated ms."
     } else {
         & "$PSScriptRoot\PeakFrames.ps1" -Output $root

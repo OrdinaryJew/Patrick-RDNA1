@@ -24,6 +24,13 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors)
             if ($errors.Count) { throw "$($_.Name) $errors" }
           }
+      - name: Compare Test 17 manual frame CSVs with Windows PowerShell
+        shell: powershell
+        run: |
+          & .\dev\test16\Verify-PeakFrames.ps1 -Compare17
+      - name: Check historical launchers and Test 17 recovery and reports
+        shell: powershell
+        run: |
           & .\dev\test4\Verify.ps1 -Generation 10
           & .\dev\test4\Verify.ps1 -Generation 11
           & .\dev\test4\Verify.ps1 -Generation 12
