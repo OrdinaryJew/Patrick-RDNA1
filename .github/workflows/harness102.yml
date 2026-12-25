@@ -2,7 +2,7 @@ name: Patrick 1.0.2 Windows harness
 on:
   push:
     branches: [prerelease-1.0.2]
-    paths: ['dev/test19/**', 'dev/test18/**', 'Patrick-Test18.cmd', 'dev/test17/**', 'Patrick-Test17.cmd', 'dev/test16/**', 'Patrick-Test16.cmd', 'dev/test15/**', 'Patrick-Test15.cmd', 'dev/test14/**', 'Patrick-Test14.cmd', 'dev/test13/**', 'Patrick-Test13.cmd', 'dev/test12/**', 'Patrick-Test12.cmd', 'dev/test11/**', 'Patrick-Test11.cmd', 'dev/test10/runtime.patch', 'dev/test10/build.json', 'Patrick-Test10.cmd', 'dev/test9/runtime.patch', 'dev/test9/build.json', 'Patrick-Test9.cmd', 'dev/test8/runtime.patch', 'dev/test8/build.json', 'Patrick-Test8.cmd', 'dev/test7/startup.patch', 'dev/test7/build.json', 'dev/test7/runtime.patch', 'dev/test6/build.json', 'dev/test6/runtime.patch', 'dev/test5/build.json', 'dev/test5/runtime.patch', 'dev/test4/build.json', 'dev/test4/runtime.patch', 'dev/test3/profile.json', 'dev/test3/diagnostics.patch', 'dev/test3/build.json', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test2/build.json', 'dev/test1/runtime.patch', '**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
+    paths: ['Patrick-Test19.cmd', 'dev/test19/**', 'dev/test18/**', 'Patrick-Test18.cmd', 'dev/test17/**', 'Patrick-Test17.cmd', 'dev/test16/**', 'Patrick-Test16.cmd', 'dev/test15/**', 'Patrick-Test15.cmd', 'dev/test14/**', 'Patrick-Test14.cmd', 'dev/test13/**', 'Patrick-Test13.cmd', 'dev/test12/**', 'Patrick-Test12.cmd', 'dev/test11/**', 'Patrick-Test11.cmd', 'dev/test10/runtime.patch', 'dev/test10/build.json', 'Patrick-Test10.cmd', 'dev/test9/runtime.patch', 'dev/test9/build.json', 'Patrick-Test9.cmd', 'dev/test8/runtime.patch', 'dev/test8/build.json', 'Patrick-Test8.cmd', 'dev/test7/startup.patch', 'dev/test7/build.json', 'dev/test7/runtime.patch', 'dev/test6/build.json', 'dev/test6/runtime.patch', 'dev/test5/build.json', 'dev/test5/runtime.patch', 'dev/test4/build.json', 'dev/test4/runtime.patch', 'dev/test3/profile.json', 'dev/test3/diagnostics.patch', 'dev/test3/build.json', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test2/build.json', 'dev/test1/runtime.patch', '**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
   workflow_dispatch:
 permissions:
   actions: read
@@ -10,8 +10,10 @@ permissions:
 jobs:
   # Prefix a cache-only push with [cache-check] to exercise the current
   # packaged verifier. Manual runs and ordinary pushes retain full coverage.
+  # A native-only push runs the compiler, Rust tests and shader checks.
+  # The pinned package is staged separately after its digest is known.
   smoke:
-    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[cache-check]')
+    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[cache-check]') && !startsWith(github.event.head_commit.message, '[native19]') && !startsWith(github.event.head_commit.message, '[test19]'))
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -69,7 +71,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Launcher build failed' }
           dotnet run --project launcher/validation/ShaderWorkerSmoke.csproj -c Release
   shaders:
-    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[cache-check]')
+    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[cache-check]') && !startsWith(github.event.head_commit.message, '[test19]'))
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -91,6 +93,7 @@ jobs:
         shell: pwsh
         run: ./dev/test1/CheckShaders.ps1 -Recipe "$PWD/recipe" -Legacy "$PWD/legacy"
   stage:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[native19]')
     strategy:
       fail-fast: false
       matrix:
