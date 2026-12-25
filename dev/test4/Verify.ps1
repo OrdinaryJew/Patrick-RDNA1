@@ -1,5 +1,5 @@
 # Synthetic containers and reports only. Run with Windows PowerShell 5.1.
-param([ValidateSet(4,5,6,7,8,9,10,11,12,13,14,15)][int]$Generation=4)
+param([ValidateSet(4,5,6,7,8,9,10,11,12,13,14,15,16)][int]$Generation=4)
 $ErrorActionPreference = 'Stop'
 $dir = "$PSScriptRoot\..\test$Generation"
 $profiles = if ($Generation -ge 10) { @('PatrickUnified') } elseif ($Generation -eq 9) { 'PatrickFlow','PatrickTile','PatrickBoost' } elseif ($Generation -eq 8) { 'PatrickCore','PatrickLean','PatrickTune' } elseif ($Generation -eq 7) { 'NativeControl','PatrickMesh','PatrickRender' } elseif ($Generation -eq 6) { 'Continuity','Geometry','Performance' } elseif ($Generation -ge 5) { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
@@ -32,7 +32,12 @@ public static class OfflineFixture {
         string profiles = Environment.GetEnvironmentVariable("LARP_SHADER_PROFILES") ?? "";
         string versionPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"VERSION.txt");
         string version = File.Exists(versionPath) ? File.ReadAllText(versionPath).Trim() : "";
-        bool t14 = version=="patrick-1.0.2-test14" || version=="patrick-1.0.2-test15";
+        bool t14 = version=="patrick-1.0.2-test14" || version=="patrick-1.0.2-test15" || version=="patrick-1.0.2-test16";
+        if(version=="patrick-1.0.2-test16") {
+            string assets=Environment.GetEnvironmentVariable("PATRICK_ASSET_CACHE");
+            if (!Directory.Exists(assets) || Path.GetFileName(assets)!="PatrickLayouts16") return 16;
+            Console.WriteLine("Patrick assets16 candidates=2 created=1 reused=0");
+        }
         if (t14 && !profiles.Contains("915ed81ea580a276=balancedsinkremat")) return 15;
         if (trial.StartsWith("Patrick") || trial=="NativeControl") {
             if (Environment.GetEnvironmentVariable("LARP_RENDER_SCALE")!="1/1" || Environment.GetEnvironmentVariable("LARP_UPSCALER")!="off") return 12;
@@ -67,6 +72,7 @@ public static class OfflineFixture {
 param($Console,$ShadowMode,$GameExe,$StreamBudget,$CardBudget,$DisplayMode)
 "$env:LARP_UPSCALER|$env:LARP_RENDER_SCALE|$env:LARP_UPSCALER_SCALE" | Set-Content "$PSScriptRoot\display.txt"
 "policy=$env:LARP_SHADER_PROFILES" | Set-Content "$PSScriptRoot\policy.txt"
+"Cache=$env:PATRICK_ASSET_CACHE" | Set-Content "$PSScriptRoot\layout-setting.txt"
 @($env:PATRICK_TRIAL,$env:LARP_RESOLUTION,$env:LARP_CARD_TIMES,$env:LARP_INDIRECT_ADAPTIVE_SPLIT,
 $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScriptRoot\probe.txt"
 '@ | Set-Content "$runtime\Launch-LARP-NoMesh.ps1"
@@ -76,6 +82,22 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
         & "$repo\Run-Patrick-Test16.ps1" @args4 -PrepareShaders
         if (!(Test-Path "$cache\patrick-preload.txt")) { throw 'Missing preload record' }
         & "$repo\Run-Patrick-Test16.ps1" @args4
+        if ($Generation -eq 16) {
+            if ((Get-Content "$runtime\layout-setting.txt") -ne "Cache=$cache\PatrickLayouts16") { throw 'Launch did not receive the preload layout cache' }
+            if (!(Select-String -Path "$cache\patrick-preload.txt" -Pattern '^Patrick assets16 candidates=2 created=1 reused=0')) {
+                throw 'Missing layout generation metrics'
+            }
+            $before=[Environment]::GetEnvironmentVariable('PATRICK_ASSET16_DISABLE','Process')
+            try {
+                $env:PATRICK_ASSET16_DISABLE='1'
+                & "$repo\Run-Patrick-Test16.ps1" @args4
+                if ((Get-Content "$runtime\layout-setting.txt") -ne 'Cache=' -or !(Test-Path "$cache\PatrickLayouts16")) {
+                    throw 'Comparison drive changed or exposed the layout cache'
+                }
+            } finally {
+                [Environment]::SetEnvironmentVariable('PATRICK_ASSET16_DISABLE',$before,'Process')
+            }
+        }
         if ($Generation -ge 5) {
             $policy = Get-Content "$runtime\policy.txt" -Raw
             if (($policy -match '39f0e9aeb156a61c=balancedsinkremat,') -ne ($Generation -ge 13)) { throw 'Unexpected compute policy' }

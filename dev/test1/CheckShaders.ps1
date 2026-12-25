@@ -38,6 +38,8 @@ $patches += "$PSScriptRoot/../test12/runtime.patch"
 $patches += "$PSScriptRoot/../test13/runtime.patch"
 $patches += "$PSScriptRoot/../test14/runtime.patch"
 $patches += "$PSScriptRoot/../test15/runtime.patch"
+$patches += "$PSScriptRoot/../test15/hybrid.patch"
+$patches += "$PSScriptRoot/../test16/runtime.patch"
 foreach ($patch in $patches) {
     git -C $target apply --whitespace=nowarn --include=crates/larp-gpu/src/ambient.rs --include=crates/larp-gpu/src/mesh_emu.rs $patch
     if ($LASTEXITCODE) { throw "Shader reconstruction failed: $patch" }
@@ -89,3 +91,6 @@ Test-Shader mesh_emu PATRICK_MESH main "#define PATRICK_EIGHT 1`n#define PATRICK
 Test-Shader ambient SOURCE raise ($render + "`n#define FAST_RESOLVE`n#define PROBE_Z_CACHE`n#define PATRICK_RENDER9`n#define PATRICK_RENDER10")
 Test-Shader mesh_emu PATRICK_MESH main "#define PATRICK_PAIR128 1"
 Test-Shader ambient SOURCE raise ($render + "`n#define FAST_RESOLVE`n#define PROBE_Z_CACHE`n#define PATRICK_RENDER9`n#define PATRICK_RENDER10`n#define PATRICK_RENDER13")
+Test-Shader ambient SOURCE raise ($render + "`n#define FAST_RESOLVE`n#define PROBE_Z_CACHE`n#define PATRICK_RENDER9`n#define PATRICK_RENDER10`n#define PATRICK_RENDER13`n#define PATRICK_RENDER16")
+Test-Shader mesh_emu PREP_ARENA16 main '// Patrick Mesh grouped preparation'
+Test-Shader mesh_emu PATRICK_MESH main "#define PATRICK_ARENA16 1`n#define PATRICK_PAIR128 1"

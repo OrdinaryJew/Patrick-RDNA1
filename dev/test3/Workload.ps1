@@ -48,6 +48,13 @@ foreach ($key in $first.PSObject.Properties.Name) {
     if ($d -lt 0) { $issues.Add("Counter reset $key") }
     $delta[$key.Replace('_total','')] = $d
 }
+if ((Test-Path -LiteralPath "$parent\active-profile.txt") -and (Get-Content -LiteralPath "$parent\active-profile.txt") -contains 'Generation=16') {
+    foreach ($field in 'generated_present_ok','present_nonzero') {
+        $wire=$field+'_total'
+        $property=if ($field -eq 'generated_present_ok') { 'GeneratedPresents' } else { 'NonzeroPresents' }
+        $stats[$property]=if ($first.$wire -match '^\d+$' -and $last.$wire -match '^\d+$') { $delta[$field] }
+    }
+}
 if ($delta.generated_present_ok -or $delta.present_nonzero) { $issues.Add('Generated frames or nonzero presents') }
 if ($delta.mesh_batches) { $stats.ItemsPerBatch = [math]::Round($delta.mesh_items / $delta.mesh_batches,3) }
 if ($delta.slot_conflicts) { $stats.RemapPct = [math]::Round(100.0*$delta.slot_remaps / $delta.slot_conflicts,3) }
@@ -88,7 +95,7 @@ if ($audit) {
             $stats[$key] = $delta[$key]
         }
         $stats.MeshPollMsPerFrame = [math]::Round([double]$delta.mesh_poll_us / (1000*$measured),5)
-        $stats.MeshValidation = if ($Trial -eq 'PatrickUnified') { if ((Get-Content "$parent\active-profile.txt") -contains 'Generation=15') { 'Patrick Mesh 15' } elseif ((Get-Content "$parent\active-profile.txt") -contains 'Generation=14') { 'Patrick Mesh 14' } elseif ((Get-Content "$parent\active-profile.txt") -contains 'Generation=13') { 'Patrick Mesh 13' } elseif ((Get-Content "$parent\active-profile.txt") -contains 'Generation=12') { 'Patrick Mesh 12' } elseif ((Get-Content "$parent\active-profile.txt") -contains 'Generation=11') { 'Patrick Mesh 11' } else { 'Patrick Mesh 10' } } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified') { 'Patrick Mesh 9' } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 'Patrick Mesh 8' } elseif ($Trial -in 'PatrickRender','PatrickMesh') { 'Patrick Mesh' } elseif ($Trial -eq 'Performance') { 'Scalar' } else { 'Shared' }
+        $stats.MeshValidation = if ($Trial -eq 'PatrickUnified') { if ((Get-Content "$parent\active-profile.txt") -contains 'Generation=16') { 'Patrick Mesh 16' } elseif ((Get-Content "$parent\active-profile.txt") -contains 'Generation=15') { 'Patrick Mesh 15' } elseif ((Get-Content "$parent\active-profile.txt") -contains 'Generation=14') { 'Patrick Mesh 14' } elseif ((Get-Content "$parent\active-profile.txt") -contains 'Generation=13') { 'Patrick Mesh 13' } elseif ((Get-Content "$parent\active-profile.txt") -contains 'Generation=12') { 'Patrick Mesh 12' } elseif ((Get-Content "$parent\active-profile.txt") -contains 'Generation=11') { 'Patrick Mesh 11' } else { 'Patrick Mesh 10' } } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified') { 'Patrick Mesh 9' } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 'Patrick Mesh 8' } elseif ($Trial -in 'PatrickRender','PatrickMesh') { 'Patrick Mesh' } elseif ($Trial -eq 'Performance') { 'Scalar' } else { 'Shared' }
         $stats.MeshResidual = [long]$delta.mesh_pending + $delta.mesh_terminal + $delta.mesh_unbound + $delta.mesh_amd_policy +
             $delta.mesh_late_ready - $delta.mesh_recovered - $delta.mesh_host_absent
         if ([math]::Abs($stats.MeshResidual) -gt 2) { $issues.Add('Check mesh outcome totals') }

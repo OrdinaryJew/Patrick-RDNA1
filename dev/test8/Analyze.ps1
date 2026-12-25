@@ -48,7 +48,7 @@ foreach ($name in $last.PSObject.Properties.Name) {
 [pscustomobject]$inventory | Export-Csv "$Output\session-counters.csv" -NoTypeInformation
 $cpuBins=@{}
 $processRows=@()
-if ($profile.Generation -in '9','10','11','12','13','14','15') {
+if ($profile.Generation -in '9','10','11','12','13','14','15','16') {
     $processRows=@(Read-Rows "$Output\process-memory.csv")
     foreach ($sample in (Read-Rows "$Output\native.cpu.csv")) {
         if ($sample.phase -notin 'mesh_batch_record','heap_pick_pass','submission','list_recycle','heap_upload_send') { continue }
@@ -114,7 +114,7 @@ foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory | Where-Object 
         foreach ($key in 'DedicatedBytes','SharedBytes','CommittedBytes','FaultsPerSec','SystemPagesInPerSec','ReadBytesPerSec','ProcessCPUPercentAllCores') {
             $row["Peak$key"]=Get-Percentile $b.hardware $key 1
         }
-        if ($profile.Generation -eq '15') {
+        if ($profile.Generation -in '15','16') {
             $avail=@($b.hardware | Where-Object { $_.FreeMiB -match '^\d+$' })
             $row.MinAvailableMiB=if ($avail.Count) { ($avail | Measure-Object FreeMiB -Minimum).Minimum }
             $usage=@(foreach ($sample in $b.hardware) {
@@ -130,7 +130,7 @@ foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory | Where-Object 
         foreach ($key in 'submission_prepare_us','submission_wait_us','residency_us','pso_wait_us','present_call_us','heapfeed_us','shared_used_bytes','pressure_level','reserve_bytes') {
             $row["${key}_p95"]=Get-Percentile $n $key 0.95
         }
-        if ($profile.Generation -in '9','10','11','12','13','14','15') {
+        if ($profile.Generation -in '9','10','11','12','13','14','15','16') {
             $samples=@(foreach ($point in $n) {
                 if ($cpuBins.ContainsKey([string]$point.elapsed_us)) { $point }
             })
