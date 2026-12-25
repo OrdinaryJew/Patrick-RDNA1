@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Session,[Parameter(Mandatory)][string]$Output,[ValidateSet(12,13)][int]$Generation=12)
+param([Parameter(Mandatory)][string]$Session,[Parameter(Mandatory)][string]$Output,[ValidateSet(12,13,14)][int]$Generation=12)
 $ErrorActionPreference='Stop'
 $source=Join-Path $Session 'Patrick.rgp'
 $dest=Join-Path $Output "Patrick T$Generation - AMD Profile.rgp"
@@ -15,7 +15,7 @@ Write-Host "AMD Profile trace included in report at $dest"
 try {
     if (!('PatrickCacheCounters' -as [type])) { Add-Type -Path "$PSScriptRoot\CacheCounters.cs" }
     [IO.File]::WriteAllLines((Join-Path $Output 'amd-cache-counters.csv'),[PatrickCacheCounters]::Read($dest))
-    if ($Generation -eq 13) {
+    if ($Generation -ge 13) {
         [IO.File]::WriteAllLines((Join-Path $Output 'amd-cache-windows.csv'),[PatrickCacheCounters]::ReadWindows($dest))
     }
 } catch {

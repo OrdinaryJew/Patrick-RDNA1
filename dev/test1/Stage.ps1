@@ -13,11 +13,11 @@ if ($Pin.sha256 -notmatch '^[a-f0-9]{64}$' -or $Pin.commit -notmatch '^[a-f0-9]{
 function Confirm-Archive([string]$Path) {
     return (Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-FileHash -LiteralPath $Path).Hash -eq $Pin.sha256
 }
-$generation = if ($Pin.generation -in 2,3,4,5,6,7,8,9,10,11,12,13) { [int]$Pin.generation } else { 1 }
+$generation = if ($Pin.generation -in 2,3,4,5,6,7,8,9,10,11,12,13,14) { [int]$Pin.generation } else { 1 }
 $audit = $generation -eq 3 -and $Pin.kind -eq 'Profile'
 $tag = if ($audit) { '-Profile' } else { '' }
 $name = "Patrick-102-T$generation$tag-$($Pin.commit).zip"
-if (!$CandidateZip -or $generation -eq 13) {
+if (!$CandidateZip -or $generation -ge 13) {
     $CandidateZip = & "$PSScriptRoot\Get-Candidate.ps1" -Pin $Pin -Packages $Packages -Name $name -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
 }
 if (!(Confirm-Archive $CandidateZip)) { throw 'Candidate ZIP checksum mismatch.' }
@@ -40,7 +40,8 @@ if ($generation -ge 2 -and $metadata.PatrickTest2Patch -ne (Get-FileHash "$PSScr
     throw 'Test 2 source patch differs from the pinned Windows build. Update the branch.'
 }
 if ($generation -ge 3) {
-    if ($generation -eq 13 -and $metadata.PatrickTest13Patch -ne (Get-FileHash "$PSScriptRoot\..\test13\runtime.patch").Hash) { throw 'Test 13 patch mismatch' }
+    if ($generation -eq 14 -and $metadata.PatrickTest14Patch -ne (Get-FileHash "$PSScriptRoot\..\test14\runtime.patch").Hash) { throw 'Test 14 patch mismatch' }
+    if ($generation -ge 13 -and $metadata.PatrickTest13Patch -ne (Get-FileHash "$PSScriptRoot\..\test13\runtime.patch").Hash) { throw 'Test 13 patch mismatch' }
     if ($generation -ge 12 -and $metadata.PatrickTest12Patch -ne (Get-FileHash "$PSScriptRoot\..\test12\runtime.patch").Hash) { throw 'Test 12 patch mismatch' }
     if ($generation -ge 11 -and $metadata.PatrickTest11Patch -ne (Get-FileHash "$PSScriptRoot\..\test11\runtime.patch").Hash) { throw 'Test 11 patch mismatch' }
     if ($generation -ge 10 -and $metadata.PatrickTest10Patch -ne (Get-FileHash "$PSScriptRoot\..\test10\runtime.patch").Hash) { throw 'Patrick Test 10 runtime mismatch' }

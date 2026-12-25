@@ -4,20 +4,20 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-**[Test 13 guide](dev/test13/README.md)** · [Windows menu](Patrick-Test13.cmd) · [Test 12 measurements](docs/development-log.md#test-12-results)
+**[Test 14 guide](dev/test14/README.md)** · [Windows menu](Patrick-Test14.cmd) · [Test 13 measurements](docs/development-log.md#test-13-results)
 
-Use `prerelease-1.0.2` and launch `Patrick-Test13.cmd`. Keep Patrick 1.0.1 installed. Each run uses an isolated copy of its save, one Patrick Unified profile and native 1920×1080. Choose **1** to generate local shaders, **2** to diagnose a drive, **3** to measure performance and **4** for a separate AMD trace. **6** recovers surviving logs from an interrupted Test 13 run.
+Use `prerelease-1.0.2` and launch `Patrick-Test14.cmd`. Keep Patrick 1.0.1 installed. Each run uses an isolated copy of its save, one Patrick Unified profile and native 1920×1080. Choose **1** to generate local shaders, **2** to diagnose a drive, **3** to measure performance and **4** for a separate AMD trace. **6** recovers surviving logs from an interrupted Test 14 run.
 
 The first eight minutes record automatically. Press **Ctrl+Shift+1** at the checkpoint for a three-minute drive and **Ctrl+Shift+0** to cancel a manual recording. Keep the console windows open until the Desktop ZIP is ready.
 
-Test 12’s diagnostic drive averaged 87.18 ms with a 189.37 ms peak. Its clean run was lost. Test 13 targets a clean drive with every interval **below 100 ms**, ideally **below 80 ms**. Track the 60 ms mean and 1 GiB local budget margin separately. These are engineering goals awaiting hardware results.
+Test 13’s clean drive averaged **84.91 ms (11.78 FPS)**. Its slowest submission took **179.19 ms**. Test 14 changes how Patrick prepares geometry, compute work and uploads. We are testing whether the same route can stay below 100 ms per frame, ideally below 80 ms. The longer-term targets are a 60 ms mean and 1 GiB of local memory headroom.
 
 | Branch area | Purpose |
 |---|---|
-| [Test 13](dev/test13/) | Current runtime changes, build identity, menu, cache selection, measurements and shader cleanup |
+| [Test 14](dev/test14/) | Current runtime changes, build identity, menu, cache selection, measurements and shader cleanup |
 | [Shared harness](dev/test1/) | Windows staging, save isolation, shader worker and report packaging |
 | [Development log](docs/development-log.md) | Decisions, prior measurements and known limitations |
-| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the Test 13 patch for current Patrick changes |
+| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the Test 14 patch for current Patrick changes |
 | [Launcher](launcher/) and [release instructions](docs/RELEASE-1.0.1.md) | Published 1.0.1 baseline and save location |
 | [Windows validation](.github/workflows/) | Native tests, shader compilation, packaging and isolated launch checks |
 

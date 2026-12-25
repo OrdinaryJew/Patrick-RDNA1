@@ -731,3 +731,23 @@ The AMD profiler can perturb pacing. Keep that 465 ms peak in the trace record a
 The immediate goal is a clean three-minute peak below 100 ms, ideally below 80 ms. Report P99, the number of late frames, the 60 ms mean goal and 1 GiB margin alongside the worst frame. Test 13 has no measured RX 5500 XT result yet.
 
 **Windows build verification.** The native candidate at [99bf0ec5](https://github.com/OrdinaryJew/Patrick-RDNA1/commit/99bf0ec5a06eb81a1ff881f48292ae83e104961f) passed 3,452 tests with zero failures and 79 ignored. This includes the mesh ownership tests, Windows shader compilation and dispatch budget boundary cases. The [manifest](../dev/test13/build.json) pins the archive, runtime and AMD sampler digests. The candidate does not replace the published 1.0.1 launcher.
+
+## Test 13 results
+
+The native 1920×1080 Clean manual drive contained 2,119 submission intervals. Mean time was 84.91 ms (11.78 FPS), P99 was 108.5 ms and the maximum was 179.19 ms at about 111.34 s. There were 138 intervals at or above 100 ms. Display changes gave a different picture, with 20 intervals at or above 100 ms, P99 of 99.74 ms and a maximum of 176.48 ms. Peak local usage was 6,629 MiB with only 459 MiB of minimum budget margin.
+
+Diagnostic mean was 87.23 ms versus 87.18 ms in Test 12. The Test 12 Clean capture was lost, so there is no equivalent clean comparison. GPU busy time approached 99% in the Test 13 clean run. Diagnostic compute averaged about 40.55 ms including 7.23 ms for ActivateRays. Mesh time rose from about 23.91 ms to 36.76 ms in the final window. Preparation overlaps GPU execution. Summing these counters exaggerates frame time.
+
+Color pipeline misses were six in Diagnostic, one in AMD Profile and zero in Clean. Prioritizing missing pipelines can improve startup consistency but cannot explain all the slow frames. The AMD capture spike at frame 4,751 followed the trace trigger at 4,750. Use Clean for comparisons.
+
+## Test 14 candidate
+
+[Windows guide](../dev/test14/README.md) · [Native patch](../dev/test14/runtime.patch) · [Build identity](../dev/test14/build.json)
+
+- **Patrick Compute** specializes the single indirect dispatch clamp and simple one-dimensional work, and tries the sink/rematerialization policy on four additional programs during preparation and play. Final Gather accepts a verified single-slice view and distinguishes absent declarations, unbound flags and rejected views. Unverified layouts keep the full dispatch.
+- **Patrick Mesh** assigns four ordered triangles to each of 32 threads on eligible 128-face groups. Both index widths retain invalid-face handling, position checks and primitive ordering. The existing fallback remains available. The smaller group can cost occupancy, so compare measured GPU time and inspect moving vehicles and foliage.
+- **Patrick Pipeline** prioritizes 303 route keys, up from 299. Eligible mesh dispatches and draws update the changed range of root constants. Counters track skipped words. Upload staging filters repeated keys and avoids redundant resource queries. Under memory pressure Patrick limits optional local copies by up to another 256 MiB. That limit does not guarantee equivalent VRAM savings.
+- **Measurement** records preparation phases in Clean as well as diagnostics, including mip submissions, bursts, texture drains and flips. Check display timing separately from submission timing. Near-trace markers flag eight frames on either side of the AMD trigger. More instrumentation can affect comparisons.
+- **Source verification** uses the anachronic fork for the Test 14 source fetch after the original remote returned HTTP 451. The same upstream commit and tree must pass the existing ledger before patches apply.
+
+Keep native 1920×1080 and one Unified profile. Evaluate the same 180-second manual drive against Test 13 with the same save and camera. Check average, P99, worst frame, count at or above 100 ms and minimum budget margin. No Test 14 hardware results yet.

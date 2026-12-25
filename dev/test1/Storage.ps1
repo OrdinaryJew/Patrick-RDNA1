@@ -50,13 +50,13 @@ function Copy-TestSave([string]$Source,[string]$Destination) {
     }
 }
 
-function Get-TestCacheRoot([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13)][int]$Generation=1) {
+function Get-TestCacheRoot([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14)][int]$Generation=1) {
     $root = Join-Path $env:LOCALAPPDATA "Patrick\Prerelease-1.0.2\Test$Generation\Caches"
     Assert-PlainPath $root
     return $root
 }
 
-function Get-TestCaches([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13)][int]$Generation=1) {
+function Get-TestCaches([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14)][int]$Generation=1) {
     $root = Get-TestCacheRoot $Generation
     if (!(Test-Path -LiteralPath $root)) { return }
     foreach ($dir in (Get-ChildItem -LiteralPath $root -Directory -Force)) {
@@ -73,7 +73,7 @@ function Get-TestCaches([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13)][int]$Genera
     }
 }
 
-function New-TestCache([string]$Name,[ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13)][int]$Generation=1) {
+function New-TestCache([string]$Name,[ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14)][int]$Generation=1) {
     $dir = Join-Path (Get-TestCacheRoot $Generation) $Name
     Assert-PlainPath $dir
     $stamp = Join-Path $dir '.patrick-cache'

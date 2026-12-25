@@ -1,5 +1,5 @@
 # Synthetic containers and reports only. Run with Windows PowerShell 5.1.
-param([ValidateSet(4,5,6,7,8,9,10,11,12,13)][int]$Generation=4)
+param([ValidateSet(4,5,6,7,8,9,10,11,12,13,14)][int]$Generation=4)
 $ErrorActionPreference = 'Stop'
 $dir = "$PSScriptRoot\..\test$Generation"
 $profiles = if ($Generation -ge 10) { @('PatrickUnified') } elseif ($Generation -eq 9) { 'PatrickFlow','PatrickTile','PatrickBoost' } elseif ($Generation -eq 8) { 'PatrickCore','PatrickLean','PatrickTune' } elseif ($Generation -eq 7) { 'NativeControl','PatrickMesh','PatrickRender' } elseif ($Generation -eq 6) { 'Continuity','Geometry','Performance' } elseif ($Generation -ge 5) { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
@@ -30,16 +30,20 @@ public static class OfflineFixture {
             !Directory.Exists(args[5]) || String.IsNullOrEmpty(Environment.GetEnvironmentVariable("PATRICK_VARIANTS"))) return 5;
         string trial = Environment.GetEnvironmentVariable("PATRICK_TRIAL");
         string profiles = Environment.GetEnvironmentVariable("LARP_SHADER_PROFILES") ?? "";
+        string versionPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"VERSION.txt");
+        string version = File.Exists(versionPath) ? File.ReadAllText(versionPath).Trim() : "";
+        bool t14 = version=="patrick-1.0.2-test14";
+        if (t14 && !profiles.Contains("915ed81ea580a276=balancedsinkremat")) return 15;
         if (trial.StartsWith("Patrick") || trial=="NativeControl") {
             if (Environment.GetEnvironmentVariable("LARP_RENDER_SCALE")!="1/1" || Environment.GetEnvironmentVariable("LARP_UPSCALER")!="off") return 12;
-            if (Environment.GetEnvironmentVariable("LARP_UPSCALER_SCALE")!="1.0" || profiles.Split(',').Length!=(trial=="PatrickBoost" ? 8 : 5)) return 10;
+            if (Environment.GetEnvironmentVariable("LARP_UPSCALER_SCALE")!="1.0" || profiles.Split(',').Length!=(trial=="PatrickBoost" ? 8 : (t14 ? 9 : 5))) return 10;
             if (profiles.Contains("df11dcd012cd7382=balancedremat")!=(trial=="PatrickBoost")) return 14;
             if (profiles.Contains("39f0e9aeb156a61c=balancedsinkrematwide")!=(trial=="PatrickRender")) return 11;
         }
         if (trial=="PatrickCore" || trial=="PatrickLean" || trial=="PatrickTune" || trial=="PatrickFlow" || trial=="PatrickTile" || trial=="PatrickBoost" || trial=="PatrickUnified") {
             if (Environment.GetEnvironmentVariable("LARP_KEEP_GRAPHICS_PIPELINES")!="off" ||
                 Environment.GetEnvironmentVariable("LARP_AMBIENT_COHERENT_GATHER")!="1" ||
-                !profiles.Contains("39f0e9aeb156a61c="+(trial=="PatrickTune" ? "balanced," : (File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"VERSION.txt")) && File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"VERSION.txt")).Trim()=="patrick-1.0.2-test13" ? "balancedsinkremat," : "balancedremat,")))) return 13;
+                !profiles.Contains("39f0e9aeb156a61c="+(trial=="PatrickTune" ? "balanced," : (t14 || version=="patrick-1.0.2-test13" ? "balancedsinkremat," : "balancedremat,")))) return 13;
             Console.WriteLine("Patrick local containers=10 mesh_variants=6 mesh_skipped=0");
         }
         if (trial=="Foundation" && profiles.Length!=0) return 6;
@@ -74,7 +78,7 @@ $env:PATRICK_MISS_LOG,$env:PATRICK_MARKER_FILE) -join '|' | Set-Content "$PSScri
         & "$repo\Run-Patrick-Test16.ps1" @args4
         if ($Generation -ge 5) {
             $policy = Get-Content "$runtime\policy.txt" -Raw
-            if (($policy -match '39f0e9aeb156a61c=balancedsinkremat,') -ne ($Generation -eq 13)) { throw 'Unexpected compute policy' }
+            if (($policy -match '39f0e9aeb156a61c=balancedsinkremat,') -ne ($Generation -ge 13)) { throw 'Unexpected compute policy' }
             if (($policy -match '22f4971293b8fdcc=balanced(remat|sinkrematwide)') -ne ($name -ne 'Foundation')) { throw 'Shader policy mismatch' }
         }
         if ($name -eq 'NativeControl') {
