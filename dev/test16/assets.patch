@@ -1,0 +1,2351 @@
+diff --git a/crates/larp-gpu/src/benchmark.rs b/crates/larp-gpu/src/benchmark.rs
+index 220a6a3..1b9a9af 100644
+--- a/crates/larp-gpu/src/benchmark.rs
++++ b/crates/larp-gpu/src/benchmark.rs
+@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+ use std::time::{Duration, Instant};
+ 
+ // Cumulative, cross-thread diagnostics. No GPU readback or locks on draw paths.
+-static PROBES: [AtomicU64; 387] = [const { AtomicU64::new(0) }; 387];
++static PROBES: [AtomicU64; 424] = [const { AtomicU64::new(0) }; 424];
+ 
+ pub(crate) fn probe(slot: usize, count: u64) {
+     if capture_requested() {
+@@ -325,7 +325,7 @@ fn capture() -> Option<&'static Mutex<Capture>> {
+                 return None;
+             }
+         });
+-        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,direct_draw_bypass_total,direct_indices_total,paired_direct_total,paired_indirect_total,mesh_faces128_total,mesh_faces256_total,mesh_otherfaces_total,mesh_short_vertex_total,mesh_long_vertex_total,compact_direct_total,compact_indirect_total,priority_hint_total,priority_ready_total,priority_cold_total,queue_depth_samples_total,queue_depth_sum_total,queue_over64_total,dispatch_tiny_total,dispatch_medium_total,dispatch_large_total,dispatch_volume39_total,dispatch_volume8b_total,reserve_saturated_total,reserve_negative_total,reserve_safe_total,reserve_growth_total,reserve_return_total,indirect_compute_calls_total,indirect_compute_records_cap_total,indirect_compute_counted_total,indirect_compute_parts_total,indirect_8bbc_total,indirect_8bbc_parts_total,indirect_2dc3_total,indirect_2dc3_parts_total,indirect_df11_total,indirect_39f0_total,indirect_split_calls_total,indirect_split_full_total,indirect_post_clamp_total,tile128_direct_total,tile128_indirect_total,priority_enqueued_total,priority_promoted_total,priority_first_ready_total,priority_first_cold_total,small_dispatches_total,empty_dispatches_total,large_dispatches_total,gather_layout_checks_total,gather_layout_matches_total,gather_layout_padded_total,reserve_held_total,reserve_released_mb_total,shape_cache_hits_total,shape_cache_misses_total,mesh_aux_reuse_total,mesh_direct_candidates_total,mesh_indirect_candidates_total,mesh_direct_output_bytes_total,arena_batches_total,arena_output_total,arena_index_total,arena_transitions_saved_total,heap_candidates_total,heap_written_total,arg_arenas_total,arg_transitions_saved_total,narrow_direct_total,narrow_indirect_total,narrow_direct_bytes_saved_total,wide_ordered_total,pass39_groups_total,pass8b_groups_total,pass2d_groups_total,passdf_groups_total,other_compute_groups_total,broad_dispatches_total,mesh_pair128_direct_draws_total,mesh_pair128_indirect_draws_total,mesh_pair128_narrow_draws_total,mesh_pair128_fallback_draws_total,gather_output_missing_total,gather_flags_missing_total,gather_flags_mismatch_total,gather_mask_missing_total,gather_list_missing_total,gather_grid_mismatch_total,gather_extent_mismatch_total,single_dispatch_clamps_total,multi_dispatch_clamps_total,pass19_groups_total,pass91_groups_total,pass19_indirect_calls_total,pass91_indirect_calls_total,render_tile_ready_total,render_tile_fallback_total,prep_lists_us_total,prep_copy_us_total,prep_upload_us_total,prep_objects_us_total,prep_card_us_total,prep_close_us_total,prep_settle_us_total,prep_submissions_total,prep_list_count_total,flags_undeclared_total,flags_unbound_total,flags_view_rejected_total,mip_send_us_total,texture_drain_us_total,texture_flip_us_total,mip_burst_us_total,mip_ops_total,compute_words_saved_total,raster_words_saved_total,mesh_direct_keys_total,mesh_prior_frame_keys_total,mesh_same_frame_keys_total,mesh_key_conflicts_total,mesh_direct_key_bytes_total,mesh_prior_key_bytes_total,mesh_indirect_unresolved_total,mip_targets_total,mip_uploads_total,mip_gpu_uploads_total,mip_copy_regions_total,mip_footprint_bytes_total,mip_gpu_footprint_bytes_total,mip_waves_total,mip_barriers_total,compute_thread_dispatches_total,compute_requested_threads_total,compute_padded_threads_total,compute_unknown_shape_total,compute_clamped_total,pso_shared_hits_total,pso_shared_inserts_total,pso_trimmed_total,ram_shader_hits_total,ram_shader_misses_total,ram_shader_admit_bytes_total,ram_shader_release_bytes_total,ram_shader_hit_bytes_total,ram_pressure_samples_total,ram_budget_samples_total,ram_budget_mib_total,ram_shader_live_bytes_total,ram_shader_read_us_total,ram_shader_hit_us_total,mip_repeat_targets_total,mesh_arg_prior_total,mesh_arg_same_total,mesh_arg_conflicts_total,copy_queue_bytes_total,copy_queue_regions_total,copy_queue_lists_total,copy_tile_dependencies_total,readback_declared_bytes_total,helper_texture_barriers_total,helper_buffer_barriers_total,mesh_survey_ns_total,hybrid_samples_total,hybrid_tight_total,hybrid_enabled_total,hybrid_free_mib_total,hybrid_commit_mib_total,hybrid_ws_mib_total,hybrid_live_bytes_total,hybrid_reserved_bytes_total,hybrid_small_heaps_total,hybrid_growth_denied_total,hybrid_heap_failed_total,hybrid_placement_failed_total,hybrid_hold_failed_total,hybrid_bad_class_total,hybrid_budget_denied_total,hybrid_pressure_denied_total,hybrid_ram_denied_total,hybrid_placed_total,hybrid_bytes_total,hybrid_large_bytes_total,hybrid_large_candidates_total,hybrid_large_candidate_bytes_total,peer_reuse_count_total,peer_new_count_total,peer_reuse_bytes_total,peer_pool_trim_bytes_total,peer_hybrid_ticks_total,flags_placed_buffer_total,flags_placed_texture_total,flags_srv_buffer_total,flags_srv_mip_total,flags_srv_array_total,flags_srv_other_total,flags_wrong_type_total,flags_copy_absent_total,flags_extent_invalid_total,mesh16_batches_total,mesh16_prep_records_total,mesh16_prep_dispatches_total,mesh16_prep_saved_total,mesh16_fences_saved_total,mesh16_fallback_batches_total,mesh16_pipeline_ready_total,mesh16_pipeline_failed_total,flags_nonzero_mip_total,flags_empty_mips_total,flags_nonzero_plane_total,flags_lod_clamp_total,flags_valid_stencil_total,flags_valid_mip_total,resolve_shared_ready_total,resolve_shared_fallback_total,asset16_requests_total,asset16_hits_total,asset16_misses_total,asset16_lookup_us_total,asset16_accepted_total,asset16_original_bytes_total,asset16_packed_bytes_total,mem16_page_requests_total,mem16_micro_requests_total,mem16_growth_bytes_total,mem16_early_fallback_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
++        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,direct_draw_bypass_total,direct_indices_total,paired_direct_total,paired_indirect_total,mesh_faces128_total,mesh_faces256_total,mesh_otherfaces_total,mesh_short_vertex_total,mesh_long_vertex_total,compact_direct_total,compact_indirect_total,priority_hint_total,priority_ready_total,priority_cold_total,queue_depth_samples_total,queue_depth_sum_total,queue_over64_total,dispatch_tiny_total,dispatch_medium_total,dispatch_large_total,dispatch_volume39_total,dispatch_volume8b_total,reserve_saturated_total,reserve_negative_total,reserve_safe_total,reserve_growth_total,reserve_return_total,indirect_compute_calls_total,indirect_compute_records_cap_total,indirect_compute_counted_total,indirect_compute_parts_total,indirect_8bbc_total,indirect_8bbc_parts_total,indirect_2dc3_total,indirect_2dc3_parts_total,indirect_df11_total,indirect_39f0_total,indirect_split_calls_total,indirect_split_full_total,indirect_post_clamp_total,tile128_direct_total,tile128_indirect_total,priority_enqueued_total,priority_promoted_total,priority_first_ready_total,priority_first_cold_total,small_dispatches_total,empty_dispatches_total,large_dispatches_total,gather_layout_checks_total,gather_layout_matches_total,gather_layout_padded_total,reserve_held_total,reserve_released_mb_total,shape_cache_hits_total,shape_cache_misses_total,mesh_aux_reuse_total,mesh_direct_candidates_total,mesh_indirect_candidates_total,mesh_direct_output_bytes_total,arena_batches_total,arena_output_total,arena_index_total,arena_transitions_saved_total,heap_candidates_total,heap_written_total,arg_arenas_total,arg_transitions_saved_total,narrow_direct_total,narrow_indirect_total,narrow_direct_bytes_saved_total,wide_ordered_total,pass39_groups_total,pass8b_groups_total,pass2d_groups_total,passdf_groups_total,other_compute_groups_total,broad_dispatches_total,mesh_pair128_direct_draws_total,mesh_pair128_indirect_draws_total,mesh_pair128_narrow_draws_total,mesh_pair128_fallback_draws_total,gather_output_missing_total,gather_flags_missing_total,gather_flags_mismatch_total,gather_mask_missing_total,gather_list_missing_total,gather_grid_mismatch_total,gather_extent_mismatch_total,single_dispatch_clamps_total,multi_dispatch_clamps_total,pass19_groups_total,pass91_groups_total,pass19_indirect_calls_total,pass91_indirect_calls_total,render_tile_ready_total,render_tile_fallback_total,prep_lists_us_total,prep_copy_us_total,prep_upload_us_total,prep_objects_us_total,prep_card_us_total,prep_close_us_total,prep_settle_us_total,prep_submissions_total,prep_list_count_total,flags_undeclared_total,flags_unbound_total,flags_view_rejected_total,mip_send_us_total,texture_drain_us_total,texture_flip_us_total,mip_burst_us_total,mip_ops_total,compute_words_saved_total,raster_words_saved_total,mesh_direct_keys_total,mesh_prior_frame_keys_total,mesh_same_frame_keys_total,mesh_key_conflicts_total,mesh_direct_key_bytes_total,mesh_prior_key_bytes_total,mesh_indirect_unresolved_total,mip_targets_total,mip_uploads_total,mip_gpu_uploads_total,mip_copy_regions_total,mip_footprint_bytes_total,mip_gpu_footprint_bytes_total,mip_waves_total,mip_barriers_total,compute_thread_dispatches_total,compute_requested_threads_total,compute_padded_threads_total,compute_unknown_shape_total,compute_clamped_total,pso_shared_hits_total,pso_shared_inserts_total,pso_trimmed_total,ram_shader_hits_total,ram_shader_misses_total,ram_shader_admit_bytes_total,ram_shader_release_bytes_total,ram_shader_hit_bytes_total,ram_pressure_samples_total,ram_budget_samples_total,ram_budget_mib_total,ram_shader_live_bytes_total,ram_shader_read_us_total,ram_shader_hit_us_total,mip_repeat_targets_total,mesh_arg_prior_total,mesh_arg_same_total,mesh_arg_conflicts_total,copy_queue_bytes_total,copy_queue_regions_total,copy_queue_lists_total,copy_tile_dependencies_total,readback_declared_bytes_total,helper_texture_barriers_total,helper_buffer_barriers_total,mesh_survey_ns_total,hybrid_samples_total,hybrid_tight_total,hybrid_enabled_total,hybrid_free_mib_total,hybrid_commit_mib_total,hybrid_ws_mib_total,hybrid_live_bytes_total,hybrid_reserved_bytes_total,hybrid_small_heaps_total,hybrid_growth_denied_total,hybrid_heap_failed_total,hybrid_placement_failed_total,hybrid_hold_failed_total,hybrid_bad_class_total,hybrid_budget_denied_total,hybrid_pressure_denied_total,hybrid_ram_denied_total,hybrid_placed_total,hybrid_bytes_total,hybrid_large_bytes_total,hybrid_large_candidates_total,hybrid_large_candidate_bytes_total,peer_reuse_count_total,peer_new_count_total,peer_reuse_bytes_total,peer_pool_trim_bytes_total,peer_hybrid_ticks_total,flags_placed_buffer_total,flags_placed_texture_total,flags_srv_buffer_total,flags_srv_mip_total,flags_srv_array_total,flags_srv_other_total,flags_wrong_type_total,flags_copy_absent_total,flags_extent_invalid_total,mesh16_batches_total,mesh16_prep_records_total,mesh16_prep_dispatches_total,mesh16_prep_saved_total,mesh16_fences_saved_total,mesh16_fallback_batches_total,mesh16_pipeline_ready_total,mesh16_pipeline_failed_total,flags_nonzero_mip_total,flags_empty_mips_total,flags_nonzero_plane_total,flags_lod_clamp_total,flags_valid_stencil_total,flags_valid_mip_total,resolve_shared_ready_total,resolve_shared_fallback_total,asset16_requests_total,asset16_hits_total,asset16_misses_total,asset16_lookup_us_total,asset16_accepted_total,asset16_original_bytes_total,asset16_packed_bytes_total,mem16_page_requests_total,mem16_micro_requests_total,mem16_growth_bytes_total,mem16_early_fallback_total,geo16_direct_total,geo16_direct_bytes_total,geo16_indirect_total,geo16_no_srv_total,geo16_table_total,geo16_direct_samples_total,geo16_indirect_samples_total,geo16_sample_bytes_total,geo16_same_total,geo16_next_total,geo16_short_total,geo16_long_total,geo16_prior_changed_total,geo16_prior_bytes_total,geo16_indirect_prior_total,geo16_conflicts_total,geo16_unknown_version_total,geo16_cpu_ns_total,geo16_bound_views_total,geo16_range_bytes_total,geo16_unresolved_total,geo16_pending_total,geo16_deferred_total,geo16_in_flight_total,geo16_write_samples_total,asset16_index_hits_total,asset16_index_ready_total,asset16_store_pipelines_total,asset16_compact_direct_total,asset16_compact_indirect_total,asset16_direct_groups_total,asset16_direct_saved_bytes_total,asset16_store_direct_total,asset16_store_indirect_total,asset16_color_candidates_total,asset16_unknown_pairs_total,asset16_compact_pipelines_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
+             tracing::warn!(?path, "benchmark CSV header could not be written");
+             return None;
+         }
+@@ -626,5 +626,5 @@ fn patrick_ten_native_contract() {
+     }
+     assert!(!enabled("PatrickUnified","PatrickBoost"));
+     assert!(!enabled("PatrickFlow","Test10"));
+-    assert_eq!(PROBES.len(),387);
++    assert_eq!(PROBES.len(),424);
+ }
+diff --git a/crates/larp-gpu/src/cardzones.rs b/crates/larp-gpu/src/cardzones.rs
+index 895abb2..b8a22bf 100644
+--- a/crates/larp-gpu/src/cardzones.rs
++++ b/crates/larp-gpu/src/cardzones.rs
+@@ -890,20 +890,28 @@ static HOT_INDIRECT: AtomicU64 = AtomicU64::new(0);
+ static HOT_MAX: AtomicU64 = AtomicU64::new(0);
+ 
+ pub(crate) fn tracked_compute(hash: &str) -> bool {
+-    hash == "39f0e9aeb156a61c"
++    hash=="39f0e9aeb156a61c" || (crate::benchmark::experiment("Test16") && matches!(hash,
++        "8bbcbda6008eaa37" | "915ed81ea580a276" | "2dc364df5d3278b8" | "940c2635dc1312f4" |
++        "776d835da5ffa646" | "df11dcd012cd7382" | "8cb27ccf2d50c606"))
+ }
+ 
+-pub(crate) fn tracked_dispatch(list: &HostList, groups: Option<[u32; 3]>, maximum: u32) {
+-    if let Some(groups) = groups {
+-        HOT_DIRECT.fetch_add(1, Ordering::Relaxed);
+-        let count = groups.into_iter().map(u64::from).fold(1u64, u64::saturating_mul);
+-        let _ = HOT_GROUPS.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| Some(v.saturating_add(count)));
+-        own(list, "compute 39f0e9aeb156a61c direct dispatch");
+-    } else {
+-        HOT_INDIRECT.fetch_add(1, Ordering::Relaxed);
+-        HOT_MAX.fetch_add(u64::from(maximum), Ordering::Relaxed);
+-        own(list, "compute 39f0e9aeb156a61c indirect dispatch");
++pub(crate) fn tracked_dispatch(list: &HostList, hash: &str, groups: Option<[u32; 3]>, maximum: u32) {
++    if hash=="39f0e9aeb156a61c" {
++        if let Some(groups) = groups {
++            HOT_DIRECT.fetch_add(1, Ordering::Relaxed);
++            let count = groups.into_iter().map(u64::from).fold(1u64, u64::saturating_mul);
++            let _ = HOT_GROUPS.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| Some(v.saturating_add(count)));
++        } else {
++            HOT_INDIRECT.fetch_add(1, Ordering::Relaxed);
++            HOT_MAX.fetch_add(u64::from(maximum), Ordering::Relaxed);
++        }
+     }
++    // Each tracked invocation has an explicit end mark. Split host dispatches
++    // stay together. Do not read back GPU-computed counts to label indirect work.
++    mark(list, 0x5041545249434B16, || Cow::Owned(match groups {
++        Some([x,y,z]) => format!("compute {hash} direct {x}x{y}x{z}"),
++        None => format!("compute {hash} indirect max{maximum}"),
++    }));
+ }
+ 
+ fn report_tracked_compute(frames: f64) {
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 9d0ba19..31a0512 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -8480,6 +8480,11 @@ impl State {
+     /// first megabyte was never brought up to date - meshes without bodies,
+     /// exploded triangles.)
+     fn root_srv(&mut self, list: &HostList, address: u64, size: u64, biased: bool) -> Lookup<u64> {
++        self.root_srv_observed(list, address, size, biased, None)
++    }
++
++    fn root_srv_observed(&mut self, list: &HostList, address: u64, size: u64, biased: bool,
++        survey: Option<(u8, &mut crate::mesh_emu::GeometrySource16)>) -> Lookup<u64> {
+         #[cfg(feature = "diagnostics")]
+         let null = |why: u8| {
+             crate::nullviews::path(crate::nullviews::PATH_ROOT);
+@@ -8504,7 +8509,12 @@ impl State {
+                 return Ok(None);
+             };
+             refresh_root_srv(list, s, address, size, s.left(address));
+-            (s.gpu(address), s.offset(address))
++            let gpu = s.gpu(address);
++            let offset = s.offset(address);
++            if (biased || offset & 15 == 0) && let Some((slot, source)) = survey {
++                source.observe(list, slot, s, address, size, gpu);
++            }
++            (gpu, offset)
+         };
+         Ok(match (biased, offset & 15) {
+             (true, bias) => Some(gpu - bias),
+@@ -9154,7 +9164,7 @@ impl State {
+             list.bump_indirect_epoch();
+         }
+         let tracked = crate::cardzones::times() && p.stages.first().is_some_and(|stage| crate::cardzones::tracked_compute(&stage.shader.hash));
+-        if tracked { crate::cardzones::tracked_dispatch(list, Some([x, y, z]), 0); }
++        if tracked { crate::cardzones::tracked_dispatch(list, &p.stages[0].shader.hash, Some([x, y, z]), 0); }
+         if let Some(s) = p.stages.first() {
+             let groups = (x as u64 * y as u64).saturating_mul(z as u64);
+             if crate::benchmark::experiment("Test8") {
+@@ -9277,7 +9287,7 @@ impl State {
+             // SAFETY: an open list with everything set.
+             _ => unsafe { list.list.Dispatch(x, y, z) },
+         }
+-        if tracked { crate::cardzones::own(list, "after compute 39f0e9aeb156a61c"); }
++        if tracked { crate::cardzones::own(list, "after tracked compute"); }
+         #[cfg(feature = "diagnostics")]
+         crate::passrec::after(list, recorded);
+         #[cfg(feature = "diagnostics")]
+@@ -10626,6 +10636,16 @@ impl State {
+         } else { None };
+         self.scratch.made = made;
+ 
++        // Only actual mesh root buffer views carry a resolved source range.
++        // Helper directories, descriptor tables and uploads remain unknown.
++        let sample = crate::cardzones::times() && stage.shader.stage == "mesh"
++            && crate::benchmark::experiment("Test16");
++        let mut source16 = crate::mesh_emu::GeometrySource16::default();
++        if sample {
++            source16.table = plan.lists || !plan.tables.is_empty();
++            source16.unresolved = plan.memory || plan.structures || !stage.promoted_srvs.is_empty()
++                || !stage.promoted_table_srvs.is_empty() || stage.promoted_bundle.is_some();
++        }
+         let mut views = crate::mesh_emu::InlineList::<(u32, u8, u64), 8>::new();
+         for (stage_views, srv) in [(&stage.root_cbvs, false), (&stage.root_srvs, true)] {
+             for &(slot, param) in stage_views {
+@@ -10667,8 +10687,9 @@ impl State {
+                     continue;
+                 };
+                 if srv {
++                    let survey = sample.then_some((slot, &mut source16));
+                     let gpu = self
+-                        .root_srv(list, address, size, plan.biased(slot)).ok()?
++                        .root_srv_observed(list, address, size, plan.biased(slot), survey).ok()?
+                         .or_else(crate::shadow::zeros)?;
+                     views.push((param, 1, gpu));
+                     continue;
+@@ -10681,7 +10702,8 @@ impl State {
+                 views.push((param, 0, gpu));
+             }
+         }
+-        Some(crate::mesh_emu::ResolvedStage { user_data, views })
++        if sample && source16.view_count() != stage.root_srvs.len() { source16.unresolved = true; }
++        Some(crate::mesh_emu::ResolvedStage { user_data, views, source16 })
+     }
+ 
+     /// Binds the graphics half of an emulated mesh pipeline (unpack VS +
+@@ -10726,6 +10748,14 @@ impl State {
+         if cap == 0 {
+             return false;
+         }
++        if let Some(original)=emu.asset16_original {
++            let bytes=original.saturating_sub(emu.info.group_bytes());
++            crate::benchmark::probe(if bytes==0 {419} else {415},1);
++            if bytes!=0 {
++                crate::benchmark::probe(417,u64::from(total));
++                crate::benchmark::probe(418,u64::from(total)*u64::from(bytes));
++            }
++        }
+         if let Some(fast) = emu.fast.as_ref()
+             && emu.batch_safe
+         {
+@@ -11182,6 +11212,10 @@ impl State {
+         if cap == 0 {
+             return false;
+         }
++        if let Some(original)=emu.asset16_original {
++            // Dispatch count only. Indirect capacity says nothing about real work.
++            crate::benchmark::probe(if original==emu.info.group_bytes() {420} else {416},1);
++        }
+         self.sync_mesh_emu_flush(list);
+         let args_gpu = args.gpu(arguments);
+         let args_base = args_gpu & !15;
+@@ -15893,7 +15927,7 @@ impl State {
+         // host copies are kept alive by the list, and the signature is cached on `self.last_sig`.
+         let signature = &self.last_sig.2.as_ref().unwrap().0;
+         let tracked = kind == DISPATCH && crate::cardzones::times() && p.stages.first().is_some_and(|stage| crate::cardzones::tracked_compute(&stage.shader.hash));
+-        if tracked { crate::cardzones::tracked_dispatch(list, None, max); }
++        if tracked { crate::cardzones::tracked_dispatch(list, &p.stages[0].shader.hash, None, max); }
+         if kind == DISPATCH && crate::benchmark::experiment("Test9") && crate::cardzones::times() {
+             // Count host calls separately from the maximum argument count.
+             // Reading the GPU-written record here would serialize the queues.
+@@ -15940,7 +15974,7 @@ impl State {
+                 )
+             }
+         }
+-        if tracked { crate::cardzones::own(list, "after compute 39f0e9aeb156a61c"); }
++        if tracked { crate::cardzones::own(list, "after tracked compute"); }
+         #[cfg(feature = "diagnostics")]
+         crate::passrec::after(list, recorded);
+         #[cfg(feature = "diagnostics")]
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 59a4ba3..b34c68c 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -115,6 +115,174 @@ fn shadow15_distinguishes_reuse_and_collisions() {
+     assert_eq!(s.observe(0,3),3);
+ }
+ 
++// Test 16. Record a separate key over resolved title root SRVs, excluding
++// per-instance constants, CBVs and argument locations. A view can refer to
++// non-geometry data. Neither a repeated key nor a quiet write check proves
++// immutability. This survey never controls draws or retains a live resource.
++#[derive(Default, Clone, Copy)]
++pub(crate) struct GeometrySource16 {
++    key: u64,
++    bytes: u64,
++    views: u16,
++    pub(crate) table: bool,
++    pub(crate) unresolved: bool,
++    sampled: u8,
++    pending: u8,
++    deferred: u8,
++    in_flight: u8,
++}
++
++std::thread_local! {
++    // Sample at most 128 root ranges per recording thread per native Present.
++    static WRITE_CHECK16: std::cell::Cell<(u64,u32)> = const { std::cell::Cell::new((0,0)) };
++    static SOURCE16: std::cell::RefCell<Vec<Visit16>> = const { std::cell::RefCell::new(Vec::new()) };
++}
++
++fn next_check16(prior: (u64,u32), now: u64) -> ((u64,u32), bool) {
++    let index = if prior.0 == now { prior.1 } else { 0 };
++    ((now, index.saturating_add(1)), index < 128 * 17 && index % 17 == 0)
++}
++
++impl GeometrySource16 {
++    pub(crate) fn view_count(&self) -> usize { usize::from(self.views) }
++
++    fn bind(&mut self, slot: u8, owner: usize, address: u64, bytes: u64, gpu: u64) {
++        use std::hash::{Hash, Hasher};
++        let mut h = std::collections::hash_map::DefaultHasher::new();
++        (self.key, slot, owner, address, bytes, gpu).hash(&mut h);
++        self.key = h.finish();
++        self.views = self.views.saturating_add(1);
++        self.bytes = self.bytes.saturating_add(bytes);
++    }
++
++    pub(crate) fn observe(&mut self, list: &crate::host::HostList, slot: u8,
++        shadow: &std::sync::Arc<crate::shadow::Shadow>, address: u64, size: u64, gpu: u64) {
++        // A sizeless root view's remaining allocation is only an upper
++        // bound. Do not report it as the size of the requested source.
++        let left = shadow.left(address);
++        if size == 0 || size > left { self.unresolved = true; }
++        self.bind(slot, std::sync::Arc::as_ptr(shadow) as usize, address, size.min(left), gpu);
++        let check = WRITE_CHECK16.with(|counter| {
++            let (next, yes) = next_check16(counter.get(), crate::benchmark::epoch15());
++            counter.set(next);
++            yes
++        });
++        if !check { return; }
++        let start = address as usize;
++        let len = if size == 0 { left } else { size.min(left) } as usize;
++        let Some(end) = start.checked_add(len).filter(|&n| n > start) else {
++            self.unresolved = true;
++            return;
++        };
++        self.sampled = self.sampled.saturating_add(1);
++        // The shadow-wide check is coarser than the two range checks.
++        self.pending = self.pending.saturating_add(u8::from(shadow.writes_pending()));
++        self.deferred = self.deferred.saturating_add(u8::from(list.defers_gpu_write(start,len)));
++        self.in_flight = self.in_flight.saturating_add(u8::from(crate::host::late() && crate::host::flights_write(start,end)));
++    }
++}
++
++#[derive(Clone, Copy, Default)]
++struct Visit16 { source: u64, binding: u64, epoch: Option<u64> }
++
++impl Visit16 {
++    fn observe(&mut self, source: u64, binding: u64, now: u64, bytes: u64, indirect: bool, totals: &mut [u64;25]) {
++        if let Some(prior) = self.epoch {
++            if source != self.source {
++                totals[15] += 1;
++            } else if now == prior {
++                totals[8] += 1;
++            } else if now > prior {
++                totals[match now - prior { 1 => 9, 2..=8 => 10, _ => 11 }] += 1;
++                totals[12] += u64::from(binding != self.binding);
++                if indirect { totals[14] += 1; }
++                else { totals[13] = totals[13].saturating_add(bytes); }
++            }
++        }
++        *self = Self { source, binding, epoch: Some(now) };
++    }
++}
++
++fn survey16(items: &[PendingMeshDraw]) {
++    use std::hash::{Hash, Hasher};
++    if !crate::benchmark::experiment("Test16") { return; }
++    let started = std::time::Instant::now();
++    let now = crate::benchmark::epoch15();
++    let mut t = [0u64;25];
++    SOURCE16.with_borrow_mut(|table| {
++        for d in items {
++            let a = d.cs_binding.source16;
++            let indirect = d.direct_groups == 0;
++            // Indirect caps are bounds. Never treat them as real byte counts.
++            let bytes = u64::from(d.group_bytes) * u64::from(d.direct_groups);
++            t[0] += u64::from(!indirect);
++            t[1] = t[1].saturating_add(bytes);
++            t[2] += u64::from(indirect);
++            t[3] += u64::from(a.views == 0);
++            t[4] += u64::from(a.table);
++            t[16] += 1; // No complete write generation for ANY input yet.
++            t[18] += u64::from(a.views);
++            t[19] = t[19].saturating_add(a.bytes);
++            t[20] += u64::from(a.unresolved || a.table || a.views == 0);
++            t[21] += u64::from(a.pending);
++            t[22] += u64::from(a.deferred);
++            t[23] += u64::from(a.in_flight);
++            t[24] += u64::from(a.sampled);
++            if a.views == 0 { continue; }
++            // Include partial sets only as location observations. Unknown
++            // dependencies are separately visible in the unresolved count.
++            t[if indirect { 6 } else { 5 }] += 1;
++            t[7] = t[7].saturating_add(bytes);
++            let mut h = std::collections::hash_map::DefaultHasher::new();
++            (a.key, windows::core::Interface::as_raw(&d.cs_pso) as usize,
++                d.direct_base,d.direct_groups,d.group_bytes,d.max_vertices,
++                d.max_primitives,d.pruned_outputs,a.table,a.unresolved).hash(&mut h);
++            let source = h.finish();
++            d.cs_binding.views.as_slice().hash(&mut h);
++            if let Some((param, vals)) = &d.cs_binding.user_data {
++                param.hash(&mut h);
++                vals.as_slice().hash(&mut h);
++            }
++            if indirect { (d.args_base,d.args_off,d.cap).hash(&mut h); }
++            if table.is_empty() { table.resize(8192, Visit16::default()); }
++            let bin = (source as usize & 4095) + if indirect { 4096 } else { 0 };
++            table[bin].observe(source,h.finish(),now,bytes,indirect,&mut t);
++        }
++    });
++    t[17] = started.elapsed().as_nanos() as u64;
++    for (i,value) in t.into_iter().enumerate() {
++        if value != 0 { crate::benchmark::probe(387 + i, value); }
++    }
++}
++
++#[test]
++fn geometry16_ranges_and_reuse_are_observations() {
++    let mut a = GeometrySource16::default();
++    a.bind(1, 42, 1024, 128, 2048);
++    for args in [(2,42,1024,128,2048), (1,43,1024,128,2048),
++                 (1,42,1025,128,2048), (1,42,1024,64,2048), (1,42,1024,128,2050)] {
++        let mut b = GeometrySource16::default();
++        b.bind(args.0,args.1,args.2,args.3,args.4);
++        assert_ne!(a.key,b.key);
++    }
++    let mut v = Visit16::default();
++    let mut t = [0;25];
++    for (now,key,full) in [(0,1,5), (0,1,6), (1,1,7), (9,1,7), (18,1,7), (19,2,7)] {
++        v.observe(key,full,now,1024,false,&mut t);
++    }
++    v.observe(2,8,20,4096,true,&mut t);
++    assert_eq!(&t[8..16], &[1,2,1,1,2,3072,1,1]);
++    let mut cursor = (0,0);
++    let mut count = 0;
++    for _ in 0..4096 {
++        let (next,yes) = next_check16(cursor,1);
++        cursor = next;
++        if yes { count += 1; }
++    }
++    assert_eq!(count,128);
++    assert!(next_check16(cursor,2).1);
++}
++
+ fn record_demand(items: &[PendingMeshDraw]) {
+     BATCH_SIZES[usize::from(items.len() > 8) + usize::from(items.len() > 12)].fetch_add(1, Ordering::Relaxed);
+     let mut totals = [0u64; 6];
+@@ -458,6 +626,7 @@ impl<T: Copy + Default, const N: usize> InlineList<T, N> {
+ /// draw-recording time so deferring GPU command emission is 100% exact.
+ #[derive(Clone)]
+ pub(crate) struct ResolvedStage {
++    pub(crate) source16: GeometrySource16,
+     pub(crate) user_data: Option<(u32, InlineList<u32, 16>)>,
+     /// `(root_param_index, kind: 0=CBV 1=SRV 2=Table, gpu_va_or_handle)`
+     pub(crate) views: InlineList<(u32, u8, u64), 8>,
+@@ -1069,7 +1238,10 @@ pub(crate) fn flush_batch(
+         apply_om(list, tail_om);
+         return;
+     }
+-    if crate::cardzones::times() && crate::benchmark::experiment("Test15") { survey15(items); }
++    if crate::cardzones::times() && crate::benchmark::experiment("Test15") {
++        survey15(items);
++        survey16(items);
++    }
+     if T12[0].fetch_add(1, Ordering::Relaxed) % 257 == 0 {
+         record_demand(items);
+     }
+@@ -3822,7 +3994,7 @@ mod tests {
+ 
+     #[test]
+     fn mesh_root_binding_comparison_requires_exact_match() {
+-        let mut a = ResolvedStage { user_data: Some((0, InlineList::with_zeros(2))), views: InlineList::new() };
++        let mut a = ResolvedStage { source16: GeometrySource16::default(), user_data: Some((0, InlineList::with_zeros(2))), views: InlineList::new() };
+         a.views.push((1, 0, 256));
+         let mut b = a.clone();
+         assert!(same_stage_bindings(&a, &b));
+diff --git a/crates/larp-gpu/src/pipeline/host.rs b/crates/larp-gpu/src/pipeline/host.rs
+index 247ee5d..4639f77 100644
+--- a/crates/larp-gpu/src/pipeline/host.rs
++++ b/crates/larp-gpu/src/pipeline/host.rs
+@@ -988,6 +988,8 @@ pub(crate) struct FusedMeshPipeline {
+ }
+ 
+ pub(crate) struct EmulatedMeshPipeline {
++    // Some only for a fully accepted locally generated color pipeline.
++    pub(crate) asset16_original: Option<u32>,
+     pub(crate) pruned_outputs: bool,
+     pub(crate) batch_safe: bool,
+     pub(crate) fast_indirect_safe: bool,
+@@ -2002,42 +2004,66 @@ impl HostPipeline {
+                     return None;
+                 }
+             };
++            let candidate16 = if ps_dxil.is_some() && stages.len() >= 2 && crate::benchmark::experiment("Test16") {
++                crate::benchmark::probe(421,1);
++                Some(stages[1].0.hash.as_str())
++            } else { None };
++            let reason16 = |code: &'static str| {
++                if let Some(pixel)=candidate16 { crate::shader_cache::pipeline16(&ms_shader.hash,pixel,code); }
++            };
++            let known16 = candidate16.is_some_and(|pixel| crate::shader_cache::paired16(&ms_shader.hash,pixel));
+             let packed = (|| {
+-                if !std::env::var_os("LARP_MESH_PRUNE_OUTPUTS").is_some_and(|v| v == "2")
+-                    || ms_translated.replaced || quad_stage.is_some() || crate::mesh_emu::fast_enabled()
+-                { return None; }
++                if candidate16.is_some() && !known16 {
++                    crate::benchmark::probe(422,1);
++                    return Err("unknown_pair");
++                }
++                if !std::env::var_os("LARP_MESH_PRUNE_OUTPUTS").is_some_and(|v| v == "2") ||
++                    ms_translated.replaced || quad_stage.is_some() || crate::mesh_emu::fast_enabled() {
++                    return Err("pipeline_mode");
++                }
+                 let color = ps_dxil.is_some();
+                 let mut cs = if let Some(ps) = ps_dxil {
+-                    if !crate::benchmark::experiment("Test16") || stages.len() != 2 || quad ||
+-                        !crate::shader_cache::paired16(&ms_shader.hash, &stages[1].0.hash) ||
+-                        ms_translated.stores || ms_translated.stores_by_address || ms_translated.stores_images ||
+-                        !ms_translated.host.root_uavs.is_empty() { return None; }
+-                    crate::shader_cache::color_asset16(&ms_shader.container, &emu_meta, ps)?
++                    if !known16 || stages.len() != 2 || quad { return Err("stage_mismatch"); }
++                    if ms_translated.stores || ms_translated.stores_by_address || ms_translated.stores_images ||
++                        !ms_translated.host.root_uavs.is_empty() { return Err("mesh_side_effects"); }
++                    crate::shader_cache::color_asset16(&ms_shader.container, &emu_meta, ps).ok_or("layout_unavailable")?
+                 } else {
+-                    if stages.len() != 1 || g.targets.NumRenderTargets != 0 { return None; }
+-                    crate::shader_cache::mesh_depth_packed_shader(&ms_shader.container, &emu_meta).ok()?
++                    if stages.len()!=1 || g.targets.NumRenderTargets!=0 { return Err("depth_mode"); }
++                    crate::shader_cache::mesh_depth_packed_shader(&ms_shader.container,&emu_meta).map_err(|_|"depth_unavailable")?
++                };
++                if !mesh_fast_interface_matches(&ms_translated.host, &cs) { return Err("root_interface"); }
++                let layout=cs.mesh_emu.take().ok_or("missing_layout")?;
++                let stores=color && layout == emu_meta;
++                if (!stores && layout.group_bytes() >= emu_meta.group_bytes()) ||
++                    layout.reads_group_id != emu_meta.reads_group_id { return Err("invalid_group"); }
++                let mut validator=larp_shader::emit::validator::Validator::load(
++                    larp_shader::emit::validator::Validator::default_path().as_deref()).map_err(|_|"validator_missing")?;
++                validator.validate(&mut cs.dxil).map_err(|_|"invalid_compute")?;
++                let packed_cs=create_cs(&cs.dxil).map_err(|_|"compute_pso_failed")?;
++                let (packed_gfx,vs)=if stores {
++                    // The same record offsets mean the existing raster interface is valid.
++                    (gfx_pso.clone(),unpack_vs.clone())
++                } else {
++                    let mut vs=larp_shader::emit::unpack_vertex_shader(&layout,ps_dxil).map_err(|_|"unpack_failed")?;
++                    validator.validate(&mut vs).map_err(|_|"invalid_unpack")?;
++                    gfx_desc.VS = D3D12_SHADER_BYTECODE { pShaderBytecode: vs.as_ptr().cast(), BytecodeLength: vs.len() };
++                    let name=super::blobs::name("mesh-emu-depth-packed-gfx", &gfx_root_blob,&[&vs,ps_dxil.unwrap_or(&[])],&blob_state);
++                    let result=make_emu_gfx(&gfx_root,&gfx_desc,"mesh-emu-depth-packed-gfx",&name);
++                    gfx_desc.VS=vs_code;
++                    (result.map_err(|_|"raster_pso_failed")?,vs)
+                 };
+-                if !mesh_fast_interface_matches(&ms_translated.host, &cs) { return None; }
+-                let layout = cs.mesh_emu.take()?;
+-                if layout.group_bytes() >= emu_meta.group_bytes() || layout.reads_group_id != emu_meta.reads_group_id { return None; }
+-                let mut vs = larp_shader::emit::unpack_vertex_shader(&layout, ps_dxil).ok()?;
+-                let mut validator = larp_shader::emit::validator::Validator::load(larp_shader::emit::validator::Validator::default_path().as_deref()).ok()?;
+-                validator.validate(&mut cs.dxil).ok()?;
+-                validator.validate(&mut vs).ok()?;
+-                let packed_cs = create_cs(&cs.dxil).ok()?;
+-                gfx_desc.VS = D3D12_SHADER_BYTECODE { pShaderBytecode: vs.as_ptr().cast(), BytecodeLength: vs.len() };
+-                let name = super::blobs::name("mesh-emu-depth-packed-gfx", &gfx_root_blob, &[&vs, ps_dxil.unwrap_or(&[])], &blob_state);
+-                let result = make_emu_gfx(&gfx_root, &gfx_desc, "mesh-emu-depth-packed-gfx", &name);
+-                gfx_desc.VS = vs_code;
+-                let packed_gfx = result.ok()?;
+                 if color {
+-                    crate::benchmark::probe(380, 1);
+-                    crate::benchmark::probe(381, u64::from(emu_meta.group_bytes()));
+-                    crate::benchmark::probe(382, u64::from(layout.group_bytes()));
++                    crate::benchmark::probe(380,1);
++                    crate::benchmark::probe(381,u64::from(emu_meta.group_bytes()));
++                    crate::benchmark::probe(382,u64::from(layout.group_bytes()));
++                    crate::benchmark::probe(if stores {414} else {423},1);
++                    reason16(if stores { "stores_accepted" } else { "compact_accepted" });
+                 }
+-                tracing::info!(?shaders, color, original_group_bytes = emu_meta.group_bytes(), packed_group_bytes = layout.group_bytes(), "mesh packing enabled for pipeline");
+-                Some((packed_cs, packed_gfx, layout, vs, true))
++                tracing::info!(?shaders, color, original_group_bytes=emu_meta.group_bytes(), packed_group_bytes=layout.group_bytes(), "mesh packing enabled for pipeline");
++                Ok((packed_cs, packed_gfx, layout, vs, true))
+             })();
++            if let Err(reason)=&packed { reason16(reason); }
++            let asset16_original=(packed.is_ok() && candidate16.is_some()).then(|| emu_meta.group_bytes());
+             let (cs_pso, gfx_pso, emu_meta, unpack_vs, pruned_outputs) =
+                 packed.unwrap_or((cs_pso, gfx_pso, emu_meta, unpack_vs, pruned_outputs));
+             let vs_code = D3D12_SHADER_BYTECODE { pShaderBytecode: unpack_vs.as_ptr().cast(), BytecodeLength: unpack_vs.len() };
+@@ -2050,10 +2076,20 @@ impl HostPipeline {
+                 if !crate::mesh_emu::indexed_unpack_enabled() || quad_stage.is_some() || (guard_positions && indexed_guard.is_none()) {
+                     return None;
+                 }
+-                let mut vs = larp_shader::emit::unpack_vertex_shader_indexed(&emu_meta, ps_dxil).ok()?;
+                 let mut validator = larp_shader::emit::validator::Validator::load(
+                     larp_shader::emit::validator::Validator::default_path().as_deref()).ok()?;
+-                validator.validate(&mut vs).ok()?;
++                let cached = ps_dxil.filter(|_| known16 && !quad && !ms_translated.replaced)
++                    .and_then(|ps| crate::shader_cache::indexed16(&ms_shader.container,&emu_meta,ps))
++                    .and_then(|mut code| validator.validate(&mut code).ok().map(|_|code));
++                let prebuilt = cached.is_some();
++                let vs = if let Some(code) = cached {
++                    crate::benchmark::probe(412,1);
++                    code
++                } else {
++                    let mut code = larp_shader::emit::unpack_vertex_shader_indexed(&emu_meta, ps_dxil).ok()?;
++                    validator.validate(&mut code).ok()?;
++                    code
++                };
+                 gfx_desc.VS = D3D12_SHADER_BYTECODE {
+                     pShaderBytecode: vs.as_ptr().cast(),
+                     BytecodeLength: vs.len(),
+@@ -2062,6 +2098,10 @@ impl HostPipeline {
+                 let pso = make_emu_gfx(&gfx_root, &gfx_desc, "mesh-emu-indexed-gfx", &name);
+                 gfx_desc.VS = vs_code;
+                 let pso = pso.ok()?;
++                if prebuilt {
++                    crate::benchmark::probe(413,1);
++                    reason16("indexed_accepted");
++                }
+                 tracing::info!(shader = %ms_shader.hash, "mesh indexed unpack accepted");
+                 Some(pso)
+             })();
+@@ -2264,6 +2304,7 @@ impl HostPipeline {
+                 card_name: std::sync::OnceLock::new(),
+                 group_base: None,
+                 mesh_emu: Some(EmulatedMeshPipeline {
++                    asset16_original,
+                     pruned_outputs,
+                     batch_safe,
+                     fast_indirect_safe,
+diff --git a/crates/larp-gpu/src/shader_cache.rs b/crates/larp-gpu/src/shader_cache.rs
+index fe670e9..ec42388 100644
+--- a/crates/larp-gpu/src/shader_cache.rs
++++ b/crates/larp-gpu/src/shader_cache.rs
+@@ -228,6 +228,7 @@ pub fn patrick_warm_counts() -> (u64,u64) {
+             SCANNED.load(Ordering::Relaxed), LOCAL_READY.load(Ordering::Relaxed), LOCAL_SKIP.load(Ordering::Relaxed));
+     }
+     if crate::benchmark::experiment("Test16") {
++        summary16();
+         println!("Patrick assets16 candidates={} created={} reused={}",
+             SEEN16.load(Ordering::Relaxed), MADE16.load(Ordering::Relaxed), REUSED16.load(Ordering::Relaxed));
+     }
+@@ -828,8 +829,8 @@ pub(crate) fn cached_dxil_variant(container: &[u8], quad: bool, unpromoted: bool
+     CACHE.cached_dxil(|| translation_key(&state, container, variant, postfx_strips(container)))
+ }
+ 
+-// Worklist from Test 15, including the opening and both instrumented drives.
+-// Prefixes only select work. They are never used to identify a cached binary.
++// Observed mesh and pixel program pairs from Tests 4 through 15.
++// Prefixes select work only. They never identify cached output.
+ const PAIRS16: &[(&str, &str)] = &[
+     ("45f081396c2c59ba", "59b1ba494f18c894"),
+     ("0a2ea81ca59d6510", "19acd330dacc8f32"),
+@@ -860,14 +861,937 @@ const PAIRS16: &[(&str, &str)] = &[
+     ("29f7805ffefc2e63", "19acd330dacc8f32"),
+     ("903776ba469c8bac", "47ec43235084505f"),
+     ("ea2eadde55090b27", "3711fdad456538a1"),
++    ("9bfc2a16c35cb95b", "6590393ed93ff071"),
++    ("84f26a52a0d16172", "d2e683031b764939"),
++    ("9bfc2a16c35cb95b", "8a5351822b1a4929"),
++    ("fe660f2d6d57de76", "b0e293b1b8fa5a77"),
++    ("bad29c92addfa881", "26319e68357cef57"),
++    ("792314eae4f7da77", "7bdefdfde461f6e3"),
++    ("adc5c689b0552cc2", "d3bf7d8dc468a3d7"),
++    ("82585ef9bcdc4f9f", "794198ca2f7c9b67"),
++    ("fd08d25a8c755b78", "2af15279e972b948"),
++    ("0f50af1be3633c5d", "c0167939dc389778"),
++    ("5bd95fdec765c0d6", "398971d1222d8f95"),
++    ("867e520305f703b2", "8866d7d19733564c"),
++    ("ef5409053e14aa82", "94d281151ca58b4f"),
++    ("94172d16747ed84e", "6227ed697ccd4b95"),
++    ("910b4be059bfb28f", "bff8660bf8e29c26"),
++    ("c9dee8dc4ad07dd4", "a2a7199b20d1ae04"),
++    ("7eefb872d56bb1d8", "8c5512c9589ff899"),
++    ("db4835a364449a45", "09eb0a73df63b87d"),
++    ("59874b28fd64363d", "43e24028d4a1faef"),
++    ("9e3584abcc819e6c", "b8df138593588098"),
++    ("f9fd1dbc92f328cf", "04c03f1fbca6e95a"),
++    ("89036e16fa081505", "f95c2dcd205a0f5f"),
++    ("6b57e37fe499c6e7", "573d1857e903fab5"),
++    ("480d53fc48107a50", "f41ec9d9437c021c"),
++    ("c5ffa556ab926155", "c4a269f4eeba3cac"),
++    ("7f7b42a21c8e68e3", "b5640b1075483a54"),
++    ("8b6e01dc55f41a1e", "899ef7a2932ae6c1"),
++    ("b7a81f5b96f4ca93", "ee78da6862364ddd"),
++    ("37f363f0a5dcd806", "4a45195a99ac14f7"),
++    ("674e860f9713b8ce", "74d016634e50b80e"),
++    ("3595cb5d04957f19", "ee8a444586dfe30d"),
++    ("18bbb989c875c8fb", "2af15279e972b948"),
++    ("8a1dba33b00fc298", "428832e0a62f137f"),
++    ("89036e16fa081505", "508693cae88bae04"),
++    ("9214ed391b7f8483", "b8e4a3f98d0d271e"),
++    ("38399c460697b9ae", "68cf7088c42fc83f"),
++    ("f841ad74ec6e7367", "6695d7f5e3f6d351"),
++    ("8883852463c3c70d", "9ff3db5ab8609686"),
++    ("db4835a364449a45", "c10e7d95d8266d2a"),
++    ("321d411b20a35ef9", "4e1ca5001eccbd27"),
++    ("c3ba22ec6fc5dd4a", "f23ac5187c49056a"),
++    ("0d9d1c59733d6340", "c9443dc523f51e29"),
++    ("674e860f9713b8ce", "fb93cb23cbe58dc0"),
++    ("3e6992c064c72c10", "ee41ebc3eb3fbbdc"),
++    ("93b71ecaee341239", "41a3abc010f0e04d"),
++    ("093c64546c55554e", "818a9a0ec6a53abb"),
++    ("5cbcffe7dfa18da4", "909d7b7af414d9e0"),
++    ("51143b3b48a006c2", "5a85914b4dbf77fa"),
++    ("3fd417e7d6f55114", "f0aebcdb9d8ceaee"),
++    ("95a280f62e6feedf", "3225bca27ebe64b1"),
++    ("99daf52a34e3b6a4", "345dcf8882797846"),
++    ("89a622617919c92a", "488b335d556ef168"),
++    ("857b2e13c9cc107f", "63051e97862e7dad"),
++    ("f607be37ee4fba77", "8b24403f37708a44"),
++    ("87836f07b3b98e3d", "cc6def9058a4bc0a"),
++    ("ba9865c71b8d1947", "a6e15c9b7799fbf5"),
++    ("e2bfb4680f41ceec", "3c62430c3db42328"),
++    ("def5ac33afbb2d73", "0ae23eda8ad27070"),
++    ("53a2a19cf91c6088", "8b901a7fb38c169b"),
++    ("f5267481806849cf", "61d47169dce53a3b"),
++    ("e59d263ea2af2987", "c100f3c699648196"),
++    ("c962201cddbdd7dd", "57a27c5e2e1d62a9"),
++    ("f0c7efd2aceb2aaa", "7d85c9cab3c80721"),
++    ("9dba67126e051d99", "35625827a266650a"),
++    ("f70804d01fad61ad", "44aeccea80e1b363"),
++    ("29f7805ffefc2e63", "4b3d2c8f7a15e7a1"),
++    ("04b9be3756e8f41c", "1af4a50c7fb40c97"),
++    ("3ce15f2bd17b699c", "ef111e39488b7561"),
++    ("0750cb2d975c7563", "085d374c5a795549"),
++    ("97356b4fcf9fbb3f", "139ebdf08050bc7c"),
++    ("7972997d15fd9e69", "9f14b72117e2abec"),
++    ("26d1667415d4754b", "8e9b3db8a3eeba51"),
++    ("74a70fe506cab1ae", "899ef7a2932ae6c1"),
++    ("8321022826281144", "659fd97066bea4fc"),
++    ("e4f180d70ad84a74", "a686a374bbf863c1"),
++    ("9d63a41375b82d3e", "63051e97862e7dad"),
++    ("dbbc6ccc56963935", "74d016634e50b80e"),
++    ("66d4de52d86d04a4", "c18b4e613a1abec3"),
++    ("b68376181e9c8b2f", "b3d05023ed08e15e"),
++    ("1e0f5b008739cedd", "94fc5efbc222247f"),
++    ("d9b6b0349db3f236", "19e772d858b4a688"),
++    ("fd08d25a8c755b78", "11f05e25425baf60"),
++    ("4ee6e34d8e008c63", "a0f0a3c97bd2074d"),
++    ("af6d42b80481c3a5", "2567ef6bc3625832"),
++    ("755e7d4e4c137918", "7f44975302e32c80"),
++    ("2b9909d17b2f919a", "2fdaf6ae28f14b0a"),
++    ("9b89a04aa5437ac8", "7778fb128a65511e"),
++    ("81ded3fe93233db5", "c30831f17a5e4f49"),
++    ("5cbcffe7dfa18da4", "6aeaab055afc4bff"),
++    ("ef5409053e14aa82", "06d8cea6aafd5613"),
++    ("c0f0db84d228f441", "78024f1b6bbce527"),
++    ("39833fb27f99ac9e", "19ef37d28ab98445"),
++    ("cf43bdbfc75c9296", "89afedb5b7720e76"),
++    ("c881e543ae1cb529", "e68b2e2f2fdebf24"),
++    ("8973627490ffe1a2", "4f98bfae2e053df9"),
++    ("374cff5e94fee812", "81f23cdc52f59a69"),
++    ("16451b587a429a6b", "bb26fb1f5e4f2b64"),
++    ("956f3d6b24194d9a", "10fbce8b21e7a83b"),
++    ("ecfe2f8317bda619", "eb073fabcb49e7b3"),
++    ("8678d3f43fd2b498", "b37565055f2f7d3b"),
++    ("bb25605bfaf62070", "8429a5ab281af82a"),
++    ("91976f0707015815", "06299eb2cb91ad6f"),
++    ("6937838f6f0a9992", "2deec721a63fe8a5"),
++    ("babdb53af70114fe", "0c5d534f839c43c2"),
++    ("d6c491e1d17d60cb", "a825f7c6be0de95c"),
++    ("1205b8f2c7f6b1ad", "7333603e0e1b4e90"),
++    ("635dfc09d27ac433", "24eaf5864a91d35c"),
++    ("3c58e9393d9e4736", "35099bfba71e7c3b"),
++    ("65f77591e75b781c", "32ecd968076143af"),
++    ("882797cbb4999358", "9106dcae9c22bb51"),
++    ("38399c460697b9ae", "9485e1e1c66a3180"),
++    ("867e520305f703b2", "166fb96b4a4584e0"),
++    ("090efc0cef5eb988", "823fea5847ec6d4d"),
++    ("ceac53a17bd33fec", "901ba025a891a67a"),
++    ("43c92378a1d4222d", "c720c39d47924869"),
++    ("016f74d66ac8fed1", "f6e0e56b68d8677b"),
++    ("b864f6951c786447", "e6194b7e8d9c145c"),
++    ("319ea2cfd3d294a6", "05dffa358c51a83e"),
++    ("f4fa58d124fdc362", "01444918b01f75f2"),
++    ("f5804c93b00ea73e", "05d9b48068ff972a"),
++    ("fee790e86903ba4b", "35b805a042cf5b81"),
++    ("53a2a19cf91c6088", "2fd87e3bf6ca992f"),
++    ("56651bed4bb4bc8a", "8b796bb872f4252a"),
++    ("38d7a05a71b688dd", "5277115a95efdb8d"),
++    ("d9c3bcbfdef8f23d", "d20f3c14f16535e0"),
++    ("945ebe8ac96f3b06", "18667fd598832386"),
++    ("86b7d1912899c047", "076da542c20f01b2"),
++    ("ecfe2f8317bda619", "16053957ff2dff5c"),
++    ("f2b41c6914a39f9f", "e6bc7adbe2d3542b"),
++    ("0979c5189155cf3f", "9716fb5c196992bd"),
++    ("0b15057954f1321e", "055dd1a8f7b02013"),
++    ("41b1fbed3ee9b8ff", "b36c288fccc767b0"),
++    ("afa8b72f7a6e0236", "5a85914b4dbf77fa"),
++    ("6220f70425688326", "d9df25d9d5b04921"),
++    ("89771a8c9b01b095", "0fbc5c91bdab02d2"),
++    ("043dbac88f8ab0a8", "c1e898e2ca39af60"),
++    ("956f3d6b24194d9a", "2962af5ce83acfa5"),
++    ("e831c973bd335f0d", "5862598309ecead4"),
++    ("9aff566ca0fa7c98", "ade80bd3184e52df"),
++    ("66701e220d8b3132", "94542f36dc21e7db"),
++    ("80e6426bcce9ceb7", "6d609ecfb830511f"),
++    ("21bd00836e1dfae5", "a88fe11942146689"),
++    ("a62abba7a1c35478", "99bdcd7c5640452d"),
++    ("f5e47a113186781b", "65ff39a8ba3644f8"),
++    ("f0aee31b12ffcb28", "5dff3af2d8f8a06e"),
++    ("5cde73a584c9955a", "3711fdad456538a1"),
++    ("dbbc6ccc56963935", "fb93cb23cbe58dc0"),
++    ("7d077fd8137c7db1", "e46a44b0855d7f74"),
++    ("ab56a3caa428829c", "edd1598d58e33e4f"),
++    ("093c64546c55554e", "1b76b94a7050f184"),
++    ("adad836e0cab90b1", "b3c8d5bdb2d6f4cd"),
++    ("857b2e13c9cc107f", "7eddef6876e35361"),
++    ("fb4ece576123f573", "34f783abb39d3bea"),
++    ("f186652ca89d233f", "73644c6a0b7b5b35"),
++    ("4cc64e0e379e2541", "35dff73759428365"),
++    ("a4fcba2259cdaae0", "a223e485dd8247a3"),
++    ("f5257487f2945fdb", "2edbd011d7110758"),
++    ("7a6e8665126fdd15", "bd79b6a06e2189ac"),
++    ("632920c79f26d5cc", "34e0f5531559039d"),
++    ("3bfa899f0df44ad7", "5ed4ea7c618f8e82"),
++    ("41f04527507d7f25", "b743ab655d3378be"),
++    ("6baf9e1f9b168934", "2567ef6bc3625832"),
++    ("14c00e888b4df658", "53b1f64ee07ecce4"),
++    ("684173d6c107fe4f", "cde518b3467d89f9"),
++    ("413144fb9d62e37e", "633c1f8872ed8c6d"),
++    ("1a01749bed2fad4c", "3bdb791705ef14e0"),
++    ("99c292b3de384d5e", "d5bd4e47430e3b15"),
++    ("0f73a9ae763e96e2", "ce1481325c93bb70"),
++    ("91976f0707015815", "bf50707c694a526d"),
++    ("59874b28fd64363d", "ee78da6862364ddd"),
++    ("1911a12654d5fc2a", "f91ee51aedf0b7ba"),
++    ("18bbb989c875c8fb", "11f05e25425baf60"),
++    ("2ee026ab4e20bbd5", "8b07450f04377f14"),
++    ("f5e47a113186781b", "26f6e6d86788f3f1"),
++    ("5611868d96681884", "fa296f2a382a55e2"),
++    ("37f363f0a5dcd806", "fac9df8d21a00b68"),
++    ("1382c87722df533b", "4ad6ea7a75ec2098"),
++    ("2eae3bf926b79044", "32ecd968076143af"),
++    ("4c87fec7604fee5c", "a268574d5bed72bc"),
++    ("3002311af9826339", "6e1ff01fcdcc14f5"),
++    ("351e6df72de6b425", "f75dc79c7d524cf6"),
++    ("0d9099a35c000feb", "818a9a0ec6a53abb"),
++    ("ea3c4866d511f59b", "9dcda1bc6480b5bc"),
++    ("9e7c5b4368f6aabb", "ce6c326aa0ed4e08"),
++    ("02a1fac69125ab5e", "e81f634f4832432c"),
++    ("005fe88ec1bdc0c7", "93667197d3d05e1c"),
++    ("0750cb2d975c7563", "092d24a69e739fd8"),
++    ("1da5c48360826443", "a0715f5563c5a8ee"),
++    ("1daf012c65746860", "b4abcb52d0cf84af"),
++    ("3eae57108a7d5624", "2e33fbed3c0c433a"),
++    ("1921f28ef78e3a4b", "80b3065a4477c8c4"),
++    ("7596a4007e372293", "0cd6a505c8415dd0"),
++    ("674baed2c9ef9873", "86077023d6c1ec62"),
++    ("b73c618fee20f93c", "1c7faa3b936a6513"),
++    ("1dbe6c8a13d4f8fb", "d70abcabd018addd"),
++    ("8c0c0024c3c557dc", "cb4f0bf6d720abbc"),
++    ("c9dee8dc4ad07dd4", "01da3d1dcb5410af"),
++    ("6c3abd41ec69a7e2", "77b790d5188d7a80"),
++    ("953bedd8dae98a6a", "5ab945f3f50d27a8"),
++    ("3ad10972c3fb398e", "311d36f1c9e4eaa9"),
++    ("235e56869c1ea883", "62f761fb777fc811"),
++    ("9face3284b0813a6", "169b403865ade7bc"),
++    ("3fd417e7d6f55114", "713a8abbfa3441e2"),
++    ("994f3767080d25e7", "b15ba4896d650511"),
++    ("53a2a19cf91c6088", "072f26dae8824688"),
++    ("70c4f59493d78540", "3212e1d185104746"),
++    ("c2b6094a1b335d3f", "b32288829bb03114"),
++    ("7311c8b6e8b6acba", "4c291aafaf37e2b0"),
++    ("c2b963cd8c154f0a", "2edbd011d7110758"),
++    ("f379083773592727", "1f11ab4047287fcf"),
++    ("52db39703ea0fef6", "7c18c77e40e164e4"),
++    ("093c64546c55554e", "55cf1a9737f7672f"),
++    ("94e556bd891ddd88", "61221a3ae1846396"),
++    ("2a3ee88be3ae34a4", "212379c7f4ae453f"),
++    ("9d81dbdaa685de5f", "d48516f283cc78d9"),
++    ("eeb97066e5b76ccd", "5392b01466c6d1cf"),
++    ("fd3e058909945af2", "efc089fe381c43bf"),
++    ("a5a65da1ad3cd81a", "e819d0b31c213166"),
++    ("69d2649001d02e9f", "99d8de14bdb12a3a"),
++    ("69d2649001d02e9f", "c26d76ef429eca2c"),
++    ("844f22cb8257a385", "0eb0579a045e2602"),
++    ("03634c6b85bbc5a0", "c6cfc9aca1e35cb5"),
++    ("ffd3c0e6c26aff82", "35b805a042cf5b81"),
++    ("a657e35ddede6595", "d1991e2e80101115"),
++    ("649aa1b64998a5f2", "5630e9f88a7bf24d"),
++    ("377b1b521f53dee9", "aa0f728a4bcb972e"),
++    ("413144fb9d62e37e", "f65aa94817852635"),
++    ("244ca58c13650317", "73644c6a0b7b5b35"),
++    ("d1514c88b0afc854", "cedd7b38d3be97a1"),
++    ("b292e58919dac60a", "0b126926eb19f19f"),
++    ("ecfe2f8317bda619", "dcd6d91d30ab8d13"),
++    ("89036e16fa081505", "8b96c511f839323e"),
++    ("e831c973bd335f0d", "c421da89dcdc9cf2"),
++    ("2745491a48f2c531", "af0cbb33fc5c402f"),
++    ("06a8af4c912176a2", "d36148c34da53e8c"),
++    ("db4cf147fd6b486f", "4f5efb081ced314a"),
++    ("ab86c58dfc0172fa", "eca43156b8340a7e"),
++    ("53a2a19cf91c6088", "b96c5e91293dae68"),
++    ("958c32b0c087f618", "df3b213194206d75"),
++    ("d84e50dad3dc0a3e", "a402e650d0acbc92"),
++    ("32c5e0e62380b489", "4c7bfa5c7bc65187"),
++    ("1e0f5b008739cedd", "a136a90e864b7ddb"),
++    ("f2f6c9ab8aea0f06", "a5d8f39892a63276"),
++    ("a26422c01dcf5612", "6a3a8d3fe52b4eab"),
++    ("7298df24c5c0dbf2", "afa866970eed9147"),
++    ("d4111a6e6ea49d91", "c0a7fe77b1862e10"),
++    ("a6f71be5fde79621", "fd0cdb8263eecb8e"),
++    ("6cc4dd2e026e8f28", "278a8c5756ac89b2"),
++    ("e7f6ba5d1754ea8c", "866be63c0ef8c81b"),
++    ("41f04527507d7f25", "8d6ba6a41f97cf0e"),
++    ("fbe31916e0abe6e7", "51fa66fa22dee666"),
++    ("5a801f1f568c7abd", "4fb658bc796985d3"),
++    ("66701e220d8b3132", "83b691d7866ae75e"),
++    ("a56a584996afb040", "5630e9f88a7bf24d"),
++    ("2cc3f1626ef3682f", "e12296813da21b07"),
++    ("fc2e14d6971785dd", "9452ffb5434e4e15"),
++    ("5f25faf66b641443", "0f90bfe4212ff2db"),
++    ("09c742c58e9acb62", "9ee9a1b0ecdf7b74"),
++    ("ae9ee9074f2e971f", "54e55d28e6ee4f5c"),
++    ("e4f180d70ad84a74", "b3e18290c534283d"),
++    ("0da3e39c2e8d3810", "ce1481325c93bb70"),
++    ("49c2ee5f1a758bf0", "726bf0324e615ffd"),
++    ("8a621a22094767f3", "db07933e964ee6d6"),
++    ("c7d6de70cb73254d", "eb5ae4214480a236"),
++    ("1205b8f2c7f6b1ad", "0d28ae160c9e5a6b"),
++    ("c3c6fdcc1060bfd7", "384cd54cf3318684"),
++    ("c4643041646f95d8", "9c09f73eb0e9d75a"),
++    ("f1c62d49965f1c8b", "3a04b4c364e17249"),
++    ("1fc487e9f57bd180", "a9c69eaf3ce30956"),
++    ("fb5e4cf7091f9525", "2acfe7729b8916c1"),
++    ("a108118d1cfe4b92", "f23ac5187c49056a"),
++    ("b68376181e9c8b2f", "d20282109da0cc14"),
++    ("79b84d520ac86c55", "b4f899363a543ccb"),
++    ("9f1f95875944d82a", "f710ed8f1038035e"),
++    ("6bc6ac57543977f9", "5fb876ab5bfcc6ee"),
++    ("6a6f6949b128cb48", "bb301df6f7de2e00"),
++    ("80e6426bcce9ceb7", "9d790882d65f0ae3"),
++    ("3eb90cfaefac7bf0", "3dc92688d60c8ebd"),
++    ("d9abe24ad7bfe920", "264ae8d58e78b62d"),
++    ("bce120604787ec20", "9f1d91b858afb572"),
++    ("ea2eadde55090b27", "86a98443a0ccf6cc"),
++    ("1c0f661c9c0eea75", "cc01756d33798cae"),
++    ("bd8e842330d28b30", "3d7f1d2f27f9eb1f"),
++    ("b72318ff95f361f0", "cb14f065db6079f4"),
++    ("9aec25a956e30f90", "dc57b2492c5e5bd7"),
++    ("1023bb370c767302", "89fa78b031cc0326"),
++    ("60a50defd311ed8d", "769ba9fabad0ed7a"),
++    ("0384efa1b7bcd540", "1d96551fdd673db7"),
++    ("963e89070f3cfff7", "9d33c85e9bea59ff"),
++    ("72da0ba1efaec1e0", "52f3df4aa5649b6a"),
++    ("0cd8b4394d3ad945", "8baebaefc8615d59"),
++    ("77492131325fd00e", "d8cc43a2f177cddc"),
++    ("a6cb10f617c72574", "68d8bf9a72cd1b5a"),
++    ("2261729d62078bd2", "299e6a816971632e"),
++    ("c908001e7117c686", "139ebdf08050bc7c"),
++    ("2b6c00383564a6e5", "1b338d68503d71f4"),
++    ("e3911167ad895c03", "5292368d33865183"),
++    ("d04087a4bd8de86b", "31d101adb46262b6"),
++    ("9c21ed0b8e1a3435", "1c3ed4599d089240"),
++    ("75dd8eca48991f6f", "66a58953109df25c"),
++    ("7406a2160e21b422", "bf4061097e77171e"),
++    ("b960b305bfb04b24", "a4e4e6d5ea2d7b82"),
++    ("1da1eb9822214321", "44367a1e10f73bdf"),
++    ("e70dcdec3cdcb398", "894d832d4a9911d7"),
++    ("69b5e0963916727e", "3c62430c3db42328"),
++    ("e4cb62d96e50bf06", "addd640519009bb3"),
++    ("8fc72d8fa74c12f0", "3488a0567a9d10df"),
++    ("51143b3b48a006c2", "5929399907657ce3"),
++    ("7523e84989803fc7", "855f2ebd23bbfbbc"),
++    ("7ef27e8985006f0a", "6971608c3ade6281"),
++    ("437f1c94d0cac7d3", "fc1cab9b70dd327a"),
++    ("878552b7951bf6b7", "4af21bc462f71594"),
++    ("7596a4007e372293", "04c0b3793d255541"),
++    ("7786799c89f03f1d", "f7173dbeefc03829"),
++    ("4e63f564bc73325f", "4f961b1f5069b810"),
++    ("9c7a8b08e9fa748a", "5aadb2879a838045"),
++    ("771028e121d8a760", "57a27c5e2e1d62a9"),
++    ("ea3c4866d511f59b", "d70b55fe187ad6c1"),
++    ("c97fca70d9ead316", "8b96c511f839323e"),
++    ("97280daf29849c04", "d03bbdeaca24e270"),
++    ("a4e01ec2edc1766b", "102b874824f918eb"),
++    ("a62abba7a1c35478", "012a82c089afd62f"),
++    ("14e17c42f9638565", "fe846ef9bfadeb16"),
++    ("f25c5ab5336df711", "00fb1540639cba81"),
++    ("1e4d3db9636a3a58", "0b70c7cbcbb9d26a"),
++    ("c3ba22ec6fc5dd4a", "ac0d65016e7d9341"),
++    ("85eaffa59a3a6ecf", "b352dd911b665364"),
++    ("374cff5e94fee812", "a4a7ac3eaddd1db2"),
++    ("99daf52a34e3b6a4", "4479187af47f2660"),
++    ("98f80c44e029ee25", "916adf6c9ee1bd5f"),
++    ("ffe3c80334de0d3f", "e78420aa96677632"),
++    ("016f74d66ac8fed1", "f360a7269852333d"),
++    ("ae9ee9074f2e971f", "1cb9d385ac8987c4"),
++    ("a50ebb76790cecc5", "38418d68f1df6b8a"),
++    ("74a70fe506cab1ae", "247a288b2ba23986"),
++    ("632920c79f26d5cc", "c762a22dcea57436"),
++    ("8c0c0024c3c557dc", "c7f8235118617c43"),
++    ("23589fa1d2ca4a3a", "d97d45448a4261f5"),
++    ("c3ba22ec6fc5dd4a", "2ceba7104a4e9416"),
++    ("f95d09bca55ba69f", "61047f69eac04fa4"),
++    ("9b89a04aa5437ac8", "ec1d5acb36d37899"),
++    ("690b1a0a50bfcbe1", "3ca1cad7fced9c24"),
++    ("7d35a98079696eee", "fd0cdb8263eecb8e"),
++    ("41b1fbed3ee9b8ff", "c51614f3ef3daea4"),
++    ("c0b56ee903fc6dfb", "87649fe3f22a8ade"),
++    ("a83dc955b7fba106", "094de5eb1c3e43d7"),
++    ("f5257487f2945fdb", "4300279b53f6c70b"),
++    ("1e0f5b008739cedd", "e9a5de89d65dbeee"),
++    ("4f1f30b048242939", "e1bccd62af945062"),
++    ("824dc1956e7e38b6", "0b079b0d230eecef"),
++    ("60f9746372f4ad2d", "db07933e964ee6d6"),
++    ("411454b37e58d4ed", "0dd773b4aec5f1db"),
++    ("00fbb3129528954a", "d6283d4ead06a3ef"),
++    ("5acf65394841a0fa", "6929f1147254b6e7"),
++    ("2005608c4d894b16", "4292436819571190"),
++    ("0689ff63c4110813", "3084ebdc38f9b9ec"),
++    ("965bad7164375eb4", "3ec62ecabb36f1d2"),
++    ("9cb794b69f002891", "7cc1c53573a9019e"),
++    ("1be81c739a224ed1", "3b2402d81b1a5d29"),
++    ("42b6510162772158", "2932083e85355dab"),
++    ("b19fac626d64f18d", "0e8f3839a9661e39"),
++    ("a91e3fe6f391a0ce", "00d00b004a894cbc"),
++    ("ff953f5f3781ceda", "561053deb93d79bb"),
++    ("82016fee2f83e844", "0b9b3a109e214aa7"),
++    ("d2bbe106855bffb0", "5588031a7d0dce3d"),
++    ("1da1eb9822214321", "ef9b757c9c1e4b26"),
++    ("e448056c76f7cba9", "d7d7eef864e668b2"),
++    ("6a84008fd80c7e59", "64e3fe8556c88111"),
++    ("9d4f77606181a46d", "ea0f729747a28d27"),
++    ("45775836ae4623a8", "269984ac64c980a5"),
++    ("74a70fe506cab1ae", "074ae71988a3e096"),
++    ("c2b963cd8c154f0a", "4300279b53f6c70b"),
++    ("5408a8dd45df9e6f", "46395a33fdf2a3fa"),
++    ("9c6c7fb345f39611", "68cf7088c42fc83f"),
++    ("2c3833733876c72c", "c0c1193022c1634f"),
++    ("0d1c025b120f0769", "eb073fabcb49e7b3"),
++    ("f9bfd1f9b9040289", "bb3574172185706a"),
++    ("734a975814cb5e78", "48e1424d47797b18"),
++    ("28416f24b28f7fd7", "9bbec8ce692d7468"),
++    ("b72347041b006e92", "f6fb5d0c99ca49c2"),
++    ("b72318ff95f361f0", "77dcd54f0a46e795"),
++    ("5f768f033823d36b", "06e5cf7877e5792a"),
++    ("2486510c8afeef34", "f3deeac0a56aa26d"),
++    ("68a1a9e21540f109", "561053deb93d79bb"),
++    ("b5c15e48df879c61", "8fb9fd320fe205bc"),
++    ("9573449d8eca34c4", "d00cd47baf7f4392"),
++    ("a23acd1b8bc18558", "c7f333cc10f0910a"),
++    ("f111d9ab38060a37", "584268a0df0d3aa2"),
++    ("581b4c40cb0ca108", "e819d0b31c213166"),
++    ("9d589557b6377dc3", "269902fbf875d9f9"),
++    ("857b2e13c9cc107f", "9bbc2bcb973ed4a0"),
++    ("58682083db0ac139", "b294f47ed90509d4"),
++    ("024bb426570bd221", "cd66706d0cf6725e"),
++    ("94d3b7adff156e18", "9adf19eb2bcb238a"),
++    ("55eae1d7aadf5e8d", "dcd05f8eed112e8f"),
++    ("fac83bab0f42512e", "e9c4ba004e7e0780"),
++    ("9831b29ddf1fc71f", "cae1e499842aaa73"),
++    ("f8d2d6aff0909e7e", "38bf0814e721a1b3"),
++    ("ce8400955101d3bd", "e9a5de89d65dbeee"),
++    ("4332a100adad3d40", "a781046295be83b0"),
++    ("45c922763602b723", "a5d8f39892a63276"),
++    ("8b6e01dc55f41a1e", "247a288b2ba23986"),
++    ("1c5f75905d97a614", "00d4f202d66cb20d"),
++    ("538b82d4b81212e9", "5b010680a129266d"),
++    ("43ba840d68b054b8", "94d7a40a9fc31a11"),
++    ("21b02b5ec4d1996d", "00d2bf895b978cc9"),
++    ("aed17f1ca552f862", "769ba9fabad0ed7a"),
++    ("95a280f62e6feedf", "7c2d9eb8721c4c92"),
++    ("4ee6f065af29dd41", "b8b978cc56469d6d"),
++    ("b471c603c04c8ed9", "d1cb6b708fcf895f"),
++    ("0d437e1790b1959e", "6ff901576d8267b4"),
++    ("bce34bf711aec1bc", "1a2d33fcacdd8389"),
++    ("41adad2e2f9b03e3", "81fcbc40de89555f"),
++    ("1455128c18e83c3c", "4cde906781d9b043"),
++    ("939f6b37ad8a0d24", "e5617562cd4ac921"),
++    ("3c067b199b10fea2", "0beff688f04f34d2"),
++    ("fa1991ba1e6993c1", "a0c48a01e37cb795"),
++    ("7395d878fd0f7d58", "3dff1346ea5be398"),
++    ("542b5c5a2c3ad82c", "5c7bed5e3aa247ac"),
++    ("c82b7a0b51f8f8a9", "e4d3d1ea315a7036"),
++    ("7395d878fd0f7d58", "dd50e32c8f8401b0"),
++    ("685b26d3f28ba636", "0612ced735800ea2"),
++    ("ca2eb17ebc82d5bf", "bd9e39afbd1b3d07"),
++    ("f25f1e5099ff7f17", "03b4f51ab9f73ff5"),
++    ("f8d2d6aff0909e7e", "e13c46695a4a95e2"),
++    ("bb25605bfaf62070", "fe1697e601ad80eb"),
++    ("f967ec7ce0b9a469", "7e32d16aaae63999"),
++    ("7036663534e997a7", "e0a6962789823b4c"),
++    ("09a88636ff0d843c", "6ef29f46456adf74"),
++    ("39cbbe2ae2e2b099", "1293089317f0b03e"),
++    ("d9dde9ae8a195679", "584268a0df0d3aa2"),
++    ("b340a286490165b3", "633c1f8872ed8c6d"),
++    ("44df35b932f594c4", "79428c4e9fb3bb01"),
++    ("217b4ec9a2844a6f", "ca01b95f23104c3c"),
++    ("afa8b72f7a6e0236", "5929399907657ce3"),
++    ("c0e057918b4cb893", "6202be20fbbbb1db"),
++    ("9630030a53ecd8ce", "59650a8ea86dcd52"),
++    ("5cde73a584c9955a", "86a98443a0ccf6cc"),
++    ("8cb86661966fb6a5", "6aa382e4a82e4542"),
++    ("53eef49f07c5ad50", "1e2adee812e8f66c"),
++    ("78ee31af6dbb2154", "5dfa2bdfdd21cbe0"),
++    ("92ce4a775f0cd0d9", "0a887fbbd6f2e2d6"),
++    ("d0d814e4e0b8dd1d", "0ed7b475e8decbd4"),
++    ("6d2d631aab539ebc", "6b316eb71d44571d"),
++    ("b188c5975f64f080", "49191d94c4269c01"),
++    ("856f685d7c6e8221", "d6c4a7e8da68e17b"),
++    ("a23acd1b8bc18558", "0c05bf3eff97d130"),
++    ("2a3ee88be3ae34a4", "3806161a83c0091a"),
++    ("21430568a7c26300", "601dc96d597cec90"),
++    ("33298f350b29352f", "aca064965cbaebb7"),
++    ("2d43946e19104a2e", "7fb1c042526c9386"),
++    ("d0f02b478ff356e8", "8429a5ab281af82a"),
++    ("852818c44e20dc70", "f6e7139e15a906d8"),
++    ("9630030a53ecd8ce", "694a77a5281029ff"),
++    ("42c5c4bf70ea8769", "47f5a351daddd53b"),
++    ("8c476a7a09eb2f0c", "3f93c9225b740fd9"),
++    ("e5f5094b42cc03da", "1dc2768997aac3db"),
++    ("60349201d200a524", "109fe1c46d634912"),
++    ("58803df78a439db0", "f91ee51aedf0b7ba"),
++    ("c2e7c989a53af30d", "3282b1476e8ccc7e"),
++    ("ea2f944e3742721c", "085d374c5a795549"),
++    ("f70804d01fad61ad", "891293917e4863f0"),
++    ("0fc9954a60d36723", "a4e4e6d5ea2d7b82"),
++    ("143f29b17b9ac644", "da6659c5b8e9ca72"),
++    ("23f35d56be357702", "a5fac4ed6911622a"),
++    ("1e55fec48b4038c3", "96af1da621d4c661"),
++    ("f29bbfc9edfe94eb", "02ce8fa3bd7f8cf6"),
++    ("86b7d1912899c047", "392d4cfc07e9e8ee"),
++    ("5d6f6107c4638db6", "8e0e6de930426c87"),
++    ("72da0ba1efaec1e0", "f337b57e3bff37d6"),
++    ("4f7e966c637362e2", "a7f093e02b542605"),
++    ("a8511d5ed06d3d9e", "6d1697b50fd19d1f"),
++    ("8e6b11ca1df8a4a9", "e78420aa96677632"),
++    ("71f78bc96e1372a8", "bd018ea93c00ddcd"),
++    ("a03ded4df6fa7f8e", "1af4a50c7fb40c97"),
++    ("692cb535fafd8de9", "e7bdd8b081286a92"),
++    ("ce44033f4c267581", "24eaf5864a91d35c"),
++    ("65be1e492a16418e", "6c9c13784fb8e4b6"),
++    ("099794a36fed715e", "4fce7e37ecdb1486"),
++    ("87cfbe7849982f9d", "fa60c31d582be714"),
++    ("c5687f9ec96848e8", "3847458f4cebb0ba"),
++    ("33298f350b29352f", "06d3830601dd8413"),
++    ("bf6abdca843f8695", "fe25cd4621ff8bd8"),
++    ("3873fd2a7e56a584", "b74ae2486b1411f1"),
++    ("c962201cddbdd7dd", "eb9e61d26fbc29ee"),
++    ("19c4d6c9cdd37052", "3162d56f7439e38a"),
++    ("73efdbe777d266ed", "e3bdc7549ef0f683"),
++    ("9c6c7fb345f39611", "9485e1e1c66a3180"),
++    ("e04ae5b1486d5e77", "18d9739d319d1110"),
++    ("2fa78ca88d799a99", "6929f1147254b6e7"),
++    ("e2c5e5c160f45297", "2a46b4053345fd5e"),
++    ("54d3af12fdcdf560", "af8d237a98a5cf68"),
++    ("78ee31af6dbb2154", "a2b7ab60195bedb1"),
++    ("4d13d75c51c8ffca", "0fb6c60a7fb33330"),
++    ("dcbced95262233d5", "494498956841f3ae"),
++    ("42dabf8f9e4a63a7", "603bd461af1e4b8b"),
++    ("4f1f30b048242939", "171f155a693d41b6"),
++    ("9c27a1ca41694809", "094de5eb1c3e43d7"),
++    ("40dd8d9e989c8f09", "3e7cf0298495d048"),
++    ("ac01ae42830fced9", "f7832040c69c8113"),
++    ("dd7a65a2d5c70fe4", "737a5586bc79fabb"),
++    ("c7d6de70cb73254d", "b84371b7ed3e5741"),
++    ("3d2335ab02ec2b60", "663d5cd96502f933"),
++    ("9c7f9880155d828a", "9dcda1bc6480b5bc"),
++    ("729ea9289216b46a", "87e98c1792634956"),
++    ("1a01749bed2fad4c", "687c4d958d918550"),
++    ("8b54f1f2243095b6", "9cf7c8f850c1fc68"),
++    ("7e207eb5be12cde0", "6231d4a8e88f458c"),
++    ("47290dd65198197a", "713a8abbfa3441e2"),
++    ("68fef57d3d30ad57", "18667fd598832386"),
++    ("4c1c0bc01e07c903", "16400b2f082a2006"),
++    ("39ad10a3b88e3bd2", "e02264d6ea2ff36d"),
++    ("4d2ce6f4f8f149f5", "c22550963af9670d"),
++    ("6be582cb5252bc65", "af85533efc39d442"),
++    ("56651bed4bb4bc8a", "fef340f6a22ad59d"),
++    ("1b30949f94e30370", "926d2e720e973857"),
++    ("442a2d793b1ea936", "a911750f0ec19cca"),
++    ("2f1ee626aa9309a9", "accdc6ffa5130fa5"),
++    ("53a26a5ee82b56d8", "3e7cf0298495d048"),
++    ("bb60bf95f57b0d8b", "afeefb836b68e6be"),
++    ("b1cedf1c1c69f797", "a402e650d0acbc92"),
++    ("d2bbe106855bffb0", "12b5b5f4f31edfe6"),
++    ("fc17c8df70b6e03b", "4cb7dd1560b92d9c"),
++    ("e70dcdec3cdcb398", "24453153db030f99"),
++    ("1c31f976d2abbaac", "5a9762e5c5f9624a"),
++    ("21044b03c3f91e3e", "f08af47e6ea01eaa"),
++    ("6a5cbe1923e892e3", "6bd42631cc4bc4a5"),
++    ("ff4617d70517b3f7", "9e357cb18faaa470"),
++    ("86d225f1246cda3c", "dfa1210e1ba1505d"),
++    ("8cb86661966fb6a5", "90487027c0920b4c"),
++    ("f4548212e71d1e87", "c30a070195138617"),
++    ("1558046bfbcd1de7", "f349dfc033869c1b"),
++    ("33298f350b29352f", "71d596358df3cbe5"),
++    ("ea77b3e341250cd8", "8c6665bcd6a98133"),
++    ("559b5fad02b8b9a8", "bed1acf89bfed46a"),
++    ("9232e679014b64c0", "803a16fca6541b3f"),
++    ("2acecda8040b3e85", "87b54791d32c517f"),
++    ("b340a286490165b3", "f65aa94817852635"),
++    ("97a3d96821a7d675", "47f5a351daddd53b"),
++    ("039306915b05932b", "8fa1f9c6ccec61e5"),
++    ("4e12d1e7c112dfc2", "a5650efaef2741c6"),
++    ("7f5b9f2086a43c01", "913193ef9fec8415"),
++    ("9c61a3cd80c3ded9", "2116f6c5214c354d"),
++    ("241d637b96bebcec", "9716f7b4f551be3f"),
++    ("649a2c5511829b27", "eeb2558fec850813"),
++    ("ea5ec05637111cb0", "f5993ee5c7b62307"),
++    ("752a918f9bcc58be", "b7e3392b14cf4db7"),
++    ("00b3e7e8b7d93213", "78f3f2fc53a69531"),
++    ("a657e35ddede6595", "9eff33adf8b88610"),
++    ("6b06422c03953e12", "5a503d418a1b63b6"),
++    ("f1b5cf2ca8935bc7", "5ab3a670d8e65f7f"),
++    ("50b9f962f6621bf3", "044e34a58b0422c5"),
++    ("172b41131a67e744", "df79a2f8c9d94644"),
++    ("105366a84c003242", "e457c8c43a571b0d"),
++    ("5417e116be84e0de", "f58107b101e680fb"),
++    ("91a34ab8dc7f9397", "6019dc43d7fe7358"),
++    ("de5a5b18057b2e92", "05a94929e1389256"),
++    ("7e1f8fc4a83650d0", "df70f8309d12bc6f"),
++    ("8adf846fb055664c", "bb3574172185706a"),
++    ("1da1eb9822214321", "983689ede6631d57"),
++    ("3dce2a0a4cf28606", "c041f09d6e9e4bc4"),
++    ("0b07acf29ee4d693", "44367a1e10f73bdf"),
++    ("ab5add8d4852f318", "d09e977e6c962cc2"),
++    ("01ee36f2b2383361", "96fc812e57872f16"),
++    ("294a22010af0e1c1", "601dc96d597cec90"),
++    ("29f44ab96dc95ab7", "b4f899363a543ccb"),
++    ("6ab183583cd50a9c", "694a77a5281029ff"),
++    ("d2a29a6dfb187cdf", "38e119267baa5fd9"),
++    ("0d1c025b120f0769", "dcd6d91d30ab8d13"),
++    ("d3fb50fc24fdeb49", "b099ad8894e64368"),
++    ("8f47e488a93aa7f7", "5955365aa6bd295b"),
++    ("8fc72d8fa74c12f0", "b537a5b7b1a5fa48"),
++    ("39cb5c3ff2c26a18", "f87dda0c8e09d11c"),
++    ("c7d6de70cb73254d", "81c833a00c0e3b5e"),
++    ("c4ce2b545c609ecd", "7d90de4b7c1b3cf3"),
++    ("4b8dd8fef0e9fc09", "75cb4a30dc3a1849"),
++    ("0d9d1c59733d6340", "0fe4e1154cfc5b08"),
++    ("0bbcf7423a85189c", "e5df99128ee09cfb"),
++    ("8321022826281144", "106309d6e6137dea"),
++    ("589c9e10fe02e545", "9b6dd7541784a320"),
++    ("41a5fa3314b7d295", "7bfa14e7c3148cf8"),
++    ("85013db0b09c878b", "94e880a177676f65"),
++    ("7d02ebe3aeda6bfe", "d73c43431a2fcae3"),
++    ("fd3e062e61c088be", "b5c54ddfc0b7f056"),
++    ("b19773d0143027ec", "f6e7139e15a906d8"),
++    ("e9a8b7e15a58cb3f", "973e0ad2651550c2"),
++    ("df1f2cf3664e0ef3", "f26f126440610484"),
++    ("468da0999bde5a1f", "e964738995d0f0b0"),
++    ("68104244ed09848e", "8f127118e842fa35"),
++    ("5ee16a18f3bde6b6", "59896277ae8f8dac"),
++    ("f0eb65421a0de840", "f3d99ee2d6047d47"),
++    ("7ef27e8985006f0a", "f4cfc10dd982b85c"),
++    ("c1b80091470e2eef", "f9ed257a001b6514"),
++    ("e5ee985b424e8aa6", "ea1ff551722115db"),
++    ("147a667fbe39d57d", "6384d72b15e2efe8"),
++    ("5342c03d0bd42212", "803a16fca6541b3f"),
++    ("1023bb370c767302", "a0d34c0f04b035cb"),
++    ("cac603776ac95242", "aa94c88d8b9b6ae6"),
++    ("ea5a1f696ec31b33", "b36f6b8baf2a9f76"),
++    ("4ba5254da787115c", "0a0c8a2dfb91e462"),
++    ("2d3111604dadce52", "919b671c1bf1eb34"),
++    ("6e94bb0177884e70", "5ab0067a2d90e9de"),
++    ("267bb75425bfb823", "f9c5c8e6d5fbf6a5"),
++    ("4a6017c293e23e23", "a12488e129c52e92"),
++    ("8db5c5bae589ba12", "f94eef75501be5db"),
++    ("1b30949f94e30370", "f6fd9156409ec1e9"),
++    ("58c98510770b776b", "9c55c65239257fc1"),
++    ("524cbc49f36fa5d9", "0de5749d44e078b7"),
++    ("f5150896c9efb191", "953eb9e396d16efb"),
++    ("a373f5a526989b3d", "7c59d968b1867eb7"),
++    ("e84e4e5231b39370", "853ceb06d36af9f1"),
++    ("5e137fa9cb0e606c", "e8d65cdf5da036ce"),
++    ("99f5de5ca3f68845", "b77b4d5ca1647d1c"),
++    ("b1de63f03a4d269e", "5f229cede880f8fe"),
++    ("4b44468c3b9147fa", "5beb7598f8a3e407"),
++    ("eaf10cec1f79b330", "27f6a504dd2c1b36"),
++    ("77c347df08dcbbc5", "bc5fd0aa5f7f5261"),
++    ("d841613d9e286f7a", "b609416c6f42eefc"),
++    ("49c2ee5f1a758bf0", "1156104edf8dc9a2"),
++    ("9e94ec8b69d6bb17", "39a2cdb0992f7934"),
++    ("209f7cbf5569f794", "106309d6e6137dea"),
++    ("c89b99d8e9ffed07", "79008e93e98ac85a"),
++    ("3e3a42eff1581db4", "e25e167a2d6b6450"),
++    ("101e2ee12b66a882", "5588031a7d0dce3d"),
++    ("b960b305bfb04b24", "884b71c267742d9b"),
++    ("6879167529f2f226", "4c291aafaf37e2b0"),
++    ("13191125f072d554", "eb5ae4214480a236"),
++    ("209f7cbf5569f794", "b7043a0e1b8d1f5f"),
++    ("a97a5ee634674a04", "4ddf5f913a33104a"),
++    ("bf6663a377abfcfc", "79b158846e85405a"),
++    ("babdb53af70114fe", "423690bd02664d5b"),
++    ("dd603be78e4b2f44", "716a55dd2aae62da"),
++    ("03a42f2543c23496", "d8f48ff1f48f0ab9"),
++    ("ace111b7a57cb990", "61221a3ae1846396"),
++    ("64e1a76f67ca28d1", "b2eb583c5473a431"),
++    ("ecb54ad4c926e3fc", "369c51f8ac2aaca0"),
++    ("6247aa7ae70687a2", "3a1cd80df864ce0f"),
++    ("8a0c5a87aca47fd7", "28143e991ebef850"),
++    ("eece02c80dfba6a1", "17147b9ff2b40bcf"),
++    ("133edc77b7d5e27b", "222c81db7585babf"),
++    ("334f5a81e3a291ed", "85efd2213a70c995"),
++    ("468da0999bde5a1f", "384689dc20c2e7d0"),
++    ("521e9c3dd595b67d", "5089854ce6d9c0a2"),
++    ("380b405ddff5e093", "6b243b1af419b934"),
++    ("36df114c7b568e5f", "68132181890d5b62"),
++    ("5a628084114db2b9", "76109306a6aee75d"),
++    ("9fe168b7b491b0e1", "9ff3db5ab8609686"),
++    ("209f7cbf5569f794", "47201024820a14b1"),
++    ("c68dd60cbc17048b", "0ebaa3cf22a2e55c"),
++    ("59d93f8afd1d59fc", "d702b57adeb57896"),
++    ("c82b7a0b51f8f8a9", "ab915e8ecfcc8622"),
++    ("58c7ba8930eac2df", "7c59d968b1867eb7"),
++    ("fdbe0f89be174cdf", "ea90eea5044117c0"),
++    ("b48582bd429f35fb", "6f3268ab171b1db4"),
++    ("a0f24dd0b7ab07f8", "8270a00802a0d2df"),
++    ("6fa76ed4341c07cf", "9e357cb18faaa470"),
++    ("36c3747e54a2a277", "25c8dbafaf65fd05"),
++    ("6a2a81405fd488fe", "66c83f0028b703d5"),
++    ("7f5b9f2086a43c01", "49a4bf4278c74b5f"),
++    ("340e17ecd067b573", "3842ba3b70b3f9d8"),
++    ("4d1b3782375df5b7", "44d74bab89876122"),
++    ("f482a8399c984d3e", "2567ef6bc3625832"),
++    ("2d0f576bc68d6e5e", "654add6af6ffa00f"),
++    ("fed1a28b17e40a69", "5aed3f2e481ef0a4"),
++    ("66d4de52d86d04a4", "c58582327ffdada0"),
++    ("5fa075058694eb75", "de9dbcece5957319"),
++    ("af66c735173e76a6", "6a1389f0a6a1ad7f"),
++    ("0a4427f30356c669", "1a37ab98d250fa4b"),
++    ("c5c53075921f4b51", "ffe13f2a3c685f40"),
++    ("a108118d1cfe4b92", "2ceba7104a4e9416"),
++    ("d85311ca715805af", "ee99c2bde488b88f"),
++    ("f312574f20f41cd6", "47baf2fbbcf5889a"),
++    ("0e77ca0ac2c40d53", "25c29d269d478607"),
++    ("42385ef88732abbf", "d537353f4ca958ca"),
++    ("c3e6a635b40f2ab7", "318a2e381ad9d1c2"),
++    ("ac3acb0c3f823f4c", "913e096ca922def2"),
++    ("7ce179c7fdc9c5a5", "de9dbcece5957319"),
++    ("e3b980c94ec042c0", "61ec498ef9ddadff"),
++    ("d87ae3b570de2ccf", "e6194b7e8d9c145c"),
++    ("653a9aa80e604e1a", "2e99d98581760873"),
++    ("ba2a293919db236b", "71b45b270080ff4d"),
++    ("2c26a682290482d6", "8229e2108f3864ad"),
++    ("ab5add8d4852f318", "972ffc852684902a"),
++    ("b7bf7916a6aba9d5", "cbc291d815d581ba"),
++    ("0f25159bf03dcff5", "167a5cf53e9088a4"),
++    ("33298f350b29352f", "fc36a64308d83563"),
++    ("f321434f0fd6cacc", "5788703bb867c681"),
++    ("1921f28ef78e3a4b", "072f26dae8824688"),
++    ("6411e8c380bebd94", "b0e7e084953ad4ab"),
++    ("42dabf8f9e4a63a7", "e6dcdf6af08b69a8"),
++    ("4e4dd417404ed902", "2bbd9e7ac1c6e295"),
++    ("6ab183583cd50a9c", "59650a8ea86dcd52"),
++    ("e0fcf1aa2cdaa843", "256503c955afe96a"),
++    ("feda1fd33fc86e3c", "e1e253698779c11f"),
++    ("dd2e0ed0cbda7c8c", "c6fbfbbb4a67de7b"),
++    ("e93af2a1cb24976d", "598666c5edf8d8a4"),
++    ("2f05eacce89b6a09", "2b6531d3e639023d"),
++    ("aa2317cc360291dd", "734238889bec8b4a"),
++    ("899bc578934bc5be", "f5115dd7146aa8ac"),
++    ("84463bfec774f8d0", "024d8d6885b3781d"),
++    ("24c5e0dad9051853", "3946f309fbd0a567"),
++    ("0536180f64d9b0c8", "5b3df154c0fdb231"),
++    ("83e17015d496a2ca", "eb68319bc9da4ece"),
++    ("08af929a0b50ab01", "2b8c2800f43621d9"),
++    ("088a5e0d836c4bd8", "fe514e76a596c20c"),
++    ("4447ead976e93745", "9d7dad1015b3ba6e"),
++    ("7cab26f42b2a6f9c", "86077023d6c1ec62"),
++    ("985bc289d9f8df2c", "fd2b0bf0c0629d3e"),
++    ("7773c7dfe3ec8a55", "1b7e46fe9b053225"),
++    ("6b21ace6e559fae0", "c25e7a8a60f37d2c"),
++    ("d906fbf2d79fece1", "6966409669b05ba8"),
++    ("5d88282060fd5480", "b806d1ecb6d24394"),
++    ("4fad3eae2db6b278", "91d1f4ef4222a0af"),
++    ("c5086b0e27892756", "b5ab055adfe126b0"),
++    ("e3d24ac45a215ede", "ef1fac06c2d05b41"),
++    ("30dc6d6244d3ab9c", "8db742fb765b98c1"),
++    ("6b6b3956a905b876", "d883aaef156dd4f8"),
++    ("becfcc211fd69bf5", "c94e46c508a7e931"),
++    ("74a70fe506cab1ae", "fd579a2a55ee472f"),
++    ("912f012825434069", "820e78b1eb25f091"),
++    ("b19773d0143027ec", "f3e2c6ac3a07042c"),
++    ("e6f2cb056a30d9ce", "d7fb3291039cffc2"),
++    ("1bf11d6d3d008163", "89f3d9ae2ba9ff6f"),
++    ("a54e922bd99a73a8", "5101b94a9250b877"),
++    ("f967ec7ce0b9a469", "caa3e803418e80e9"),
++    ("690b1a0a50bfcbe1", "d642969b6ff7579e"),
++    ("f569118aca838247", "3300f591f183c94c"),
++    ("6a5cbe1923e892e3", "318611c68332a937"),
++    ("685b26d3f28ba636", "77825555adc2b92d"),
++    ("851babd34fb468b8", "7c2d9eb8721c4c92"),
++    ("93899f6e50e8eb8a", "7010e9f2c47e0e29"),
++    ("1a5b79ad6fefc76f", "8866d7d19733564c"),
++    ("31613f728a8d1b31", "b8393e1e974bf8a0"),
++    ("9e7c5b4368f6aabb", "528d25fab3ae4069"),
++    ("088a5e0d836c4bd8", "83c92ab449639e22"),
++    ("ea691f6687a75751", "3f3ca489a2d677c8"),
++    ("bd50e50fdbe35c29", "212379c7f4ae453f"),
++    ("fb7b2793133a8175", "d4ae99177abf2100"),
++    ("3bd2d5e52c0d1613", "9445cb0c5abba486"),
++    ("ceb1a51e58df079d", "b131a13497871a6f"),
++    ("a62abba7a1c35478", "5c2280dec41ad0bc"),
++    ("bd8e842330d28b30", "ff095e846f942bd2"),
++    ("89697d8550ea272e", "701bf82feb0cd66e"),
++    ("65c49fd89ee17b93", "a781046295be83b0"),
++    ("afc28c7348fa475f", "32de9e3d59a95acb"),
++    ("e54e54d4856cb5fd", "30810adb1ef0f0ba"),
++    ("e6f2cb056a30d9ce", "e6194b7e8d9c145c"),
++    ("6a6842642ebaad9c", "e76a2ce17c70e012"),
++    ("0c61b920084e1476", "f2d61eeebdaa6181"),
++    ("9b5d6d448d2e74b2", "240e96875c7a8617"),
++    ("423a583d79f5f21f", "734ab938b4653c05"),
++    ("95a280f62e6feedf", "0ba0e64e9c8f2052"),
++    ("e67a7d6fe4602230", "c6fbfbbb4a67de7b"),
++    ("d4111a6e6ea49d91", "2cdb8b7466ba0b3f"),
++    ("673aab3791314b16", "889a373baf008aea"),
++    ("c5ecbaebf8b9b9cd", "fda00e3ae15deb2c"),
++    ("1b7caae8b601e44e", "22452a34ba51c0ea"),
++    ("7d2d2a90a1d31ca0", "1af9d3c9bcce5b9d"),
++    ("1a5b79ad6fefc76f", "166fb96b4a4584e0"),
++    ("de09e832de524bfc", "62cee41f9a92986a"),
++    ("e623f331d6ed3c4e", "ae44b70b22729343"),
++    ("8a0c5a87aca47fd7", "855740a301f9abc3"),
++    ("808beb3080f222ac", "8821dd689d3ace69"),
++    ("839baae9df5013a0", "19bb784e53498958"),
++    ("1a85024492ad0f5a", "00e969f3da7ccadb"),
++    ("d4111a6e6ea49d91", "519f4440b7429d67"),
++    ("da5a065b3931fa1f", "71b45b270080ff4d"),
++    ("98ba1d4652fc284a", "9d7dad1015b3ba6e"),
++    ("36df114c7b568e5f", "2bb018e0410c9e36"),
++    ("2dfe4f1cfbf9f6d0", "9b49c63a19a26c3d"),
++    ("9dc3ad37bf950230", "16053957ff2dff5c"),
++    ("6b9753cb8ebb9962", "05fa831976a97885"),
++    ("b604916ebcd920f1", "ed2a967baed2ffb9"),
++    ("5c97740ffec8d098", "aae97a158c6690e2"),
++    ("e52716ab8107b2d8", "60f9dd548ec2a3b8"),
++    ("b9caa5b2bc47c70c", "de7b31490f923f95"),
++    ("0b0ba1cff693ab69", "2f50256b5f10d8c7"),
++    ("625926a66ea11852", "44aeccea80e1b363"),
++    ("d0503aa87911743e", "5a0b31c2cd7fb82e"),
++    ("24e15e07184c7ea8", "1633f747f26e153e"),
++    ("5d5c9d26446d282f", "ae627c7c8e60416d"),
++    ("2068db657b613999", "eec031eb5165d67c"),
++    ("f4bcd2dfd113dcb7", "5cbd3d148483ac45"),
++    ("d5e4b8b2c717b510", "aad30a9d035ab0bb"),
++    ("4c0be6da9713c5ed", "6d69b3531ad454af"),
++    ("c3a897cfaa4e7133", "a4432687861021de"),
++    ("c0bf5d83e243ab70", "5dee63221cad1dbf"),
++    ("8425cec38bc4b549", "260233f43749fc02"),
++    ("6045d9a771a26539", "f99aa7e4cb167a1b"),
++    ("31613f728a8d1b31", "0f48a5ffcdc36d9a"),
++    ("446ac9d6b8615280", "7b1d07974922601b"),
++    ("dfa3727fb2b9feff", "d6dd5e0a0055eac3"),
++    ("939b0a2d11616d9a", "876db1391f8f0c2f"),
++    ("87a0618ff36b2f52", "a2f8532bcaf10e02"),
++    ("b19773d0143027ec", "4c1d7c40575add7a"),
++    ("e9e96708159b8b53", "ee99c2bde488b88f"),
++    ("41adad2e2f9b03e3", "30c9396aea6f5300"),
++    ("2bb5839e1fd2cbe1", "fbe45def3285517e"),
++    ("3580bc948bfb4cf2", "f606efd1e77b56fa"),
++    ("a459a9fcc203bda9", "6a8c3c6d48f8e88e"),
++    ("446ac9d6b8615280", "bacda43ff806667b"),
++    ("aad489ec3c15475a", "25fef3c933c4270d"),
++    ("c5525b4ece0c12ff", "1e723cc6dd913cc5"),
++    ("51b8ca35609aece3", "eb68319bc9da4ece"),
++    ("92ce4a775f0cd0d9", "03d8fbd2e2513b43"),
++    ("d976e7263b393fe9", "76bf5472f20ce095"),
++    ("1a2bc95882619b32", "6997e04980ca5457"),
++    ("607848d29d6448b3", "d9b7177ddbc0b1a3"),
++    ("d2d2ccc61da788e8", "dba0fdf678e23878"),
++    ("36b48ccef58cf9e3", "bf082e2c80f5bdaa"),
++    ("4e0dcf9216cdcc3e", "6997e04980ca5457"),
++    ("a2fbe18539a04dea", "02bbe458a3c40032"),
++    ("fd9b30331f446a1c", "59a02388b05ad310"),
++    ("2beeafef913ae385", "40bb9f1e50763786"),
++    ("b864f6951c786447", "90e989014a186128"),
++    ("81a0329babffe2cf", "daccfd8adef1d2f0"),
++    ("13d60262281cb7da", "3f0d0d63c62fd2db"),
++    ("756ab2d3c51c9727", "c960b7ef284eae25"),
++    ("fbb313f27ffd1149", "f537ec997c4feaf6"),
++    ("50f057b61a596d6a", "2599e5da2eb86b86"),
++    ("0536180f64d9b0c8", "0bcc75837f2d0719"),
++    ("e5b4f43d12763953", "5b41a31be63a257c"),
++    ("852818c44e20dc70", "4c1d7c40575add7a"),
++    ("385ccdefecd2bedc", "1576770b552423a6"),
++    ("9e542b2cc2e993cf", "99ea8e0d2ae067fc"),
++    ("8c9e590d8d514087", "840649efa58306aa"),
++    ("9ef2a5fa3111ea43", "480f7b7e6be5793d"),
++    ("a2e172ba6276727a", "e9445bb1c2aace74"),
++    ("d50eda7263e2ffe8", "a69d23f812750e53"),
++    ("4af8ae1a42a61b3a", "a0df0d525f115b3f"),
++    ("031eee2b57ad5c59", "1829d7e858609b85"),
++    ("aa2317cc360291dd", "a31f0681c5f1087a"),
++    ("0375af91178a1f42", "64412a62bd4c7374"),
++    ("2f5b8ee87990f459", "a91f0283ff596188"),
++    ("2bb5839e1fd2cbe1", "3c1589b5594140b3"),
++    ("481d4afb7308d4ba", "be97da58b0c4d075"),
++    ("7af7e89d75a057cd", "07e28c800f9d1fb7"),
++    ("31758b99f0294ea5", "f528d8c6304e759a"),
++    ("50b9f962f6621bf3", "3f2212255e1b5925"),
++    ("0007e7b83675a1df", "0f55ec9db7febdd1"),
++    ("116cdf5c4814d974", "11b1da4ffbca172b"),
++    ("ab598fc398621048", "1af9d3c9bcce5b9d"),
++    ("4cd1b16f8572afe8", "0f6126cd8a2b30fb"),
++    ("91a34ab8dc7f9397", "f3d6d6e2894ddac5"),
++    ("566592a4d514c3c5", "18055953b930804b"),
++    ("ef62b575adf06883", "5335f8e820a1576c"),
++    ("6b99e6e8b9641b45", "b36aa8a80f1aefe0"),
++    ("b11e0df08e8d14a2", "9b49c63a19a26c3d"),
++    ("1f9182720e69abaf", "3c07ebe4dd5b0940"),
++    ("fd9b30331f446a1c", "fcbeba67cbdbbaf9"),
++    ("e934dcdc7c161991", "377e70e76e8dd982"),
++    ("250e9d3178d27b56", "ad2f0725f72096ab"),
++    ("857a0d9a7e4ecba2", "129f2731320921c5"),
+ ];
+ static ASSETS16: OnceLock<Option<Cache>> = OnceLock::new();
+ static MADE16: AtomicU64 = AtomicU64::new(0);
+ static SEEN16: AtomicU64 = AtomicU64::new(0);
+ static REUSED16: AtomicU64 = AtomicU64::new(0);
+ 
++// Only use observed shader pairs. Identifiers filter the work list, while
++// cache keys cover all source bytes, code generation settings and interfaces.
++const MAX_PAIRS16: usize = 4096;
++const MAX_SCAN16: usize = 128 << 20;
++const MAX_DISK16: u64 = 256 << 20;
++static DISK16: AtomicU64 = AtomicU64::new(0);
++static UNPACK16: AtomicU64 = AtomicU64::new(0);
++static QUOTA16: AtomicU64 = AtomicU64::new(0);
++static LOGGED16: AtomicU64 = AtomicU64::new(0);
++static LOGFAIL16: AtomicBool = AtomicBool::new(false);
++
++type PairIndex16 = std::collections::HashMap<String, Vec<String>>;
++#[derive(Default)]
++struct Work16 {
++    forward: PairIndex16,
++    reverse: PairIndex16,
++    pairs: usize,
++}
++fn prefix16(s: &str) -> bool {
++    s.len() == 16 && s.bytes().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
++}
++impl Work16 {
++    fn add(&mut self, m: &str, p: &str) {
++        if self.pairs >= MAX_PAIRS16 || !prefix16(m) || !prefix16(p) || self.contains(m,p) { return; }
++        self.forward.entry(m.into()).or_default().push(p.into());
++        self.reverse.entry(p.into()).or_default().push(m.into());
++        self.pairs += 1;
++    }
++    fn contains(&self, m: &str, p: &str) -> bool {
++        self.forward.get(m).is_some_and(|peers| peers.iter().any(|peer| peer == p))
++    }
++}
++fn work16() -> &'static Work16 {
++    static WORK: OnceLock<Work16> = OnceLock::new();
++    WORK.get_or_init(|| {
++        let mut list = Work16::default();
++        for &(m,p) in PAIRS16 { list.add(m,p); }
++        if let Some(path) = std::env::var_os("PATRICK_PAIRS16").map(PathBuf::from)
++            && path.is_absolute()
++            && std::fs::symlink_metadata(&path).is_ok_and(|v| v.is_file() && v.len() <= 256 << 10)
++            && let Ok(text) = std::fs::read_to_string(path) {
++            for line in text.lines().take(MAX_PAIRS16) {
++                if let Some((m,p)) = line.split_once(',') { list.add(m,p); }
++            }
++        }
++        list
++    })
++}
+ pub(crate) fn paired16(mesh: &str, pixel: &str) -> bool {
+-    PAIRS16.contains(&(mesh, pixel))
++    work16().contains(mesh,pixel)
++}
++
++// Generated reports contain identifiers, measurements and controlled status
++// codes only. Never copy shader records or GPU addresses into a capture.
++fn audit16(line: String) {
++    use std::io::Write;
++    static LOG: OnceLock<Option<Mutex<std::fs::File>>> = OnceLock::new();
++    if LOGGED16.fetch_add(1, Ordering::Relaxed) >= 32768 { return; }
++    if let Some(log) = LOG.get_or_init(|| {
++        let path = PathBuf::from(std::env::var_os("PATRICK_ASSET_REPORT")?);
++        if !path.is_absolute() { return None; }
++        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(path).ok()?;
++        writeln!(f,"mesh,pixel,variant,kind,status,original_bytes,packed_bytes,vertex_words,vertex_read,primitive_words,primitive_read,unused_attributes,partial_attributes,unpack,build_us").ok()?;
++        Some(Mutex::new(f))
++    }) {
++        if writeln!(log.lock().unwrap_or_else(|e| e.into_inner()),"{line}").is_err() { LOGFAIL16.store(true,Ordering::Relaxed); }
++    } else { LOGFAIL16.store(true,Ordering::Relaxed); }
++}
++pub(crate) fn pipeline16(m: &str, p: &str, code: &'static str) {
++    if crate::cardzones::times() && prefix16(m) && prefix16(p) {
++        audit16(format!("{m},{p},,runtime,{code},,,,,,,,,,"));
++    }
+ }
+ fn assets16() -> Option<&'static Cache> {
+     ASSETS16.get_or_init(|| {
+@@ -878,42 +1802,114 @@ fn assets16() -> Option<&'static Cache> {
+     }).as_ref()
+ }
+ 
+-fn lookup16(ms: &[u8], layout: &MeshEmu, ps: &[u8]) -> Option<Lookup> {
++fn lookup16(ms: &[u8], layout: &MeshEmu, ps: &[u8], kind: &'static str) -> Option<Lookup> {
+     let state = build();
+     if !state.ready { return None; }
+     let mut pixel = ps.to_vec();
+-    // Signing by the system validator replaces only the container digest.
+     if pixel.len() >= 32 && pixel.starts_with(b"DXBC") { pixel[4..20].fill(0); }
+     let scope = mesh_vertex_scope(&emit::rules_for(ms), layout, Some(&pixel));
+-    let key = cache_key("patrick-geometry16-v1", &state.source, emit::host_uses_wave32(),
++    let key = cache_key(kind, &state.source, emit::host_uses_wave32(),
+         emit::differs_by_diagnostics(ms), &postfx_key(scope, postfx_strips(ms)), ms);
+     Some(Lookup { key, source: key, basis: KeyBasis::Source, generation: state.generation, trust: None })
+ }
++const COLOR16_KEY: &str = "patrick-geometry16-v2";
+ const MAX_ENTRY16: usize = 2 << 20;
+-fn fetch16(cache: &Cache, lookup: &Lookup) -> Option<HostShader> {
++fn body16(cache: &Cache, lookup: &Lookup) -> Option<Vec<u8>> {
+     let path = cache.path_for(&lookup.key);
+     let meta = std::fs::symlink_metadata(&path).ok()?;
+     if !meta.is_file() || meta.len() > MAX_ENTRY16 as u64 { return None; }
+-    read_shader(&path, lookup)
++    let bytes = std::fs::read(path).ok()?;
++    (bytes.len() <= MAX_ENTRY16 && lookup.allowed()).then_some(bytes)
+ }
+-
+-// Only scan workers ever translate or publish. Pipeline workers never wait
+-// on an in-progress asset and never compile a speculative variant.
+-fn generate16(cache: &Cache, ms: &[u8], layout: &MeshEmu, ps: &[u8]) -> Option<()> {
++fn fetch16(cache: &Cache, lookup: &Lookup) -> Option<HostShader> {
++    checked15(&body16(cache,lookup)?,lookup)
++}
++fn reserve16(sum: &AtomicU64, size: u64, limit: u64) -> bool {
++    sum.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |used|
++        used.checked_add(size).filter(|&v| v <= limit)).is_ok()
++}
++fn save16(cache: &Cache, lookup: &Lookup, bytes: &[u8]) -> Result<(),&'static str> {
++    if bytes.len() > MAX_ENTRY16 { return Err("entry_size_limit"); }
++    if !lookup.allowed() { return Err("settings_changed"); }
++    if !reserve16(&DISK16, bytes.len() as u64, MAX_DISK16) { return Err("write_budget"); }
++    if cache.store(&lookup.key, bytes).is_err() {
++        DISK16.fetch_sub(bytes.len() as u64,Ordering::Relaxed);
++        return Err("write_failed");
++    }
++    Ok(())
++}
++
++// Cache the exact indexed unpack program independently. This saves host
++// generation at PSO creation even when the original record is already tight.
++// It never contributes to packed geometry counts. Runtime still validates DXIL.
++fn indexed_key16(ms: &[u8], layout: &MeshEmu, ps: &[u8]) -> Option<Lookup> {
++    lookup16(ms,layout,ps,if emit::mesh_position_guard_enabled() {
++        "patrick-indexed16-guard-v1"
++    } else { "patrick-indexed16-v1" })
++}
++fn unpack_body16(key: &CacheKey, mut bytes: Vec<u8>) -> Option<Vec<u8>> {
++    let len=bytes.len().checked_sub(blake3::OUT_LEN)?;
++    if len < 32 || !bytes.starts_with(b"DXBC") || entry_digest(key,&bytes[..len]).as_bytes()[..] != bytes[len..] { return None; }
++    bytes.truncate(len);
++    Some(bytes)
++}
++fn generate_unpack16(cache: &Cache, ms: &[u8], layout: &MeshEmu, ps: &[u8]) -> Result<&'static str,&'static str> {
++    let lookup = indexed_key16(ms,layout,ps).ok_or("key_unavailable")?;
++    if body16(cache,&lookup).and_then(|b| unpack_body16(&lookup.key,b)).is_some() { return Ok("reused"); }
++    let code = emit::unpack_vertex_shader_indexed(layout, Some(ps)).map_err(|_| "indexed_ineligible")?;
++    let bytes = bind_body(&lookup.key,code);
++    save16(cache,&lookup,&bytes)?;
++    Ok("created")
++}
++pub(crate) fn indexed16(ms: &[u8], layout: &MeshEmu, ps: &[u8]) -> Option<Vec<u8>> {
++    let cache=assets16()?;
++    let key=indexed_key16(ms,layout,ps)?;
++    unpack_body16(&key.key,body16(cache,&key)?)
++}
++
++fn generate16(cache: &Cache, ms: &[u8], layout: &MeshEmu, ps: &[u8], m: &str, p: &str, variant: usize) {
++    let start = std::time::Instant::now();
+     SEEN16.fetch_add(1, Ordering::Relaxed);
+-    let lookup = lookup16(ms, layout, ps)?;
+-    let expected = emit::patrick_layout16(layout, ps)?;
+-    if fetch16(cache, &lookup).is_some_and(|s| s.mesh_emu.as_ref() == Some(&expected)) {
+-        REUSED16.fetch_add(1, Ordering::Relaxed);
+-        return Some(());
+-    }
+-    let generated = emit::with_postfx_strips(postfx_strips(ms), || emit::patrick_color16(ms, layout, ps))?;
+-    if generated.mesh_emu.as_ref() != Some(&expected) || !lookup.current() { return None; }
+-    let bytes = bind_body(&lookup.key, encode_body(&generated));
+-    if bytes.len() > MAX_ENTRY16 { return None; }
+-    cache.store(&lookup.key, &bytes).ok()?;
+-    MADE16.fetch_add(1, Ordering::Relaxed);
+-    Some(())
++    let usage = emit::patrick_usage16(layout,ps);
++    let mut packed = None;
++    let mut stores = false;
++    let result = (|| -> Result<&'static str,&'static str> {
++        let expected = match emit::patrick_layout16_checked(layout, ps) {
++            Ok(expected) => expected,
++            Err("no_removable_tail") if usage.is_some_and(|(v,r,_,_)| v < layout.vertex_dwords || r < layout.prim_dwords) => {
++                stores = true;
++                layout.clone()
++            }
++            Err(reason) => return Err(reason),
++        };
++        if !stores && expected.group_bytes() >= layout.group_bytes() { return Err("no_group_reduction"); }
++        let lookup = lookup16(ms, layout, ps, COLOR16_KEY).ok_or("key_unavailable")?;
++        if fetch16(cache, &lookup).is_some_and(|s| s.mesh_emu.as_ref() == Some(&expected)) {
++            REUSED16.fetch_add(1, Ordering::Relaxed);
++            packed = Some(expected);
++            return Ok("reused");
++        }
++        let generated = emit::with_postfx_strips(postfx_strips(ms), || {
++            if stores { emit::patrick_pruned16_checked(ms,layout,ps) }
++            else { emit::patrick_color16_checked(ms,layout,ps) }
++        })?;
++        if generated.mesh_emu.as_ref() != Some(&expected) { return Err("layout_mismatch"); }
++        let bytes = bind_body(&lookup.key, encode_body(&generated));
++        save16(cache,&lookup,&bytes)?;
++        if !fetch16(cache,&lookup).is_some_and(|s| s.mesh_emu.as_ref()==Some(&expected)) { return Err("roundtrip_failed"); }
++        MADE16.fetch_add(1, Ordering::Relaxed);
++        packed = Some(expected);
++        Ok("created")
++    })();
++    let chosen = packed.as_ref().unwrap_or(layout);
++    let unpack = generate_unpack16(cache,ms,chosen,ps);
++    if unpack.is_ok() { UNPACK16.fetch_add(1,Ordering::Relaxed); }
++    let (v,r,a,b)=usage.map(|(v,r,a,b)| (v.to_string(),r.to_string(),a.to_string(),b.to_string())).unwrap_or_default();
++    let after=packed.as_ref().map(|s|s.group_bytes().to_string()).unwrap_or_default();
++    let kind = if stores { "stores" } else { "compact" };
++    audit16(format!("{m},{p},{variant},{kind},{},{},{after},{},{v},{},{r},{a},{b},{},{}",
++        result.unwrap_or_else(|s|s),layout.group_bytes(),layout.vertex_dwords,layout.prim_dwords,
++        unpack.unwrap_or_else(|s|s),start.elapsed().as_micros()));
+ }
+ 
+ type Mesh16 = (Vec<u8>, MeshEmu);
+@@ -921,43 +1917,50 @@ type Mesh16 = (Vec<u8>, MeshEmu);
+ struct PairScan16 {
+     meshes: std::collections::HashMap<String, Arc<Mesh16>>,
+     pixels: std::collections::HashMap<String, Arc<Vec<Vec<u8>>>>,
+-    scheduled: std::collections::HashSet<usize>,
++    scheduled: std::collections::HashSet<(String,String)>,
+     bytes: usize,
+ }
+-
++static SCAN16: OnceLock<Mutex<PairScan16>> = OnceLock::new();
+ fn observe16(hash: &str, container: &[u8], base: &HostShader) {
+-    let is_mesh = PAIRS16.iter().any(|&(m,_)| hash == m);
+-    let is_pixel = PAIRS16.iter().any(|&(_,p)| hash == p);
+-    if !(is_mesh || is_pixel) || container.len() > MAX_ENTRY16 { return; }
++    if !crate::benchmark::experiment("Test16") { return; }
++    let list=work16();
++    let mesh=list.forward.get(hash);
++    let pixel=list.reverse.get(hash);
++    if mesh.is_none() && pixel.is_none() { return; }
+     let Some(cache) = assets16() else { return };
+-    static SCAN: OnceLock<Mutex<PairScan16>> = OnceLock::new();
+-    let mut pixels = Vec::new();
+-    if is_pixel && base.stage == HwStage::Ps {
+-        if base.dxil.len() <= MAX_ENTRY16 { pixels.push(base.dxil.clone()); }
+-        if let Ok(lean) = host_shader_unpromoted(container)
+-            && lean.dxil.len() <= MAX_ENTRY16 && !pixels.contains(&lean.dxil) {
+-            pixels.push(lean.dxil);
+-        }
+-    }
+-    let mut scan = SCAN.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+-    let cost = container.len() + pixels.iter().map(Vec::len).sum::<usize>();
+-    if scan.bytes + cost > 32 << 20 { return; }
+-    if let Some(layout) = base.mesh_emu.as_ref().filter(|_| is_mesh) {
+-        scan.meshes.insert(hash.into(), Arc::new((container.to_vec(), layout.clone())));
+-    } else if !pixels.is_empty() {
+-        scan.pixels.insert(hash.into(), Arc::new(pixels));
+-    } else { return; }
+-    scan.bytes += cost;
+-    let mut work = Vec::new();
+-    for (i, &(m,p)) in PAIRS16.iter().enumerate() {
+-        if let (Some(mesh),Some(pixel)) = (scan.meshes.get(m).cloned(),scan.pixels.get(p).cloned())
+-            && scan.scheduled.insert(i) {
+-            work.push((mesh,pixel));
++    if container.len()>MAX_ENTRY16 { QUOTA16.fetch_add(1,Ordering::Relaxed); return; }
++    let mut variants=Vec::new();
++    if pixel.is_some() && base.stage==HwStage::Ps {
++        if base.dxil.len() <= MAX_ENTRY16 { variants.push(base.dxil.clone()); }
++        if let Ok(lean)=host_shader_unpromoted(container)
++            && lean.dxil.len()<=MAX_ENTRY16 && !variants.contains(&lean.dxil) {
++            variants.push(lean.dxil);
++        }
++    }
++    let mut scan=SCAN16.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
++    let cost=container.len()+variants.iter().map(Vec::len).sum::<usize>();
++    if scan.bytes+cost>MAX_SCAN16 { QUOTA16.fetch_add(1,Ordering::Relaxed); return; }
++    let mut work=Vec::new();
++    if let (Some(layout),Some(peers))=(base.mesh_emu.as_ref(),mesh) {
++        if scan.meshes.contains_key(hash) { return; }
++        let entry=Arc::new((container.to_vec(),layout.clone()));
++        scan.meshes.insert(hash.into(),entry.clone());
++        for p in peers {
++            if let Some(ps)=scan.pixels.get(p) { work.push((hash.to_owned(),p.clone(),entry.clone(),ps.clone())); }
++        }
++    } else if let Some(peers)=pixel.filter(|_| !variants.is_empty()) {
++        if scan.pixels.contains_key(hash) { return; }
++        let entry=Arc::new(variants);
++        scan.pixels.insert(hash.into(),entry.clone());
++        for m in peers {
++            if let Some(ms)=scan.meshes.get(m) { work.push((m.clone(),hash.to_owned(),ms.clone(),entry.clone())); }
+         }
+-    }
++    } else { return; }
++    scan.bytes+=cost;
++    for (m,p,_,_) in &work { scan.scheduled.insert((m.clone(),p.clone())); }
+     drop(scan);
+-    for (mesh,pixel) in work {
+-        for ps in pixel.iter() { let _ = generate16(cache, &mesh.0, &mesh.1, ps); }
++    for (m,p,ms,pixels) in work {
++        for (slot,ps) in pixels.iter().enumerate() { generate16(cache,&ms.0,&ms.1,ps,&m,&p,slot); }
+     }
+ }
+ 
+@@ -966,24 +1969,55 @@ pub(crate) fn color_asset16(ms: &[u8], layout: &MeshEmu, ps: &[u8]) -> Option<Ho
+     let start = std::time::Instant::now();
+     crate::benchmark::probe(376,1);
+     let shader = (|| {
+-        let lookup = lookup16(ms,layout,ps)?;
++        let lookup = lookup16(ms,layout,ps,COLOR16_KEY)?;
+         let shader = fetch16(cache,&lookup)?;
+-        let expected = emit::patrick_layout16(layout,ps)?;
+-        (lookup.current() && shader.mesh_emu.as_ref() == Some(&expected)).then_some(shader)
++        let expected = match emit::patrick_layout16_checked(layout,ps) {
++            Ok(expected) => expected,
++            Err("no_removable_tail") if emit::patrick_usage16(layout,ps)
++                .is_some_and(|(v,r,_,_)| v < layout.vertex_dwords || r < layout.prim_dwords) => layout.clone(),
++            _ => return None,
++        };
++        (lookup.current() && shader.mesh_emu.as_ref()==Some(&expected)).then_some(shader)
+     })();
+     crate::benchmark::probe(if shader.is_some() {377} else {378},1);
+     crate::benchmark::probe(379,start.elapsed().as_micros() as u64);
+     shader
+ }
++fn summary16() {
++    if std::env::var_os("PATRICK_ASSET_CACHE").is_none() { return; }
++    let scan=SCAN16.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
++    let list=work16();
++    for (m,peers) in &list.forward {
++        for p in peers {
++            if !scan.scheduled.contains(&(m.clone(),p.clone())) {
++                let code=match (scan.meshes.contains_key(m),scan.pixels.contains_key(p)) {
++                    (false,false)=>"both_unavailable", (false,_)=>"mesh_unavailable",
++                    (_,false)=>"pixel_unavailable", _=>"unscheduled",
++                };
++                audit16(format!("{m},{p},,unmatched,{code},,,,,,,,,,"));
++            }
++        }
++    }
++    println!("Patrick assets16 pairs={} matched={} meshes={} pixels={} indexed_ready={} input_limit={} bytes_written={} report_failed={}",
++        list.pairs,scan.scheduled.len(),scan.meshes.len(),scan.pixels.len(),UNPACK16.load(Ordering::Relaxed),
++        QUOTA16.load(Ordering::Relaxed),DISK16.load(Ordering::Relaxed),LOGFAIL16.load(Ordering::Relaxed));
++}
+ 
+ #[test]
+ fn patrick_asset16_bounded_pairs() {
+-    let mut seen = std::collections::HashSet::new();
+-    for &(m,p) in PAIRS16 {
+-        assert!(seen.insert((m,p)));
+-        assert!([m,p].iter().all(|h| h.len() == 16 && h.bytes().all(|b| b.is_ascii_hexdigit())));
+-    }
+-    assert!(!seen.is_empty() && seen.len() * 2 * MAX_ENTRY16 <= 128 << 20);
++    let mut work=Work16::default();
++    for &(m,p) in PAIRS16 { work.add(m,p); }
++    assert_eq!(work.pairs,882);
++    assert_eq!(work.pairs,PAIRS16.len());
++    work.add("invalid",PAIRS16[0].1);
++    work.add(PAIRS16[0].0,PAIRS16[0].1);
++    assert_eq!(work.pairs,PAIRS16.len());
++    assert!(work.contains(PAIRS16[0].0,PAIRS16[0].1));
++    let sum=AtomicU64::new(0);
++    assert!(reserve16(&sum, 10,10));
++    assert!(!reserve16(&sum,1,10));
++    assert!(!reserve16(&sum,u64::MAX,10));
++    assert_eq!(sum.load(Ordering::Relaxed),10);
+ }
+ 
+ fn mesh_vertex_scope(rules: &[u8; 32], emu: &MeshEmu, ps: Option<&[u8]>) -> [u8; 32] {
+diff --git a/crates/larp-shader/src/emit/lower.rs b/crates/larp-shader/src/emit/lower.rs
+index 1a04ab8..6ce7a53 100644
+--- a/crates/larp-shader/src/emit/lower.rs
++++ b/crates/larp-shader/src/emit/lower.rs
+@@ -1282,7 +1282,7 @@ struct MeshEmuVals {
+ // be applied after the vertex records have been relocated.
+ enum OutputPolicy {
+     Prune(super::mesh_emu::MeshOutputMask),
+-    Pack(Vec<bool>),
++    Pack(super::mesh_emu::Widths16),
+ }
+ 
+ thread_local! {
+@@ -1326,24 +1326,27 @@ pub(super) fn with_mesh_depth_pack<R>(f: impl FnOnce() -> R) -> R {
+     f()
+ }
+ 
+-// Patrick 16. The color layout omits whole unused records only. The
+-// ordinary offsets and depth-only map stay independent of this translation.
+-pub(super) fn with_color16<R>(keep: Vec<bool>, f: impl FnOnce() -> R) -> R {
++// Retain the original signature until after export resolution. Moving a packed
++// half or dropping a declaration early can remap a later console register.
++pub(super) fn with_color16<R>(keep: super::mesh_emu::Widths16, f: impl FnOnce() -> R) -> R {
+     with_output_policy(OutputPolicy::Pack(keep), f)
+ }
+-fn vertex_offsets16(sigs: &[SigElement]) -> (Vec<u32>, u32) {
+-    if MESH_DEPTH_PACK.get() { return depth_packed_offsets(sigs, false); }
++fn color_offsets16(sigs: &[SigElement], primitive: bool) -> (Vec<u32>, u32) {
++    if MESH_DEPTH_PACK.get() { return depth_packed_offsets(sigs, primitive); }
+     MESH_OUTPUT_MASK.with(|state| {
+         let borrowed = state.borrow();
+         let Some(OutputPolicy::Pack(keep)) = borrowed.as_ref() else {
+             return pack_offsets(sigs);
+         };
+-        if keep.len() != sigs.len() { return pack_offsets(sigs); }
++        let widths = keep.record(primitive);
++        if widths.len() != sigs.len() || sigs.iter().zip(widths).any(|(sig, &w)| w > sig.cols) {
++            return pack_offsets(sigs);
++        }
+         let mut next = 0;
+-        let offsets = sigs.iter().zip(keep).map(|(sig, &used)| {
+-            if !used { return u32::MAX; }
++        let offsets = widths.iter().map(|&width| {
++            if width == 0 { return u32::MAX; }
+             let offset = next;
+-            next += u32::from(sig.cols);
++            next += u32::from(width);
+             offset
+         }).collect();
+         (offsets, next)
+@@ -4454,8 +4457,8 @@ impl<'a> Lower<'a> {
+                 s.inputs.clear();
+                 s.outputs.clear();
+                 s.prims.clear();
+-                let (vertex_offsets, vertex_dwords) = vertex_offsets16(&x.outputs);
+-                let (prim_offsets, prim_dwords) = if MESH_DEPTH_PACK.get() { depth_packed_offsets(&x.prims, true) } else { pack_offsets(&x.prims) };
++                let (vertex_offsets, vertex_dwords) = color_offsets16(&x.outputs, false);
++                let (prim_offsets, prim_dwords) = color_offsets16(&x.prims, true);
+                 mesh_emu = Some(MeshEmuState {
+                     threads,
+                     max_vertices: ms.max_vertices,
+@@ -5686,7 +5689,14 @@ impl<'a> Lower<'a> {
+         #[cfg(test)]
+         let user_rows = self.user_data.map_or_else(Vec::new, |h| self.s.m.cbuffer_rows(h));
+         let mesh_emu = self.mesh_emu.take().map(|m| {
+-            let to_outputs = |sigs: Vec<SigElement>, offsets: Vec<u32>| {
++            let to_outputs = |mut sigs: Vec<SigElement>, offsets: Vec<u32>, primitive: bool| {
++                MESH_OUTPUT_MASK.with(|scope| {
++                    if let Some(OutputPolicy::Pack(keep)) = scope.borrow().as_ref() {
++                        for (sig, &width) in sigs.iter_mut().zip(keep.record(primitive)) {
++                            sig.cols = width;
++                        }
++                    }
++                });
+                 sigs.into_iter()
+                     .zip(offsets)
+                     .filter(|&(_, offset)| offset != u32::MAX)
+@@ -5710,8 +5720,8 @@ impl<'a> Lower<'a> {
+                 vertex_dwords: m.vertex_dwords,
+                 prim_dwords: m.prim_dwords,
+                 reads_group_id: m.reads_group_id,
+-                vertex_outputs: to_outputs(m.vertex_sigs, m.vertex_offsets),
+-                prim_outputs: to_outputs(m.prim_sigs, m.prim_offsets),
++                vertex_outputs: to_outputs(m.vertex_sigs, m.vertex_offsets, false),
++                prim_outputs: to_outputs(m.prim_sigs, m.prim_offsets, true),
+             }
+         });
+         let dxil = {
+@@ -19424,7 +19434,8 @@ impl<'a> Lower<'a> {
+             };
+             if !MESH_OUTPUT_MASK.with(|m| match m.borrow().as_ref() {
+                 Some(OutputPolicy::Prune(mask)) => mask.retains(primitive, slot),
+-                _ => true,
++                Some(OutputPolicy::Pack(keep)) => keep.record(primitive).get(id).is_some_and(|&width| col < width),
++                None => true,
+             }) {
+                 continue;
+             }
+diff --git a/crates/larp-shader/src/emit/mesh_emu.rs b/crates/larp-shader/src/emit/mesh_emu.rs
+index 43e248e..ef31ed8 100644
+--- a/crates/larp-shader/src/emit/mesh_emu.rs
++++ b/crates/larp-shader/src/emit/mesh_emu.rs
+@@ -548,66 +548,215 @@ fn output_mask(emu: &MeshEmu, plan: &[UnpackOutput]) -> Result<MeshOutputMask, S
+     Ok(mask)
+ }
+ 
+-// Return the exact address relocation for every retained vertex component.
+-// Refuse aliasing, holes, partial declarations or an unknown record layout.
+-fn compact16(emu: &MeshEmu, mask: &[bool]) -> Option<(MeshEmu, Vec<bool>, Vec<Option<u32>>)> {
+-    if mask.len() != emu.vertex_dwords as usize || mask.len() > 512 { return None; }
+-    let mut layout = emu.clone();
+-    layout.vertex_outputs.clear();
+-    layout.vertex_dwords = 0;
+-    let mut mapping = Vec::new();
+-    let mut keep = Vec::new();
+-    for attr in &emu.vertex_outputs {
++// Widths are relative to original signature indices. A zero width suppresses
++// the whole declaration. Retained lanes always form an unchanged prefix.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub(super) struct Widths16 {
++    vertex: Vec<u8>,
++    primitive: Vec<u8>,
++}
++impl Widths16 {
++    pub(super) fn record(&self, primitive: bool) -> &[u8] {
++        if primitive { &self.primitive } else { &self.vertex }
++    }
++}
++
++type Plan16 = (Vec<UnpackOutput>, Vec<u8>, MeshOutputMask);
++
++fn analyze16(emu: &MeshEmu, ps: &[u8]) -> Result<Plan16, &'static str> {
++    if emu.vertex_dwords > 512 || emu.prim_dwords > 512 { return Err("oversize_record"); }
++    if emu.max_vertices == 0 || emu.max_primitives == 0 { return Err("empty_group"); }
++    if emu.position_guard_layout().is_none() { return Err("position_guard"); }
++    let container = Container::parse(ps).map_err(|_| "pixel_container")?;
++    let data = container.part(FourCC::ISG1).ok_or("pixel_isg_missing")?.data;
++    let count = u32_at(data, 0).map_err(|_| "pixel_isg_header")? as usize;
++    let base = u32_at(data, 4).map_err(|_| "pixel_isg_header")? as usize;
++    if count > 256 || base > data.len() || count > (data.len() - base) / 32 { return Err("pixel_isg_size"); }
++    let inputs = super::signature(data).map_err(|_| "pixel_signature")?;
++    let plan = build_output_plan(emu, Some(ps)).map_err(|_| "original_link")?;
++    let mut reads = Vec::with_capacity(plan.len());
++    for out in &plan {
++        let s = &out.sig;
++        if !(1..=4).contains(&s.cols) || s.col > 3 || s.cols > 4 - s.col {
++            return Err("invalid_output_width");
++        }
++        reads.push((1u8 << s.cols) - 1);
++    }
++    // The unpack shader intentionally declares all lanes. The linked DXIL
++    // pixel stage may read fewer (same ISG1 byte as emit::link_mesh). Limit
++    // pruning to directly matched user attributes. Keep synthetic corners,
++    // guard position, clip/cull and all other system values intact.
++    // A completely absent utilization report cannot distinguish a shader
++    // without generic reads from a producer that left the metadata blank.
++    let has_usage = inputs.iter().enumerate().any(|(i, input)| {
++        input.kind == 0 && input.row.is_some() && !input.half &&
++            !input.name.starts_with(super::lower::EMULATED_CORNER) &&
++            input.name != super::lower::EMULATED_BARYCENTRICS &&
++            data[base + i * 32 + 25] != 0
++    });
++    let mut at = 0;
++    for (i, input) in inputs.iter().enumerate() {
++        if !matches!(input.kind, 0 | 3 | 4 | 5 | 6 | 7) { continue; }
++        let out = plan.get(at).ok_or("unmatched_input")?;
++        if input.kind == 0 && input.row.is_some() && !input.half &&
++            !input.name.starts_with(super::lower::EMULATED_CORNER) &&
++            input.name != super::lower::EMULATED_BARYCENTRICS &&
++            matches!(out.src, OutputSource::Vertex { .. } | OutputSource::Prim { .. }) {
++            let s = &out.sig;
++            if (input.kind, input.row, input.col, input.cols, input.index) !=
++               (s.kind, s.row, s.col, s.cols, s.index) || input.name != s.name {
++                return Err("input_reordered");
++            }
++            let declared = data[base + i * 32 + 24];
++            let used = data[base + i * 32 + 25];
++            if declared != reads[at] << input.col || used & !declared != 0 {
++                return Err("invalid_read_mask");
++            }
++            if has_usage { reads[at] = used >> input.col; }
++        }
++        at += 1;
++    }
++    let mut mask = MeshOutputMask {
++        vertex: vec![false; emu.vertex_dwords as usize],
++        primitive: vec![false; emu.prim_dwords as usize],
++    };
++    for (out, &read) in plan.iter().zip(&reads) {
++        use OutputSource::*;
++        let (record, offset, avail) = match out.src {
++            Vertex { dword_offset, avail_cols } | Corner { dword_offset, avail_cols, .. } =>
++                (&mut mask.vertex, dword_offset, avail_cols),
++            Prim { dword_offset, avail_cols } => (&mut mask.primitive, dword_offset, avail_cols),
++            Zero | Weights => continue,
++        };
++        for lane in 0..out.sig.cols.min(avail) {
++            if read & (1 << lane) != 0 {
++                *record.get_mut(offset as usize + lane as usize).ok_or("read_outside_record")? = true;
++            }
++        }
++    }
++    // Output pruning also runs on packed system records. Never suppress any
++    // system channel, even if it is absent from this pixel declaration.
++    for (outputs, slots) in [
++        (&emu.vertex_outputs, &mut mask.vertex),
++        (&emu.prim_outputs, &mut mask.primitive),
++    ] {
++        for attr in outputs.iter().filter(|o| o.kind != 0) {
++            let start = attr.dword_offset as usize;
++            slots.get_mut(start..start + attr.cols as usize)
++                .ok_or("system_outside_record")?.fill(true);
++        }
++    }
++    Ok((plan, reads, mask))
++}
++
++pub(super) fn color_pruning16(emu: &MeshEmu, ps: &[u8]) -> Result<MeshOutputMask, &'static str> {
++    let (_, _, mask) = analyze16(emu, ps)?;
++    if mask.vertex.iter().chain(&mask.primitive).all(|&used| used) {
++        return Err("no_unused_components");
++    }
++    let vertex = compact16(&emu.vertex_outputs, &mask.vertex)?;
++    let prim = compact16(&emu.prim_outputs, &mask.primitive)?;
++    if vertex.dwords != emu.vertex_dwords || prim.dwords != emu.prim_dwords {
++        return Err("use_packed_layout");
++    }
++    Ok(mask)
++}
++
++pub(super) fn color_usage16(emu: &MeshEmu, ps: &[u8]) -> Result<(u32, u32, u32, u32), &'static str> {
++    let (_, _, mask) = analyze16(emu, ps)?;
++    let live = |lanes: &[bool]| lanes.iter().filter(|&&x| x).count() as u32;
++    let (mut unused, mut partial) = (0, 0);
++    for item in emu.vertex_outputs.iter().filter(|a| a.kind == 0) {
++        let start = item.dword_offset as usize;
++        let end = start + item.cols as usize;
++        let n = live(mask.vertex.get(start..end).ok_or("read_outside_record")?);
++        if n == 0 { unused += 1; } else if n < u32::from(item.cols) { partial += 1; }
++    }
++    Ok((live(&mask.vertex), live(&mask.primitive), unused, partial))
++}
++
++struct PackedRecord16 {
++    outputs: Vec<MeshOutput>,
++    dwords: u32,
++    widths: Vec<u8>,
++    map: Vec<Option<u32>>,
++}
++fn compact16(outputs: &[MeshOutput], mask: &[bool]) -> Result<PackedRecord16, &'static str> {
++    let mut result = PackedRecord16 { outputs: Vec::new(), dwords: 0, widths: Vec::new(), map: Vec::new() };
++    for attr in outputs {
+         let count = usize::from(attr.cols);
+-        if !(1..=4).contains(&count) || attr.dword_offset as usize != mapping.len() { return None; }
+-        let section = mask.get(mapping.len()..mapping.len()+count)?;
+-        let include = attr.kind != 0 || section.iter().any(|&b| b);
+-        keep.push(include);
+-        if include {
++        if !(1..=4).contains(&count) || attr.dword_offset as usize != result.map.len() {
++            return Err("noncontiguous_record");
++        }
++        let section = mask.get(result.map.len()..result.map.len()+count).ok_or("record_width")?;
++        let width = if attr.kind != 0 { attr.cols } else {
++            section.iter().rposition(|&used| used).map_or(0, |last| last as u8 + 1)
++        };
++        result.widths.push(width);
++        if width > 0 {
+             let mut item = attr.clone();
+-            item.dword_offset = layout.vertex_dwords;
+-            layout.vertex_outputs.push(item);
+-            for _ in section {
+-                mapping.push(Some(layout.vertex_dwords));
+-                layout.vertex_dwords += 1;
++            item.dword_offset = result.dwords;
++            item.cols = width;
++            result.outputs.push(item);
++        }
++        for index in 0..attr.cols {
++            if index < width {
++                result.map.push(Some(result.dwords));
++                result.dwords += 1;
++            } else {
++                result.map.push(None);
+             }
+-        } else {
+-            mapping.resize(mapping.len()+count, None);
+         }
+     }
+-    if mapping.len() != mask.len() || layout.vertex_dwords >= emu.vertex_dwords ||
+-        layout.position_guard_layout().is_none() { return None; }
+-    Some((layout, keep, mapping))
++    if result.map.len() != mask.len() { return Err("record_width"); }
++    Ok(result)
+ }
+ 
+-pub(super) fn color_layout16(emu: &MeshEmu, ps: &[u8]) -> Option<(MeshEmu, Vec<bool>)> {
+-    if emu.vertex_dwords > 512 || emu.prim_dwords > 512 { return None; }
+-    let container = Container::parse(ps).ok()?;
+-    let inputs = super::signature(container.part(FourCC::ISG1)?.data).ok()?;
+-    if inputs.is_empty() { return None; }
+-    let old = build_output_plan(emu, Some(ps)).ok()?;
+-    let mask = output_mask(emu, &old).ok()?;
+-    let (layout, keep, map) = compact16(emu, &mask.vertex)?;
+-    let new = build_output_plan(&layout, Some(ps)).ok()?;
+-    if old.len() != new.len() { return None; }
++pub(super) fn color_layout16(emu: &MeshEmu, ps: &[u8]) -> Result<(MeshEmu, Widths16), &'static str> {
++    let (old, reads, mask) = analyze16(emu, ps)?;
++    let vertices = compact16(&emu.vertex_outputs, &mask.vertex)?;
++    let primitives = compact16(&emu.prim_outputs, &mask.primitive)?;
++    if vertices.dwords == emu.vertex_dwords && primitives.dwords == emu.prim_dwords {
++        return Err("no_removable_tail");
++    }
++    let layout = MeshEmu {
++        vertex_outputs: vertices.outputs,
++        prim_outputs: primitives.outputs,
++        vertex_dwords: vertices.dwords,
++        prim_dwords: primitives.dwords,
++        ..emu.clone()
++    };
++    if layout.position_guard_layout().is_none() { return Err("packed_position_guard"); }
++    let new = build_output_plan(&layout, Some(ps)).map_err(|_| "packed_link")?;
++    if old.len() != new.len() { return Err("output_count"); }
+     use OutputSource::*;
+-    for (before, after) in old.iter().zip(&new) {
++    for ((before, after), read) in old.iter().zip(&new).zip(reads) {
+         let (a,b) = (&before.sig, &after.sig);
+         if a.name != b.name || a.index != b.index || a.kind != b.kind || a.comp != b.comp ||
+             a.interp != b.interp || a.row != b.row || a.col != b.col || a.cols != b.cols ||
+-            a.usage != b.usage || a.half != b.half { return None; }
+-        let equal = match (before.src, after.src) {
+-            (Vertex {dword_offset:x,avail_cols:m}, Vertex {dword_offset:y,avail_cols:n}) =>
+-                m == n && map.get(x as usize) == Some(&Some(y)),
+-            (Corner {k:i,dword_offset:x,avail_cols:m}, Corner {k:j,dword_offset:y,avail_cols:n}) =>
+-                i == j && m == n && map.get(x as usize) == Some(&Some(y)),
+-            (Prim {dword_offset:x,avail_cols:m}, Prim {dword_offset:y,avail_cols:n}) => x == y && m == n,
+-            (Zero, Zero) | (Weights, Weights) => true,
+-            _ => false,
+-        };
+-        if !equal { return None; }
++            a.usage != b.usage || a.half != b.half { return Err("output_signature"); }
++        // Compare every live dword, including implicit zeros beyond a short
++        // declaration. A deleted attribute must never redirect a live load.
++        for lane in 0..a.cols {
++            if read & (1 << lane) == 0 { continue; }
++            let same = |map: &[Option<u32>], x: u32, m: u8, y: u32, n: u8| {
++                if lane >= m { return lane >= n; }
++                lane < n && map.get(x as usize + lane as usize) == Some(&Some(y + u32::from(lane)))
++            };
++            let equal = match (before.src, after.src) {
++                (Vertex {dword_offset:x,avail_cols:m}, Vertex {dword_offset:y,avail_cols:n}) =>
++                    same(&vertices.map, x, m, y, n),
++                (Corner {k:i,dword_offset:x,avail_cols:m}, Corner {k:j,dword_offset:y,avail_cols:n}) =>
++                    i == j && same(&vertices.map, x, m, y, n),
++                (Prim {dword_offset:x,avail_cols:m}, Prim {dword_offset:y,avail_cols:n}) =>
++                    same(&primitives.map, x, m, y, n),
++                (Zero, Zero) | (Weights, Weights) => true,
++                _ => false,
++            };
++            if !equal { return Err("live_lane_remapped"); }
++        }
+     }
+-    Some((layout, keep))
++    Ok((layout, Widths16 { vertex: vertices.widths, primitive: primitives.widths }))
+ }
+ 
+ pub(super) fn depth_packed_layout(emu: &MeshEmu) -> Option<MeshEmu> {
+@@ -1089,44 +1238,112 @@ mod tests {
+         assert!(!lower::mesh_fast_translation());
+     }
+ 
++    fn pixel16(mask: u8, column: u8, cols: u8) -> Vec<u8> {
++        let mut shader = Shader::new(true);
++        shader.inputs = vec![SigElement {
++            name: "TEXCOORD".into(), index: 0, kind: 0, comp: 9, interp: 2,
++            row: Some(1), col: column, cols, usage: mask, half: false,
++        }];
++        shader.outputs = vec![SigElement {
++            name: "SV_Target".into(), index: 0, kind: 16, comp: 9, interp: 0,
++            row: Some(0), col: 0, cols: 4, usage: 15, half: false,
++        }];
++        let block = shader.entry;
++        let mut sum = shader.m.f32(0);
++        for lane in 0..cols {
++            if mask & (1 << lane) == 0 { continue; }
++            let args = [shader.m.i32(0), shader.m.i32(0), shader.m.i8(lane), shader.m.undef(shader.t.i32)];
++            let v = shader.op(block, "loadInput.f32", Attr::ReadNone, shader.t.f32, 4, &args);
++            sum = shader.m.bin(block, Bin::Add, sum, v);
++        }
++        for lane in 0..4u8 {
++            let args = [shader.m.i32(0), shader.m.i32(0), shader.m.i8(lane), sum];
++            shader.op(block, "storeOutput.f32", Attr::NoUnwind, shader.t.void, 5, &args);
++        }
++        shader.m.terminate(block, Term::Ret);
++        shader.finish()
++    }
++
+     #[test]
+     fn patrick16_translate_color_and_restore_output_policy() {
+         use super::super::{emit, lower};
+         let full = lower::with_mesh_output_mask(MeshOutputMask { vertex: vec![true; 8], primitive: vec![] }, || {
+-            let unwound = std::panic::catch_unwind(|| lower::with_color16(vec![true, false], || panic!("scope test")));
++            let wrong = Widths16 { vertex: vec![0, 4], primitive: vec![] };
++            let unwound = std::panic::catch_unwind(|| lower::with_color16(wrong, || panic!("scope test")));
+             assert!(unwound.is_err());
+             fixture_mesh_with_varying(0, &[], true, emit)
+         }).unwrap();
+         let original = full.mesh_emu.unwrap();
+         assert_eq!(original.vertex_dwords, 8);
+         assert!(!lower::mesh_fast_translation());
+-        let keep = original.vertex_outputs.iter().map(|o| o.kind == 3).collect();
++        // An input declared as float4 only reads its first two lanes. Keep
++        // the full pixel signature and shrink the UAV records to float2.
++        let ps = pixel16(3, 0, 4);
++        assert_eq!(color_usage16(&original, &ps), Ok((6, 0, 0, 1)));
++        let (expected, keep) = color_layout16(&original, &ps).unwrap();
+         let color = lower::with_color16(keep, || fixture_mesh_with_varying(0, &[], true, emit)).unwrap();
+-        assert_eq!(color.mesh_emu, depth_packed_layout(&original));
++        assert_eq!(color.mesh_emu.as_ref(), Some(&expected));
++        assert_eq!(expected.vertex_dwords, 6);
++        assert_eq!(expected.group_bytes(), 76);
++        let vs = unpack_vertex_shader(&expected, Some(&ps)).unwrap();
++        let c = Container::parse(&vs).unwrap();
++        let outputs = super::super::signature(c.part(FourCC::OSG1).unwrap().data).unwrap();
++        assert!(outputs.iter().any(|s| s.name == "TEXCOORD" && s.cols == 4));
++        assert!(outputs.iter().any(|s| s.kind == 3 && s.cols == 4));
++        #[cfg(windows)]
++        if let Ok(mut validator) = super::super::validator::Validator::load(super::super::validator::Validator::default_path().as_deref()) {
++            validator.validate(&mut color.dxil.clone()).expect("compressed color CS");
++            validator.validate(&mut vs.clone()).expect("compressed color VS");
++        }
+         assert!(!lower::mesh_fast_translation());
+     }
+ 
+     #[test]
+-    fn patrick16_relocates_whole_outputs_only() {
++    fn patrick16_relocates_whole_outputs_and_verified_tails() {
+         let mut emu = sample_emu();
+         let mut attr = emu.vertex_outputs[0].clone();
+         attr.kind = 0;
+         attr.name = "TEXCOORD".into();
++        attr.row = Some(1);
+         emu.vertex_outputs[0].dword_offset = 4;
+-        emu.vertex_outputs.insert(0, attr);
++        emu.vertex_outputs.insert(0, attr.clone());
+         emu.vertex_dwords = 8;
+-        let (packed, keep, map) = compact16(&emu, &[false;8]).unwrap();
+-        assert_eq!(keep, [false,true]);
+-        assert_eq!(map[4], Some(0));
+-        assert_eq!(packed.vertex_dwords,4);
+-        assert!(compact16(&emu, &[true,false,false,false,false,false,false,false]).is_none());
+-        assert!(compact16(&emu, &[false;7]).is_none());
+-        assert!(color_layout16(&emu, b"invalid").is_none());
++        let packed = compact16(&emu.vertex_outputs, &[false;8]).unwrap();
++        assert_eq!(packed.widths, [0,4]);
++        assert_eq!(packed.map[4], Some(0));
++        assert_eq!(packed.dwords,4);
++        let partial = compact16(&emu.vertex_outputs, &[false,true,false,false,false,false,false,false]).unwrap();
++        assert_eq!(partial.widths, [2,4]);
++        assert_eq!(partial.map[4], Some(2));
++        assert!(compact16(&emu.vertex_outputs, &[false;7]).is_err());
++        assert!(color_layout16(&emu, b"invalid").is_err());
+         let vs = unpack_vertex_shader(&sample_emu(), None).unwrap();
+         let pixel = crate::emit::quad_mask_ps(&vs).unwrap();
+-        assert_eq!(color_layout16(&emu, &pixel.dxil), Some((packed, keep)));
++        let (small, keep) = color_layout16(&emu, &pixel.dxil).unwrap();
++        assert_eq!(small.vertex_dwords, 4);
++        assert_eq!(keep.vertex, [0,4]);
++        let full = pixel16(15, 0, 4);
++        assert_eq!(color_layout16(&emu, &full).unwrap_err(), "no_removable_tail");
++        assert_eq!(color_pruning16(&emu, &full).unwrap_err(), "no_unused_components");
++        let unknown = pixel16(0, 0, 4);
++        assert_eq!(color_usage16(&emu, &unknown), Ok((8, 0, 0, 0)));
++        assert_eq!(color_layout16(&emu, &unknown).unwrap_err(), "no_removable_tail");
++        assert_eq!(color_pruning16(&emu, &unknown).unwrap_err(), "no_unused_components");
++        let sparse = pixel16(9, 0, 4);
++        assert_eq!(color_layout16(&emu, &sparse).unwrap_err(), "no_removable_tail");
++        let mask = color_pruning16(&emu, &sparse).unwrap();
++        assert_eq!(mask.vertex, [true, false, false, true, true, true, true, true]);
++        assert_eq!(color_pruning16(&emu, &pixel16(3, 0, 4)).unwrap_err(), "use_packed_layout");
++        let mut primitive = sample_emu();
++        primitive.prim_outputs.push(attr);
++        primitive.prim_dwords = 4;
++        let shifted = pixel16(1, 1, 3);
++        let (small, keep) = color_layout16(&primitive, &shifted).unwrap();
++        assert_eq!(small.prim_dwords, 1);
++        assert_eq!(keep.primitive, [1]);
++        assert!(unpack_vertex_shader(&small, Some(&shifted)).is_ok());
+         emu.vertex_outputs[1].dword_offset = 3;
+-        assert!(compact16(&emu, &[false;8]).is_none());
++        assert!(compact16(&emu.vertex_outputs, &[false;8]).is_err());
+     }
+ 
+     #[test]
+diff --git a/crates/larp-shader/src/emit/mod.rs b/crates/larp-shader/src/emit/mod.rs
+index 0b54634..29d76e4 100644
+--- a/crates/larp-shader/src/emit/mod.rs
++++ b/crates/larp-shader/src/emit/mod.rs
+@@ -757,15 +757,41 @@ pub struct UserData {
+     pub dword: u32,
+ }
+ 
+-/// Derive the color record layout expected by this exact pixel input.
+-pub fn patrick_layout16(emu: &MeshEmu, ps: &[u8]) -> Option<MeshEmu> {
++/// Recompute the expected packed record for this exact translated pixel input.
++pub fn patrick_layout16_checked(emu: &MeshEmu, ps: &[u8]) -> Result<MeshEmu, &'static str> {
+     mesh_emu::color_layout16(emu, ps).map(|v| v.0)
+ }
+ 
+-pub fn patrick_color16(container: &[u8], emu: &MeshEmu, ps: &[u8]) -> Option<HostShader> {
++pub fn patrick_layout16(emu: &MeshEmu, ps: &[u8]) -> Option<MeshEmu> {
++    patrick_layout16_checked(emu, ps).ok()
++}
++
++/// Number of live vertex and primitive dwords, then unused and partially
++/// consumed vertex declarations. This is static linkage, not dynamic traffic.
++pub fn patrick_usage16(emu: &MeshEmu, ps: &[u8]) -> Option<(u32, u32, u32, u32)> {
++    mesh_emu::color_usage16(emu, ps).ok()
++}
++
++pub fn patrick_color16_checked(container: &[u8], emu: &MeshEmu, ps: &[u8]) -> Result<HostShader, &'static str> {
+     let (expected, keep) = mesh_emu::color_layout16(emu, ps)?;
+-    let shader = lower::with_color16(keep, || with_promote_cbvs_disabled(|| translate(container))).ok()?;
+-    (shader.mesh_emu.as_ref() == Some(&expected)).then_some(shader)
++    let shader = lower::with_color16(keep, || translate(container))
++        .map_err(|_| "color_translation")?;
++    if shader.mesh_emu.as_ref() != Some(&expected) { return Err("translated_layout_changed"); }
++    Ok(shader)
++}
++
++pub fn patrick_color16(container: &[u8], emu: &MeshEmu, ps: &[u8]) -> Option<HostShader> {
++    patrick_color16_checked(container, emu, ps).ok()
++}
++
++/// For sparse live components with an unchanged last lane, skip dead UAV
++/// stores but keep the original record stride and unpack signature.
++pub fn patrick_pruned16_checked(container: &[u8], emu: &MeshEmu, ps: &[u8]) -> Result<HostShader, &'static str> {
++    let mask = mesh_emu::color_pruning16(emu, ps)?;
++    let shader = lower::with_mesh_output_mask(mask, || translate(container))
++        .map_err(|_| "pruned_translation")?;
++    if shader.mesh_emu.as_ref() != Some(emu) { return Err("pruned_layout_changed"); }
++    Ok(shader)
+ }
+ 
+ pub fn translate_mesh_output_pruned(container: &[u8], emu: &MeshEmu, ps_dxil: Option<&[u8]>) -> Result<HostShader, ShaderError> {
