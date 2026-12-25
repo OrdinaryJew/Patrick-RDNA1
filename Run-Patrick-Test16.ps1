@@ -163,12 +163,13 @@ if ($Trial) {
         $preparationRoot=Join-Path $RuntimeRoot 'Preload17'
     }
     if ($test17) {
-        # Keep synchronous compute eager. Replay the drawn and priority graphics
-        # keys with their exact mask history instead of all permutations.
-        $selective17=!$PrepareShaders -and $env:PATRICK_T17_FULL_REPLAY -ne '1'
-        $values.LARP_LAZY_PIPELINES=[string][int]$selective17
-        $values.LARP_LAZY_DRAWN_REPLAY=[string][int]$selective17
+        # The diagnostic selected only 12 of 60,627 entries with drawn replay.
+        # Hold the menu for full replay and wait for unseen first-use draws.
+        $values.LARP_LAZY_PIPELINES='0'
+        $values.LARP_LAZY_DRAWN_REPLAY='0'
         $values.LARP_LAZY_COMPUTE='0'
+        $values.LARP_NO_HOLD='0'
+        $values.LARP_WAIT_PIPELINES='1'
     }
     if ($test16 -or $test17) {
         . "$PSScriptRoot\dev\test1\Storage.ps1"
@@ -259,7 +260,7 @@ if ($Trial) {
         if ($eight) {
             $values.LARP_KEEP_GRAPHICS_PIPELINES = 'off'
             $values.LARP_KEEP_MIN_FREE_MB = $null
-            $values.LARP_PRELOAD_NO_DEPTH = 'auto'
+            $values.LARP_PRELOAD_NO_DEPTH = if ($test17) { 'all' } else { 'auto' }
             $values.LARP_AMBIENT_FAST_RESOLVE = '1'
             $values.LARP_AMBIENT_COHERENT_GATHER = '1'
             $values.LARP_STREAM_PRESSURE_MARGIN_PCT = '16'

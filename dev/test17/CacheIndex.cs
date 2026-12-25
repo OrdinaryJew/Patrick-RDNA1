@@ -102,7 +102,7 @@ namespace Patrick.Test17
         // Call under the launcher mutex, with both parents checked for links.
         // Only move the ordinary Windows cache. Never import replay manifests,
         // PIX captures, driver fingerprint lists or any shader/layout files.
-        public static Transfer MovePipelines(string source, string target, string bucket)
+        public static Transfer MovePipelines(string source, string target, string bucket, Action<int,int,long> progress)
         {
             var result = new Transfer();
             var from = new DirectoryInfo(Path.Combine(source, "pipelines", "blobs"));
@@ -114,8 +114,11 @@ namespace Patrick.Test17
                 String.IsNullOrEmpty(bucket) || DriverBucket(source) != bucket || DriverBucket(target) != bucket)
                 return result;
 
-            foreach (var shard in from.EnumerateDirectories())
+            int current = 0;
+            var shards = from.GetDirectories();
+            foreach (var shard in shards)
             {
+                if (progress != null) progress(++current, shards.Length, result.Moved);
                 if (!Hex(shard.Name, 2) || Redirected(shard)) continue;
                 var dest = new DirectoryInfo(Path.Combine(to.FullName, shard.Name));
                 if (dest.Exists && Redirected(dest)) { result.Skipped++; continue; }
@@ -141,6 +144,55 @@ namespace Patrick.Test17
                 }
             }
             return result;
+        }
+
+        // Invoked only after the native content check has completed, and only
+        // for a known, marked cache. Never delete a directory recursively.
+        public static Transfer Retire(string source, string target, bool obsolete, Action<int,int,long> progress)
+        {
+            var report = new Transfer();
+            source = new DirectoryInfo(source).FullName;
+            target = new DirectoryInfo(target).FullName;
+            if (String.Equals(source, target, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("The selected cache cannot be retired");
+            foreach (string name in new [] { "pipelines", "shaders", "PatrickLayouts16" })
+            {
+                bool driver = name == "pipelines";
+                string folder = driver ? Path.Combine(name, "blobs") : name;
+                var dir = new DirectoryInfo(Path.Combine(source, folder));
+                if (!dir.Exists || Redirected(dir) || Redirected(dir.Parent)) continue;
+                var buckets = dir.GetDirectories();
+                int n = 0;
+                foreach (var bucket in buckets)
+                {
+                    if (progress != null) progress(++n, buckets.Length, report.Moved);
+                    if (!Hex(bucket.Name, 2) || Redirected(bucket)) continue;
+                    var dst = new DirectoryInfo(Path.Combine(target, folder, bucket.Name));
+                    if (dst.Exists && Redirected(dst)) continue;
+                    foreach (var f in bucket.EnumerateFiles())
+                    {
+                        if (Redirected(f) || !Hex(f.Name, driver ? 30 : 62)) continue;
+                        // Exact verified replacements only, except the superseded
+                        // Test 17 translator whose output keys have all changed.
+                        if (driver || !obsolete)
+                        {
+                            var replacement = new FileInfo(Path.Combine(dst.FullName, f.Name));
+                            if (!replacement.Exists || Redirected(replacement) || replacement.Length <= 32) continue;
+                        }
+                        try
+                        {
+                            long length = f.Length;
+                            f.Delete();
+                            report.Moved++;
+                            report.Bytes += length;
+                        }
+                        catch (IOException) { report.Skipped++; }
+                        catch (UnauthorizedAccessException) { report.Skipped++; }
+                    }
+                    try { bucket.Delete(false); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
+            }
+            return report;
         }
 
         public static CacheIndex Scan(string root, bool assetsOnly)
@@ -184,7 +236,7 @@ namespace Patrick.Test17
         }
 
         // Restrict the input scan to the same files as native discovery.
-        // A full native rescan remains available for same-size, preserved-time edits.
+        // Option 1 additionally verifies payloads in the native checker.
         public static CacheIndex Sources(string exe, string settings)
         {
             var result = new CacheIndex();
@@ -210,7 +262,9 @@ namespace Patrick.Test17
         {
             using (var reader = new StreamReader(file))
             {
-                if (reader.ReadLine() != "Patrick17/1 " + inputs) return false;
+                string header = reader.ReadLine();
+                if (header == null || !header.StartsWith("Patrick17/2 ", StringComparison.Ordinal)) return false;
+                if (!String.IsNullOrEmpty(inputs) && header != "Patrick17/2 " + inputs) return false;
                 int n;
                 if (!Int32.TryParse(reader.ReadLine(),out n) || n < 2 || n > entries.Count) return false;
                 for (int i=0; i<n; ++i)
@@ -229,7 +283,7 @@ namespace Patrick.Test17
             {
                 using (var writer = new StreamWriter(new FileStream(temp,FileMode.CreateNew,FileAccess.Write)))
                 {
-                    writer.WriteLine("Patrick17/1 " + inputs);
+                    writer.WriteLine("Patrick17/2 " + inputs);
                     writer.WriteLine(entries.Count);
                     foreach (string row in entries) writer.WriteLine(row);
                     writer.WriteLine("END");

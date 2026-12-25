@@ -18,7 +18,6 @@ param(
     [switch]$CoarseGpu,
     [switch]$Preload,
     [switch]$PreloadAll,
-    [switch]$Rescan17,
     [ValidateRange(1,17)][int]$AllGeneration=1,
     [switch]$BrowserFallback,
     [string]$CandidateZip
@@ -112,24 +111,47 @@ try {
         & "$repo\dev\test$generation\Seed.ps1" -Cache $cache -Prefix $cachePrefix
     }
     $plan17 = $null
+    $repairBeforeDrive = $false
+    $prepared17 = $false
     if ($generation -eq 17) {
         . "$repo\dev\test8\Cache.ps1"
         . "$repo\dev\test16\Assets.ps1"
         . "$repo\dev\test17\Cache.ps1"
-        if ($Preload) {
+        Initialize-PatrickIndex17
+        if (!$Preload) {
+            # Do not change the comparison work list because of a new
+            # diagnostic observation. Repair missing prepared files first.
+            $selected17 = Get-PatrickGeneration $cache
+            if (!$selected17) { throw 'Choose 1 to prepare shaders first.' }
+            $index17=Join-Path $selected17 'patrick-index17.txt'
+            Assert-PlainPath $index17
+            $health17=[Patrick.Test17.CacheIndex]::Scan($selected17,$false)
+            $repairBeforeDrive=(![IO.File]::Exists($index17) -or $health17.Invalid -or
+                !$health17.Covers($index17,$null))
+        }
+        if ($Preload -or $repairBeforeDrive) {
             Write-Host "Checking Test 17 game inputs and local cache folders in $cache"
+            Import-PatrickHistory17 $cache
             $inputs17 = Get-PatrickInputs17 $GameExe $pin.commit
-            $plan17 = Resolve-PatrickCache17 $cache $inputs17 -Rescan:$Rescan17
-            if ($plan17.Ready) {
-                Move-PatrickPipelines17 $plan17.Path
-                Write-Host 'Prepared files found. No new work detected. Returning to the menu.' -ForegroundColor Green
-                return
-            }
+            $plan17 = Resolve-PatrickCache17 $cache $inputs17
         }
     }
     $packages = New-TestCache 'Packages' -Generation $generation
-    Copy-TestSave (Join-Path $patrick 'UserData') $data
+    if ($generation -ne 17) { Copy-TestSave (Join-Path $patrick 'UserData') $data }
+    if ($generation -eq 17 -and (Test-Path -LiteralPath $run)) { throw 'Expected a fresh staging directory.' }
     & "$PSScriptRoot\Stage.ps1" -Runtime $runtime -Installed $installed -Packages $packages -Pin $pin -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
+    if ($plan17 -and $plan17.Path) {
+        $check17=Invoke-PatrickCheck17 $runtime $plan17.Path
+        if ($check17.Repair -or !$check17.Total) { $plan17.Ready=$false }
+        if ($plan17.Ready -and $Preload) {
+            if (!$plan17.Active) { Set-PatrickGeneration $cache $plan17.Path }
+            Move-PatrickPipelines17 $plan17.Path $runtime
+            $prepared17=$true
+            Write-Host 'Cache verified. No shader preparation required. Returning to the menu.' -ForegroundColor Green
+            return
+        }
+    }
+    if ($generation -eq 17) { Copy-TestSave (Join-Path $patrick 'UserData') $data }
     if ($generation -ge 8) {
         . "$repo\dev\test8\Cache.ps1"
         $generationRoot=$cache
@@ -139,7 +161,7 @@ try {
         if (!$cache) { throw "Prepare shaders for $Trial first using the shader preparation menu." }
         if ($generation -ge 16) {
             . "$repo\dev\test16\Assets.ps1"
-            if ($Preload -and $plan17 -and $plan17.Path) {
+            if ($plan17 -and $plan17.Path) {
                 # Keep the active shader, layout and PSO directories. Native audit
                 # uses create_new, so stage only metadata in this fresh run.
                 Write-Host "Reusing $cache and checking for missing or changed entries."
@@ -163,27 +185,38 @@ try {
     if ($trace) { $launch.TraceBindings = $true }
     if ($CoarseGpu) { $launch.CoarseGpu = $true }
     $global:LASTEXITCODE = 0
-    if ($Preload) {
+    if ($Preload -or $repairBeforeDrive) {
         if ($generation -ge 8) {
             $tool = & "$repo\Get-Patrick-Test16.ps1" -Package PresentMon -PackageDirectory $packages
             Write-Host "Verified PresentMon 2.6.0 in $tool"
         }
         if ($plan17 -and $plan17.Path) { $launch.Repair17=$true }
         & "$repo\Run-Patrick-Test16.ps1" @launch -PrepareShaders
-        if ($plan17 -and $plan17.Path) { Publish-PatrickRepair17 $cache $stage17 }
+        if ($generation -eq 17) {
+            $check17=Invoke-PatrickCheck17 $runtime $cache
+            if ($check17.Repair -or !$check17.Total) { throw 'Cache verification failed after repair. Keep the logs and choose 1 again.' }
+            if ($plan17.Path) {
+                Publish-PatrickRepair17 $cache $stage17
+                [void]$launch.Remove('Repair17')
+            }
+            $inventory = [Patrick.Test17.CacheIndex]::Scan($cache,$false)
+            if (!$inventory.Shaders -or !$inventory.Assets -or $inventory.Invalid) {
+                throw 'The new shader or layout inventory is incomplete. Old cache retained.'
+            }
+            $inventory.Save("$cache\patrick-index17.txt",(Get-PatrickStamp17 $cache $inputs17))
+            $issue=Get-PatrickCacheIssue17 $cache $inventory $inputs17 @(Read-PatrickPairs16 "$generationRoot\observed16.csv" 17)
+            if ($issue) { throw "Cache check failed ($issue). Old cache retained." }
+        }
         if ($generation -ge 8 -and !($plan17 -and $plan17.Path -and $plan17.Active)) {
             Set-PatrickGeneration $generationRoot $cache
         }
         if ($generation -eq 17) {
-            $inventory = [Patrick.Test17.CacheIndex]::Scan($cache,$false)
-            if ($inventory.Shaders -and $inventory.Assets) {
-                $inventory.Save("$cache\patrick-index17.txt",(Get-PatrickStamp17 $cache $inputs17))
-                Move-PatrickPipelines17 $cache
-            }
+            Move-PatrickPipelines17 $cache $runtime
+            $prepared17=$true
         }
         if ($generation -ge 16) { Show-PatrickAssets16 $cache }
         Write-Host 'Preload finished. Review any warnings before playing.'
-        return
+        if ($Preload) { return }
     }
     $pm = & "$repo\Get-Patrick-Test16.ps1" -Package PresentMon -PackageDirectory $packages
     $global:LASTEXITCODE = 0
@@ -259,7 +292,7 @@ try {
         $note += @('RenderedTargetFPS=60' ,'FrameGeneration=Off','DeadlineCapture=PresentIntervals')
     }
     if ($generation -eq 17) {
-        $note += if ($env:PATRICK_T17_FULL_REPLAY -eq '1') { 'PipelineReplay=Full' } else { 'PipelineReplay=Drawn' }
+        $note += @('PipelineReplay=Full','WaitForFirstUse=True','PreloadNoDepth=All','CacheValidation=Native')
         $note += @('ComputeVersion=17','PackedReaderVersion=17','BuiltInPairs=4125',
             "TopologyRequested=$($requested -and $available -and $env:PATRICK_TOPOLOGY17 -ne '0')",
             'TopologyLimitGroups=48','TopologySampleUnit=FourFaces')
@@ -342,6 +375,15 @@ try {
         $worker.Dispose()
     }
 } finally {
+    if ($taken -and $generation -eq 17 -and $Preload -and $prepared17) {
+        # This invocation's successfully completed temporary staging only.
+        # Never delete a driving session or data needed for error recovery.
+        try {
+            Assert-PlainPath $run
+            Get-PlainFiles $run | Out-Null
+            Remove-Item -LiteralPath $run -Recurse -Force -ErrorAction Stop
+        } catch { Write-Warning "Could not remove temporary preload staging. $_" }
+    }
     if ($taken) { $lock.ReleaseMutex() }
     $lock.Dispose()
 }

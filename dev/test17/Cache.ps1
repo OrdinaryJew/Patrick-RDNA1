@@ -55,22 +55,10 @@ function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Ob
     foreach ($id in $Observed) { if (!$known.Contains($id)) { return 'new shader pairs' } }
     $manifest = Join-Path $Cache 'patrick-index17.txt'
     $stamp = Get-PatrickStamp17 $Cache $Inputs
-    if ([IO.File]::Exists($manifest)) {
-        if (!$Inventory.Covers($manifest,$stamp)) { return 'changed inputs or missing indexed files' }
-    } else {
-        # Original Test 17 never recorded a list of keys. Adopt an intact
-        # completed generation once. The runtime still verifies each lookup.
-        $finished = [IO.File]::GetLastWriteTimeUtc($record).Ticks
-        if ($Inputs.LatestInput -gt $finished -or [IO.File]::GetLastWriteTimeUtc("$Cache\patrick-variants.csv").Ticks -gt $finished) {
-            return 'game inputs or shader history newer than the scan'
-        }
-        if ($raw -match '(?m)^pipelines\s+\d+ reused, [1-9]' -and !$Inventory.Warm) { return 'missing pipeline fingerprints' }
-        $Inventory.Save($manifest,$stamp)
-        Write-Host 'Indexed an existing completed Test 17 preload. Native validation remains enabled.'
-    }
+    if (![IO.File]::Exists($manifest) -or !$Inventory.Covers($manifest,$stamp)) { return 'missing index, changed inputs or missing files' }
 }
 
-function Resolve-PatrickCache17([string]$Root,$Inputs,[switch]$Rescan) {
+function Resolve-PatrickCache17([string]$Root,$Inputs) {
     Assert-PlainPath $Root
     $leaf = Split-Path $Root -Leaf
     $tag = Join-Path $Root '.patrick-cache'
@@ -101,67 +89,201 @@ function Resolve-PatrickCache17([string]$Root,$Inputs,[switch]$Rescan) {
     # pending. Use other completed generations only if the selector was lost.
     $pick = $options | Sort-Object Active,Ready,Files,Time -Descending | Select-Object -First 1
     if (!$pick) { return [pscustomobject]@{Path=$null; Ready=$false} }
-    if ($Rescan) { $pick.Ready=$false }
-    if ($pick.Ready -and !$pick.Active) { Set-PatrickGeneration $Root $pick.Path }
     return $pick
 }
 
-# Invoked only for a selected, prepared Test 17 destination. The checked
-# profile markers and pinned runtime names keep this local to Patrick tests.
-function Move-PatrickPipelines17([string]$Target) {
+# The native checker is read-only. Never act on partial output or on paths
+# from the child. Reconstruct only native keys under the selected generation.
+function Invoke-PatrickCheck17([string]$Runtime,[string]$Cache) {
+    Assert-PlainPath $Cache
+    $start=[Diagnostics.Stopwatch]::StartNew()
+    $bad=[Collections.Generic.List[string]]::new()
+    $total=-1
+    $complete=$false
+    $proc=[Diagnostics.Process]::new()
+    $proc.StartInfo.FileName=Join-Path $Runtime 'vodka.exe'
+    $proc.StartInfo.WorkingDirectory=$Runtime
+    $proc.StartInfo.Arguments='patrick-check-cache "'+$Cache+'"'
+    $proc.StartInfo.UseShellExecute=$false
+    $proc.StartInfo.CreateNoWindow=$true
+    $proc.StartInfo.RedirectStandardOutput=$true
+    $proc.StartInfo.RedirectStandardError=$true
+    $running=$false
+    $activity='Verifying shaders, layouts and pipelines'
+    try {
+        Write-Progress -Id 42 -Activity $activity -Status 'Reading file list'
+        $running=$proc.Start()
+        if (!$running) { throw 'Unable to start the cache verifier.' }
+        $errText=$proc.StandardError.ReadToEndAsync()
+        while ($null -ne ($line=$proc.StandardOutput.ReadLine())) {
+            if ($line -cnotmatch '^PATRICK_') { continue }
+            if ($complete) { throw 'Unexpected extra cache check output.' }
+            if ($line -cmatch '^PATRICK_CHECK (\d+) (\d+)$') {
+                $n=[long]$Matches[1]
+                if ($total -lt 0 -and !$n) { $total=[long]$Matches[2] }
+                if ($total -ne [long]$Matches[2] -or $n -gt $total) { throw 'Invalid cache check count.' }
+                $sec=[int]$start.Elapsed.TotalSeconds
+                Write-Progress -Id 42 -Activity $activity -PercentComplete (100*$n/[math]::Max(1L,$total)) -Status "$n / $total    $sec s"
+            } elseif ($line -cmatch '^PATRICK_BAD (shader|layout|pipeline|warm) ([0-9a-f]{32}|[0-9a-f]{64})$') {
+                $kind=$Matches[1]
+                $key=$Matches[2]
+                if ($total -lt 1 -or (($kind -eq 'pipeline') -ne ($key.Length -eq 32))) { throw 'Invalid cache repair key.' }
+                $bucket=$key.Substring(0,2)
+                $leaf=$key.Substring(2)
+                $rel=switch ($kind) {
+                    'shader' { "shaders\$bucket\$leaf" }
+                    'layout' { "PatrickLayouts16\$bucket\$leaf" }
+                    'pipeline' { "pipelines\blobs\$bucket\$leaf" }
+                    'warm' { "shaders\warmed-pipelines-v1-$key.bin" }
+                }
+                $bad.Add($rel)
+            } elseif ($line -cmatch '^PATRICK_COMPLETE (\d+) (\d+)$' -and
+                      $total -eq [long]$Matches[1] -and $bad.Count -eq [long]$Matches[2] -and $bad.Count -le $total) {
+                $complete=$true
+            } else { throw 'Incomplete or malformed native cache check.' }
+        }
+        $proc.WaitForExit()
+        if ($proc.ExitCode -ne 0 -or !$complete) { throw "Cache verification failed. $($errText.Result)" }
+    } finally {
+        Write-Progress -Id 42 -Activity $activity -Completed
+        if ($running -and !$proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
+        $proc.Dispose()
+    }
+    Write-Host "Verified $total files in $([int]$start.Elapsed.TotalSeconds)s. Damaged entries $($bad.Count)."
+    $needsScan=$false
+    foreach ($rel in $bad) {
+        $path=Join-Path $Cache $rel
+        Assert-PlainPath $path
+        [IO.File]::Delete($path)
+        # Driver PSOs require the game's creation descriptions during replay.
+        if (!$rel.StartsWith('pipelines\')) { $needsScan=$true }
+    }
+    [pscustomobject]@{ Total=$total; Bad=$bad.Count; Repair=$needsScan }
+}
+
+function Get-PatrickPrevious17([string]$Root) {
+    # Only this exact earlier Test 17 build has the same creation list format.
+    $old='25a47b05a72c-PatrickUnified'
+    if ((Split-Path $Root -Leaf) -eq $old) { return }
+    $previous=Join-Path (Get-TestCacheRoot 17) $old
+    $tag=Join-Path $previous '.patrick-cache'
+    Assert-PlainPath $tag
+    if ([IO.File]::Exists($tag) -and [IO.File]::ReadAllText($tag) -ceq "Patrick-102-T17/$old") { $previous }
+}
+
+function Import-PatrickHistory17([string]$Root) {
+    $old=Get-PatrickPrevious17 $Root
+    if (!$old) { return }
+    $dest=Join-Path $Root 'observed16.csv'
+    Assert-PlainPath $dest
+    if (![IO.File]::Exists($dest)) {
+        $rows=@(Read-PatrickPairs16 "$old\observed16.csv" 17)
+        if ($rows.Count) { [IO.File]::WriteAllLines($dest,[string[]]$rows,[Text.Encoding]::ASCII) }
+    }
+}
+
+function Get-PatrickDonors17([string]$Target) {
+    $current=Split-Path $Target -Parent
+    $old=Get-PatrickPrevious17 $current
+    $roots=@()
+    if ($old) { $roots+=$old }
+    foreach ($number in 17..10) {
+        $pinFile="$PSScriptRoot\..\test$number\build.json"
+        if (![IO.File]::Exists($pinFile)) { continue }
+        $build=Get-Content -LiteralPath $pinFile -Raw | ConvertFrom-Json
+        if ($build.generation -ne $number -or $build.kind -ne 'Unified' -or
+            $build.commit -cnotmatch '^[a-f0-9]{40}$') { continue }
+        $leaf=$build.commit.Substring(0,12)+'-PatrickUnified'
+        $parent=Join-Path (Get-TestCacheRoot $number) $leaf
+        $tag=Join-Path $parent '.patrick-cache'
+        if (![IO.File]::Exists($tag)) { continue }
+        Assert-PlainPath $tag
+        if ([IO.File]::ReadAllText($tag) -ceq "Patrick-102-T$number/$leaf") { $roots+=$parent }
+    }
+    $targetPath=(Get-Item -LiteralPath $Target).FullName
+    foreach ($parent in $roots) {
+        $active=Join-Path $parent 'active.txt'
+        Assert-PlainPath $active
+        $selected=if ([IO.File]::Exists($active)) { [IO.File]::ReadAllText($active) }
+        foreach ($dir in (Get-ChildItem -LiteralPath $parent -Directory -Force | Sort-Object { $_.Name -eq $selected } -Descending)) {
+            if ($dir.Name -cnotmatch '^local-[a-f0-9]{12}$' -or $dir.FullName -eq $targetPath) { continue }
+            $src=$dir.FullName
+            foreach ($file in 'pipelines\blobs','shaders','PatrickLayouts16','patrick-preload.txt') {
+                Assert-PlainPath "$src\$file"
+            }
+            $record="$src\patrick-preload.txt"
+            $retired=$parent -eq $old
+            if (!$retired -and ![IO.Directory]::Exists("$src\pipelines\blobs")) { continue }
+            if (![IO.File]::Exists($record)) { continue }
+            $lines=[IO.File]::ReadAllLines($record)
+            if ($lines -cnotcontains 'Trial=PatrickUnified' -or $lines -cnotcontains 'ExitCode=0') { continue }
+            [pscustomobject]@{Path=$src; Retired=$retired; Active=($dir.Name -eq $selected)}
+        }
+    }
+}
+
+function Move-PatrickPipelines17([string]$Target,[string]$Runtime) {
     Assert-PlainPath "$Target\pipelines\blobs"
     Assert-PlainPath "$Target\shaders"
-    try { $bucket=[Patrick.Test17.CacheIndex]::DriverBucket($Target) }
-    catch { Write-Warning "Cannot inspect pipeline fingerprint. $_"; return }
+    $bucket=[Patrick.Test17.CacheIndex]::DriverBucket($Target)
     if (!$bucket) {
-        Write-Host 'Pipeline move skipped. No unambiguous driver fingerprint in this cache.'
+        Write-Host 'No unambiguous hardware fingerprint. Skipping external migration and cleanup.'
         return
     }
-    $checked=0
     $moved=0
     $bytes=0L
     $existing=0
     $skipped=0
-    $targetPath=[IO.Path]::GetFullPath($Target)
-    foreach ($number in 17..10) {
-        # Only these tests use PatrickUnified. Leave other profiles, arbitrary
-        # folders, the release and system-wide driver caches alone.
-        $pinFile="$PSScriptRoot\..\test$number\build.json"
-        if (![IO.File]::Exists($pinFile)) { continue }
-        try {
-            $build=Get-Content -LiteralPath $pinFile -Raw | ConvertFrom-Json
-            if ($build.generation -ne $number -or $build.kind -ne 'Unified' -or
-                $build.commit -cnotmatch '^[a-f0-9]{40}$') { continue }
-            $leaf=$build.commit.Substring(0,12)+'-PatrickUnified'
-            $parent=Join-Path (Get-TestCacheRoot $number) $leaf
-            $tag=Join-Path $parent '.patrick-cache'
-            if (![IO.File]::Exists($tag)) { continue }
-            Assert-PlainPath $tag
-            if ([IO.File]::ReadAllText($tag) -cne "Patrick-102-T$number/$leaf") { continue }
-            foreach ($dir in (Get-ChildItem -LiteralPath $parent -Directory -Force)) {
-                if ($dir.Name -cnotmatch '^local-[a-f0-9]{12}$' -or $dir.FullName -eq $targetPath) { continue }
-                $src=$dir.FullName
-                if (![IO.Directory]::Exists("$src\pipelines\blobs")) { continue }
-                Assert-PlainPath "$src\pipelines\blobs"
-                Assert-PlainPath "$src\shaders"
-                $record="$src\patrick-preload.txt"
-                Assert-PlainPath $record
-                if (![IO.File]::Exists($record)) { continue }
-                $lines=[IO.File]::ReadAllLines($record)
-                if ($lines -cnotcontains 'Trial=PatrickUnified' -or $lines -cnotcontains 'ExitCode=0') { continue }
-                $checked++
-                if ([Patrick.Test17.CacheIndex]::DriverBucket($src) -cne $bucket) { continue }
-                Write-Host "Checking matching Test $number pipelines in $src"
-                $result=[Patrick.Test17.CacheIndex]::MovePipelines($src,$Target,$bucket)
-                $moved+=$result.Moved
-                $bytes+=$result.Bytes
-                $existing+=$result.Existing
-                $skipped+=$result.Skipped
-            }
-        } catch { Write-Warning "Skipping Test $number pipeline source. $_" }
+    $retired=0
+    $freed=0L
+    $eligible=@()
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    $progress=[Action[int,int,long]]{
+        param($i,$count,$processed)
+        $sec=[int]$clock.Elapsed.TotalSeconds
+        Write-Progress -Id 43 -Activity $activity -PercentComplete (100*$i/$count) -Status "Bucket $i / $count    Files $processed    $sec s"
     }
-    Write-Host ("Pipeline folders checked {0}    moved {1} ({2:N1} MiB)    already present {3}    skipped {4}" -f
-        $checked,$moved,($bytes / 1MB),$existing,$skipped)
+    $activity='Moving compatible pipelines'
+    try {
+        foreach ($donor in (Get-PatrickDonors17 $Target)) {
+            $src=$donor.Path
+            if ([Patrick.Test17.CacheIndex]::DriverBucket($src) -cne $bucket) { continue }
+            $eligible+=$donor
+            if ($donor.Retired -and $donor.Active -and [IO.Directory]::Exists("$src\pipelines")) {
+                # Keep the title's own creation records and draw history together.
+                # These records are what make replay possible on the first launch.
+                [void][IO.Directory]::CreateDirectory("$Target\pipelines")
+                foreach ($name in 'created-shaders.bin','created-pipelines.bin','drawn-pipelines.txt','quad-pipelines.txt') {
+                    $from="$src\pipelines\$name"
+                    $to="$Target\pipelines\$name"
+                    Assert-PlainPath $from
+                    Assert-PlainPath $to
+                    if ([IO.File]::Exists($from) -and ![IO.File]::Exists($to)) { [IO.File]::Move($from,$to) }
+                }
+            }
+            Write-Host "Matching cache found in $src"
+            $result=[Patrick.Test17.CacheIndex]::MovePipelines($src,$Target,$bucket,$progress)
+            $moved+=$result.Moved
+            $bytes+=$result.Bytes
+            $existing+=$result.Existing
+            $skipped+=$result.Skipped
+        }
+        if ($moved) {
+            $verified=Invoke-PatrickCheck17 $Runtime $Target
+            if ($verified.Repair -or !$verified.Total) { throw 'Destination changed during migration. Choose 1 to repair. Old caches retained.' }
+            if ($verified.Bad) { Write-Warning 'Discarded damaged driver entries. Full replay will rebuild requested pipelines.' }
+        }
+        $activity='Removing replaced cache entries'
+        foreach ($donor in $eligible) {
+            $src=$donor.Path
+            $cleanup=[Patrick.Test17.CacheIndex]::Retire($src,$Target,$donor.Retired,$progress)
+            $retired+=$cleanup.Moved
+            $freed+=$cleanup.Bytes
+            $skipped+=$cleanup.Skipped
+        }
+    } finally { Write-Progress -Id 43 -Activity $activity -Completed }
+    Write-Host ("Pipelines moved {0} ({1:N1} MiB)    Already present {2}    Skipped {3}" -f $moved,($bytes/1MB),$existing,$skipped)
+    Write-Host ("Replaced files removed {0}    Reclaimed {1:N1} MiB" -f $retired,($freed/1MB))
 }
 
 function Publish-PatrickRepair17([string]$Cache,[string]$Stage) {
