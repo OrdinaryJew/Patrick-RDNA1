@@ -38,7 +38,9 @@ $timings = 'frame_us','present_call_us','submission_prepare_us','submission_pre_
     'heapfeed_us','pso_wait_us','residency_us','thin_wait_us','pacer_wait_us','reflex_wait_us','framegen_call_us'
 $prep = 'prep_lists_us','prep_copy_us','prep_upload_us','prep_objects_us','prep_card_us','prep_close_us'
 $deltas = $prep + @('mip_send_us','texture_drain_us','texture_flip_us','mip_burst_us','mip_ops','prep_settle_us','prep_submissions','prep_list_count','pressure_peer_wait_us','pressure_paging',
-    'missing_mesh_pso','pso_build_us','shader_misses','mesh_batches','mesh_items','single_dispatch_clamps','multi_dispatch_clamps')
+    'missing_mesh_pso','pso_build_us','shader_misses','mesh_batches','mesh_items','single_dispatch_clamps','multi_dispatch_clamps',
+    'mesh_pending','mesh_terminal','mesh_missed_color','mesh_missed_depth','mesh_missed_groups','indirect_records_clipped',
+    'hybrid_placed','hybrid_bytes','hybrid_growth_denied','hybrid_heap_failed','hybrid_placement_failed','hybrid_hold_failed','hybrid_budget_denied','hybrid_pressure_denied','hybrid_ram_denied','peer_new_count','peer_reuse_bytes','peer_pool_trim_bytes','ram_shader_read_us')
 $columns = @('utc_ms','window','native_present_ok_total') + $timings + @($deltas | ForEach-Object { $_ + '_total' })
 $native = @(if (Test-Path -LiteralPath "$Output\native.csv") {
     Import-Csv -LiteralPath "$Output\native.csv" | Select-Object -Property $columns
@@ -208,13 +210,31 @@ $summary = foreach ($part in $parts) {
                 if ($v.Length % 2) { $v[$mid] } else { ($v[$mid-1]+$v[$mid])/2.0 }
             }
         }
+        # Rare events disappear in medians. Count affected intervals and
+        # measurable intervals within each band, including zero-event samples.
+        foreach ($event in 'missing_mesh_pso','mesh_pending','mesh_terminal','mesh_missed_groups',
+            'pso_build_us','hybrid_bytes','hybrid_growth_denied','hybrid_heap_failed','hybrid_placement_failed',
+            'hybrid_hold_failed','hybrid_pressure_denied','hybrid_budget_denied','hybrid_ram_denied',
+            'peer_new_count','peer_pool_trim_bytes','ram_shader_read_us') {
+            $key=$event+'_delta'
+            $known=0
+            $hit=0
+            foreach ($m in $members) {
+                if ($null -eq $m.$key) { continue }
+                $known++
+                if ($m.$key -gt 0) { $hit++ }
+            }
+            $row[$event+'_observed']=$known
+            $row[$event+'_affected']=if ($known) { $hit }
+            $row[$event+'_pct']=if ($known) { [math]::Round(100.0*$hit/$known,3) }
+        }
         [pscustomobject]$row
     }
     $stats | Export-Csv -LiteralPath "$($part.FullName)\frame-bands.csv" -NoTypeInformation -Encoding UTF8
     $display=[double[]]@($alignedFrames | ForEach-Object { if ($_.MsBetweenDisplayChange -gt 0) { $_.MsBetweenDisplayChange } })
     [array]::Sort($display)
     $usable=$complete -and $display.Length -eq $count
-    $alignedFrames | Select-Object OffsetMs,PresentOrdinal,MsBetweenPresents,MsBetweenDisplayChange,PreviousPresentMs,MsInPresentAPI,MsGPUBusy,MsGPUWait,NearTrace,NativeMatch,submission_prepare_us,prep_lists_us_delta,prep_upload_us_delta,mip_send_us_delta,texture_drain_us_delta,texture_flip_us_delta,mip_burst_us_delta,mip_ops_delta |
+    $alignedFrames | Select-Object OffsetMs,PresentOrdinal,MsBetweenPresents,MsBetweenDisplayChange,PreviousPresentMs,MsInPresentAPI,MsGPUBusy,MsGPUWait,NearTrace,NativeMatch,submission_prepare_us,prep_lists_us_delta,prep_upload_us_delta,mip_send_us_delta,texture_drain_us_delta,texture_flip_us_delta,mip_burst_us_delta,mip_ops_delta,submission_wait_us,missing_mesh_pso_delta,pso_build_us_delta,mesh_pending_delta,mesh_terminal_delta,mesh_missed_color_delta,mesh_missed_depth_delta,mesh_missed_groups_delta,indirect_records_clipped_delta,hybrid_placed_delta,hybrid_bytes_delta,hybrid_growth_denied_delta,hybrid_heap_failed_delta,hybrid_placement_failed_delta,hybrid_hold_failed_delta,hybrid_budget_denied_delta,hybrid_pressure_denied_delta,hybrid_ram_denied_delta,peer_new_count_delta,peer_reuse_bytes_delta,peer_pool_trim_bytes_delta,ram_shader_read_us_delta |
         Export-Csv -LiteralPath "$($part.FullName)\pacing.csv" -NoTypeInformation -Encoding UTF8
     $spikes = @($alignedFrames | Where-Object { $_.AtLeast80ms -or $_.TimeInQPC -eq $worst.Raw.TimeInQPC })
     $spikes | Sort-Object { [double]$_.MsBetweenPresents } -Descending |

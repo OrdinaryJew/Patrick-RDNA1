@@ -20,7 +20,7 @@ try {
     $raw = [Collections.Generic.List[string]]::new()
     $native = [Collections.Generic.List[string]]::new()
     $raw.Add('Application,ProcessID,SwapChainAddress,TimeInQPC,MsBetweenPresents,MsInPresentAPI,MsGPUBusy,MsGPUWait')
-    $native.Add('utc_ms,window,native_present_ok_total,frame_us,present_call_us,submission_prepare_us,prep_lists_us_total,prep_copy_us_total,prep_upload_us_total,prep_objects_us_total,prep_card_us_total,prep_close_us_total,prep_settle_us_total,prep_submissions_total,prep_list_count_total')
+    $native.Add('utc_ms,window,native_present_ok_total,frame_us,present_call_us,submission_prepare_us,prep_lists_us_total,prep_copy_us_total,prep_upload_us_total,prep_objects_us_total,prep_card_us_total,prep_close_us_total,prep_settle_us_total,prep_submissions_total,prep_list_count_total,hybrid_bytes_total,mesh_pending_total')
     # Ignore other executables, minor swap chains and the interval at the exclusive end.
     $raw.Add('other.exe,12,A,22000000,900,50,10,0')
     $raw.Add('vodka.exe,12,B,22000000,999,50,10,0')
@@ -35,7 +35,7 @@ try {
             $utc = $epoch + [long](($q - 10000000) / 10000.0) + 50
             $us = [long](1000 * [double]$ms)
             $v = 100 * $i
-            $native.Add("$utc,1,$i,$us,50000,483,$v,$v,$v,$v,$v,$v,$i,$i,$v")
+            $native.Add("$utc,1,$i,$us,50000,483,$v,$v,$v,$v,$v,$v,$i,$i,$v,$i,0")
         }
         $q3 = 3630000000L + 750000L*$i
         if ($i -ge 1) { $q3 += 50000 }
@@ -51,7 +51,7 @@ try {
         $window = if ($i -lt 2) { 2 } else { 3 }
         $v = 100 * ($i+1)
         $copy = if ($i -eq 1) { 1 } elseif ($i -eq 5) { '' } else { $v }
-        $line = "$utc,$window,$i,100000,50000,300,$v,$copy,$v,$v,$v,$v,$i,$i,$v"
+        $line = "$utc,$window,$i,100000,50000,300,$v,$copy,$v,$v,$v,$v,$i,$i,$v,$i,0"
         $native.Add($line)
         if ($i -eq 8) { $native.Add($line) }
     }
@@ -65,6 +65,10 @@ try {
         $one.AtLeast100ms -ne '1' -or $one.Below100ms -ne 'False' -or $one.NativeMatches -ne '3' -or
         $one.WithPrepDeltas -ne '3' -or [double]$one.P99ms -ne 75 -or [math]::Abs([double]$one.MeanMs - (75 + 59.9998/2398)) -gt 0.000001) {
         throw "Incorrect manual pacing or end-of-Present alignment. $one"
+    }
+    $band=Import-Csv "$root\$first\frame-bands.csv" | Where-Object Band -eq 'AtLeast100'
+    if ($band.hybrid_bytes_pct -ne '100' -or $band.mesh_pending_pct -ne '0' -or $band.hybrid_hold_failed_pct) {
+        throw 'Sparse frame event denominators incorrect.'
     }
     $top = Import-Csv "$root\$first\peak-frames.csv" | Select-Object -First 1
     if ($top.MsBetweenPresents -ne '100' -or $top.MsGPUWait -or $top.prep_close_us_delta -ne '100' -or

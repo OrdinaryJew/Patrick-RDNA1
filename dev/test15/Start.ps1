@@ -5,7 +5,7 @@ param(
     [string]$GameExe = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GTA VI Game Files\game_scarlett_master.exe'),
     [ValidateSet('Driving','Quiet','Mission','Cinematic','Aim','Camera','Mixed')][string]$Scene = 'Driving',
     [string]$RgpCli,
-    [ValidateRange(5,1000000)][int]$RgpFrame=5000,
+    [ValidateRange(5,1000000)][int]$RgpFrame=4750,
     [switch]$Clean,
     [switch]$CoarseGpu,
     [switch]$Preload,
@@ -20,6 +20,7 @@ if ($Clean -and $CoarseGpu) { throw 'Coarse timing requires GPU profiling.' }
 $PSBoundParameters['ProfileGpu'] = !$Clean
 if ($PreloadAll) { $PSBoundParameters['AllGeneration'] = 15 }
 if ($RgpCli -and ($Clean -or $Preload -or $PreloadAll)) { throw 'RGP requires a diagnostic drive' }
+if ($RgpCli) { $PSBoundParameters['RgpFrame']=$RgpFrame }
 $PSBoundParameters['Test15']=$true
 $PSBoundParameters['Trial'] = $Trial
 & "$PSScriptRoot\..\test1\Start.ps1" @PSBoundParameters

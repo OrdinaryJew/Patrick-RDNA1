@@ -752,15 +752,40 @@ Color pipeline misses were six in Diagnostic, one in AMD Profile and zero in Cle
 
 Keep native 1920×1080 and one Unified profile. Evaluate the same 180-second manual drive against Test 13 with the same save and camera. Check average, P99, worst frame, count at or above 100 ms and minimum budget margin. No Test 14 hardware results yet.
 
+## Test 14 results
+
+On December 24, 2026 all three manual driving segments used Patrick Unified at 1920×1080 internally and on output. Times are intervals between Presents. The last two runs in this table include profiling overhead.
+
+| Mode | Mean ms | FPS | P99 ms | Maximum ms | At least 100 ms | Peak local MiB | Minimum margin MiB | Pending mesh misses |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Clean | 84.89 | 11.78 | 105.15 | 132.38 | 111 | 6,618 | 473 | 2 |
+| Diagnostic | 86.72 | 11.53 | 107.19 | 172.51 | 156 | 6,650 | 436 | 1 |
+| AMD Profile | 87.72 | 11.40 | 108.67 | 461.15 | 212 | 6,681 | 413 | 2 |
+
+- **Pacing.** Of 2,119 Clean intervals, 110 exceeded 100 ms and one was exactly 100 ms. Display changes reached 100 ms only 16 times. Test 13 Clean had 138 submission intervals at least 100 ms and a maximum of 179.19 ms. The two means differ by only 0.02 ms. One run per build cannot establish repeatability.
+- **Correctness.** All three captures flagged pending color mesh work. Clean missed six groups in the last ten seconds, separate from its worst interval at 108.22 s. No terminal misses or clipped records appeared. Treat the measurements as provisional. Preload had skipped variants. Two mesh pipeline builds observed on the Clean route took about 4.3 and 38.5 ms. Test 15 prioritizes those keys without assuming that they caused the misses.
+- **GPU.** Clean GPU busy time was 99.14%. Diagnostic timestamp coverage was 98.22% and flagged for review. Compute averaged 40.38 ms, including about 7.17 ms for ActivateRays. The mesh category measured 23.65 ms, including 8.02 ms in mesh compute. Avoid summing overlapping scopes. Both instrumented runs rejected the Final Gather flag view about twice per present. Preserve the fallback until we know the resource type.
+- **AMD.** The longest profiled interval occurred at ordinal 4,751, next to the trace request at 4,750. Exclude this run from speed claims. Request-weighted cache hits in the trace were approximately 93.1% instruction, 96.8% scalar, 74.9% L0, 18.9% L1 and 68.2% L2. One trace cannot identify a single responsible pass.
+- **Memory.** The Clean process peaked at 12.56 GiB resident and 19.97 GiB private commit in the manual windows. At the last session sample, the shared path had admitted 232.19 MiB cumulatively and recorded 6,102 failed attempts. Diagnostic and AMD reported 4,662 and 5,806 failures respectively. Fallback can still satisfy an allocation. These counts measure neither crashes nor bytes saved. Test 15 evaluates smaller reservations within the current total allowance.
+- **Host headroom.** All 38 Diagnostic and 38 AMD hardware samples in their manual drives had at least 8 GiB of available physical memory and remaining commit. Minimum available RAM was 10,164 and 10,420 MiB respectively. Shared GPU memory already averaged about 1,594 and 1,599 MiB. These coarse samples support a bounded experiment but cannot confirm that every allocation would qualify.
+
 ## Test 15 plan
 
-Test 15 keeps the Test 14 native 1920×1080 Unified profile, four-triangle mesh path, lighting and focus workarounds, shader policies and copied save. The design work started before the Test 14 driving captures arrived. Keep the Test 14 ZIPs as the direct baseline. [Run Test 15](../dev/test15/README.md) · [Read the changes](../dev/test15/runtime.patch)
+Test 15 keeps the Test 14 native 1920×1080 Unified profile, four-triangle mesh path, lighting and focus workarounds, shader policies and copied save. Use the Test 14 captures above as the comparison. [Hybrid allocator changes](../dev/test15/hybrid.patch) [Run Test 15](../dev/test15/README.md) · [Read the changes](../dev/test15/runtime.patch)
 
 ### Evidence and targets
 
 The Test 13 Clean manual route averaged 84.91 ms. Its 175 process samples averaged 11.99 GiB resident and 19.21 GiB private committed, with peaks of 12.41 and 20.03 GiB respectively. Private commit can overlap the working set. The separate Diagnostic pass reported 10,243–11,247 MiB available system memory during the manual route. It also recorded 9,862,387 queued indirect and 2,087,141 queued direct draws in complete windows. Indirect draws account for 82.5% of these requests. Draw count alone tells us little about their relative GPU cost.
 
 Aim for 60 ms mean (16.67 FPS), P99 below 90 ms, maximum below 100 ms with 80 ms as a stretch, and at least 1,024 MiB of local budget margin. A 60–70 ms mean would represent substantial progress. A 60 FPS frame is 16.67 ms. Keep these two goals separate. All performance targets remain unverified.
+
+### Hybrid upload policy
+
+Test 15 samples the local budget and host memory about once per second. On 4–8 GiB local budgets the extension enters below 1,024 MiB of margin and leaves at 1,280 MiB. It requires at least 8 GiB each of available physical memory and remaining commit, a process working set under 19 GiB and no shared pressure. Missing measurements switch off the extension.
+
+- New shared heaps aim for 4 MiB or 2 MiB depending on unused space and can shrink further within the existing growth guard. Existing live resources stay in place. The normal shared path checks for 6 GiB of available memory and commit.
+- Newly eligible 64 KiB aligned buffers above 512 KiB through 1 MiB have a 128 MiB cumulative allowance inside the existing 768 MiB ceiling. Failed placements return their allowance. The 64 MiB host upload pool may keep retired, uniquely owned buffers during local pressure while the host has room.
+- The separate shader cache, shared upload admissions, resident bytes and Windows shared GPU memory measure different things. Compare minimum local margin, actual shared usage, page reads, upload waits and frame tails together. Check the session totals if the allowance is already spent before the checkpoint.
 
 ### Work in the candidate
 
@@ -774,7 +799,12 @@ Aim for 60 ms mean (16.67 FPS), P99 below 90 ms, maximum below 100 ms with 80 ms
 
 The cache takes no upfront allocation. Each successful memory sample uses the smallest of available RAM above 6,656 MiB, remaining commit above 4,096 MiB, and room below a 20 GiB process working set. Under 256 MiB of room or missing measurements disables and drains the cache on a successful sampling lock. Budget grows to 64 MiB at 256 MiB of room, 256 MiB at 1 GiB and 512 MiB at 2 GiB. In-flight reads can temporarily retain evicted buffers. Busy locks fall back to disk or skip the sample. This is a sampled policy, so available RAM can still cross the 6 GiB goal between samples. It does not reserve 20 GiB or change Windows virtual memory.
 
-### Next experiments after the matched drives
+### Test 16 redesign decisions
+
+Check the Clean capture for rendering errors and missing mesh pipelines first. Compare the three frame bands using the number of aligned observations for each event. Check whether pressure, failed placements, pool churn or pipeline work occurs disproportionately in the slow band. Use the corresponding windows to inspect GPU timings, CPU saturation and paging. Repeat a promising Clean drive before accepting a change. A single combined build cannot isolate the effect of each change.
+
+Keep hybrid uploads only if headroom improves without a repeatable pacing or paging regression. If extra shared placement has little effect, prioritize the largest measured GPU passes. Investigate indirect mesh processing separately from direct draws. Do not enable geometry reuse without a resource version and invalidation strategy. Classify rejected lighting views before attempting a new fast path.
+
 
 1. **Compute (30%).** Rank shaders by GPU time, split by dispatch size and screen region where supported. Inspect register pressure, occupancy, cache behavior, memory traffic and instruction mix in the AMD trace where available. Test redundant arithmetic removal, group sizing, intermediate texture reduction and compatible pass fusion. Investigate async scheduling only after mapping data dependencies. Lighting, reflections, Final Gather and temporal reuse require motion, camera cut, disocclusion and history reset tests. Aim for 25–30 ms of compute work.
 2. **Mesh (30%).** Establish source resource identity and write generations, including GPU-written arguments, transform and animation data, LOD changes and resource aliasing. Measure visibility, rejected meshlets, generated bytes and degenerate primitives with a bounded GPU sample before deciding on persistent expansion reuse. Test conservative frustum rejection, direct geometry consumption, lossless packing, batching and fewer transitions. Compare fast and fallback paths on moving vehicles, vegetation, shadows and streaming boundaries. Aim for 12–18 ms of mesh work.

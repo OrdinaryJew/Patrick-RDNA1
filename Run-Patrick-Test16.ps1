@@ -212,6 +212,7 @@ if ($Trial) {
             $values.LARP_AMBIENT_COHERENT_GATHER = '1'
             $values.LARP_STREAM_PRESSURE_MARGIN_PCT = '16'
             $values.LARP_COPY_ADMIT_RESERVE_MB = '1024'
+            if ($test15) { $values.LARP_HOST_RAM_FLOOR_MB = '6144' }
             if ($test14 -or $test15) {
                 # Use the same individually keyed translations in preload and play.
                 $values.LARP_SHADER_PROFILES += ',8bbcbda6008eaa37=balancedsinkremat,915ed81ea580a276=balancedsinkremat,2dc364df5d3278b8=balancedsinkremat,940c2635dc1312f4=balancedsinkremat'

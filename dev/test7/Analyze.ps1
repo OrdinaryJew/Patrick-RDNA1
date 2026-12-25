@@ -113,6 +113,7 @@ $summary = foreach ($dir in (Get-ChildItem -LiteralPath $Output -Directory -Filt
         $profile.ProfileGpu -eq 'False' -and $profile.TraceBindings -eq 'False' -and
         $w.Checks -eq 'OK' -and [int]$w.ObsKnownSamples -ge $requiredSamples
     $verdict = if (!$native) { 'Check resolution' } elseif (!$enough -or !$target -or $frameCoverage -lt $requiredWindows -or !$s.Worst30sFPS) { 'Review' }
+        elseif ($profile.Generation -eq '15' -and $profile.ProfileGpu -eq 'False' -and $w.Checks -and $w.Checks -ne 'OK') { "Review Clean capture - $($w.Checks)" }
         elseif (!$clean) { 'Diagnostic only' }
         elseif ($eleven -and $profile.Scene -eq 'Driving') {
             if ($profile.Generation -in '13','14','15' -and $s.PeakBelow100ms -notin 'True','False') { 'Review peak data' }

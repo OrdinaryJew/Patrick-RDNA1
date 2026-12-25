@@ -158,7 +158,7 @@ try {
     }
     $seconds = if ($generation -ge 10) { '180' } else { '300' }
     if ($generation -ge 10) {
-        $note += @('Scheduler=Patrick Pipeline',$(if ($generation -ge 14) { "RouteKeys=303" } elseif ($generation -ge 12) { "RouteKeys=299" } else { "RouteKeys=292" }),'TargetFrameMs=60','ManualSeconds=180',"CacheGeneration=$(Split-Path $cache -Leaf)")
+        $note += @('Scheduler=Patrick Pipeline',$(if ($generation -eq 15) { "RouteKeys=305" } elseif ($generation -ge 14) { "RouteKeys=303" } elseif ($generation -ge 12) { "RouteKeys=299" } else { "RouteKeys=292" }),'TargetFrameMs=60','ManualSeconds=180',"CacheGeneration=$(Split-Path $cache -Leaf)")
     }
     if ($generation -eq 9) {
         $note += @('Scheduler=Patrick Pipeline','RouteKeys=58',"CacheGeneration=$(Split-Path $cache -Leaf)")
@@ -174,7 +174,7 @@ try {
         $note += @("TraceTriggerFrame=$(if ($RgpCli) { $RgpFrame } else { 0 })",'MeshKernel=Quad128','ComputeExtra=8bbc,915e,2dc3,940c')
     }
     if ($generation -eq 15) {
-        $note += @('RamShaderLimitMiB=512','MeshSurvey=BindingsAndArgumentLocations','SystemMemoryFloorMiB=6144')
+        $note += @('HybridEnterMiB=1024','HybridExitMiB=1280','HybridFreeFloorMiB=8192','HybridLargeCapMiB=128','RamShaderLimitMiB=512','MeshSurvey=BindingsAndArgumentLocations','SystemMemoryFloorMiB=6144')
     }
     $note | Set-Content "$runtime\active-profile.txt"
     $arguments = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $repo + '\Mark-Patrick-Test16.ps1"'),

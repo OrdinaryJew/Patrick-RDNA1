@@ -4,13 +4,13 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-**[Test 15 guide](dev/test15/README.md)** · [Windows menu](Patrick-Test15.cmd) · [Test 14 baseline](dev/test14/README.md) · [Test 13 measurements](docs/development-log.md#test-13-results)
+**[Test 15 guide](dev/test15/README.md)** · [Windows menu](Patrick-Test15.cmd) · [Test 14 baseline](dev/test14/README.md) · [Test 14 measurements](docs/development-log.md#test-14-results)
 
 Use `prerelease-1.0.2` and launch `Patrick-Test15.cmd`. Keep Patrick 1.0.1 installed. Each run uses an isolated copy of its save, one Patrick Unified profile and native 1920×1080. Choose **1** to generate local shaders, **2** to diagnose a drive, **3** to measure performance and **4** for a separate AMD trace. **6** recovers surviving logs from an interrupted Test 15 run.
 
 The first eight minutes record automatically. Press **Ctrl+Shift+1** at the checkpoint for a three-minute drive and **Ctrl+Shift+0** to cancel a manual recording. Keep the console windows open until the Desktop ZIP is ready.
 
-Test 13’s clean drive averaged **84.91 ms (11.78 FPS)**. Its slowest submission took **179.19 ms**. Test 15 adds a pressure-sensitive shader cache in system RAM and measures geometry reuse, dispatch padding and upload costs. Compare against the same route in Test 14. We are testing whether the same route can stay below 100 ms per frame, ideally below 80 ms. The longer-term targets are a 60 ms mean and 1 GiB of local memory headroom.
+The Test 14 Clean drive averaged **84.89 ms (11.78 FPS)**, with a 132.38 ms peak and 473 MiB minimum VRAM margin. Two missed mesh pipeline requests require review. Test 15 adapts how small uploads use shared memory, retains reusable upload buffers when RAM allows and measures where late frames coincide with allocation or rendering work. The targets remain a 60 ms mean, a peak under 100 ms and 1 GiB of VRAM headroom.
 
 | Branch area | Purpose |
 |---|---|

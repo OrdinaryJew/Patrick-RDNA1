@@ -48,7 +48,16 @@ $fields=@(
     'ram_shader_read_us','ram_shader_hit_us','mip_repeat_targets',
     'mesh_arg_prior','mesh_arg_same','mesh_arg_conflicts','copy_queue_bytes',
     'copy_queue_regions','copy_queue_lists','copy_tile_dependencies','readback_declared_bytes',
-    'helper_texture_barriers','helper_buffer_barriers','mesh_survey_ns'
+    'helper_texture_barriers','helper_buffer_barriers','mesh_survey_ns',
+    'hybrid_samples','hybrid_tight','hybrid_enabled','hybrid_free_mib',
+    'hybrid_commit_mib','hybrid_ws_mib','hybrid_live_bytes','hybrid_reserved_bytes',
+    'hybrid_small_heaps','hybrid_growth_denied','hybrid_heap_failed','hybrid_placement_failed',
+    'hybrid_hold_failed','hybrid_bad_class','hybrid_budget_denied','hybrid_pressure_denied',
+    'hybrid_ram_denied','hybrid_placed','hybrid_bytes','hybrid_large_bytes',
+    'hybrid_large_candidates','hybrid_large_candidate_bytes','peer_reuse_count','peer_new_count',
+    'peer_reuse_bytes','peer_pool_trim_bytes','peer_hybrid_ticks','flags_placed_buffer',
+    'flags_placed_texture','flags_srv_buffer','flags_srv_mip','flags_srv_array',
+    'flags_srv_other','flags_wrong_type','flags_copy_absent','flags_extent_invalid'
 )
 & "$PSScriptRoot\..\test12\Analyze.ps1" -Output $Output -ExtraCounters $fields
 if (!(Test-Path "$Output\probe-totals.csv")) { return }

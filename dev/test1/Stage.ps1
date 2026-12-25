@@ -40,6 +40,7 @@ if ($generation -ge 2 -and $metadata.PatrickTest2Patch -ne (Get-FileHash "$PSScr
     throw 'Test 2 source patch differs from the pinned Windows build. Update the branch.'
 }
 if ($generation -ge 3) {
+    if ($generation -eq 15 -and $metadata.PatrickHybridPatch -ne (Get-FileHash "$PSScriptRoot\..\test15\hybrid.patch").Hash) { throw 'Test 15 hybrid patch mismatch' }
     if ($generation -eq 15 -and $metadata.PatrickTest15Patch -ne (Get-FileHash "$PSScriptRoot\..\test15\runtime.patch").Hash) { throw 'Test 15 patch mismatch' }
     if ($generation -ge 14 -and $metadata.PatrickTest14Patch -ne (Get-FileHash "$PSScriptRoot\..\test14\runtime.patch").Hash) { throw 'Test 14 patch mismatch' }
     if ($generation -ge 13 -and $metadata.PatrickTest13Patch -ne (Get-FileHash "$PSScriptRoot\..\test13\runtime.patch").Hash) { throw 'Test 13 patch mismatch' }

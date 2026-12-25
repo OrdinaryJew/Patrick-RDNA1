@@ -2,7 +2,7 @@
 
 Test 15 measures how often a native 1920×1080 drive stalls and where those stalls occur. Patrick Unified uses the same save, focus workaround, render scale and visual settings as Test 14. Each launch starts from a fresh copy of the Patrick 1.0.1 save. Test progress stays separate.
 
-Finish any Test 14 capture before updating the checkout. Keep its ZIPs for comparison. No cache deletion or Windows memory setting is required. The shader cache used while driving is separate from the persistent preload. It starts empty on each launch. [Investigation plan and exact memory policy](../../docs/development-log.md#test-15-plan)
+This is the revised [hybrid memory build](hybrid.patch). Run option 1 again even if you prepared the earlier Test 15 candidate. Finish any Test 14 capture before updating the checkout. Keep its ZIPs for comparison. No cache deletion or Windows memory setting is required. The shader cache used while driving is separate from the persistent preload. It starts empty on each launch. [Investigation plan and exact memory policy](../../docs/development-log.md#test-15-plan)
 
 ## Start on Windows
 
@@ -23,7 +23,7 @@ Option 1 checks the package cache and Downloads, then tries the GitHub CLI when 
 
 ### If the mirror times out or returns HTTP 504
 
-1. Sign in to GitHub in your browser and [download the Test 15 ZIP](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51720142343/artifacts/17823895162). On the [build page](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51720142343), the artifact is named `Patrick-102-T15-2a20101980e517039dcedae321aa0b84c86553bd`.
+1. Sign in to GitHub in your browser and [download the Test 15 ZIP](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51723252834/artifacts/17823519615). On the [build page](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51723252834), the artifact is named `Patrick-102-T15-37f903c7ed073bfc8eb58267d00a852230ca5a21`.
 2. Leave the ZIP unopened in Downloads. Browser duplicates such as ` (1).zip` are supported. If option 1 has opened the browser, wait for the download to finish and press Enter in Patrick. You can also paste the full ZIP path at that prompt. If you already returned to the menu, choose 1 again.
 3. Wait for the local shader scan to finish. Patrick keeps a verified copy of the ZIP for subsequent launches. A 504 during the runtime download occurs before shader compilation and does not require clearing existing caches.
 
@@ -53,6 +53,8 @@ Recovery cannot reconstruct missing rows or recreate a clean benchmark. It skips
 
 Start with `test15-memory.csv` for each manual segment. Use `memory-windows.csv` inside the segment for complete ten-second frame windows with advancing native counters. `memory-peaks.csv` ranks up to three windows by worst submission interval. Blanks mean unavailable data, disabled diagnostics or a zero denominator. See `bottleneck-windows.csv` for raw deltas, coverage and partial windows.
 
+- **Hybrid memory** — Compare the fraction of samples with less than 1 GiB of margin and the fraction with the extension active. Check mean live and reserved shared heap space, larger placements and peer upload reuse. Growth or heap creation denials are tracked for the adaptive path. Resource creation and retention failures cover shared placements. Admission denials include ineligible classes, caps and memory pressure. These events have different scopes. Use `probe-totals.csv` for the whole session, including work before the manual drive.
+- **Slow frames** — In `frame-bands.csv`, compare affected intervals divided by observed intervals across bands. A blank percentage means no eligible pair of samples. Use `pacing.csv` to inspect individual events, including pending and terminal pipeline misses, missed groups, pool trims and allocation failures. Check `memory-windows.csv` for ten-second GPU, CPU and RAM context. MeshCSms is the compute portion only.
 - **RAM** — Compare shader hits, admissions, releases, budget samples and time spent in successful file reads. The cache stores validated file bytes and still decodes each hit. Hit bytes do not imply the same amount of physical disk traffic saved.
 - **Mesh** — Compare direct prior-frame binding repeats and indirect argument-location repeats separately. Neither proves that the underlying geometry can be reused. Check conflicts, survey CPU time and actual mesh GPU time.
 - **Compute** — Padding is the fraction of launched threads beyond the requested dimensions for eligible direct thread-count calls. Shader execution time and AMD trace data determine whether this is worth changing.

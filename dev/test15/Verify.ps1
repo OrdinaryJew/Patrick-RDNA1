@@ -29,19 +29,19 @@ if ($f.Complete -ne 'True' -or $f.PeakFrameMs -ne 100 -or $f.AtLeast80ms -ne 2 -
 $f | Add-Member NoteProperty SampledSeconds 176
 $f | Add-Member NoteProperty MinHeadroomMiB 1200
 $f | Export-Csv "$dir\scene-summary.csv" -NoTypeInformation
-@('Generation=15','Trial=PatrickUnified','Scene=Driving - Clean','ProfileGpu=False','TraceBindings=False','RouteKeys=303','TraceTriggerFrame=0') | Set-Content "$out\active-profile.txt"
+@('Generation=15','Trial=PatrickUnified','Scene=Driving - Clean','ProfileGpu=False','TraceBindings=False','RouteKeys=305','TraceTriggerFrame=0') | Set-Content "$out\active-profile.txt"
 @('ForcedStop=False','PresentMonExit=0') | Set-Content "$out\capture-status.txt"
 @('DiagnosticCounters,Checks,ObsKnownSamples,indirect_records_clipped','True,OK,175,0') | Set-Content "$dir\workload-summary.csv"
 @('Profile,Matched,Internal,Output','PatrickUnified,True,1920x1080,1920x1080') | Set-Content "$out\resolution.csv"
 @('Patrick Test 15 native sizing from first query','title renders at 1920x1080 of a 1920x1080 output') | Set-Content "$out\larp-test.log"
-$header=(Select-String -LiteralPath "$PSScriptRoot\runtime.patch" -Pattern '^\+.*"elapsed_us,window,frame_us' | Select-Object -First 1).Line
+$header=(Select-String -LiteralPath "$PSScriptRoot\hybrid.patch" -Pattern '^\+.*"elapsed_us,window,frame_us' | Select-Object -First 1).Line
 $keys=[regex]::Match($header,'broad_dispatches_total,(.*?),shader_hits_total').Groups[1].Value.Split(',')
-if ($keys.Count -ne 84 -or ($keys | Select-Object -Unique).Count -ne 84) { throw 'Bad native counter header' }
+if ($keys.Count -ne 120 -or ($keys | Select-Object -Unique).Count -ne 120) { throw 'Bad native counter header' }
 $probe=[ordered]@{priority_first_ready_total=77}
 foreach ($k in $keys) { $probe[$k]=1 }
 [pscustomobject]$probe | Export-Csv "$out\probe-totals.csv" -NoTypeInformation
-@('Complete,native_present_ok_delta,StartSecond,mesh_pair128_direct_draws_delta,mesh_pair128_indirect_draws_delta,mesh_pair128_fallback_draws_delta,mesh_pair128_narrow_draws_delta,single_dispatch_clamps_delta,multi_dispatch_clamps_delta,gather_flags_mismatch_delta,prep_card_us_delta,mesh_direct_keys_delta,mesh_prior_frame_keys_delta,compute_requested_threads_delta,compute_padded_threads_delta,ram_shader_hits_delta,ram_shader_misses_delta,ram_shader_hit_bytes_delta,ram_budget_samples_delta,ram_budget_mib_delta,ram_shader_live_bytes_delta,mesh_arg_prior_delta,mesh_indirect_unresolved_delta,copy_queue_bytes_delta,mesh_survey_ns_delta',
-    'True,100,0,20,60,20,30,35,15,44,2100,200,30,300,100,4,1,2097152,10,2560,10485760,5,20,104857600,300000') | Set-Content "$dir\bottleneck-windows.csv"
+@('Complete,native_present_ok_delta,StartSecond,mesh_pair128_direct_draws_delta,mesh_pair128_indirect_draws_delta,mesh_pair128_fallback_draws_delta,mesh_pair128_narrow_draws_delta,single_dispatch_clamps_delta,multi_dispatch_clamps_delta,gather_flags_mismatch_delta,prep_card_us_delta,mesh_direct_keys_delta,mesh_prior_frame_keys_delta,compute_requested_threads_delta,compute_padded_threads_delta,ram_shader_hits_delta,ram_shader_misses_delta,ram_shader_hit_bytes_delta,ram_budget_samples_delta,ram_budget_mib_delta,ram_shader_live_bytes_delta,mesh_arg_prior_delta,mesh_indirect_unresolved_delta,copy_queue_bytes_delta,mesh_survey_ns_delta,hybrid_samples_delta,hybrid_enabled_delta,hybrid_live_bytes_delta,hybrid_reserved_bytes_delta,peer_reuse_count_delta,peer_new_count_delta,flags_srv_buffer_delta,hybrid_bytes_delta',
+    'True,100,0,20,60,20,30,35,15,44,2100,200,30,300,100,4,1,2097152,10,2560,10485760,5,20,104857600,300000,10,7,10485760,41943040,6,2,200,524288') | Set-Content "$dir\bottleneck-windows.csv"
 & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $out
 & "$PSScriptRoot\Analyze.ps1" -Output $out
 $r=Import-Csv "$out\test15-summary.csv"
@@ -50,6 +50,8 @@ $display=Import-Csv "$out\test15-peaks.csv"
 if ($display.DisplayAtLeast100 -ne 1 -or $display.DisplayPeakMs -ne 100) { throw 'Missing display peak' }
 $memory=Import-Csv "$out\test15-memory.csv"
 $w=Import-Csv "$dir\memory-windows.csv"
+if ($w.HybridEnabledPct -ne '70' -or $memory.SlabUsePct -ne '25' -or $memory.PeerReusePct -ne '75' -or
+    $memory.PlacedMiB -ne '0.5' -or $w.MeanLiveMiB -ne '1' -or $w.flags_srv_buffer -or $w.HeapFailed) { throw 'Hybrid ratios or missing data incorrect' }
 if ($memory.ShaderHitPct -ne '80' -or $memory.ShaderHitMiB -ne '2' -or $memory.PriorFrameKeyPct -or
     $memory.ThreadPaddingPct -or $w.MeanShaderCacheMiB -ne '1' -or $w.MeanShaderBudgetMiB -ne '256' -or
     $w.PipelineSharedHitPct -or $w.PeakWorkingMiB) { throw "Missing data or Clean memory coverage failed $memory" }
@@ -65,6 +67,7 @@ if ($a.QuadPct -ne 80 -or [double]$a.QuadNarrowPct -ne 37.5 -or $a.SingleClampPc
 $a=Import-Csv "$out\test15-paths.csv"
 $memory=Import-Csv "$out\test15-memory.csv"
 $w=Import-Csv "$dir\memory-windows.csv"
+if ($w.flags_srv_buffer -ne '200') { throw 'Missing gather rejection class' }
 if ($w.QueueMiBPerPresent -ne '1' -or $memory.PriorArgumentPct -ne '25' -or $w.SurveyCpuUsPerPresent -ne '3') { throw "Copy or indirect survey calculation failed $w" }
 if ($memory.PriorFrameKeyPct -ne '15' -or $memory.ThreadPaddingPct -ne '25') { throw "Incorrect binding reuse or thread padding $memory" }
 if ($a.GatherFailure -ne 'gather_flags_mismatch' -or $a.LargestPrepBucket -ne 'prep_card_us' -or $a.SingleClampPct -ne 70) { throw "Diagnostic path accounting $a" }
