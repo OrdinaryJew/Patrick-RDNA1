@@ -1,5 +1,5 @@
 # Optional out-of-process counters. Never change Windows tracing or driver settings.
-param([string]$Session,[string]$Runtime,[int]$ParentId)
+param([string]$Session,[string]$Runtime,[int]$ParentId,[switch]$Extended)
 $ErrorActionPreference = 'Stop'
 $owner = Get-Process -Id $ParentId
 $status = "$Session\hardware-status.txt"
@@ -31,12 +31,15 @@ while (!$owner.HasExited -and !(Test-Path "$Session\capture-stop.txt")) {
     $adapters=@(Read-PatrickCounter 'GPUPerformanceCounters_GPUProcessMemory' "Name LIKE 'pid_${id}_%'" | Where-Object Name -like "pid_${id}_*")
     $cpu=Read-PatrickCounter 'PerfProc_Process' "IDProcess=$id"
     $mem=Read-PatrickCounter 'PerfOS_Memory'
+    if ($Extended) {
+        $cores=@(Read-PatrickCounter 'PerfOS_Processor' "Name <> '_Total'" | Where-Object { $_.Name -match '^\d+$' })
+    }
     if ($game.HasExited) { break }
     $end=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     $Dedicated=if ($adapters.Count) { ($adapters | Measure-Object DedicatedUsage -Sum).Sum }
     $Shared=if ($adapters.Count) { ($adapters | Measure-Object SharedUsage -Sum).Sum }
     $Committed=if ($adapters.Count) { ($adapters | Measure-Object TotalCommitted -Sum).Sum }
-    [pscustomobject]@{
+    $row=[ordered]@{
         UTCms=$end; ReadMs=($end-$begin); ProcessId=$id; GpuInstances=$adapters.Count
         DedicatedBytes=$Dedicated
         SharedBytes=$Shared
@@ -44,6 +47,15 @@ while (!$owner.HasExited -and !(Test-Path "$Session\capture-stop.txt")) {
         ProcessCPUPercentAllCores=$cpu.PercentProcessorTime; ReadBytesPerSec=$cpu.IOReadBytesPersec
         FaultsPerSec=$cpu.PageFaultsPersec; SystemPagesInPerSec=$mem.PagesInputPersec
         FreeMiB=$mem.AvailableMBytes; CommitBytes=$mem.CommittedBytes; CommitLimit=$mem.CommitLimit
-    } | Export-Csv "$Session\hardware.csv" -Append -NoTypeInformation
+    }
+    if ($Extended) {
+        $row.SystemPageReadsPerSec=$mem.PageReadsPersec
+        $row.SystemPagesOutPerSec=$mem.PagesOutputPersec
+        $row.Threads=$cpu.ThreadCount
+        $row.LogicalCpuCount=$cores.Count
+        $row.BusiestLogicalCpuPct=($cores | Measure-Object PercentProcessorTime -Maximum).Maximum
+        $row.LogicalCpuPct=($cores | Sort-Object { [int]$_.Name } | ForEach-Object { "$($_.Name)=$($_.PercentProcessorTime)" }) -join '|'
+    }
+    [pscustomobject]$row | Export-Csv "$Session\hardware.csv" -Append -NoTypeInformation
     for ($i=0; $i -lt 4 -and !(Test-Path "$Session\capture-stop.txt"); $i++) { Start-Sleep -Seconds 1 }
 }

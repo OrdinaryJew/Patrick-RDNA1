@@ -29,6 +29,7 @@ jobs:
           & .\dev\test4\Verify.ps1 -Generation 12
           & .\dev\test4\Verify.ps1 -Generation 13
           & .\dev\test4\Verify.ps1 -Generation 14
+          & .\dev\test4\Verify.ps1 -Generation 15
           & .\dev\test4\Verify.ps1 -Generation 9
           & .\dev\test1\Verify.ps1
           & .\dev\test3\Verify.ps1

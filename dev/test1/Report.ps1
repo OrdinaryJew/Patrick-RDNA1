@@ -21,7 +21,7 @@ try {
             $_.Name -match '^(shader-misses\.csv|native(\.cpu|\.bindings|\.phases)?\.csv|larp-.*\.log|patrick-.*\.txt)$'
         } | Copy-Item -Destination $Output
     }
-    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=1[1234]$' -and (Test-Path "$Output\native.csv")) {
+    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=1[12345]$' -and (Test-Path "$Output\native.csv")) {
         & "$repo\dev\test11\Validate.ps1" -Output $Output
     }
     if (!(Test-Path "$Output\native.csv")) { Add-Content $status 'INCOMPLETE: native probes missing' }
@@ -71,18 +71,18 @@ try {
         }
     }
     $metadata = Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-    if ($metadata.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14') {
+    if ($metadata.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14','15') {
         & "$PSScriptRoot\..\test3\Analyze.ps1" -Output $Output
     } elseif ($metadata.Generation -eq '2') {
         & "$PSScriptRoot\..\test2\Analyze.ps1" -Output $Output
     }
-    if ($metadata.Generation -in '4','5','6','7','8','9','10','11','12','13','14') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
-    if ($metadata.Generation -in '8','9','10','11','12','13','14') {
+    if ($metadata.Generation -in '4','5','6','7','8','9','10','11','12','13','14','15') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
+    if ($metadata.Generation -in '8','9','10','11','12','13','14','15') {
         & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $Output
         & "$PSScriptRoot\..\test8\Analyze.ps1" -Output $Output -Session $session
-        if ($metadata.Generation -in '9','10','11','12','13','14') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
+        if ($metadata.Generation -in '9','10','11','12','13','14','15') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
     }
-    if ($metadata.Generation -in '13','14') {
+    if ($metadata.Generation -in '13','14','15') {
         & "$PSScriptRoot\..\test$($metadata.Generation)\Analyze.ps1" -Output $Output
     }
     if ($metadata.Generation -eq '12') {
@@ -104,8 +104,8 @@ try {
 } finally {
     if (Test-Path "$Output\active-profile.txt") {
         $flags=Get-Content "$Output\active-profile.txt"
-        if ($flags -match '^Generation=1[234]$' -and $flags -contains 'Rgp=True') {
-            try { & "$PSScriptRoot\..\test12\CollectTrace.ps1" -Session $session -Output $Output -Generation $(if ($flags -contains 'Generation=14') { 14 } elseif ($flags -contains 'Generation=13') { 13 } else { 12 }) }
+        if ($flags -match '^Generation=1[2345]$' -and $flags -contains 'Rgp=True') {
+            try { & "$PSScriptRoot\..\test12\CollectTrace.ps1" -Session $session -Output $Output -Generation $(if ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } elseif ($flags -contains 'Generation=13') { 13 } else { 12 }) }
             catch { Add-Content $status "AMD capture warning. $($_.Exception.Message)" }
         }
     }
@@ -119,7 +119,7 @@ try {
             if ($archive.Entries.Count -ne @(Get-ChildItem $Output -File -Recurse -Force).Count) { throw 'Report archive incomplete' }
         } finally { $archive.Dispose() }
         [IO.File]::Move($partial,"$Output.zip")
-        if ($flags -match '^Generation=1[34]$') {
+        if ($flags -match '^Generation=1[345]$') {
             Set-Content -LiteralPath (Join-Path $session 'report-complete.txt') -Value 'Published' -Encoding ASCII -ErrorAction Continue
         }
     } finally {
@@ -127,8 +127,8 @@ try {
     }
     Write-Host "Upload the finished ZIP at $Output.zip"
     if (Test-Path $status) { Get-Content $status | Write-Host }
-    $gen = if ($flags -contains 'Generation=14') { 14 } else { 13 }
-    if ($flags -match '^Generation=1[34]$' -and (Test-Path "$Output\test$gen-summary.csv")) {
+    $gen = if ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } else { 13 }
+    if ($flags -match '^Generation=1[345]$' -and (Test-Path "$Output\test$gen-summary.csv")) {
         foreach ($row in (Import-Csv "$Output\test$gen-summary.csv")) {
             Write-Host "$($row.Mode) $($row.Segment)    $($row.AverageFPS) FPS    Mean $($row.MeanFrameMs) ms    P99 $($row.P99ms) ms    Peak $($row.PeakFrameMs) ms"
             Write-Host "At least 80 ms = $($row.AtLeast80ms)    At least 100 ms = $($row.AtLeast100ms)    $($row.Status)"

@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [switch]$Test15,
     [switch]$Test14,
     [switch]$Test13,
     [switch]$Test12,
@@ -15,7 +16,7 @@ param(
     [switch]$CoarseGpu,
     [switch]$Preload,
     [switch]$PreloadAll,
-    [ValidateRange(1,14)][int]$AllGeneration=1,
+    [ValidateRange(1,15)][int]$AllGeneration=1,
     [switch]$BrowserFallback,
     [string]$CandidateZip
 )
@@ -43,6 +44,7 @@ if ($PreloadAll) {
         12 { @('PatrickUnified') }
         13 { @('PatrickUnified') }
         14 { @('PatrickUnified') }
+        15 { @('PatrickUnified') }
     }
     $index = 0
     try {
@@ -50,7 +52,7 @@ if ($PreloadAll) {
             $index++
             Write-Host "Test $AllGeneration | Profile $index of $($trials.Count) | $name" -ForegroundColor Cyan
             if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Status "$name ($index of $($trials.Count))" -PercentComplete (100*($index-1)/$trials.Count) }
-            & "$PSScriptRoot\Start.ps1" -Test14:($AllGeneration -eq 14) -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
+            & "$PSScriptRoot\Start.ps1" -Test15:($AllGeneration -eq 15) -Test14:($AllGeneration -eq 14) -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
         }
         Write-Host "Finished all $index profile scans." -ForegroundColor Green
     } finally { if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Completed } }
@@ -58,8 +60,8 @@ if ($PreloadAll) {
 }
 $Trial = @("Baseline","Scale","Mesh","Light","Shadow","Focus","Depth",'Control','Reference','Throughput','Room','Atlas','Trace','FullHD','Anchor','Batch','Steady','Cascade','Inspect','Surface','Replay','Fusion','Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender','PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified') | Where-Object { $_ -eq $Trial }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
-$generation = if ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
-if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 14.' }
+$generation = if ($Test15 -and $Trial -eq 'PatrickUnified') { 15 } elseif ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
+if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 15.' }
 $diagnostic = $generation -eq 3 -and $ProfileGpu
 $manifest = if ($diagnostic) { 'profile.json' } else { 'build.json' }
 $pin = Get-Content "$repo\dev\test$generation\$manifest" -Raw | ConvertFrom-Json
@@ -156,7 +158,7 @@ try {
     }
     $seconds = if ($generation -ge 10) { '180' } else { '300' }
     if ($generation -ge 10) {
-        $note += @('Scheduler=Patrick Pipeline',$(if ($generation -eq 14) { "RouteKeys=303" } elseif ($generation -ge 12) { "RouteKeys=299" } else { "RouteKeys=292" }),'TargetFrameMs=60','ManualSeconds=180',"CacheGeneration=$(Split-Path $cache -Leaf)")
+        $note += @('Scheduler=Patrick Pipeline',$(if ($generation -ge 14) { "RouteKeys=303" } elseif ($generation -ge 12) { "RouteKeys=299" } else { "RouteKeys=292" }),'TargetFrameMs=60','ManualSeconds=180',"CacheGeneration=$(Split-Path $cache -Leaf)")
     }
     if ($generation -eq 9) {
         $note += @('Scheduler=Patrick Pipeline','RouteKeys=58',"CacheGeneration=$(Split-Path $cache -Leaf)")
@@ -168,8 +170,11 @@ try {
     if ($generation -ge 13) {
         $note += @('PeakLimitMsExclusive=100','PeakStretchMsExclusive=80','ComputePolicy=39f0 BalancedSinkRemat')
     }
-    if ($generation -eq 14) {
+    if ($generation -ge 14) {
         $note += @("TraceTriggerFrame=$(if ($RgpCli) { $RgpFrame } else { 0 })",'MeshKernel=Quad128','ComputeExtra=8bbc,915e,2dc3,940c')
+    }
+    if ($generation -eq 15) {
+        $note += @('RamShaderLimitMiB=512','MeshSurvey=BindingsAndArgumentLocations','SystemMemoryFloorMiB=6144')
     }
     $note | Set-Content "$runtime\active-profile.txt"
     $arguments = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $repo + '\Mark-Patrick-Test16.ps1"'),
@@ -191,6 +196,7 @@ try {
         if ($generation -ge 8 -and $ProfileGpu) {
             $sampling = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $repo + '\dev\test8\Sample.ps1"'),
                 '-Session',('"' + $session + '"'),'-Runtime',('"' + $runtime + '"'),'-ParentId',$PID)
+            if ($generation -eq 15) { $sampling += "-Extended" }
             try { $sampler = Start-Process powershell.exe -ArgumentList $sampling -WindowStyle Hidden -PassThru }
             catch { Write-Warning "Optional Windows counters unavailable. $_" }
         }
