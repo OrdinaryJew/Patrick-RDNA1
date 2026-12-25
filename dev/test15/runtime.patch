@@ -1,0 +1,432 @@
+diff --git a/crates/larp-gpu/src/benchmark.rs b/crates/larp-gpu/src/benchmark.rs
+index 25ec477..f7c0540 100644
+--- a/crates/larp-gpu/src/benchmark.rs
++++ b/crates/larp-gpu/src/benchmark.rs
+@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+ use std::time::{Duration, Instant};
+ 
+ // Cumulative, cross-thread diagnostics. No GPU readback or locks on draw paths.
+-static PROBES: [AtomicU64; 278] = [const { AtomicU64::new(0) }; 278];
++static PROBES: [AtomicU64; 313] = [const { AtomicU64::new(0) }; 313];
+ 
+ pub(crate) fn probe(slot: usize, count: u64) {
+     if capture_requested() {
+@@ -15,7 +15,7 @@ pub(crate) fn probe(slot: usize, count: u64) {
+ 
+ fn enabled(mode: &str, name: &str) -> bool {
+     if mode == "PatrickUnified" {
+-        return name == mode || name == "Test14" || name == "Test13" || name == "Test12" || name == "Test11" || name == "Test10" || enabled("PatrickFlow",name);
++        return name == mode || name == "Test15" || name == "Test14" || name == "Test13" || name == "Test12" || name == "Test11" || name == "Test10" || enabled("PatrickFlow",name);
+     }
+     if matches!(mode, "PatrickFlow" | "PatrickTile" | "PatrickBoost") {
+         return name == mode || name == "Test9" || enabled("PatrickCore", name);
+@@ -117,6 +117,8 @@ static NATIVE_PRESENT: AtomicU64 = AtomicU64::new(0);
+ static GENERATED_PRESENT: AtomicU64 = AtomicU64::new(0);
+ static FAILED_PRESENT: AtomicU64 = AtomicU64::new(0);
+ 
++pub(crate) fn epoch15() -> u64 { NATIVE_PRESENT.load(Relaxed) }
++
+ fn present_counts() -> [u64; 3] {
+     [&NATIVE_PRESENT, &GENERATED_PRESENT, &FAILED_PRESENT].map(|v| v.load(Relaxed))
+ }
+@@ -323,7 +325,7 @@ fn capture() -> Option<&'static Mutex<Capture>> {
+                 return None;
+             }
+         });
+-        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,direct_draw_bypass_total,direct_indices_total,paired_direct_total,paired_indirect_total,mesh_faces128_total,mesh_faces256_total,mesh_otherfaces_total,mesh_short_vertex_total,mesh_long_vertex_total,compact_direct_total,compact_indirect_total,priority_hint_total,priority_ready_total,priority_cold_total,queue_depth_samples_total,queue_depth_sum_total,queue_over64_total,dispatch_tiny_total,dispatch_medium_total,dispatch_large_total,dispatch_volume39_total,dispatch_volume8b_total,reserve_saturated_total,reserve_negative_total,reserve_safe_total,reserve_growth_total,reserve_return_total,indirect_compute_calls_total,indirect_compute_records_cap_total,indirect_compute_counted_total,indirect_compute_parts_total,indirect_8bbc_total,indirect_8bbc_parts_total,indirect_2dc3_total,indirect_2dc3_parts_total,indirect_df11_total,indirect_39f0_total,indirect_split_calls_total,indirect_split_full_total,indirect_post_clamp_total,tile128_direct_total,tile128_indirect_total,priority_enqueued_total,priority_promoted_total,priority_first_ready_total,priority_first_cold_total,small_dispatches_total,empty_dispatches_total,large_dispatches_total,gather_layout_checks_total,gather_layout_matches_total,gather_layout_padded_total,reserve_held_total,reserve_released_mb_total,shape_cache_hits_total,shape_cache_misses_total,mesh_aux_reuse_total,mesh_direct_candidates_total,mesh_indirect_candidates_total,mesh_direct_output_bytes_total,arena_batches_total,arena_output_total,arena_index_total,arena_transitions_saved_total,heap_candidates_total,heap_written_total,arg_arenas_total,arg_transitions_saved_total,narrow_direct_total,narrow_indirect_total,narrow_direct_bytes_saved_total,wide_ordered_total,pass39_groups_total,pass8b_groups_total,pass2d_groups_total,passdf_groups_total,other_compute_groups_total,broad_dispatches_total,mesh_pair128_direct_draws_total,mesh_pair128_indirect_draws_total,mesh_pair128_narrow_draws_total,mesh_pair128_fallback_draws_total,gather_output_missing_total,gather_flags_missing_total,gather_flags_mismatch_total,gather_mask_missing_total,gather_list_missing_total,gather_grid_mismatch_total,gather_extent_mismatch_total,single_dispatch_clamps_total,multi_dispatch_clamps_total,pass19_groups_total,pass91_groups_total,pass19_indirect_calls_total,pass91_indirect_calls_total,render_tile_ready_total,render_tile_fallback_total,prep_lists_us_total,prep_copy_us_total,prep_upload_us_total,prep_objects_us_total,prep_card_us_total,prep_close_us_total,prep_settle_us_total,prep_submissions_total,prep_list_count_total,flags_undeclared_total,flags_unbound_total,flags_view_rejected_total,mip_send_us_total,texture_drain_us_total,texture_flip_us_total,mip_burst_us_total,mip_ops_total,compute_words_saved_total,raster_words_saved_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
++        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,direct_draw_bypass_total,direct_indices_total,paired_direct_total,paired_indirect_total,mesh_faces128_total,mesh_faces256_total,mesh_otherfaces_total,mesh_short_vertex_total,mesh_long_vertex_total,compact_direct_total,compact_indirect_total,priority_hint_total,priority_ready_total,priority_cold_total,queue_depth_samples_total,queue_depth_sum_total,queue_over64_total,dispatch_tiny_total,dispatch_medium_total,dispatch_large_total,dispatch_volume39_total,dispatch_volume8b_total,reserve_saturated_total,reserve_negative_total,reserve_safe_total,reserve_growth_total,reserve_return_total,indirect_compute_calls_total,indirect_compute_records_cap_total,indirect_compute_counted_total,indirect_compute_parts_total,indirect_8bbc_total,indirect_8bbc_parts_total,indirect_2dc3_total,indirect_2dc3_parts_total,indirect_df11_total,indirect_39f0_total,indirect_split_calls_total,indirect_split_full_total,indirect_post_clamp_total,tile128_direct_total,tile128_indirect_total,priority_enqueued_total,priority_promoted_total,priority_first_ready_total,priority_first_cold_total,small_dispatches_total,empty_dispatches_total,large_dispatches_total,gather_layout_checks_total,gather_layout_matches_total,gather_layout_padded_total,reserve_held_total,reserve_released_mb_total,shape_cache_hits_total,shape_cache_misses_total,mesh_aux_reuse_total,mesh_direct_candidates_total,mesh_indirect_candidates_total,mesh_direct_output_bytes_total,arena_batches_total,arena_output_total,arena_index_total,arena_transitions_saved_total,heap_candidates_total,heap_written_total,arg_arenas_total,arg_transitions_saved_total,narrow_direct_total,narrow_indirect_total,narrow_direct_bytes_saved_total,wide_ordered_total,pass39_groups_total,pass8b_groups_total,pass2d_groups_total,passdf_groups_total,other_compute_groups_total,broad_dispatches_total,mesh_pair128_direct_draws_total,mesh_pair128_indirect_draws_total,mesh_pair128_narrow_draws_total,mesh_pair128_fallback_draws_total,gather_output_missing_total,gather_flags_missing_total,gather_flags_mismatch_total,gather_mask_missing_total,gather_list_missing_total,gather_grid_mismatch_total,gather_extent_mismatch_total,single_dispatch_clamps_total,multi_dispatch_clamps_total,pass19_groups_total,pass91_groups_total,pass19_indirect_calls_total,pass91_indirect_calls_total,render_tile_ready_total,render_tile_fallback_total,prep_lists_us_total,prep_copy_us_total,prep_upload_us_total,prep_objects_us_total,prep_card_us_total,prep_close_us_total,prep_settle_us_total,prep_submissions_total,prep_list_count_total,flags_undeclared_total,flags_unbound_total,flags_view_rejected_total,mip_send_us_total,texture_drain_us_total,texture_flip_us_total,mip_burst_us_total,mip_ops_total,compute_words_saved_total,raster_words_saved_total,mesh_direct_keys_total,mesh_prior_frame_keys_total,mesh_same_frame_keys_total,mesh_key_conflicts_total,mesh_direct_key_bytes_total,mesh_prior_key_bytes_total,mesh_indirect_unresolved_total,mip_targets_total,mip_uploads_total,mip_gpu_uploads_total,mip_copy_regions_total,mip_footprint_bytes_total,mip_gpu_footprint_bytes_total,mip_waves_total,mip_barriers_total,compute_thread_dispatches_total,compute_requested_threads_total,compute_padded_threads_total,compute_unknown_shape_total,compute_clamped_total,pso_shared_hits_total,pso_shared_inserts_total,pso_trimmed_total,ram_shader_hits_total,ram_shader_misses_total,ram_shader_admit_bytes_total,ram_shader_release_bytes_total,ram_shader_hit_bytes_total,ram_pressure_samples_total,ram_budget_samples_total,ram_budget_mib_total,ram_shader_live_bytes_total,ram_shader_read_us_total,ram_shader_hit_us_total,mip_repeat_targets_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
+             tracing::warn!(?path, "benchmark CSV header could not be written");
+             return None;
+         }
+@@ -349,7 +351,13 @@ pub(crate) fn record(
+         c.sampled = Some(now);
+         crate::host::host_if_initialized().and_then(|h| h.video_memory_groups())
+     } else { None };
+-    if sample { cpu_sample(&mut c, elapsed); }
++    if sample {
++        cpu_sample(&mut c, elapsed);
++        #[cfg(windows)]
++        if experiment("Test15") {
++            crate::shader_cache::sample_ram15(crate::cardmem::host_memory_mb());
++        }
++    }
+     let fast = FAST.load(Relaxed);
+     let dropped = DROPPED.load(Relaxed);
+     let scoped = MESH_SCOPED.load(Relaxed);
+@@ -611,10 +619,10 @@ fn patrick_nine_keeps_the_core_visual_path() {
+ 
+ #[test]
+ fn patrick_ten_native_contract() {
+-    for f in ["Test14","Test13","Test12","Test11","Test10","Test9","Mesh7","PatrickRender","Combined","Atlas","Fusion"] {
++    for f in ["Test15","Test14","Test13","Test12","Test11","Test10","Test9","Mesh7","PatrickRender","Combined","Atlas","Fusion"] {
+         assert!(enabled("PatrickUnified",f));
+     }
+     assert!(!enabled("PatrickUnified","PatrickBoost"));
+     assert!(!enabled("PatrickFlow","Test10"));
+-    assert_eq!(PROBES.len(),278);
++    assert_eq!(PROBES.len(),313);
+ }
+diff --git a/crates/larp-gpu/src/cardmem.rs b/crates/larp-gpu/src/cardmem.rs
+index 582b2b8..823b282 100644
+--- a/crates/larp-gpu/src/cardmem.rs
++++ b/crates/larp-gpu/src/cardmem.rs
+@@ -1070,7 +1070,7 @@ const SUMMARY_FRAMES: u64 = 900;
+ // Sample only for the periodic summary. Missing counters must not look like
+ // zero headroom when a query is unsupported.
+ #[cfg(windows)]
+-fn host_memory_mb() -> [Option<u64>; 4] {
++pub(crate) fn host_memory_mb() -> [Option<u64>; 4] {
+     use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+     use windows_sys::Win32::System::Threading::GetCurrentProcess;
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index b49e516..4d8e365 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -9106,6 +9106,20 @@ impl State {
+         let asked = [x, y, z];
+         let groups = if threads { groups_of(p, asked) } else { asked };
+         let ([x, y, z], clamped) = clamp_direct_dispatch(groups, p.group_base.is_some());
++        if crate::cardzones::times() {
++            let note = crate::benchmark::probe;
++            if clamped { note(297,1); }
++            else if threads {
++                if let Some(group) = p.stages.first().and_then(|s| s.translated().threads).filter(|g| !g.contains(&0)) {
++                    let volume = |a: [u32;3]| a.into_iter().map(u64::from).fold(1,u64::saturating_mul);
++                    let requested = volume(asked);
++                    let allocated = volume(group).saturating_mul(volume(groups));
++                    note(293,1);
++                    note(294,requested);
++                    note(295,allocated.saturating_sub(requested));
++                } else { note(296,1); }
++            }
++        }
+         if clamped {
+             warn_clamped_dispatch(self.pipeline, groups, [x, y, z]);
+         }
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index 09a1582..db3a647 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -10787,6 +10787,11 @@ fn mip_texture_slot<T>(
+     use std::collections::hash_map::Entry;
+ 
+     let next = seen.len();
++    // Large mip batches often name the most recent destination repeatedly.
++    if next > MIP_SCAN && key_of(&seen[next-1]) == key {
++        crate::benchmark::probe(312,1);
++        return Some(next-1);
++    }
+     if next <= MIP_SCAN {
+         if let Some(i) = seen.iter().rposition(|entry| key_of(entry) == key) {
+             return Some(i);
+@@ -12119,8 +12124,9 @@ impl Host {
+         let mut seen: Vec<Seen> = Vec::with_capacity(ops.len().min(256));
+         let mut seen_idx: FastMap<usize, usize> = FastMap::default();
+         let mut shows = Vec::new();
+-        let mut buffers = Vec::new();
++        let mut buffers = Vec::with_capacity(ops.len().min(512));
+         let mut gpu_holds = Vec::new();
++        let mut stats15 = [0u64;6];
+         // Pre-resolve every op's texture index once in O(1) so wave-batched
+         // barriers can run without re-hashing or re-allocating.
+         #[derive(Clone, Copy)]
+@@ -12134,6 +12140,10 @@ impl Host {
+         for (op_idx, op) in ops.iter().enumerate() {
+             match op {
+                 Op::Upload { into, buffer, copies } => {
++                    stats15[1] += copies.len() as u64;
++                    for (_,fp) in copies {
++                        stats15[4] += u64::from(fp.Footprint.Depth) * u64::from(fp.Footprint.Height) * u64::from(fp.Footprint.RowPitch);
++                    }
+                     complete &= !copies.is_empty();
+                     buffers.push(buffer.clone());
+                     if let Some(i) = find(&mut seen, &mut seen_idx, into) {
+@@ -12141,13 +12151,17 @@ impl Host {
+                     }
+                 }
+                 Op::GpuUpload { into, prepared, subresource } => {
++                    stats15[2] += 1;
++                    let fp = prepared.footprint.Footprint;
++                    stats15[5] += u64::from(fp.Depth) * u64::from(fp.Height) * u64::from(fp.RowPitch);
+                     buffers.push(prepared.raw.clone());
+                     gpu_holds.push((prepared.output.clone(), prepared.scratch_hold()));
+                     if let Some(i) = find(&mut seen, &mut seen_idx, into) {
+                         resolved.push(ResolvedOp::GpuUpload { prepared, subresource: *subresource, into: i });
+                     }
+                 }
+-                Op::Copy { from, into, .. } => {
++                Op::Copy { from, into, subresources, .. } => {
++                    stats15[3] += subresources.len() as u64;
+                     if let (Some(f), Some(i)) = (
+                         find(&mut seen, &mut seen_idx, from),
+                         find(&mut seen, &mut seen_idx, into),
+@@ -12161,6 +12175,10 @@ impl Host {
+                 }
+             }
+         }
++        stats15[0] = seen.len() as u64;
++        for (i,n) in stats15.into_iter().enumerate() {
++            if n != 0 { crate::benchmark::probe(285+i,n); }
++        }
+         let private = private_texture_batch(
+             async_texture_uploads(), complete && !resolved.is_empty() && resolved.len() + shows.len() == ops.len(),
+             seen.iter().map(|s| &*s.hosted),
+@@ -12191,12 +12209,14 @@ impl Host {
+                     if wave_ops.is_empty() {
+                         return;
+                     }
++                    crate::benchmark::probe(291,1);
+                     for idx in wave_touched.drain(..) {
+                         if let Some(want) = wave_state[idx].take() {
+                             move_to(seen, idx, want, barriers);
+                         }
+                     }
+                     if !barriers.is_empty() {
++                        crate::benchmark::probe(292,barriers.len() as u64);
+                         list.ResourceBarrier(barriers);
+                         barriers.clear();
+                     }
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 9eeefd2..a0701c2 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -40,6 +40,66 @@ pub(crate) fn batch_sizes() -> [u64; 3] {
+     std::array::from_fn(|i| BATCH_SIZES[i].load(Ordering::Relaxed))
+ }
+ 
++// CPU-only direct-mapped shadow cache. No GPU address or contents leave the
++// process. Identical bindings do not prove identical resource contents.
++#[derive(Clone, Copy, Default)]
++struct Shadow15 { key: Option<u64>, epoch: u64 }
++impl Shadow15 {
++    fn observe(&mut self, key: u64, epoch: u64) -> usize {
++        let bin = match self.key {
++            Some(k) if k != key => 3,
++            Some(_) if epoch > self.epoch => 1,
++            Some(_) => 2,
++            None => 0,
++        };
++        *self = Self { key: Some(key), epoch };
++        bin
++    }
++}
++std::thread_local! {
++    static SHADOW15: std::cell::RefCell<Vec<Shadow15>> =
++        const { std::cell::RefCell::new(Vec::new()) };
++}
++fn survey15(items: &[PendingMeshDraw]) {
++    use std::hash::{Hash, Hasher};
++    let epoch = crate::benchmark::epoch15();
++    let mut counters = [0u64; 7];
++    SHADOW15.with_borrow_mut(|table| {
++        for d in items {
++            if d.direct_groups == 0 { counters[6]+=1; continue; }
++            let mut h = std::collections::hash_map::DefaultHasher::new();
++            (windows::core::Interface::as_raw(&d.cs_pso) as usize,
++                d.direct_base, d.direct_groups, d.group_bytes, d.max_vertices,
++                d.max_primitives, d.pruned_outputs).hash(&mut h);
++            d.cs_binding.views.as_slice().hash(&mut h);
++            if let Some((param, vals)) = &d.cs_binding.user_data {
++                param.hash(&mut h);
++                vals.as_slice().hash(&mut h);
++            }
++            let key = h.finish();
++            if table.is_empty() { table.resize(8192, Shadow15::default()); }
++            let bin = table[key as usize & 8191].observe(key,epoch);
++            let bytes = u64::from(d.direct_groups) * u64::from(d.group_bytes);
++            counters[0]+=1;
++            counters[4]=counters[4].saturating_add(bytes);
++            if bin != 0 { counters[bin]+=1; }
++            if bin == 1 { counters[5]=counters[5].saturating_add(bytes); }
++        }
++    });
++    for (i,n) in counters.into_iter().enumerate() {
++        if n != 0 { crate::benchmark::probe(278+i,n); }
++    }
++}
++#[test]
++fn shadow15_distinguishes_reuse_and_collisions() {
++    let mut s=Shadow15::default();
++    assert_eq!(s.observe(0,0),0);
++    assert_eq!(s.observe(0,0),2);
++    assert_eq!(s.observe(0,1),1);
++    assert_eq!(s.observe(99,2),3);
++    assert_eq!(s.observe(0,3),3);
++}
++
+ fn record_demand(items: &[PendingMeshDraw]) {
+     BATCH_SIZES[usize::from(items.len() > 8) + usize::from(items.len() > 12)].fetch_add(1, Ordering::Relaxed);
+     let mut totals = [0u64; 6];
+@@ -993,6 +1053,7 @@ pub(crate) fn flush_batch(
+         apply_om(list, tail_om);
+         return;
+     }
++    if crate::cardzones::times() && crate::benchmark::experiment("Test15") { survey15(items); }
+     if T12[0].fetch_add(1, Ordering::Relaxed) % 257 == 0 {
+         record_demand(items);
+     }
+diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
+index 8b15240..c6043c8 100644
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -1887,6 +1887,7 @@ pub(super) fn trim_inactive(limit: usize, idle: u64) -> usize {
+     };
+     let count = removed.len();
+     if count != 0 {
++        crate::benchmark::probe(300,count as u64);
+         drop(removed);
+     }
+     count
+@@ -1902,10 +1903,19 @@ pub(super) fn cache_counts() -> (u64, u64) {
+ /// The one pipeline with `p`'s key.
+ pub(crate) fn shared(mut p: Pending) -> Arc<Pending> {
+     let mut shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+-    shared.get_or_insert_with(HashMap::new).entry(p.key.clone()).or_insert_with(|| {
+-        p.drawn = super::Published::new(super::hot_flags_cache());
+-        Arc::new(p)
+-    }).clone()
++    let map = shared.get_or_insert_with(HashMap::new);
++    // Borrow on hits and drop the incoming description outside the global lock.
++    if let Some(existing) = map.get(&p.key).cloned() {
++        drop(shared);
++        crate::benchmark::probe(298,1);
++        return existing;
++    }
++    p.drawn = super::Published::new(super::hot_flags_cache());
++    let pending = Arc::new(p);
++    map.insert(pending.key.clone(), Arc::clone(&pending));
++    drop(shared);
++    crate::benchmark::probe(299,1);
++    pending
+ }
+ 
+ /// A weak entry pins the allocation identity without retaining any PSO.
+diff --git a/crates/larp-gpu/src/shader_cache.rs b/crates/larp-gpu/src/shader_cache.rs
+index 4330fef..dc92863 100644
+--- a/crates/larp-gpu/src/shader_cache.rs
++++ b/crates/larp-gpu/src/shader_cache.rs
+@@ -1177,10 +1177,103 @@ impl Trust {
+     }
+ }
+ 
++// Patrick Memory. Cache only already validated source entries during gameplay.
++// The disk persistence check used for shedding deliberately bypasses this cache.
++#[derive(Default)]
++struct Ram15 {
++    entries: std::collections::HashMap<(u64, PathBuf), Arc<Vec<u8>>>,
++    order: std::collections::VecDeque<(u64, PathBuf)>,
++    bytes: usize,
++    limit: usize,
++}
++impl Ram15 {
++    fn trim(&mut self, limit: usize) -> usize {
++        let before = self.bytes;
++        while self.bytes > limit || self.entries.len() > 8192 {
++            let Some(k) = self.order.pop_front() else { break };
++            if let Some(b) = self.entries.remove(&k) { self.bytes -= b.capacity(); }
++        }
++        before-self.bytes
++    }
++    fn admit(&mut self, key: (u64,PathBuf), data: Vec<u8>) -> (usize,usize) {
++        let size=data.capacity();
++        if size==0 || size > self.limit.min(8<<20) || self.entries.contains_key(&key) { return (0,0); }
++        self.order.push_back(key.clone());
++        self.entries.insert(key,Arc::new(data));
++        self.bytes += size;
++        (size,self.trim(self.limit))
++    }
++}
++static RAM15: OnceLock<Mutex<Ram15>> = OnceLock::new();
++fn room15([working,_,available,commit]: [Option<u64>;4]) -> usize {
++    let (Some(ws),Some(free),Some(left))=(working,available,commit) else { return 0 };
++    // Leave slack for sampling lag and avoid oscillating around the 6 GiB floor.
++    let room = free.saturating_sub(6656).min(left.saturating_sub(4096)).min(20480u64.saturating_sub(ws));
++    match room { 0..=255 => 0, 256..=1023 => 64<<20, 1024..=2047 => 256<<20, _ => 512<<20 }
++}
++pub(crate) fn sample_ram15(sample: [Option<u64>;4]) {
++    let limit=room15(sample);
++    let Ok(mut ram)=RAM15.get_or_init(Default::default).try_lock() else { return };
++    ram.limit=limit;
++    let released=ram.trim(limit);
++    let bytes=ram.bytes;
++    drop(ram);
++    for (slot,value) in [(304,released),(306,usize::from(limit==0)),(307,1),(308,limit>>20),(309,bytes)] {
++        crate::benchmark::probe(slot,value as u64);
++    }
++}
++#[test]
++fn patrick_ram15_bounds_and_eviction() {
++    assert_eq!(room15([None;4]),0);
++    assert_eq!(room15([Some(12000),None,Some(6144),Some(9000)]),0);
++    assert_eq!(room15([Some(20480),None,Some(16000),Some(9000)]),0);
++    assert_eq!(room15([Some(12000),None,Some(16000),Some(1024)]),0);
++    assert_eq!(room15([Some(12000),None,Some(16000),Some(9000)]),512<<20);
++    let mut ram=Ram15{limit:8,..Default::default()};
++    let key=(1,PathBuf::from("a"));
++    assert_eq!(ram.admit(key.clone(),vec![0;6]),(6,0));
++    assert_eq!(ram.admit(key.clone(),vec![0;6]),(0,0));
++    assert_eq!(ram.admit((2,key.1.clone()),vec![1;5]),(5,6));
++    assert!(!ram.entries.contains_key(&key));
++    assert_eq!(ram.trim(0),5);
++    assert!(ram.entries.is_empty());
++}
++fn read_game_shader15(path: &Path, lookup: &Lookup) -> Option<HostShader> {
++    let Some(lock)=RAM15.get().filter(|_| lookup.trust.is_none() && matches!(lookup.basis,KeyBasis::Source)) else {
++        return read_shader(path,lookup);
++    };
++    let key=(lookup.generation,path.to_owned());
++    let start=std::time::Instant::now();
++    let hit=match lock.try_lock() {
++        Ok(ram) if ram.limit>0 => ram.entries.get(&key).cloned(),
++        _ => return read_shader(path,lookup),
++    };
++    if let Some(bytes)=hit {
++        if let Some(shader)=checked15(&bytes,lookup) {
++            crate::benchmark::probe(301,1);
++            crate::benchmark::probe(305,bytes.len() as u64);
++            crate::benchmark::probe(311,start.elapsed().as_micros() as u64);
++            return Some(shader);
++        }
++    }
++    crate::benchmark::probe(302,1);
++    let bytes=std::fs::read(path).ok()?;
++    let shader=checked15(&bytes,lookup)?;
++    crate::benchmark::probe(310,start.elapsed().as_micros() as u64);
++    if let Ok(mut ram)=lock.try_lock() {
++        let (added,removed)=ram.admit(key,bytes);
++        crate::benchmark::probe(303,added as u64);
++        crate::benchmark::probe(304,removed as u64);
++    }
++    Some(shader)
++}
+ fn read_shader(path: &Path, lookup: &Lookup) -> Option<HostShader> {
+     let _zone = larp_tracy::zone!("shader cache: read");
+     let bytes = std::fs::read(path).ok()?;
+-    let shader = decode(&lookup.key, &bytes)?;
++    checked15(&bytes,lookup)
++}
++fn checked15(bytes: &[u8], lookup: &Lookup) -> Option<HostShader> {
++    let shader = decode(&lookup.key, bytes)?;
+     if let KeyBasis::Output { digest, .. } = lookup.basis
+         && digest_body_bytes(&bytes[..bytes.len() - blake3::OUT_LEN]) != digest
+     {
+@@ -1208,7 +1301,7 @@ impl ShaderCache {
+             return translate(container);
+         };
+         let lookup = key();
+-        if let Some(shader) = read_shader(&disk.cache.path_for(&lookup.key), &lookup) {
++        if let Some(shader) = read_game_shader15(&disk.cache.path_for(&lookup.key), &lookup) {
+             let _guard = lookup.trust.as_ref().map(|t| t.publication.lock().unwrap());
+             if lookup.allowed() {
+                 if lookup.trust.is_some() {
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -488,5 +488,5 @@
+         );
+         if pin {
+-            tracing::info!("Patrick Test 14 native sizing from first query");
++            tracing::info!("Patrick Test 15 native sizing from first query");
+         }
+         pin
