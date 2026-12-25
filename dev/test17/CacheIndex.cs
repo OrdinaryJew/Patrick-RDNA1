@@ -55,6 +55,7 @@ namespace Patrick.Test17
         public static CacheIndex Scan(string root, bool assetsOnly)
         {
             var result = new CacheIndex();
+            root = new DirectoryInfo(root).FullName;
             string layouts = Path.Combine(root, "PatrickLayouts16");
             if (assetsOnly && !Directory.Exists(layouts)) return result;
             foreach (FileInfo f in Files(assetsOnly ? layouts : root, false))
@@ -95,7 +96,7 @@ namespace Patrick.Test17
         public static CacheIndex Sources(string exe, string settings)
         {
             var result = new CacheIndex();
-            string dir = Path.GetDirectoryName(exe);
+            string dir = new DirectoryInfo(Path.GetDirectoryName(exe)).FullName;
             var rows = new List<string>();
             foreach (FileInfo f in Files(dir,true))
             {

@@ -92,7 +92,9 @@ function Resolve-PatrickCache17([string]$Root,$Inputs,[switch]$Rescan) {
         if ($selected) { $state = "active, $state" }
         Write-Host ("{0}    shaders {1}    layout files {2}    driver blobs {3}    {4}" -f
             $dir.Name,$index.Shaders,$index.Assets,$index.Blobs,$state)
-        [pscustomobject]@{ Path=$dir.FullName; Active=$selected; Ready=(!$reason)
+        # Keep the parent's spelling (including Windows 8.3 aliases) for the
+        # strict direct-child check used to publish the selection.
+        [pscustomobject]@{ Path=(Join-Path $Root $dir.Name); Active=$selected; Ready=(!$reason)
             Files=($index.Shaders+$index.Assets); Time=[IO.File]::GetLastWriteTimeUtc("$($dir.FullName)\patrick-preload.txt") }
     }
     # Do not switch a benchmark to a stale sibling when new variants are
