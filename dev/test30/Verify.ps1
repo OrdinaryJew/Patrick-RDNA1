@@ -2,6 +2,7 @@ param([Parameter(Mandatory)][string]$Root)
 $ErrorActionPreference='Stop'
 if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike 'Patrick Test30 *') { throw 'Expected isolated fixture' }
 & "$PSScriptRoot\Verify-Reuse.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Controls.ps1" -Root $Root
 & "$PSScriptRoot\Verify-Vertex.ps1" -Root $Root
 & "$PSScriptRoot\Verify-Catalog.ps1" -Root $Root
 & "$PSScriptRoot\Verify-Objects.ps1" -Root $Root

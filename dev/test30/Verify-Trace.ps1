@@ -10,8 +10,9 @@ foreach ($key in 'PATRICK_REFRESH22','PATRICK_TOPOLOGY17','PATRICK_ASSET16_DISAB
 }
 try {
     foreach ($name in 'test1','test8','test30') { [void][IO.Directory]::CreateDirectory("$traceRoot\$name") }
-    Copy-Item -LiteralPath "$PSScriptRoot\Start.ps1","$PSScriptRoot\Menu.ps1","$PSScriptRoot\build.json" -Destination "$traceRoot\test30"
-    'function Find-PatrickPipelineCache { return }; function Get-TestCacheRoot($Version) { Join-Path $traceRoot "cache$Version" }' | Set-Content "$traceRoot\test1\Storage.ps1"
+    Copy-Item -LiteralPath "$PSScriptRoot\Start.ps1","$PSScriptRoot\Menu.ps1","$PSScriptRoot\Shared.ps1","$PSScriptRoot\Shared.cs","$PSScriptRoot\build.json" -Destination "$traceRoot\test30"
+    if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike 'Patrick Test30 *') { throw 'Expected isolated fixture' }
+    Copy-Item -LiteralPath "$PSScriptRoot\..\test1\Storage.ps1" -Destination "$traceRoot\test1"
     'function Get-PatrickGeneration($Root) { return }' | Set-Content "$traceRoot\test8\Cache.ps1"
     '"recover" | Add-Content "$PSScriptRoot\..\calls.txt"' | Set-Content "$traceRoot\test30\Recover.ps1"
     @'

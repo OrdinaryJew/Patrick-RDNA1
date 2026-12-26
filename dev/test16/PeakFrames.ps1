@@ -229,6 +229,10 @@ $summary = foreach ($part in $parts) {
     })
     # Compare ordinary and late intervals on the same drive. Each median
     # reports its own denominator. CPU and GPU measurements can overlap.
+    if ($schema -eq 30 -and $profiled -and $mode -eq 'Diagnostic') {
+        try { & "$PSScriptRoot\..\test30\Controls.ps1" $alignedFrames $part.FullName ([bool]$complete) }
+        catch { Add-Content $status "Direct controls unavailable. $($_.Exception.Message)" }
+    }
     $stats=foreach ($group in ($alignedFrames | Group-Object Band)) {
         $members=$group.Group
         $row=[ordered]@{Band=$group.Name; Frames=$members.Count; CompleteDrive=$complete
