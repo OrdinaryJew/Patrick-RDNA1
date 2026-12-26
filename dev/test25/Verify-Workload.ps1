@@ -110,13 +110,14 @@ $none=Import-Csv -LiteralPath $report
 if ($none.MatchedWindows -ne 0 -or $none.T24MeanMs -or (Test-Path -LiteralPath $detail)) {
     throw 'Unmatched workloads must report zero coverage without stale timings'
 }
+# At 60 seconds the reference has exactly one admissible match.
 foreach ($key in 'mesh_items_per_frame','mesh_batches_per_frame','mesh_indexed_draws_per_frame') {
-    $loadRows[0].$key=$ref[2].$key
-    $loadRows[1].$key=$ref[2].$key
+    $loadRows[0].$key=$ref[6].$key
+    $loadRows[1].$key=$ref[6].$key
 }
 Invoke-MatchFixture
 $pairs=@(Import-Csv -LiteralPath $detail)
-if ($pairs.Count -ne 1 -or $pairs[0].T24Second -ne 20 -or $pairs[0].T25Second -ne 0) {
+if ($pairs.Count -ne 1 -or $pairs[0].T24Second -ne 60 -or $pairs[0].T25Second -ne 0) {
     throw 'Duplicate workloads must compete for one baseline window with deterministic tie breaking'
 }
 $loadRows[1].Complete='False'
