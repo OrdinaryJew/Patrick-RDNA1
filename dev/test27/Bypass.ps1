@@ -73,6 +73,18 @@ $results=foreach ($item in $drives) {
         $v.render27_corners%3 -eq 0 -and $v.render27_corners -ge 3L*$v.render27_draws -and
         $v.render27_corners -le 384L*$v.render27_draws -and ($enabled -or !$v.render27_draws)
     $known=if ($consistent -and $vertexOK) { $v.static24_replay+$v.bypass26_direct+$v.render27_draws }
+    # Independently retired GPU zones can coalesce adjacent commands.
+    # Report the mean across all timed frames. Never infer avoided time.
+    $zone=$null
+    if ($profiled -and $vertexOK -and $v.render27_draws) {
+        $stats=@(Read-Bypass26 "$Output\$id\gpu-summary.csv" 64KB)
+        if ($stats.Count -eq 1 -and $stats[0].TimingStatus -ceq 'OK' -and
+            $stats[0].LostMarks -ceq '0' -and $stats[0].Frames -match '^[1-9]\d{0,6}$' -and
+            $stats[0].DirectVertexSpans -match '^[1-9]\d{0,10}$' -and
+            $stats[0].DirectVertexMs -match '^\d{1,5}(\.\d+)?([Ee][+-]?\d{1,2})?$' -and
+            $stats[0].RasterMs -match '^\d{1,5}(\.\d+)?([Ee][+-]?\d{1,2})?$' -and
+            [double]$stats[0].DirectVertexMs -le [double]$stats[0].RasterMs+0.0001) { $zone=$stats[0] }
+    }
     $samples=$v.bypass26_zero+$v.bypass26_nonzero
     $gate=$profiled -and $consistent -and $v.bypass26_predicated -gt 0 -and $samples -gt 0 -and
         !$v.bypass26_invalid -and !$v.width25_invalid -and $v.bypass26_zero -eq $v.width25_zero -and
@@ -95,6 +107,9 @@ $results=foreach ($item in $drives) {
     if ($enabled -and $null -ne $known) {
         Write-Host "  Nonempty mesh compute dispatches bypassed during command recording    $known"
         Write-Host "  Live vertex shader draws    $($v.render27_draws)    Archive replays    $($v.static24_replay)    Shared direct outputs    $($v.bypass26_direct)"
+        if ($zone) {
+            Write-Host "  Timed vertex draw spans    $($zone.DirectVertexSpans)    $($zone.DirectVertexMs) ms/frame included in raster"
+        }
         Write-Host "  Vertex path offers    $($v.render27_offers)    Limited    $($v.render27_limit)    Bind failures    $($v.render27_bind_fail)"
         Write-Host "  Shared indirect outputs of unknown size    $($v.bypass26_indirect)    Excluded from the total"
     }
@@ -106,6 +121,7 @@ $results=foreach ($item in $drives) {
         SessionVertexCandidates=$session.candidates; SessionVertexReady=$session.ready
         SessionVertexTranslateFailures=$session.translate_fail; SessionVertexInterfaceFailures=$session.interface_fail
         SessionVertexValidationFailures=$session.validation_fail; SessionVertexUnattributedCandidates=$unattributed
+        DirectVertexMs=$zone.DirectVertexMs; DirectVertexSpans=$zone.DirectVertexSpans; VertexTimingFrames=$zone.Frames
         DirectVertexOffers=$v.render27_offers; DirectVertexLimit=$v.render27_limit
         DirectVertexBindFailures=$v.render27_bind_fail; DirectVertexCorners=$v.render27_corners
         DirectVertexDispatchesBypassed=$(if ($vertexOK) { $v.render27_draws })

@@ -54,7 +54,7 @@ if ($useCache17 -and $null -ne $PatrickReport17.Windows) {
             if ($window) { $prior = $window.End }
             $window = [pscustomobject]@{
                 Stamp=$stamp; Start=$prior; End=($origin + $stamp / 1000.0); Frames=[long]$_.frames
-                Main=0.0; Async=0.0; MeshCS=0.0; Raster=0.0; Compact=0.0; Prepare=0.0
+                Main=0.0; Async=0.0; MeshCS=0.0; Raster=0.0; Corner27=0.0; CornerSpans27=0.0; Compact=0.0; Prepare=0.0
                 Compute=0.0; Pass39=0.0; Pass22=0.0; Ambient=0.0; Pipelines=@{}; Programs=@{}; Spans=@{}; Longest=@{}; Gaps=0.0; Draws=0.0
             }
             $windows.Add($window)
@@ -81,6 +81,11 @@ if ($useCache17 -and $null -ne $PatrickReport17.Windows) {
             }
         }
         if ($name -eq 'mesh emulation compute' -or $name.StartsWith('mesh compute:')) { $window.MeshCS += $ms }
+        elseif ($name -ceq 'mesh corner27 raster') {
+            $window.Raster += $ms
+            $window.Corner27 += $ms
+            if ($_.stretches_per_frame -match '^\d+(\.\d+)?$') { $window.CornerSpans27 += [double]$_.stretches_per_frame }
+        }
         elseif ($name -eq 'mesh emulation raster' -or $name.StartsWith('mesh raster:')) { $window.Raster += $ms }
         elseif ($name -eq 'mesh emulation compact') { $window.Compact += $ms }
         elseif ($name -eq 'mesh emulation prepare') { $window.Prepare += $ms }
@@ -128,6 +133,17 @@ foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory)) {
         $stats[$k+'Ms'] = [math]::Round($sum / $frames,4)
     }
     $stats.MeshMs = [math]::Round($stats.MeshCSMs + $stats.RasterMs + $stats.CompactMs + $stats.PrepareMs,4)
+    if ($profileData.Generation -eq '27') {
+        # Nested in RasterMs, never add the same time to MeshMs twice.
+        $cornerTime=0.0
+        $cornerSpans=0.0
+        foreach ($w in $inside) {
+            $cornerTime += $w.Corner27 * $w.Frames
+            $cornerSpans += $w.CornerSpans27 * $w.Frames
+        }
+        $stats.DirectVertexMs=[math]::Round($cornerTime/$frames,6)
+        $stats.DirectVertexSpans=[math]::Round($cornerSpans)
+    }
     $stats.TimingStatus = 'Unverified'
     if (Test-Path "$dir/workload-summary.csv") {
         $work = Import-Csv "$dir/workload-summary.csv"

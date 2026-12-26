@@ -171,8 +171,8 @@ function Write-Matched24($Control,$Treatment,[switch]$WithinBuild) {
     if ($WithinBuild) {
         Write-Host "Patrick Assets    Matched $($pairs.Count) of 18 driving windows"
         if ($pairs.Count) {
-            Write-Host "  Static on    $($aggregate.CleanMeanMs) ms    Off    $($aggregate.LocalOffMeanMs) ms"
-            Write-Host "  Estimated savings    $($aggregate.EstimatedSavedMs) ms per frame    Positive means faster with static on"
+            Write-Host "  Test 27 enabled    $($aggregate.CleanMeanMs) ms    Off    $($aggregate.LocalOffMeanMs) ms"
+            Write-Host "  Estimated savings    $($aggregate.EstimatedSavedMs) ms per frame    Positive means faster with the Test 27 paths enabled"
             if ($pairs.Count -lt 9) { Write-Warning 'Few comparable windows. Repeat the same route.' }
         } else { Write-Warning 'No matching workloads. Repeat the same route for both Clean drives.' }
     }

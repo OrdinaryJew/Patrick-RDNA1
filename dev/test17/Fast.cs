@@ -20,7 +20,7 @@ namespace Patrick.Test17
         public long Stamp, Frames;
         public double? Start;
         public double End, Main, Async, MeshCS, Raster, Compact, Prepare,
-            Compute, Pass39, Pass22, Ambient, Gaps, Draws;
+            Compute, Pass39, Pass22, Ambient, Gaps, Draws, Corner27, CornerSpans27;
         public bool Valid = true;
         public readonly Hashtable Programs = new Hashtable(StringComparer.OrdinalIgnoreCase);
         public readonly Hashtable Pipelines = new Hashtable(StringComparer.OrdinalIgnoreCase);
@@ -97,6 +97,12 @@ namespace Patrick.Test17
                 Longest[key] = Math.Max((double)(Longest[key] ?? 0.0), longest);
             }
             if (meshCompute || name == "mesh emulation compute") MeshCS += ms;
+            else if (name == "mesh corner27 raster")
+            {
+                Raster += ms;
+                Corner27 += ms;
+                CornerSpans27 += spans;
+            }
             else if (meshRaster || name == "mesh emulation raster") Raster += ms;
             else if (name == "mesh emulation compact") Compact += ms;
             else if (name == "mesh emulation prepare") Prepare += ms;

@@ -70,10 +70,18 @@ $w.render27_draws_delta=1500
 $w.render27_limit_delta=2
 $w.render27_bind_fail_delta=1
 $w.render27_corners_delta=576000
+if (!('Patrick.Test17.Phases' -as [type])) { Add-Type -Path "$PSScriptRoot\..\test17\Fast.cs" }
+@('elapsed_us,frames,phase,ms_per_frame,stretches_per_frame,longest_ms',
+    '2000000,20,"mesh corner27 raster",0.125,4,0.04','2000000,20,"mesh emulation raster",2,2,1') | Set-Content "$folder\gpu.csv" -Encoding Ascii
+$interval=[Patrick.Test17.Phases]::Read("$folder\gpu.csv",0)[0]
+if ($interval.Main -ne 2.125 -or $interval.Raster -ne 2.125 -or
+    $interval.Corner27 -ne 0.125 -or $interval.CornerSpans27 -ne 4) { throw 'Lost or doubled corner time' }
+@('TimingStatus,LostMarks,Frames,DirectVertexSpans,DirectVertexMs,RasterMs','OK,0,2100,8400,0.125,2.125') | Set-Content "$sub\gpu-summary.csv"
 Write-FixtureWindows26
 & $run -Output $folder
 $r=Import-Csv $dest
-if ($r.KnownNonemptyDispatchesBypassed -ne '27036' -or $r.DirectVertexDispatchesBypassed -ne '27000' -or
+if ($r.DirectVertexSpans -ne '8400' -or $r.DirectVertexMs -ne '0.125' -or
+    $r.KnownNonemptyDispatchesBypassed -ne '27036' -or $r.DirectVertexDispatchesBypassed -ne '27000' -or
     $r.ArchivedFullMeshDispatches -ne '18' -or $r.OrderedCommands -ne '21600' -or
     $r.DirectVertexOffers -ne '27054' -or $r.DirectVertexLimit -ne '36' -or
     $r.DirectVertexBindFailures -ne '18' -or $r.DirectVertexCorners -ne '10368000') {
@@ -101,7 +109,7 @@ $w.bypass26_draw_predicated_delta=0
 Write-FixtureWindows26
 & $run -Output $folder
 $r=Import-Csv $dest
-if ($r.KnownNonemptyDispatchesBypassed -ne '27000' -or $r.ArchivedFullMeshDispatches -ne '0' -or
+if ($r.DirectVertexSpans -or $r.DirectVertexMs -or $r.KnownNonemptyDispatchesBypassed -ne '27000' -or $r.ArchivedFullMeshDispatches -ne '0' -or
     $r.SampledPCIndexCommands -or $r.SampledEmptyDispatchesSuppressed) { throw 'Clean recording assumed GPU evidence.' }
 @('Generation=27','CaptureMode=Clean','ProfileGpu=False','LocalReuseRequested=False') | Set-Content "$folder\active-profile.txt"
 & $run -Output $folder

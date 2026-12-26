@@ -1262,6 +1262,41 @@ Of 11,069,666 ordered commands, 9,043,454 were indirect, 1,042,257 were direct w
 - **Patrick Render** can bind a matching local R16 row for a grouped single-meshlet indirect command. Other work keeps the live path. Same-batch sharing searches earlier compatible producers, excludes replay slots and preserves separate graphics draws. Direct and indirect reuse have separate counters.
 - **Patrick Mesh** uses the prepared GPU count to suppress empty indirect commands. Diagnostic copies compare the actual dispatch word with the compact header and command. Reusing indices or suppressing an empty command never earns a full archive replay.
 - **Patrick Compute** extends exact table upload reuse to eligible graphics lists. Live resources must be resolved first. The optimization reuses identical uploaded words on the same active allocation, list and heap.
-- **Measurement** separates positions, attributes and primitive records for referenced elements of each sampled first group. A two-half comparison looks for stable components even when unused slots or transforms change. No digest alone permits replay. Test 26 still needs measured hardware results.
+- **Measurement** separates positions, attributes and primitive records for referenced elements of each sampled first group. A two-half comparison looks for stable components even when unused slots or transforms change. No digest alone permits replay.
 
 See the [Test 26 guide](../dev/test26/README.md) for interpretation and the on/off protocol.
+
+## Test 26 driving results
+
+The RX 5500 XT completed a three-minute Diagnostic drive at native 1920 × 1080. PresentMon covered 179.866 seconds. The optional AMD window ended early. There was no Test 26 Clean comparison.
+
+| Measurement | Result |
+|---|---:|
+| Mean frame time and FPS | 88.6483 ms and 11.28 FPS |
+| 99th percentile and slowest frame | 113.57 ms and 137.76 ms |
+| Frames at least 100 ms | 302 |
+| GPU busy and minimum VRAM budget headroom | 98.95% and 501 MiB |
+| GPU timing coverage | 98.82% |
+| General compute | 40.3312 ms |
+| Mesh compute | 8.2787 ms |
+| Mesh rasterization | 13.104 ms |
+| Mesh compaction and preparation | 3.3887 ms and 1.1088 ms |
+
+The GPU measurements describe work on this route. They are not independent amounts of recoverable time. The five most expensive measured compute programs accounted for about 14.09 ms of whole-program timing. The largest, `39f0e9aeb156a61c`, averaged 7.23482 ms and had upstream writes and unresolved bindings on all 63 samples. Patrick cannot safely substitute stale results for this work.
+
+- Generated layouts appeared on 8,585,350 of 12,133,207 recorded mesh commands (70.759%). The archive grew from 27,943 to 29,324 topology records after the drive. Zero complete replay keys were recorded.
+- The GPU samples contained 856 verified PC index commands, including 630 beyond the former two-row selection. Of 5,141 sampled count checks, 2,444 were empty and 2,697 were nonempty. None of the empty commands earned credit for vertex work.
+- Of 6,154 visible first-group samples, 3,213 matched a shape from the prior drive. Zero matched a complete prior body. The 1,185 direct and 1,368 indirect single-group observations had no complete source keys. Within this drive, 79 later samples showed matching referenced attributes with changed positions. That motivates an earlier capture point.
+- The CPU survey could not determine any of 3,580 sampled indirect X counts. It observed 1,272 complete input repeats across binding changes, including 212 in shader pairs with direct single-group samples. These are input observations. They cannot establish static object identity.
+
+## Test 27 implementation
+
+**Patrick Render** builds a separate graphics pipeline for eligible shader combinations drawn from 73 mesh families observed in Tests 25 and 26. A generated vertex shader computes the primitive's triangle indices, checks culling and bounds, then evaluates the selected vertex with the current draw inputs. Patrick issues a triangle-list draw without the mesh compute dispatch on this path. The code rejects unsupported control flow, shared-memory and cross-lane operations, writes, unsuitable pixel requirements, binding mismatches and invalid DXIL. The ordinary renderer remains available. A trial limit of 32 attempts per native present bounds batch disruption and repeated vertex calculations.
+
+**Patrick Assets** samples up to two root and three table buffer views before mesh emulation. It checks ownership, size and repeated reads, then writes verified snapshots through a bounded worker queue. The private 64 MiB store rechecks exact bytes before recording a match. The report joins sampled inputs to completed GPU observations by submission ID. It cannot infer which road or guardrail was drawn. A recurring input alone does not establish that every dependency is immutable. Archive replays still require a complete source key.
+
+**Patrick Compute** uses the GPU dispatch X word as the count for eligible single-record indirect calls, including split parts. Positive X permits one record and zero permits none. The original count buffer takes precedence. Additional changes reuse identical table uploads after binding resolution and accelerate slot selection with masks covering up to 256 entries. The diagnostic tracks coverage, actual upload hits and access barriers for five expensive programs. The compute trial keeps their live shader arithmetic.
+
+**Measurement** preserves a separate count of complete archive replays. Direct vertex draws and shared nonempty direct outputs count as avoided compute commands at recording time. The GPU survey reads the original grouped indirect X alongside emitted commands and distinguishes exact, clamped, unavailable and conflicting counts. Recent overlapping compute writes identify possible producers. The older CPU survey and GPU readbacks sample different submissions.
+
+The [Test 27 guide](../dev/test27/README.md) describes the two-drive input check and matched Clean comparison. A positive count or a warm cache alone does not demonstrate a frame-time reduction.
