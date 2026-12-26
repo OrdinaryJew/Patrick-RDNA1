@@ -1238,4 +1238,30 @@ In the AMD capture, general compute took about 40.46 ms per frame. Mesh compute 
 - **Measurement** reads back the 36-byte index view and draw arguments in Diagnostic, checks the selected address, dimensions and indices against live triangles, and logs validation failures separately. Clean comparison pairs only like workloads with matching executable, game cache and geometry hashes. The reported difference includes the costs of validation and binding.
 - **Testing** reuses the compatible Test 24 inventory in place. New diagnostic studies are applied on exit. Diagnostic includes optional AMD telemetry. Clean on and Clean off keep the same shader layouts. The manual object survey has been retired for this test.
 
-See the [Test 25 guide](../dev/test25/README.md) for the measurement protocol and the [native patch](../dev/test25/runtime.patch) for the implementation. Hardware performance remains unmeasured.
+See the [Test 25 guide](../dev/test25/README.md) for the measurement protocol and the [native patch](../dev/test25/runtime.patch) for the implementation.
+
+## Test 25 driving results
+
+December 26, 2026. RX 5500 XT, native 1920 × 1080, three-minute manual drives. The original package logged a Test 24 sizing label. Both earlier logs showed the correct first and only resolution. The updated analyzer accepts the old label only for the pinned Test 25 executable. The last Diagnostic completed the manual drive but its optional five-minute AMD window ended early.
+
+| Drive | Mean frame | Average FPS | P99 frame | Peak frame | Minimum reported VRAM headroom |
+|---|---:|---:|---:|---:|---:|
+| First Diagnostic | 89.39 ms | 11.19 | 110.82 ms | 120.42 ms | 486 MiB |
+| Clean, local on | 88.26 ms | 11.33 | 110.58 ms | 241.73 ms | 598 MiB |
+| Second Diagnostic | 88.57 ms | 11.29 | 111.10 ms | 117.20 ms | 531 MiB |
+
+The last drive recorded 2,031 presents. GPU timing covered 96.06% with no lost marks. General compute averaged 40.20 ms, mesh compute 7.74 ms, mesh raster 14.28 ms and compaction 2.88 ms. Timings can overlap. No matched Clean local-off drive was supplied for this version.
+
+Patrick began the last drive with 26,548 cached topology records and finished with 27,943. In the manual segment, 5,299 of 6,107 sampled live first groups matched a layout and index sequence already on disk. No complete first-group fingerprint repeated from the preceding drive. Of 1,311 sampled single-group indirect commands, 218 matched a top-two pattern, 938 matched patterns observed at least twice and 1,156 matched the inventory across 102 shader pairs. The asynchronous counter counted 217 verified PC bindings. The timestamped sample file and counter windows can differ at boundaries. These fractions describe sampled draws and cannot establish a percentage of the world.
+
+Of 11,069,666 ordered commands, 9,043,454 were indirect, 1,042,257 were direct with multiple groups and 983,955 had external inputs. None qualified for constant-only archive replay. The live-width sample saw 2,289 empty commands out of 4,925. Suppressing those commands saves no vertex processing because the original group count was already zero.
+
+## Test 26 implementation
+
+- **Patrick Assets** verifies all selected PC rows against their source records. A frequency-ranked directory holds up to 32,768 patterns, including recent one-off observations. Bounded lookups can miss. Exact layout and index comparisons protect against hash collisions. The post-drive analysis models those limits before merging discoveries.
+- **Patrick Render** can bind a matching local R16 row for a grouped single-meshlet indirect command. Other work keeps the live path. Same-batch sharing searches earlier compatible producers, excludes replay slots and preserves separate graphics draws. Direct and indirect reuse have separate counters.
+- **Patrick Mesh** uses the prepared GPU count to suppress empty indirect commands. Diagnostic copies compare the actual dispatch word with the compact header and command. Reusing indices or suppressing an empty command never earns a full archive replay.
+- **Patrick Compute** extends exact table upload reuse to eligible graphics lists. Live resources must be resolved first. The optimization reuses identical uploaded words on the same active allocation, list and heap.
+- **Measurement** separates positions, attributes and primitive records for referenced elements of each sampled first group. A two-half comparison looks for stable components even when unused slots or transforms change. No digest alone permits replay. Test 26 still needs measured hardware results.
+
+See the [Test 26 guide](../dev/test26/README.md) for interpretation and the on/off protocol.

@@ -9,6 +9,9 @@ if ($meta.Generation -ne '26') { return }
 $profiled=$meta.ProfileGpu -eq 'True' -and $meta.CaptureMode -ne 'Clean'
 $assetMode=if ($meta.LayoutsEnabled -eq 'True') { 'Enabled' } elseif ($meta.LayoutsEnabled -eq 'False') { 'Disabled' } else { 'Unknown' }
 
+$replayMode=if ($meta.LocalReuseRequested -eq 'True') { 'Requested. See static counters' }
+    elseif ($meta.LocalReuseRequested -eq 'False') { 'Off' } else { 'Unknown' }
+
 function Read-Summary21([string]$Path,[long]$Limit) {
     if ((Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-Item -LiteralPath $Path).Length -le $Limit) {
         Import-Csv -LiteralPath $Path
@@ -81,7 +84,7 @@ $resources=for ($index=-1; $index -lt $manual.Count; $index++) {
         Scope=if ($session) { 'Session' } else { 'Manual' }
         CaptureStatus=$(if (!$session -and $receipt.Count -eq 1) { $receipt[0].Status })
         Segment=if ($session) { 'All recorded activity' } else { $sample.Segment }
-        Mode=$meta.CaptureMode; Layouts=$assetMode; GeometryReplay='Off'
+        Mode=$meta.CaptureMode; Layouts=$assetMode; GeometryReplay=$replayMode
         Status=if (!$sample) { 'Missing session totals' } elseif (!$active) { 'No qualifying windows' }
             elseif ($missing) { 'Missing resource counters' }
             elseif (!$session -and $sample.WindowsSeen -ne $sample.WindowsUsed) { 'Partial windows' }
@@ -190,7 +193,7 @@ $result=foreach ($pair in $shortlist) {
     $cost=if ($measured) { [math]::Round(([double]$cs+[double]$rs),12) }
     [pscustomobject][ordered]@{
         Scope=if ($pair.Mesh -and !$pair.Records) { 'Manual timing only' } else { 'Session shortlist' }
-        Mode=$meta.CaptureMode; Layouts=$assetMode; GeometryReplay='Off'
+        Mode=$meta.CaptureMode; Layouts=$assetMode; GeometryReplay=$replayMode
         Status=if (!$profiled) { 'GPU profiling off' } elseif (!$pair.Mesh -and $skipped) { 'Invalid catalogue' }
             elseif (!$pair.Mesh) { 'No catalogue rows' } elseif (!$pair.Records) { 'No binding sample' }
             else { 'Binding evidence only' }

@@ -8,7 +8,7 @@ $summary="$folder\test26-resources.csv"
 $shortlist="$folder\test26-static.csv"
 $runner="$PSScriptRoot\Geometry.ps1"
 $profile="$folder\active-profile.txt"
-@('Generation=26','CaptureMode=Diagnostic','ProfileGpu=True','LayoutsEnabled=True') | Set-Content $profile
+@('Generation=26','CaptureMode=Diagnostic','ProfileGpu=True','LayoutsEnabled=True','LocalReuseRequested=True') | Set-Content $profile
 $sample=[ordered]@{ Segment=$segment; Presents=100; WindowsSeen=10; WindowsUsed=10 }
 $keys=@(& "$PSScriptRoot\..\test16\Counters.ps1" -Generation 26 |
     Where-Object { $_ -match '^((assets|gather|pipeline|memory|render|mesh)21_|(compute|mesh|assets|pipeline|memory)22_|pipeline20_|render20_dispatches)' })
@@ -65,7 +65,7 @@ if ($parts.Count -ne 2 -or $parts[0].Scope -ne 'Session' -or $parts[0].Validator
     throw 'Session and manual probe accounting failed.'
 }
 $rows=@(Import-Csv $shortlist)
-if ($rows.Count -ne 1 -or $rows[0].GeometryReplay -ne 'Off' -or $rows[0].Repeats -ne '6' -or
+if ($rows.Count -ne 1 -or $rows[0].GeometryReplay -ne 'Requested. See static counters' -or $parts[1].GeometryReplay -ne $rows[0].GeometryReplay -or $rows[0].Repeats -ne '6' -or
     $rows[0].DirectOutputBytes -ne '1536' -or $rows[0].Incomplete -ne '38' -or $rows[0].RejectedRows -ne '2' -or
     $rows[0].TimingCoverage -ne 'Raster only' -or $rows[0].ManualPairTotalMs -or
     $rows[0].ManualPairRasterMs -ne '1.2345' -or $rows[0].ManualPairComputeMs) {
@@ -123,13 +123,13 @@ if ($parts[0].Status -ne 'Missing session totals' -or $parts[0].ValidatorHitPct 
 $sample['mesh22_arena_direct']=30; $sample.mesh22_index_binds=40
 [pscustomobject]$sample | Export-Csv "$folder\test26-draws.csv" -NoTypeInformation
 @('Segment,Status,BenchmarkEligible',"$segment,Complete,True") | Set-Content "$folder\test26-capture.csv"
-@('Generation=26','CaptureMode=Clean','ProfileGpu=False','LayoutsEnabled=False') | Set-Content $profile
+@('Generation=26','CaptureMode=Clean','ProfileGpu=False','LayoutsEnabled=False','LocalReuseRequested=False') | Set-Content $profile
 & $runner -Output $folder
 $part=@(Import-Csv $summary)[1]
 if ($part.SurveyStatus -ne 'GPU profiling off' -or $part.TripleObservationPct -or $part.assets21_direct -or
     $part.assets22_hot_direct -or $part.compute22_read_plans -or $part.ReadPlanElidedPct -or
     $part.IndexBindsElidedPct -ne '60' -or $part.memory22_capacity_delta -ne '5242880' -or
-    $part.Layouts -ne 'Disabled' -or $part.mesh21_prep_packs -ne '501' -or (Import-Csv $shortlist).Mesh) {
+    $part.GeometryReplay -ne 'Off' -or $part.Layouts -ne 'Disabled' -or $part.mesh21_prep_packs -ne '501' -or (Import-Csv $shortlist).Mesh) {
     throw 'Clean comparison inherited geometry evidence or lost CPU counters.'
 }
 Write-Host 'Test 26 verified partial runs, missing probes, bounded candidate ranking, shader-pair timing and startup totals.'

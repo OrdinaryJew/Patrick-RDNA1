@@ -62,6 +62,7 @@ $results=foreach ($item in $drives) {
         elseif (!$bound) { 'Count verified, check index evidence' } else { 'Verified samples' }
     Write-Host "Patrick Mesh    $id    $status"
     if ($consistent -and $enabled) {
+        Write-Host "  Known nonempty mesh dispatches bypassed    $($v.static24_replay+$v.bypass26_direct)"
         Write-Host "  Archived full dispatches    $($v.static24_replay)    Shared direct outputs    $($v.bypass26_direct)    Shared indirect outputs    $($v.bypass26_indirect)"
     }
     if ($gate) { Write-Host "  Sampled empty mesh commands suppressed    $($v.bypass26_zero)/$samples    No vertex work credited" }
