@@ -1,4 +1,4 @@
-param([ValidateSet(17,18,19,20,21)][int]$Generation=17)
+param([ValidateSet(17,18,19,20,21,22)][int]$Generation=17)
 # Exercise the menu action against synthetic runs without touching a real Desktop or runtime.
 $ErrorActionPreference = 'Stop'
 $original = $env:LOCALAPPDATA

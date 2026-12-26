@@ -11,7 +11,7 @@ function Get-PatrickHeader18([string]$File,[string]$Fingerprint) {
 }
 
 function Initialize-PatrickReuse18($Plan,[string]$Cache,[string]$Runtime,[string]$GameExe,$Inputs,$Check,
-    [ValidateSet(18,19,20,21)][int]$Version=18) {
+    [ValidateSet(18,19,20,21,22)][int]$Version=18) {
     if ($Version -ge 20) {
         . "$PSScriptRoot\..\test20\Cache.ps1"
         return Initialize-PatrickReuse20 $Plan $Cache $Runtime $Inputs
@@ -142,10 +142,14 @@ function Read-PatrickCompute19([string]$Record) {
 }
 
 function Invoke-PatrickPreload18($Launch,[string]$Repo,[string]$Cache,[string]$Runtime,$Inputs,$Reuse,
-    [ValidateSet(18,19,20,21)][int]$Version=18) {
+    [ValidateSet(18,19,20,21,22)][int]$Version=18) {
     $index=Join-Path $Cache 'patrick-index17.txt'
     Assert-PlainPath $index
     $prior=Get-PatrickStamp17 $Cache $Inputs
+    if ($Version -eq 22 -and $Reuse.Delta.Count) {
+        Invoke-PatrickPairRefresh22 $Launch $Repo $Cache $Runtime $Inputs $Reuse $prior
+        if ($Reuse.Ready) { return }
+    }
     $root=Split-Path $Cache -Parent
     $observed=@(Read-PatrickPairs16 "$root\observed16.csv" $Version)
     $retained=@()
@@ -203,4 +207,102 @@ function Invoke-PatrickPreload18($Launch,[string]$Repo,[string]$Cache,[string]$R
         if ([IO.File]::Exists($pairs)) { [IO.File]::Copy($pairs,"$stage\patrick-pairs16.csv",$false) }
         $Launch.Repair17=$true
     }
+}
+
+# Only an exact, verified inventory enables this path. Keep the previous
+# scan's provenance and append the new per-pair audit. No game containers
+# or translated bytes are exported into the report or retained work list.
+function Merge-PatrickPairs22([string]$Cache,[string]$Stage,[string[]]$Queue) {
+    $receipt="$Stage\patrick-preload.txt"
+    $base="$Cache\patrick-assets16.csv"
+    $delta="$Stage\patrick-assets16.csv"
+    foreach ($path in $receipt,$base,$delta) {
+        Assert-PlainPath $path
+        if (![IO.File]::Exists($path) -or [IO.FileInfo]::new($path).Length -gt 8MB) { throw 'Missing or oversized pair result' }
+    }
+    $lines=[IO.File]::ReadAllLines($receipt)
+    $done=@($lines -cmatch '^Patrick pair22 completed=[1-9][0-9]* containers=[1-9][0-9]*$')
+    if ($lines -cnotcontains 'ExitCode=0' -or $done.Count -ne 1 -or
+        $done[0] -cnotmatch "^Patrick pair22 completed=$($Queue.Count) ") { throw 'Incomplete pair receipt' }
+    $results=[IO.File]::ReadAllLines($delta)
+    $prior=[IO.File]::ReadAllLines($base)
+    if ($prior.Length -lt 2 -or $results.Length -lt 2 -or $results[0] -cne $prior[0] -or
+        $prior[0] -cne 'mesh,pixel,variant,kind,status,original_bytes,packed_bytes,vertex_words,vertex_read,primitive_words,primitive_read,unused_attributes,partial_attributes,unpack,build_us,standard') {
+        throw 'Mismatched pair audit format'
+    }
+    $wanted=[Collections.Generic.HashSet[string]]::new([string[]]$Queue,[StringComparer]::Ordinal)
+    $present=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $unique=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $merged=[Collections.Generic.List[string]]::new()
+    $merged.AddRange([string[]]$prior)
+    foreach ($line in $results) {
+        if ($line -cnotmatch '^([a-f0-9]{16},[a-f0-9]{16}),') { continue }
+        $pair=$Matches[1]
+        # Inputs shared with another pair can yield an additional audit row.
+        # Keep the old row for that pair and only merge new combinations.
+        if (!$wanted.Contains($pair)) { continue }
+        $fields=$line.Split(',')
+        if ($fields.Length -ne 16 -or $fields[2] -cnotmatch '^[01]$' -or $fields[3] -cnotin 'compact','stores' -or
+            $fields[4] -cnotin 'created','reused','no_removable_tail','no_group_reduction' -or
+            $fields[13] -cnotin 'created','reused','indexed_ineligible' -or $fields[15] -cnotin 'created','reused' -or
+            !$unique.Add("$pair,$($fields[2])")) { throw 'Pair generation returned an unusable variant' }
+        [void]$present.Add($pair)
+        $merged.Add($line)
+    }
+    if (!$present.SetEquals($wanted)) { throw 'Pair refresh left missing inputs' }
+    [IO.File]::WriteAllLines($delta,$merged,[Text.Encoding]::ASCII)
+    # These counters describe the last complete scan. Do not label that
+    # work as having occurred during an incremental update.
+    $summary=@([IO.File]::ReadAllLines("$Cache\patrick-preload.txt") | Where-Object { $_ -cnotmatch '^Patrick pair22 ' })
+    $summary+=($done[0]+" added_variants=$($unique.Count) base_scan=retained")
+    [IO.File]::WriteAllLines($receipt,[string[]]$summary,[Text.Encoding]::ASCII)
+}
+
+function Invoke-PatrickPairRefresh22($Launch,[string]$Repo,[string]$Cache,[string]$Runtime,$Inputs,$Reuse,[string]$Stamp) {
+    if (!$Launch.Repair17 -or !$Reuse.Delta.Count -or $Reuse.Delta.Count -gt 64) { throw 'Invalid pair preparation context' }
+    $stage="$Runtime\Preload17"
+    $list="$stage\patrick-delta22.csv"
+    $index="$Cache\patrick-index17.txt"
+    Assert-PlainPath $list
+    if ([IO.File]::Exists($list)) { throw 'Expected fresh pair preparation folder' }
+    $time=[Diagnostics.Stopwatch]::StartNew()
+    $priorEnvironment=[Environment]::GetEnvironmentVariable('PATRICK_REFRESH22','Process')
+    try {
+        $requested=@(Read-PatrickPairs16 "$stage\patrick-pairs16.csv" 22)
+        foreach ($id in $Reuse.Delta) {
+            if ($id -cnotin $requested) { throw 'Changed pair list' }
+        }
+        [IO.File]::WriteAllLines($list,[string[]]$Reuse.Delta,[Text.Encoding]::ASCII)
+        Write-Host "Refreshing only $($Reuse.Delta.Count) new mesh and pixel pairs from the local pipeline replay."
+        $env:PATRICK_REFRESH22=$list
+        $global:LASTEXITCODE=0
+        & "$Repo\Run-Patrick-Test16.ps1" @Launch -PrepareShaders
+        Merge-PatrickPairs22 $Cache $stage $Reuse.Delta
+        $inventory=[Patrick.Test17.CacheIndex]::Scan($Cache,$false)
+        if (!$inventory.Covers($index,$Stamp) -or $inventory.Warm -ne 1 -or $inventory.Invalid -or
+            (Get-PatrickStamp17 $Cache $Inputs) -cne $Stamp) { throw 'The verified base changed during pair preparation' }
+        $issue=Get-PatrickCacheIssue17 $Cache $inventory $Inputs $requested 22 -PreparedIn $stage
+        if ($issue) { throw "Pair refresh failed verification ($issue)" }
+    } catch {
+        $Reuse.DeltaFallback=1
+        $Reuse.Check='Native'
+        Write-Warning "Pair refresh unavailable. Running the standard scan. $($_.Exception.Message)"
+        # Recreate the same frozen work list for the ordinary scan. Do not
+        # reuse a partial native report, even if a standalone process failed.
+        $failed="$Runtime\PreloadDelta22"
+        [IO.Directory]::Move($stage,$failed)
+        [void][IO.Directory]::CreateDirectory($stage)
+        [IO.File]::Copy("$failed\patrick-pairs16.csv","$stage\patrick-pairs16.csv",$false)
+        return
+    } finally {
+        [Environment]::SetEnvironmentVariable('PATRICK_REFRESH22',$priorEnvironment,'Process')
+        $Reuse.DeltaSeconds=[int]$time.Elapsed.TotalSeconds
+    }
+    Publish-PatrickRepair17 $Cache $stage
+    $inventory.Save($index,(Get-PatrickStamp17 $Cache $Inputs))
+    [void]$Launch.Remove('Repair17')
+    $Reuse.Inventory=$inventory
+    $Reuse.Blobs=$inventory.Blobs
+    $Reuse.Ready=$true
+    Write-Host "Refreshed $($Reuse.Delta.Count) shader pairs. Full game scan and driver pipeline validation skipped." -ForegroundColor Green
 }

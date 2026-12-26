@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Root,[ValidateSet(17,18,19,20,21)][int]$Generation=17)
+param([Parameter(Mandatory)][string]$Root,[ValidateSet(17,18,19,20,21,22)][int]$Generation=17)
 $ErrorActionPreference='Stop'
 if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike "Patrick Test$Generation *") { throw 'Expected isolated fixture' }
 $fixtureDir="$PSScriptRoot\..\test$Generation"

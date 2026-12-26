@@ -1,6 +1,6 @@
 # One PresentMon process, exact QPC boundaries, and hotkeys scoped to this capture.
 [CmdletBinding()]
-param([switch]$MeshKeys,[switch]$MarkBindings,[switch]$SampleRam,[switch]$EventKeys,[switch]$AmdWindow,
+param([switch]$MeshKeys,[switch]$MarkBindings,[switch]$SampleRam,[switch]$EventKeys,[switch]$AmdWindow,[switch]$WaitForTail,
       [Parameter(Mandatory=$true)][string]$Session,
     [string]$PresentMon, [int]$GameId, [int]$Seconds=300, [switch]$Split, [switch]$Prearm)
 $ErrorActionPreference='Stop'
@@ -116,6 +116,8 @@ $pm = $null
 $profileWindow = $null
 $profileNext = 0L
 $profileUntil = 0L
+$lastDisplaySec = -1
+$tailTicks = if ($WaitForTail) { 3L*$freq } else { 0L }
 $profileTrigger = 0L
 $profileManual = $null
 $trace = 'Patrick16-' + [guid]::NewGuid().ToString('N')
@@ -211,9 +213,22 @@ try {
                 Write-Warning "Live trigger unavailable. Keeping continuous data for the AMD report. $_"
             }
         }
-        if ($AmdWindow -and $profileUntil -and $now -ge $profileUntil) {
+        if ($WaitForTail -and $AmdWindow -and $profileManual -and $profileUntil -and !$record) {
+            $secondsLeft=[math]::Ceiling(($profileUntil+$tailTicks-$now)/[double]$freq)
+            if ($secondsLeft -gt 0 -and $secondsLeft -le 60 -and $secondsLeft -ne $lastDisplaySec -and
+                ($secondsLeft -le 10 -or $secondsLeft % 10 -eq 0)) {
+                Write-Host "AMD recording    $secondsLeft seconds remaining" -ForegroundColor Yellow
+                $lastDisplaySec=$secondsLeft
+            }
+        }
+        # The AMD analysis may slide its window forward for a late checkpoint.
+        # Do not signal completion ahead of the manual end or the sensor tail.
+        if ($AmdWindow -and $profileUntil -and $now -ge ($profileUntil+$tailTicks) -and
+            (!$WaitForTail -or ($profileManual -and !$record))) {
             $profileUntil=0L
-            Write-Host 'Five-minute AMD sensor window elapsed. Recording helpers close on game exit.' -ForegroundColor Green
+            if ($WaitForTail) {
+                Write-Host 'Manual and AMD timers finished. You can exit the game. Coverage will be checked on save.' -ForegroundColor Green
+            } else { Write-Host 'Five-minute AMD sensor window elapsed. Recording helpers close on game exit.' -ForegroundColor Green }
             Play-PatrickTone 650
             Play-PatrickTone 650
             Play-PatrickTone 650
@@ -222,8 +237,8 @@ try {
             Add-Content -Path $marks -Value "End,$record" -Encoding ASCII
             $record=$null
             Write-Host "Finished $name"
-            if ($AmdWindow -and $profileUntil -gt $now) {
-                $left=[math]::Ceiling(($profileUntil-$now)/[double]$freq)
+            if ($AmdWindow -and $profileUntil -and ($profileUntil+$tailTicks) -gt $now) {
+                $left=[math]::Ceiling(($profileUntil+$tailTicks-$now)/[double]$freq)
                 Write-Host "AMD Profile is still recording. Keep driving about $left more seconds until the three low tones." -ForegroundColor Yellow
             }
             Play-PatrickTone 1100
@@ -267,6 +282,7 @@ try {
             Add-Content -Path $marks -Value "Start,$record" -Encoding ASCII
             if ($AmdWindow -and !$profileManual) {
                 $profileManual=$name
+                $lastDisplaySec=-1
                 if (!$profileTrigger) { $profileUntil=$start+300L*$freq }
                 if ($deadline -gt $profileUntil) {
                     $profileUntil=$deadline
@@ -278,6 +294,9 @@ try {
             Write-Host "Measuring $name for $Seconds seconds"
             Play-PatrickTone 850
         }
+    }
+    if ($WaitForTail -and $profileManual -and $profileUntil) {
+        Write-Warning 'Game exited before the AMD timer finished. Check sensor and frame coverage in the ZIP.'
     }
     if ($record) { Write-Warning 'Capture ended during a sample. Collect retains partial data, not a complete score.' }
 } finally {

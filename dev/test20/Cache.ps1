@@ -3,6 +3,7 @@
 # The caller holds Local\Patrick102Test1 through selection and cleanup.
 function Get-PatrickFrom20([string]$Root) {
     $parent=Split-Path $Root -Parent
+    if ($parent -eq (Get-TestCacheRoot 22)) { return 21 }
     if ($parent -eq (Get-TestCacheRoot 21)) { return 20 }
     if ($parent -eq (Get-TestCacheRoot 20)) { return 19 }
     throw 'Unexpected migration target.'
@@ -12,6 +13,7 @@ function Get-PatrickOwner19([int]$FromTest) {
     $leaf=switch ($FromTest) {
         19 { '9a21601ea512-PatrickUnified' }
         20 { '8523f2102581-PatrickUnified' }
+        21 { '8d8e4c97b6c6-PatrickUnified' }
         default { throw 'Unsupported source test.' }
     }
     $owner=Join-Path (Get-TestCacheRoot $FromTest) $leaf
@@ -22,10 +24,10 @@ function Get-PatrickOwner19([int]$FromTest) {
     }
 }
 
-# Test 20 verified these payloads with the native verifier before writing
+# A preceding test verified these payloads before writing
 # its receipt. All required keys, sizes and modification ticks must match
 # again. Driver blobs are checked by the driver path during full replay.
-function Test-PatrickReceipt21([string]$Cache,$Inventory,[string]$Stamp) {
+function Test-PatrickReceipt21([string]$Cache,$Inventory,[string]$Stamp,[ValidateSet(20,21,22)][int]$Version=20) {
     $audit="$Cache\patrick-cache17.txt"
     Assert-PlainPath $audit
     if (![IO.File]::Exists($audit) -or [IO.FileInfo]::new($audit).Length -gt 4096) { return $false }
@@ -36,7 +38,7 @@ function Test-PatrickReceipt21([string]$Cache,$Inventory,[string]$Stamp) {
             $values[$Matches[1]]=$Matches[2]
         }
     }
-    if ($values.Policy -cne 'Transfer20' -or $values.Migration -cne 'Checked') { return $false }
+    if ($values.Policy -cne "Transfer$Version" -or $values.Migration -cne 'Checked') { return $false }
     foreach ($key in 'VerifiedBlobs','FinalLayouts','FinalEntries') {
         if ($values[$key] -notmatch '^[1-9][0-9]{0,9}$') { return $false }
     }
@@ -133,6 +135,7 @@ function Initialize-PatrickReuse20($Plan,[string]$Cache,[string]$Runtime,$Inputs
     $result=[pscustomobject]@{
         Version=$toTest; Ready=$false; Complete=$false; Inventory=$null; Source=$null; Donors=@()
         Shaders=0L; Layouts=0L; Moved=0L; Bytes=0L; Existing=0L; Skipped=0L; Blobs=0L
+        Delta=@(); DeltaSeconds=0; DeltaFallback=0; BaseCount=0L
         Mode='Prepare'; Check='Native'; Timer=[Diagnostics.Stopwatch]::StartNew(); SourceStamp=$null
     }
     $move=Get-PatrickMove20 $root
@@ -158,8 +161,22 @@ function Initialize-PatrickReuse20($Plan,[string]$Cache,[string]$Runtime,$Inputs
     $donor=$null
     $inspected=$null
     $owner=Get-PatrickOwner19 $fromTest
-    if ($owner -and $fromTest -eq 20 -and [IO.File]::Exists("$owner\transfer19.txt")) {
-        throw 'Test 20 has an unfinished transfer. Finish its option 1 before migrating to Test 21.'
+    if ($owner -and $fromTest -ge 20 -and [IO.File]::Exists("$owner\transfer$($fromTest-1).txt")) {
+        throw "Test $fromTest has an unfinished transfer. Finish its option 1 before migrating to Test $toTest."
+    }
+    if ($toTest -eq 22 -and $Plan.Path -and $Plan.Active -and !$move) {
+        $stamp=Get-PatrickStamp17 $Cache $Inputs
+        $observed=@(Read-PatrickPairs16 "$root\observed16.csv" 22)
+        if ($observed.Count -and (Test-PatrickReceipt21 $Cache $Plan.Inventory $stamp 22)) {
+            $queue=@(Get-PatrickPairQueue22 $Cache $Plan.Inventory $Inputs $observed)
+            if ($queue.Count) {
+                $result.Delta=$queue
+                $result.Mode='Refresh'
+                $result.Check='Inventory'
+                $result.BaseCount=$Plan.Inventory.Shaders+$Plan.Inventory.Assets+$Plan.Inventory.Blobs
+                return $result
+            }
+        }
     }
     if ($owner -and !$move -and $Inputs.PreviousInputs) {
         $pointer="$owner\active.txt"
@@ -185,10 +202,29 @@ function Initialize-PatrickReuse20($Plan,[string]$Cache,[string]$Runtime,$Inputs
         $inventory=[Patrick.Test17.CacheIndex]::Scan($donor,$false,$true)
         $issue=Get-PatrickCacheIssue17 $donor $inventory $previous $observed $toTest -ReadOnly -Verified
         $completeReplay=Test-PatrickReplay20 $donor
+        # A newly seen pair extends the work list. It does not invalidate
+        # shaders or layouts that already passed the stamped inventory.
+        if (!$Plan.Path -and $toTest -eq 22 -and $issue -eq 'new shader pairs' -and
+            $bucket -and $completeReplay -and (Test-PatrickReceipt21 $donor $inventory $result.SourceStamp 21)) {
+            $queue=@(Get-PatrickPairQueue22 $donor $inventory $previous $observed)
+            if ($queue.Count) {
+                Move-PatrickGeneration20 $donor $Cache $inventory $Inputs
+                $Plan.Path=$Cache
+                $Plan.Active=$true
+                $result.Mode='Rename'
+                $result.Check='Inventory'
+                $result.BaseCount=$inventory.Shaders+$inventory.Assets+$inventory.Blobs
+                $result.Donors=@($donor)
+                $result.Source=$donor
+                $result.Delta=$queue
+                Write-Host "Moved the verified base. Scheduling $($queue.Count) new pairs before cleaning up Test 21."
+                return $result
+            }
+        }
         if (!$Plan.Path -and !$issue -and $bucket -and $completeReplay) {
-            $exact=$toTest -eq 21 -and (Test-PatrickReceipt21 $donor $inventory $result.SourceStamp)
+            $exact=$toTest -ge 21 -and (Test-PatrickReceipt21 $donor $inventory $result.SourceStamp $fromTest)
             if ($exact) {
-                Write-Host 'Test 20 verified inventory matches. Reusing the previous integrity check and skipping compilation.'
+                Write-Host "Test $fromTest verified inventory matches. Reusing the previous integrity check and skipping compilation."
                 $result.Check='Inventory'
             } else {
                 Write-Host "Matching Test $fromTest translator, game, driver and layout catalogue. Verifying payloads once."
@@ -282,6 +318,7 @@ function Complete-PatrickReuse20($Result,[string]$Cache) {
         $Result.Bytes=$inventory.BlobBytes
         $reused=$total
     }
+    if ($Result.BaseCount) { $reused=$Result.BaseCount }
     if ($prior) {
         try {
             if (!(Test-PatrickReplay20 $Cache) -or !$inventory.Warm -or $inventory.Invalid) {
@@ -318,7 +355,7 @@ function Complete-PatrickReuse20($Result,[string]$Cache) {
             [IO.File]::Delete("$Cache\prior$fromTest.idx")
         }
     }
-    $percent=[math]::Round(100*[math]::Min([long]$total,[long]$reused)/[math]::Max(1,$total),1)
+    $percent=[math]::Round(100*[math]::Min([long]$total,[long]$reused)/[math]::Max(1,$total),4)
     $elapsed=[int]$Result.Timer.Elapsed.TotalSeconds
     $audit="$Cache\patrick-cache17.txt"
     Assert-PlainPath $audit
@@ -326,8 +363,30 @@ function Complete-PatrickReuse20($Result,[string]$Cache) {
         "PipelinesMoved=$($Result.Moved)","PipelineBytesMoved=$($Result.Bytes)","AlreadyPresent=$($Result.Existing)",
         "LinkedShaders=$($Result.Shaders)","LinkedLayouts=$($Result.Layouts)","VerifiedBlobs=$($inventory.Blobs)",
         "Skipped=$($Result.Skipped)","PreviousFolderRemoved=$removed","FreeSpaceGain=$freed","ReuseSeconds=$elapsed",
+        "DeltaPairs=$($Result.Delta.Count)","DeltaSeconds=$($Result.DeltaSeconds)","DeltaFallback=$($Result.DeltaFallback)",
         "TransferredEntries=$reused","FinalEntries=$total","FinalLayouts=$($inventory.Assets)") | Set-Content -LiteralPath $audit -Encoding Ascii
     $Result.Complete=$true
     Write-Host ("Test $toTest    Shaders {0}    Layouts {1}    Pipelines {2}    Transferred {3}%    {4}s" -f
         $inventory.Shaders,$inventory.Assets,$inventory.Blobs,$percent,$elapsed) -ForegroundColor Green
+}
+
+# Called under the launcher mutex, after a receipt matches the base inventory.
+# The submitted catalogue must retain every previously frozen explicit pair.
+function Get-PatrickPairQueue22([string]$Cache,$Inventory,$Inputs,[string[]]$Observed) {
+    foreach ($name in 'created-shaders.bin','created-pipelines.bin') {
+        $file="$Cache\pipelines\$name"
+        Assert-PlainPath $file
+        if (![IO.File]::Exists($file) -or ![IO.FileInfo]::new($file).Length) { return }
+    }
+    if (![Patrick.Test17.CacheIndex]::DriverBucket($Cache) -or
+        (Get-PatrickCacheIssue17 $Cache $Inventory $Inputs @() 22 -ReadOnly)) { return }
+    $wanted=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($id in $Observed) { [void]$wanted.Add($id) }
+    foreach ($id in (Read-PatrickPairs16 "$Cache\patrick-pairs16.csv" 22)) {
+        if (!$wanted.Remove($id)) { return }
+    }
+    foreach ($row in [IO.File]::ReadLines("$Cache\patrick-assets16.csv")) {
+        if ($row -cmatch '^([0-9a-f]{16},[0-9a-f]{16}),[0-9]+,') { [void]$wanted.Remove($Matches[1]) }
+    }
+    if ($wanted.Count -gt 0 -and $wanted.Count -le 64) { $wanted | Sort-Object }
 }

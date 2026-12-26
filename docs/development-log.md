@@ -1095,4 +1095,35 @@ The default Clean capture has a native sampling gap above two seconds. Its mean 
 - **Mesh and Assets.** Remove a synchronization step from grouped index preparation. Share survey work and track recurring inputs across recent presents, including rotating tables and incomplete dependencies. Report up to 64 candidate shader pairs. Keep static output replay off until resource identity, writes, LOD and instance dependencies can be verified.
 - **Pipeline and memory.** Measure first-use readiness for replayed, shadow and other pipelines. Use one memory snapshot for physical and commit admission checks. Preserve both safety floors.
 - **Cache.** Check the previous receipt and inventory before reading all payloads. Preserve full verification and repair for changed inputs. Retire only the owned Test 20 folder after migration, with guards for interrupted work and unexpected paths.
-- **Recording.** Separate five-minute sensor recording from the opt-in RGP snapshot. Retain partial data and classify incomplete recordings, GPU hangs and timing gaps. Compare eligible Diagnostic GPU costs against Test 20 and flag the changed triangle setting. Test 21 hardware results are pending.
+- **Recording.** Separate five-minute sensor recording from the opt-in RGP snapshot. Retain partial data and classify incomplete recordings, GPU hangs and timing gaps. Compare eligible Diagnostic GPU costs against Test 20 and flag the changed triangle setting.
+
+## Test 21 driving results
+
+Three manual drives at native 1920×1080 on an RX 5500 XT 8 GB with 32 GB system RAM. Generated layouts were active, triangle reuse was off and the driver replay was enabled. FPS uses total measured intervals divided by their elapsed time. Headroom is the minimum local budget margin during the drive.
+
+| Drive | Intervals | Mean ms | FPS | P99 ms | Worst ms | Headroom MiB | Coverage |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Diagnostic | 2,081 | 86.43 | 11.57 | 107.85 | 142.57 | 599 | Complete |
+| Clean | 2,096 | 85.87 | 11.65 | 109.19 | 154.76 | 591 | Complete |
+| AMD Profile | 2,099 | 85.73 | 11.66 | 107.27 | 160.77 | 617 | Manual complete, five-minute window incomplete |
+
+The AMD present and sensor streams ended about eight and six seconds early. The manual interval is supporting evidence. The incomplete profile is excluded from five-minute comparisons.
+
+Clean had 175 intervals at or above 100 ms. The first 150 seconds averaged 84.45 ms and the last 30 seconds averaged 93.73 ms. The comparable Test 20 run averaged 84.53 ms with 754 MiB of headroom. Work rose from about 5,575 to 5,904 mesh items per frame. The two routes do not establish a speedup or isolate a regression.
+
+Diagnostic covered 2,002 GPU frames across 33 windows (96.2%). The main queue averaged 86.21 ms. Compute accounted for 40.45 ms, including 7.17 ms for `39f0e9aeb156a61c` and 3.15 ms for `8bbcbda6008eaa37`. Mesh took 23.52 ms across 12.12 ms raster, 7.80 ms compute, 2.74 ms compaction and 0.86 ms preparation. Other draws cost 13.13 ms, ambient 1.68 ms and gaps 4.20 ms. Comparing the eight fastest and eight slowest windows, the main queue rose from 78.63 to 92.66 ms. Mesh and other draws accounted for about 82% of that spread.
+
+Generated assets appeared in 70.665% of surveyed Diagnostic mesh commands. All 11,883,253 surveyed input sets had unresolved dependencies. The expensive `45f081396c2c59ba` / `59b1ba494f18c894` pair cost about 2.11 ms per frame yet missed the previous shortlist. History pipelines were ready on 789 of 789 manual first requests. Neither speculative graphics group registered a manual first request. Preparation reused 214,973 of 215,005 entries and still took 659 seconds for four new pairs, including 16,992 pipeline creations.
+
+## Test 22 implementation
+
+[Testing guide](../dev/test22/README.md) · [Native code](../dev/test22/runtime.patch) · [Windows build and tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51918098776)
+
+- **Compute.** Specialize resource setup for the two highest-cost programs when their signatures match. Use compact read masks, recognize compatible dual descriptor tables and skip redundant sorting for write-only uploads. Record overflow and fallback counts. The original game shader instructions remain unchanged.
+- **Mesh and lighting.** Use one shared index-buffer view across compatible arena slots for direct and indirect indexed draws, with private bindings as a fallback. Keep 16-bit and 32-bit offsets separate. The lighting scan reduces group barriers from 13 to 2 and handles short gathers in order.
+- **Pipeline and allocation.** Keep full replay and learned priorities. Reduce speculative shadow and other graphics retention limits from 4,096 and 829 to 1,024 and 256. Track deferred entries and first-use misses. Skip noncompetitive heaps and limit new single-page upload groups when shared slack reaches 64 MiB. Existing live allocations stay in place.
+- **Assets.** Rank measured shader pairs by GPU time, including pairs absent from the binding survey. Track unresolved tables, constants, ranges and matching inputs across rotating handles. Require further proof of resource contents, lifetimes, LOD and instance identity before replaying any geometry. Full-map replay stays disabled.
+- **Cache.** Move the verified Test 21 inventory, refresh small additions from the local pipeline replay and fall back to the full scan when evidence is incomplete. Preserve interrupted reports and retire the owned old folder only after verification.
+- **Measurement.** Distribute native counters across eight banks and add 32 counters. Compare similar Clean workloads against Test 21 and attribute the fast-to-slow spread within Diagnostic. Add an AMD countdown, three-second margin and explicit sensor and present tail measurements. A completed timer still requires coverage validation.
+
+The testing targets remain 60 ms per rendered frame and at least 1 GiB of minimum local budget headroom. Test 22 hardware results are pending.

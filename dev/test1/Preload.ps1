@@ -8,7 +8,9 @@ function Invoke-ShaderWarmup {
     Assert-PlainPath $record
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $activity = "Preparing $Name shaders and driver pipelines"
-    Write-Host "$activity. Scanning game files..." -ForegroundColor Cyan
+    if ($env:PATRICK_REFRESH22) {
+        Write-Host "Preparing newly observed shader pairs from the verified local replay." -ForegroundColor Cyan
+    } else { Write-Host "$activity. Scanning game files..." -ForegroundColor Cyan }
     $folder = $GameFolder.TrimEnd('\') + '\.'
     # Start-Process -PassThru may lose ExitCode on Windows PowerShell 5.
     # Own the handle and drain both pipes concurrently while polling.
@@ -31,7 +33,7 @@ function Invoke-ShaderWarmup {
     $lastPrint = -10
     $lastSize = -1
     $lastChange = 0
-    $label = 'Scanning files or waiting for driver'
+    $label = if ($env:PATRICK_REFRESH22) { 'Checking local replay for new pairs' } else { 'Scanning files or waiting for driver' }
     $pct = -1
     try {
         $outFile = [IO.FileStream]::new($stdout,'Create','Write','ReadWrite',1)
@@ -87,7 +89,7 @@ function Invoke-ShaderWarmup {
         $proc.Dispose()
     }
     $lines = @(Get-Content -LiteralPath $stdout,$stderr | Where-Object {
-        $_ -match '^(prepared\s+|skipped\s+|pipelines\s+|Patrick local|Patrick assets16|Patrick compute17|Patrick render17|Patrick variants|Patrick coverage|timing\s+|Shader preparation:|canaries\s+)'
+        $_ -match '^(prepared\s+|skipped\s+|pipelines\s+|Patrick pair22|Patrick local|Patrick assets16|Patrick compute17|Patrick render17|Patrick variants|Patrick coverage|timing\s+|Shader preparation:|canaries\s+)'
     })
     @("Trial=$Name","FinishedUTC=$([DateTime]::UtcNow.ToString('o'))","ExitCode=$code") + $lines | Set-Content -LiteralPath $record
     if ($Name -in 'Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender') {
@@ -105,6 +107,12 @@ function Invoke-ShaderWarmup {
     if ($code -ne 0) {
         Get-Content -LiteralPath $stderr -Tail 10 | Out-Host
         throw "Shader preparation exited with code $code. Check $stdout and $stderr"
+    }
+    if ($env:PATRICK_REFRESH22) {
+        if (@($lines -cmatch '^Patrick pair22 completed=[1-9][0-9]* containers=[1-9][0-9]*$').Count -ne 1) {
+            throw 'No valid completion receipt from the targeted pair refresh.'
+        }
+        return
     }
     if (($single -or $Name -in 'PatrickCore','PatrickLean','PatrickTune') -and !($lines -match '^Patrick local containers=[1-9]')) {
         throw "Local variant scan was not confirmed. Check $stdout before running the drive."

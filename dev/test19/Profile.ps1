@@ -1,7 +1,7 @@
 # One five-minute view over the entire game's ADLX and PresentMon streams.
 # The RGP file is a separate single-frame trace, never a 300-second trace.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Session,[Parameter(Mandatory)][string]$Output,[ValidateSet(19,20,21)][int]$Generation=19)
+param([Parameter(Mandatory)][string]$Session,[Parameter(Mandatory)][string]$Output,[ValidateSet(19,20,21,22)][int]$Generation=19)
 $ErrorActionPreference='Stop'
 if (!('Patrick.Test19.ProfileWindow' -as [type])) { Add-Type -Path "$PSScriptRoot\ProfileWindow.cs" }
 $inv=[Globalization.CultureInfo]::InvariantCulture
@@ -121,6 +121,7 @@ $summary=@(foreach ($adapter in $adapters) {
         Samples=$times.Count
         FirstSensorUtcMs=$(if ($times.Count) { $times[0] })
         LastSensorUtcMs=$(if ($times.Count) { $times[-1] })
+        LastPresentUtcMs=$(if ($presentTimes.Count) { $presentTimes[$presentTimes.Count-1] })
         Presents=$n
         SensorCoverage=$adlxOK
         PresentCoverage=$pmOK

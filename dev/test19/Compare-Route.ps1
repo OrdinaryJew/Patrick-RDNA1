@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Off
 $meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -notin '19','20','21') { return }
+if ($meta.Generation -notin '19','20','21','22') { return }
 $gen=[int]$meta.Generation
 $folder="$PSScriptRoot\..\test$gen"
 $prev=$gen-1
@@ -74,9 +74,10 @@ $activity | Export-Csv -LiteralPath $execution -NoTypeInformation -Encoding UTF8
 # categories overlap their constituent programs. Do not add these rows.
 if ($meta.ProfileGpu -ne 'True' -or $mode -notin 'Diagnostic','AMD Profile') { return }
 $prior=@(Import-Csv -LiteralPath "$folder\reference.csv" | Where-Object Mode -eq $mode)
-if ($gen -eq 21 -and $mode -ne 'Diagnostic') { return } # Test 20 AMD hung before the drive ended.
-$eligibility=if ($gen -eq 21) { @(Read-Table19 "$Output\test21-capture.csv") }
-$note=if ($gen -eq 21) { "T20 Diagnostic. Triangle reuse switched off. Traffic uncontrolled." }
+if ($gen -ge 21 -and $mode -ne 'Diagnostic') { return } # Test 20 AMD hung before the drive ended.
+$eligibility=if ($gen -ge 21) { @(Read-Table19 "$Output\test$gen-capture.csv") }
+$note=if ($gen -eq 22) { "T21 Diagnostic. Same profile. Traffic uncontrolled." }
+    elseif ($gen -eq 21) { "T20 Diagnostic. Triangle reuse switched off. Traffic uncontrolled." }
     elseif ($gen -eq 20) { "T19 $mode. Route uncontrolled." }
     elseif ($mode -eq 'Diagnostic') { 'T18 high-traffic detour. Route uncontrolled.' }
     else { 'T18 AMD Profile. Trace timing changed. Route uncontrolled.' }
@@ -113,7 +114,7 @@ foreach ($r in (Read-Table19 "$Output\test$gen-compute-compilations.csv")) {
     foreach ($key in $stats) { if ($item.First.$key -ne $r.$key) { $item.Varies=$true } }
 }
 $results=foreach ($part in $manual) {
-    if ($gen -eq 21) {
+    if ($gen -ge 21) {
         $receipt=@($eligibility | Where-Object Segment -eq $part.Name)
         if ($receipt.Count -ne 1 -or $receipt[0].BenchmarkEligible -ne 'True') { continue }
     }
