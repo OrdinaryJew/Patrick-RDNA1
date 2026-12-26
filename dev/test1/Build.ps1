@@ -167,6 +167,8 @@ try {
     if ($Test24) {
         $twentyFourth = (Resolve-Path "$PSScriptRoot/../test24/runtime.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $twentyFourth
+        $discovery = (Resolve-Path "$PSScriptRoot/../test24/discovery.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $discovery
     }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
@@ -184,6 +186,7 @@ try {
         if ($Test13) { Add-Content $report "PatrickTest13Patch=$((Get-FileHash $thirteenth).Hash)" }
         if ($Test14) { Add-Content $report "PatrickTest14Patch=$((Get-FileHash $fourteenth).Hash)" }
         if ($Test24) { Add-Content $report "PatrickTest24Patch=$((Get-FileHash $twentyFourth).Hash)" }
+        if ($Test24) { Add-Content $report "PatrickDiscovery24Patch=$((Get-FileHash $discovery).Hash)" }
         if ($Test23) { Add-Content $report "PatrickTest23Patch=$((Get-FileHash $twentyThird).Hash)" }
         if ($Test22) { Add-Content $report "PatrickTest22Patch=$((Get-FileHash $twentySecond).Hash)" }
         if ($Test21) { Add-Content $report "PatrickTest21Patch=$((Get-FileHash $twentyFirst).Hash)" }

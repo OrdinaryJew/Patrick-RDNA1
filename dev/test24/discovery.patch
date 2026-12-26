@@ -1,0 +1,489 @@
+diff --git a/crates/larp-gpu/src/benchmark.rs b/crates/larp-gpu/src/benchmark.rs
+index db413c1..603a44d 100644
+--- a/crates/larp-gpu/src/benchmark.rs
++++ b/crates/larp-gpu/src/benchmark.rs
+@@ -432,6 +432,7 @@ pub(crate) fn record(
+         if sample && experiment("Test7") {
+             if let Some(path) = std::env::var_os("PATRICK_SEGMENTS") {
+                 if let Ok(markers) = std::fs::read_to_string(path) {
++                    if experiment("Test24") { crate::static24::note_window(&markers,utc as u64); }
+                     if let Some(id) = markers.lines().rev().find(|s| s.starts_with("Start,Manual"))
+                         .and_then(|s| s.split(',').nth(2)).and_then(|s| s.parse::<u64>().ok()) {
+                         SEGMENT.store(id, Relaxed);
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index d12f6fd..39677f8 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -5505,6 +5505,44 @@ mod tests {
+             list.ExecuteIndirect(&group.signature, 1, &cmds19, GROUP_COMMAND19, None, 0);
+             transition(&list, &ib19, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+             list.CopyBufferRegion(&back19, 0, &ib19, 0, 2560);
++            // Test the actual generated shader on WARP. A one-word
++            // mutation and a non-finite position must reject a whole page
++            // even when the other 31 lanes still match. Compare every index.
++            let page24=crate::static24::fixture(&pair128_source(),true);
++            let (root24,pso24)=create_compact_pipeline(&device,&page24,7).unwrap();
++            list.SetComputeRootSignature(&root24);
++            list.SetPipelineState(&pso24);
++            let mut trials=Vec::new();
++            for (n,short) in [(0,false),(0,true),(1,true),(2,false),(3,true)] {
++                let source=make(D3D12_HEAP_TYPE_UPLOAD,D3D12_RESOURCE_STATE_GENERIC_READ,D3D12_RESOURCE_FLAG_NONE);
++                let device24=make(D3D12_HEAP_TYPE_DEFAULT,D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
++                let readback=make(D3D12_HEAP_TYPE_READBACK,D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_FLAG_NONE);
++                let mut input=[0u32;640];
++                let mut expect=[0u32;384];
++                for (face,w) in input[..128].iter_mut().enumerate() {
++                    if face >= (if n==3 {32} else {64}) {*w=0x80000000;continue;}
++                    let mut t=[0u32;3];
++                    for j in 0..3 {t[j]=((face*3+j)%128) as u32;}
++                    if n==1 && face==62 {t[2]=7;}
++                    *w=t[0]|(t[1]<<10)|(t[2]<<20);
++                    if n!=2 || !t.contains(&127) {
++                        for j in 0..3 {expect[face*3+j]=t[j]+1;}
++                    }
++                }
++                if n==2 {input[636]=f32::NAN.to_bits();}
++                let mut ptr=std::ptr::null_mut();
++                source.Map(0,None,Some(&mut ptr)).unwrap();
++                std::ptr::copy_nonoverlapping(input.as_ptr(),ptr.cast::<u32>(),input.len());
++                source.Unmap(0,None);
++                let args=[128u32,2560,384|(u32::from(short)<<31),128,16,512,128];
++                list.SetComputeRoot32BitConstants(0,7,args.as_ptr().cast(),0);
++                list.SetComputeRootShaderResourceView(1,source.GetGPUVirtualAddress());
++                list.SetComputeRootUnorderedAccessView(2,device24.GetGPUVirtualAddress());
++                list.Dispatch(1,1,1);
++                transition(&list,&device24,D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_COPY_SOURCE);
++                list.CopyBufferRegion(&readback,0,&device24,0,32+if short {768}else{1536});
++                trials.push((n,short,source,device24,readback,expect));
++            }
+             list.Close().unwrap();
+             let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE).unwrap();
+             let cmd: ID3D12CommandList = list.cast().unwrap();
+@@ -5559,6 +5597,18 @@ mod tests {
+             for faces in got19[424..616].chunks_exact(6) {
+                 assert_eq!(faces, &[3 | (2<<16),1,0,0,0,0]);
+             }
++            for (n,short,_source,_device24,readback,expect) in trials {
++                let mut ptr=std::ptr::null_mut();
++                readback.Map(0,None,Some(&mut ptr)).unwrap();
++                let data=std::slice::from_raw_parts(ptr.cast::<u32>(),if short {200}else{392});
++                assert_eq!(data[6],0x23544150);
++                assert_eq!(data[7],match n {0=>65535,3=>255,_=>0},"page verdict {n}");
++                for (i,want) in expect.into_iter().enumerate(){
++                    let got=if short {(data[8+i/2]>>(16*(i%2)))&65535} else {data[8+i]};
++                    assert_eq!(got,want,"trial {n} short {short} index {i}");
++                }
++                readback.Unmap(0,None);
++            }
+             back19.Unmap(0, None);
+             output.Unmap(0, None);
+             if let Ok(info) = device.cast::<ID3D12InfoQueue>() {
+diff --git a/crates/larp-gpu/src/objects23.rs b/crates/larp-gpu/src/objects23.rs
+index 250f6fc..a01ade7 100644
+--- a/crates/larp-gpu/src/objects23.rs
++++ b/crates/larp-gpu/src/objects23.rs
+@@ -15,6 +15,65 @@ const LIMIT: usize = 32768;
+ const EVERY: u64 = 120;
+ static LOST: AtomicU64 = AtomicU64::new(0);
+ 
++// Split the row budget between discovery, a full 180 s drive and the
++// return trip. UTC quarter-seconds spread reads across the drive. A window
++// can straddle 721 ticks. Even at three roots, two tables and one indirect
++// record per draw, 4,000 + 8 * 721 + 1,024 draws fit both output files.
++const DRIVE_TICKS: u64 = 721;
++const BEFORE_DRAWS: u64 = 4000;
++const AFTER_DRAWS: u64 = 1024;
++
++#[derive(Default)]
++struct Pace24 {
++    first_ms: AtomicU64,
++    before: AtomicU64,
++    after: AtomicU64,
++    indirect: AtomicU64,
++    large: AtomicU64,
++    direct: AtomicU64,
++}
++
++impl Pace24 {
++    // Gate before reading descriptors, arguments or any resource contents.
++    // Independent quotas protect rare large direct dispatches from the
++    // much more frequent indirect path, whose sizes are GPU-owned.
++    fn allow(&self, ms: u64, manual: bool, groups: u32) -> Option<usize> {
++        let (lane, quota, limit) = if manual {
++            let (lane, quota) = match groups {
++                0 => (&self.indirect, 5),
++                16.. => (&self.large, 2),
++                _ => (&self.direct, 1),
++            };
++            (lane, quota, quota * DRIVE_TICKS)
++        } else if self.indirect.load(Relaxed) | self.large.load(Relaxed) | self.direct.load(Relaxed) != 0 {
++            (&self.after, 4, AFTER_DRAWS)
++        } else {
++            let mut first = self.first_ms.load(Relaxed);
++            if first == 0 {
++                first = self.first_ms.compare_exchange(0, ms, Relaxed, Relaxed).err().unwrap_or(ms);
++            }
++            let quota = if ms.saturating_sub(first) < 60_000 { 1 } else { 4 };
++            (&self.before, quota, BEFORE_DRAWS)
++        };
++        // One atomic word per lane: tick | 4-bit usage | 12-bit ordinal.
++        // A late worker must never reopen a previous tick.
++        let tick = ms / 250;
++        if tick > u64::MAX >> 16 { return None; }
++        let mut old = lane.load(Relaxed);
++        loop {
++            let previous = old >> 16;
++            let used = if previous == tick { (old >> 12) & 15 } else { 0 };
++            let total = old & 4095;
++            if previous > tick || used >= quota || total >= limit { return None; }
++            let next = (tick << 16) | ((used + 1) << 12) | (total + 1);
++            match lane.compare_exchange_weak(old, next, Relaxed, Relaxed) {
++                Ok(_) => return Some(total as usize),
++                Err(value) => old = value,
++            }
++        }
++    }
++}
++
+ // In-process tokens only. Never serialize pointers, argument words,
+ // descriptors, scene contents, constant values or raw geometry.
+ fn token<T: Hash>(value: T) -> u64 {
+@@ -88,6 +147,7 @@ pub(crate) struct Survey {
+     samples: [Sample; 3],
+     count: usize,
+     time_ms: u64,
++    cursor24: usize,
+     segment: u64,
+     tables: [Table; 2],
+     ntables: usize,
+@@ -98,16 +158,20 @@ pub(crate) struct Survey {
+ impl Survey {
+     pub(crate) fn start(name: &str, groups: u32) -> Option<Self> {
+         if !crate::cardzones::times() || !crate::benchmark::experiment("Test23") { return None; }
+-        // Keep one draw out of 113. An independent cursor per worker avoids
+-        // an atomic increment in every draw and rotates the sampled slots.
++        // Consider one draw out of 113 before touching the shared budget.
+         thread_local! { static SKIP: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
+         if SKIP.with(|s| { let n=s.get(); s.set((n+1)%113); n!=0 }) { return None; }
+-        let time_ms = if crate::benchmark::experiment("Test24") {
+-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+-                .map_or(0, |d| d.as_millis() as u64)
+-        } else { 0 };
+-        Some(Self { pair: parse_pair(name)?, epoch: crate::benchmark::epoch15(),
+-            time_ms, segment: crate::benchmark::segment(),
++        let pair = parse_pair(name)?;
++        let (time_ms, cursor24) = if crate::benchmark::experiment("Test24") {
++            static PACE: OnceLock<Pace24> = OnceLock::new();
++            let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
++                .ok()?.as_millis() as u64;
++            let cursor = PACE.get_or_init(Pace24::default)
++                .allow(ms, crate::static24::manual(ms), groups)?;
++            (ms, cursor)
++        } else { (0, 0) };
++        Some(Self { pair, epoch: crate::benchmark::epoch15(),
++            time_ms, cursor24, segment: crate::benchmark::segment(),
+             indirect: groups == 0, groups: (groups != 0).then_some(groups), ..Self::default() })
+     }
+ 
+@@ -140,10 +204,10 @@ impl Survey {
+         self.constants=words.max(1);
+     }
+ 
+-    // Move the three-view window between epochs to include trailing root
+-    // slots without ever increasing the read budget of a sampled command.
++    // Rotate within each tier even when several draws share the same epoch.
+     pub(crate) fn window(&mut self, views: usize) {
+-        self.skip=(self.epoch as usize) % (1+views.saturating_sub(self.samples.len()));
++        let cursor = if self.time_ms == 0 { self.epoch as usize } else { self.cursor24 };
++        self.skip = cursor % (1 + views.saturating_sub(self.samples.len()));
+     }
+ 
+     pub(crate) fn root(&mut self, list: &HostList, slot: u8, s: &Arc<Shadow>, address: u64, size: u64) {
+@@ -159,7 +223,7 @@ impl Survey {
+     pub(crate) fn table_window(&mut self, count:usize, dynamic:bool)->std::ops::Range<usize> {
+         self.unbounded=dynamic || count>self.tables.len();
+         if self.time_ms==0 || count==0 { return 0..0; }
+-        let base=(self.epoch as usize % count).min(count.saturating_sub(self.tables.len()));
++        let base = self.cursor24 % (1 + count.saturating_sub(self.tables.len()));
+         base..(base+self.tables.len()).min(count)
+     }
+ 
+@@ -486,6 +550,55 @@ impl<W:Write> Sources<W> {
+     }
+ }
+ 
++#[test]
++fn patrick24_source_budget_survives_long_warmup_full_drive_and_exit() {
++    let pace = Pace24::default();
++    let mut total = 0usize;
++    // A long unmarked session must leave the entire manual quota available.
++    for tick in 1..=2000 {
++        let ms = tick * 250;
++        let n = (0..6).filter(|_| pace.allow(ms, false, 0).is_some()).count();
++        if tick <= 240 { assert_eq!(n, 1); }
++        if tick == 241 { assert_eq!(n, 4); }
++        total += n;
++    }
++    assert_eq!(total, BEFORE_DRAWS as usize);
++    for tick in 2001..=2000 + DRIVE_TICKS {
++        let ms = tick * 250;
++        for (groups, per_tick) in [(0, 5), (32, 2), (1, 1)] {
++            for _ in 0..per_tick {
++                assert!(pace.allow(ms, true, groups).is_some());
++                total += 1;
++            }
++            assert!(pace.allow(ms, true, groups).is_none());
++        }
++    }
++    assert!(pace.allow(3000 * 250, true, 0).is_none());
++    for tick in 3001..3500 {
++        total += (0..6).filter(|_| pace.allow(tick * 250, false, 1).is_some()).count();
++    }
++    assert_eq!(total, (BEFORE_DRAWS + 8 * DRIVE_TICKS + AFTER_DRAWS) as usize);
++    assert!(total * 3 <= LIMIT && total * 6 <= ROWS24);
++}
++
++#[test]
++fn patrick24_source_windows_rotate_and_late_workers_cannot_reset_quota() {
++    let pace = Pace24::default();
++    for offset in 0..4 {
++        let cursor24 = pace.allow(500, true, 0).unwrap();
++        let mut s = Survey { time_ms: 500, cursor24, ..Survey::default() };
++        s.window(6);
++        assert_eq!(s.skip, offset);
++        assert_eq!(s.table_window(5, false), offset..offset + 2);
++        assert_eq!(s.table_window(1, false), 0..1);
++        assert_eq!(s.table_window(0, false), 0..0);
++    }
++    assert!(pace.allow(250, true, 0).is_none());
++    assert_eq!(pace.allow(500, true, 0), Some(4));
++    assert!(pace.allow(500, true, 0).is_none());
++    assert_eq!(pace.allow(750, true, 0), Some(5));
++}
++
+ #[test]
+ fn patrick24_provenance_tracks_versions_without_exporting_inputs() {
+     let mut out=Sources::new(Vec::new()).unwrap();
+diff --git a/crates/larp-gpu/src/static24.rs b/crates/larp-gpu/src/static24.rs
+index 19338fe..11d35bb 100644
+--- a/crates/larp-gpu/src/static24.rs
++++ b/crates/larp-gpu/src/static24.rs
+@@ -36,13 +36,64 @@ fn stamp(bytes:&[u8])->u64{
+ }
+ fn word(b:&[u8],i:usize)->u32{u32::from_le_bytes(b[i..i+4].try_into().unwrap())}
+ 
++// Use the existing low-rate marker poll. This is a collection budget,
++// not the measurement clock. All data analysis uses actual QPC/UTC bounds.
++use std::sync::atomic::{AtomicU64,Ordering::Relaxed};
++static WINDOW:AtomicU64=AtomicU64::new(0);
++static LAST:AtomicU64=AtomicU64::new(0);
++pub(crate) fn note_window(markers:&str,utc:u64){
++    let Some(line)=markers.lines().rev().find(|s|s.starts_with("Start,Manual")||s.starts_with("Cancel,Manual")) else{return};
++    let Some(id)=line.split(',').nth(2).and_then(|x|x.parse::<u64>().ok()) else{return};
++    if line.starts_with("Cancel,") { WINDOW.store(0,Relaxed); }
++    else if id!=0 && LAST.swap(id,Relaxed)!=id {
++        WINDOW.store(utc.saturating_add(180000),Relaxed);
++    }
++}
++pub(crate) fn manual(utc_ms:u64)->bool{
++    let end=WINDOW.load(Relaxed);
++    end!=0 && utc_ms>=end.saturating_sub(180000) && utc_ms<end
++}
++
++// P24T has exactly 384 one-byte, one-based indices. No raw position,
++// foreign vertex buffer, GPU pointer or substitution key accompanies it.
++// A page can only specialize the index program after a live full-group check.
++fn compact_page(layout:[u32;3],data:&[u8])->Option<Page>{
++    if !(1..=128).contains(&layout[0]) || layout[1]>32768 || layout[2]>32768{return None;}
++    let ids:[u8;384]=data.try_into().ok()?;
++    if ids.iter().all(|&v|v==0) || !ids.chunks_exact(3).all(|face|
++        face.iter().all(|&v|v==0) || face.iter().all(|&v|(1..=layout[0]).contains(&u32::from(v)))) {return None;}
++    Some(Page{layout,ids})
++}
++
++fn record(s:&Sample,b:&[u8],groups:u32,ids:&[u8;384])->Option<Vec<u8>>{
++    if groups==0 || s.bytes as usize!=b.len() {return None;}
++    let key=s.source24.as_deref().map_or(&[][..],Vec::as_slice);
++    let short=key.is_empty();
++    let payload=if short {
++        compact_page([s.vertices,s.stride,s.pos],ids)?;
++        &ids[..]
++    } else {
++        if groups!=1 || s.direct!=1 || key.len()>2048 {return None;}
++        b
++    };
++    let mut data=Vec::with_capacity(64+key.len()+payload.len());
++    data.extend_from_slice(if short {b"P24T"} else {b"P24G"});
++    for n in [payload.len() as u32,s.vertices,s.stride,s.pos,key.len() as u32] {data.extend(n.to_le_bytes());}
++    data.extend(s.pair.0.to_le_bytes());data.extend(s.pair.1.to_le_bytes());
++    data.extend(s.direct.to_le_bytes());data.extend(groups.to_le_bytes());
++    data.extend(s.epoch.to_le_bytes());data.extend([0;8]);
++    data.extend_from_slice(key);data.extend_from_slice(payload);
++    let sum=stamp(&data);
++    data[56..64].copy_from_slice(&sum.to_le_bytes());
++    Some(data)
++}
++
+ #[derive(Default)]
+ pub(crate) struct Capture {
+-    file:Option<std::fs::File>, size:usize, stopped:bool,
+-    seen:HashMap<(u64,u64,String),u32>,
++    file:Option<std::fs::File>, size:usize, keyed:usize, stopped:bool,
+ }
+ impl Capture {
+-    fn put(&mut self,s:&Sample,bytes:&[u8],shape:&str)->Option<()> {
++    fn put(&mut self,s:&Sample,bytes:&[u8])->Option<()> {
+         if self.file.is_none(){
+             let path=dir()?.join(format!("study-{}-{}.bin",std::process::id(),s.utc));
+             self.file=Some(std::fs::File::options().write(true).create_new(true).open(path).ok()?);
+@@ -51,32 +102,22 @@ impl Capture {
+         if n>MAX {return None;}
+         self.file.as_mut()?.write_all(bytes).ok()?;
+         self.size=n;
+-        *self.seen.entry((s.pair.0,s.pair.1,shape.to_owned())).or_default()+=1;
+         Some(())
+     }
+-    pub(crate) fn collect(&mut self,s:&Sample,b:&[u8],groups:u32,shape:&str){
++    pub(crate) fn collect(&mut self,s:&Sample,b:&[u8],groups:u32,ids:&[u8;384]){
+         if !enabled() || groups==0 || s.bytes as usize!=b.len(){return;}
+-        // Spread the disk budget across the drive. Each write is performed
+-        // by the existing retired-copy worker, never on the game thread.
+-        if self.stopped || (s.source24.is_none() &&
+-            self.seen.get(&(s.pair.0,s.pair.1,shape.to_owned())).copied().unwrap_or(0)>=128) {
+-            probe(587,1); return;
+-        }
+-        let key=s.source24.as_deref().map_or(&[][..],Vec::as_slice);
+-        let mut data=Vec::with_capacity(64+key.len()+b.len());
+-        data.extend_from_slice(b"P24G");
+-        for n in [s.bytes,s.vertices,s.stride,s.pos,key.len() as u32] {data.extend(n.to_le_bytes());}
+-        data.extend(s.pair.0.to_le_bytes());data.extend(s.pair.1.to_le_bytes());
+-        data.extend(s.direct.to_le_bytes());data.extend(groups.to_le_bytes());
+-        data.extend(s.epoch.to_le_bytes());data.extend([0;8]);
+-        data.extend_from_slice(key);data.extend_from_slice(b);
+-        let sum=stamp(&data);
+-        data[56..64].copy_from_slice(&sum.to_le_bytes());
+-        if self.put(s,&data,shape).is_some() {
+-            probe(584,1);probe(585,u64::from(groups==1));probe(586,u64::from(!key.is_empty()));
++        if self.stopped {probe(587,1);return;}
++        let Some(data)=record(s,b,groups,ids) else{probe(588,1);return;};
++        // Reserve enough room for the entire 32,768-sample index stream
++        // even if an unusual title supplies many self-contained groups.
++        let keyed=s.source24.is_some();
++        if keyed && self.keyed+data.len()>48<<20 {probe(587,1);return;}
++        if self.put(s,&data).is_some() {
++            if keyed {self.keyed+=data.len();}
++            probe(584,1);probe(585,u64::from(groups==1));probe(586,u64::from(keyed));
+         }else{
+             self.stopped=true;
+-            probe(if self.size+data.len()>MAX {587}else{588},1);
++            probe(588,1);
+         }
+     }
+ }
+@@ -117,16 +158,21 @@ fn unpack(data:&[u8])->Option<Bank>{
+     let mut weights=HashMap::<Page,u64>::new();
+     let mut rest=data;
+     while !rest.is_empty(){
+-        if rest.len()<64 || &rest[..4]!=b"P24G" || bank.records>=65536{return None;}
++        if rest.len()<64 || bank.records>=65536{return None;}
++        let short=&rest[..4]==b"P24T";
++        if !short && &rest[..4]!=b"P24G"{return None;}
+         let len=word(rest,4) as usize;
+         let k=word(rest,20) as usize;
+-        if !(512..=32768).contains(&len) || k>2048 {return None;}
++        if short {
++            if len!=384 || k!=0 {return None;}
++        }else if !(512..=32768).contains(&len) || k>2048 {return None;}
+         let body=64+k;
+         let end=body+len;
+-        let bytes=rest.get(..end+IB)?;
++        let size=end+if short {0}else{IB};
++        let bytes=rest.get(..size)?;
+         if stamp(bytes).to_le_bytes()!=bytes[56..64]{return None;}
+         let layout=[word(bytes,8),word(bytes,12),word(bytes,16)];
+-        let page=page(layout,&bytes[body..end],&bytes[end..])?;
++        let page=if short {compact_page(layout,&bytes[body..end])?}else{page(layout,&bytes[body..end],&bytes[end..])?};
+         let count=u64::from_le_bytes(bytes[48..56].try_into().ok()?);
+         if !(1..=32768).contains(&count) || word(bytes,44)==0{return None;}
+         *weights.entry(page).or_default()+=count;
+@@ -146,7 +192,7 @@ fn unpack(data:&[u8])->Option<Bank>{
+             }
+         }
+         bank.records+=1;
+-        rest=&rest[end+IB..];
++        rest=&rest[size..];
+     }
+     let mut scored=weights.into_iter().filter(|(_,n)|*n>=2).collect::<Vec<_>>();
+     scored.sort_unstable_by_key(|(p,n)|std::cmp::Reverse((*n,p.ids.iter().filter(|&&i|i!=0).count(),p.layout,p.ids)));
+@@ -310,6 +356,29 @@ pub(crate) fn fixture(source:&str,audit:bool)->String{
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    #[test]
++    fn patrick24_discovery_compact_pages_never_authorize_replay(){
++        let s=Sample{utc:1000,epoch:2,pair:(71,72),direct:0,cap:7,bytes:576,vertices:4,
++            short:true,stride:16,pos:512,source24:None};
++        let mut ids=[0u8;384];
++        ids[..6].copy_from_slice(&[1,2,3,3,2,1]);
++        let mut data=record(&s,&[0x55;576],2,&ids).unwrap();
++        assert_eq!(data.len(),448);
++        assert_eq!(&data[64..],&ids);
++        assert!(448*32768+48*1024*1024<MAX);
++        let bank=unpack(&data).unwrap();
++        assert!(bank.offsets.is_empty() && bank.packed.is_empty());
++        assert_eq!(bank.pages[0].ids,ids);
++        let seal=|d:&mut [u8]|{let sum=stamp(d);d[56..64].copy_from_slice(&sum.to_le_bytes());};
++        assert!(unpack(&data[..447]).is_none());
++        data[64]=0;seal(&mut data);
++        assert!(unpack(&data).is_none());
++        data[64]=5;seal(&mut data);
++        assert!(unpack(&data).is_none());
++        data[64]=1;data[20]=1;seal(&mut data);
++        assert!(unpack(&data).is_none());
++    }
++
+     #[test]
+     fn patrick24_pc_geometry_checked_before_upload(){
+         let mut data=vec![0u8;64+16+640+IB];
+diff --git a/crates/larp-gpu/src/tiles23.rs b/crates/larp-gpu/src/tiles23.rs
+index 7040552..267a29d 100644
+--- a/crates/larp-gpu/src/tiles23.rs
++++ b/crates/larp-gpu/src/tiles23.rs
+@@ -135,6 +135,7 @@ fn block(ids:&[u32])->Option<Block>{
+     valid(&t).then_some(t)
+ }
+ struct Audit {
++    indices24:[u8;384],
+     groups:u32, live:u32, hits:u32, mismatch:u32, shape:String, body:String,
+     patterns:Vec<Block>,
+ }
+@@ -146,7 +147,7 @@ fn examine(s:&Sample,b:&[u8],local:bool)->Option<Audit>{
+         if n%384!=0 || n/384>s.cap{return None;}
+         n/384
+     };
+-    let mut a=Audit{groups,live:0,hits:0,mismatch:0,shape:"-".into(),body:"-".into(),patterns:Vec::new()};
++    let mut a=Audit{indices24:[0;384],groups,live:0,hits:0,mismatch:0,shape:"-".into(),body:"-".into(),patterns:Vec::new()};
+     if groups==0{return Some(a);}
+     if local && word(b,24)?==STAMP {a.hits=word(b,28)?;}
+     let raw=&b[HEADER..];
+@@ -180,7 +181,10 @@ fn examine(s:&Sample,b:&[u8],local:bool)->Option<Audit>{
+     if a.live!=0 {
+         a.shape=format!("{:016x}",hash.finish());
+         if raw.len()==s.bytes as usize {a.body=digest(raw);}
+-        if a.mismatch==0 {a.patterns.extend(ids.chunks_exact(12).filter_map(block));}
++        if a.mismatch==0 {
++            a.indices24=ids.map(|x|x as u8);
++            if enabled() || cfg!(test) {a.patterns.extend(ids.chunks_exact(12).filter_map(block));}
++        }
+     }
+     Some(a)
+ }
+@@ -257,7 +261,7 @@ fn send(msg:Event){
+                         if verified {
+                             probe(591,1);
+                             if full { probe(589,1); probe(590,u64::from(a.live)); }
+-                            capture.collect(&s,&b[HEADER..],a.groups,&a.shape);
++                            capture.collect(&s,&b[HEADER..],a.groups,&a.indices24);
+                         }
+                         if writeln!(f,"{},{},{:016x},{:016x},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+                             s.utc,s.epoch,s.pair.0,s.pair.1,u8::from(s.direct!=0),a.groups,s.bytes,s.vertices,u8::from(s.short),
