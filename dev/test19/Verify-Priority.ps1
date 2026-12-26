@@ -1,5 +1,5 @@
 # Synthetic offline run. All cache ownership and inventory checks are real.
-param([ValidateSet(19,20,21,22,23,24,25,26,27,28)][int]$Generation=19)
+param([ValidateSet(19,20,21,22,23,24,25,26,27,28,29)][int]$Generation=19)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\..\test1\Storage.ps1"
 . "$PSScriptRoot\..\test8\Cache.ps1"

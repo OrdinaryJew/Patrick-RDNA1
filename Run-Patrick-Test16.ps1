@@ -19,6 +19,7 @@ param(
     [switch]$PrepareShaders,
     [switch]$Repair17,
     [switch]$Replay28,
+    [switch]$Replay29,
     [string]$ReleaseUserDataRoot,
     [ValidateSet('borderless','windowed')][string]$DisplayMode
 )
@@ -26,8 +27,8 @@ $ErrorActionPreference = 'Stop'
 $nine = $Trial -in 'PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified'
 $eight = $Trial -in 'PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified'
 Set-StrictMode -Version Latest
-if ($Replay28 -and (!$PrepareShaders -or !$Repair17 -or $Trial -ne 'PatrickUnified')) {
-    throw 'Test 28 replay requires PatrickUnified preparation in repair mode.'
+if (($Replay28 -or $Replay29) -and (!$PrepareShaders -or !$Repair17 -or $Trial -ne 'PatrickUnified')) {
+    throw 'Shader replay requires PatrickUnified preparation in repair mode.'
 }
 
 $exe = Join-Path $RuntimeRoot 'vodka.exe'
@@ -153,8 +154,10 @@ if ($Trial) {
     $runtimeVersion = if ($Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt")) {
         Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt"
     }
-    $test28 = $runtimeVersion -eq 'patrick-1.0.2-test28'
-    if ($Replay28 -and !$test28) { throw 'Replay preparation requires the Test 28 runtime.' }
+    $test29 = $runtimeVersion -eq 'patrick-1.0.2-test29'
+    $test28 = $test29 -or $runtimeVersion -eq 'patrick-1.0.2-test28'
+    if ($Replay29 -and (!$test29 -or $Replay28)) { throw 'Delta preparation requires the Test 29 runtime.' }
+    if ($Replay28 -and (!$test28 -or $test29)) { throw 'Replay preparation requires the Test 28 runtime.' }
     $test27 = $test28 -or $runtimeVersion -eq 'patrick-1.0.2-test27'
     $test26 = $test27 -or $runtimeVersion -eq 'patrick-1.0.2-test26'
     $test25 = $test26 -or $runtimeVersion -eq 'patrick-1.0.2-test25'
@@ -173,7 +176,7 @@ if ($Trial) {
     }
     # All of these generations share the same repair, replay and blocking contract.
     $test17 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
-        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -in 'patrick-1.0.2-test17','patrick-1.0.2-test18','patrick-1.0.2-test19','patrick-1.0.2-test20','patrick-1.0.2-test21','patrick-1.0.2-test22','patrick-1.0.2-test23','patrick-1.0.2-test24','patrick-1.0.2-test25','patrick-1.0.2-test26','patrick-1.0.2-test27','patrick-1.0.2-test28'
+        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -in 'patrick-1.0.2-test17','patrick-1.0.2-test18','patrick-1.0.2-test19','patrick-1.0.2-test20','patrick-1.0.2-test21','patrick-1.0.2-test22','patrick-1.0.2-test23','patrick-1.0.2-test24','patrick-1.0.2-test25','patrick-1.0.2-test26','patrick-1.0.2-test27','patrick-1.0.2-test28','patrick-1.0.2-test29'
     $test16 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
         (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test16'
     $test15 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
@@ -197,7 +200,7 @@ if ($Trial) {
         $values.LARP_NO_HOLD='0'
         $values.LARP_WAIT_PIPELINES='1'
     }
-    if ($Replay28) {
+    if ($Replay28 -or $Replay29) {
         # The only scan input is the captured shader stream. The title
         # folder is used to locate settings, never as a search fallback.
         if (!$GameExe -or ![IO.File]::Exists($GameExe)) { throw 'Select a valid game executable first.' }
@@ -372,7 +375,10 @@ try {
         if ($Trial) {
             . "$PSScriptRoot\dev\test1\Storage.ps1"
             . "$PSScriptRoot\dev\test1\Preload.ps1"
-            if ($Replay28) {
+            if ($Replay29) {
+                $replayFile=[IO.Path]::GetFullPath((Join-Path $RuntimeRoot 'replay29-input.bin'))
+                Invoke-ShaderWarmup $exe (Split-Path -Parent $GameExe) $RuntimeRoot $preparationRoot $Trial $Console -ReplayFile28 $replayFile -Delta29
+            } elseif ($Replay28) {
                 $replayFile=[IO.Path]::GetFullPath((Join-Path $cacheRoot 'pipelines\created-shaders.bin'))
                 Invoke-ShaderWarmup $exe (Split-Path -Parent $GameExe) $RuntimeRoot $preparationRoot $Trial $Console -ReplayFile28 $replayFile
             } else {
@@ -390,7 +396,7 @@ try {
     $manifest = Join-Path $logDir "patrick-test16-profile-$stamp.txt"
     if ($values.ContainsKey('PATRICK_SEGMENTS')) {
         if ($Trial -eq 'PatrickUnified') {
-            $unified = if ($test28) { 28 } elseif ($test27) { 27 } elseif ($test26) { 26 } elseif ($test25) { 25 } elseif ($test24) { 24 } elseif ($test23) { 23 } elseif ($test22) { 22 } elseif ($test21) { 21 } elseif ($test20) { 20 } elseif ($test19) { 19 } elseif ($test18) { 18 } elseif ($test17) { 17 } elseif ($test16) { 16 } elseif ($test15) { 15 } elseif ($test14) { 14 } elseif ($test13) { 13 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test12') { 12 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test11') { 11 } else { 10 }
+            $unified = if ($test29) { 29 } elseif ($test28) { 28 } elseif ($test27) { 27 } elseif ($test26) { 26 } elseif ($test25) { 25 } elseif ($test24) { 24 } elseif ($test23) { 23 } elseif ($test22) { 22 } elseif ($test21) { 21 } elseif ($test20) { 20 } elseif ($test19) { 19 } elseif ($test18) { 18 } elseif ($test17) { 17 } elseif ($test16) { 16 } elseif ($test15) { 15 } elseif ($test14) { 14 } elseif ($test13) { 13 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test12') { 12 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test11') { 11 } else { 10 }
             $manifest = Join-Path $logDir "patrick-test$unified-profile-$stamp.txt"
             Write-Host "Patrick Unified | Test $unified | native 1920x1080"
         } elseif ($nine) {

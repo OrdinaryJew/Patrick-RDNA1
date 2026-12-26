@@ -3,6 +3,7 @@
 # The caller holds Local\Patrick102Test1 through selection and cleanup.
 function Get-PatrickFrom20([string]$Root) {
     $parent=Split-Path $Root -Parent
+    if ($parent -eq (Get-TestCacheRoot 29)) { return 28 }
     if ($parent -eq (Get-TestCacheRoot 28)) { return 27 }
     if ($parent -eq (Get-TestCacheRoot 27)) { return 26 }
     if ($parent -eq (Get-TestCacheRoot 26)) { return 25 }
@@ -38,7 +39,7 @@ function Get-PatrickOwner19([int]$FromTest) {
 # A preceding test verified these payloads before writing
 # its receipt. All required keys, sizes and modification ticks must match
 # again. Driver blobs are checked by the driver path during full replay.
-function Test-PatrickReceipt21([string]$Cache,$Inventory,[string]$Stamp,[ValidateSet(20,21,22,23,24,25,26,27,28)][int]$Version=20) {
+function Test-PatrickReceipt21([string]$Cache,$Inventory,[string]$Stamp,[ValidateSet(20,21,22,23,24,25,26,27,28,29)][int]$Version=20) {
     $audit="$Cache\patrick-cache17.txt"
     Assert-PlainPath $audit
     if (![IO.File]::Exists($audit) -or [IO.FileInfo]::new($audit).Length -gt 4096) { return $false }
@@ -230,7 +231,7 @@ function Initialize-PatrickReuse20($Plan,[string]$Cache,[string]$Runtime,$Inputs
         }
         Write-Host 'No trustworthy incremental index. Checking the full cache.'
     }
-    if ($toTest -in 22,23,24,25,26,27,28 -and $Plan.Path -and $Plan.Active -and !$move) {
+    if ($toTest -in 22,23,24,25,26,27,28,29 -and $Plan.Path -and $Plan.Active -and !$move) {
         $stamp=Get-PatrickStamp17 $Cache $Inputs
         $observed=@(Read-PatrickPairs16 "$root\observed16.csv" $toTest)
         if ($observed.Count -and (Test-PatrickReceipt21 $Cache $Plan.Inventory $stamp $toTest)) {
@@ -451,7 +452,7 @@ function Complete-PatrickReuse20($Result,[string]$Cache) {
 
 # Called under the launcher mutex, after a receipt matches the base inventory.
 # The submitted catalogue must retain every previously frozen explicit pair.
-function Get-PatrickPairQueue22([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(22,23,24,25,26,27,28)][int]$Version=22) {
+function Get-PatrickPairQueue22([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(22,23,24,25,26,27,28,29)][int]$Version=22) {
     foreach ($name in 'created-shaders.bin','created-pipelines.bin') {
         $file="$Cache\pipelines\$name"
         Assert-PlainPath $file

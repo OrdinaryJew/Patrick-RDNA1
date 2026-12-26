@@ -2,7 +2,7 @@
 # elapsed time even when scanning or waiting inside an AMD driver call.
 function Invoke-ShaderWarmup {
     param([string]$Exe,[string]$GameFolder,[string]$Runtime,[string]$Cache,[string]$Name,[string]$ConsoleMode,
-        [string]$ReplayFile28)
+        [string]$ReplayFile28,[switch]$Delta29)
     $replayOnly=$PSBoundParameters.ContainsKey('ReplayFile28')
     if ($replayOnly) {
         $stdout=Join-Path $Runtime 'replay28-stdout.txt'
@@ -11,8 +11,9 @@ function Invoke-ShaderWarmup {
         foreach ($path in $record,$stdout,$stderr) { Assert-PlainPath $path }
         if ([IO.File]::Exists($record)) { [IO.File]::Delete($record) }
         $expected=[IO.Path]::GetFullPath((Join-Path $env:LARP_CACHE_DIR 'pipelines\created-shaders.bin'))
+        if ($Delta29) { $expected=[IO.Path]::GetFullPath((Join-Path $Runtime 'replay29-input.bin')) }
         if ($Name -ne 'PatrickUnified' -or $ReplayFile28 -ne $expected -or $ReplayFile28 -match '["\r\n]') {
-            throw 'Invalid Test 28 shader replay source.'
+            throw 'Invalid recorded shader replay source.'
         }
         Assert-PlainPath $ReplayFile28
         if (![IO.File]::Exists($ReplayFile28) -or [IO.FileInfo]::new($ReplayFile28).Length -le 0) {
@@ -27,7 +28,8 @@ function Invoke-ShaderWarmup {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $activity = "Preparing $Name shaders and driver pipelines"
     if ($replayOnly) {
-        Write-Host 'Checking shader containers from local pipeline history.' -ForegroundColor Cyan
+        if ($Delta29) { Write-Host 'Preparing the selected shader changes only.' -ForegroundColor Cyan }
+        else { Write-Host 'Checking shader containers from local pipeline history.' -ForegroundColor Cyan }
     } elseif ($env:PATRICK_REFRESH22) {
         Write-Host "Preparing newly observed shader pairs from the verified local replay." -ForegroundColor Cyan
     } else { Write-Host "$activity. Scanning game files..." -ForegroundColor Cyan }

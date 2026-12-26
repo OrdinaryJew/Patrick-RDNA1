@@ -1,7 +1,7 @@
 # Run under the launch mutex after Test 7's lifecycle analyzer. Learn only
 # exact pipeline IDs, never shader bytes, absolute paths or timing data.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$CacheRoot,[Parameter(Mandatory)][string]$Output,[ValidateSet(19,20,21,22,23,24,25,26,27,28)][int]$Generation=19)
+param([Parameter(Mandatory)][string]$CacheRoot,[Parameter(Mandatory)][string]$Output,[ValidateSet(19,20,21,22,23,24,25,26,27,28,29)][int]$Generation=19)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\..\test1\Storage.ps1"
 . "$PSScriptRoot\..\test8\Cache.ps1"

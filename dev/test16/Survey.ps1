@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 $meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -notin '16','17','18','19','20','21','22','23','24','25','26','27','28' -or $meta.ProfileGpu -ne 'True') { return }
+if ($meta.Generation -notin '16','17','18','19','20','21','22','23','24','25','26','27','28','29' -or $meta.ProfileGpu -ne 'True') { return }
 $status=Join-Path $Output 'status.txt'
 $manual=@(Get-ChildItem -LiteralPath $Output -Directory | Where-Object { $_.Name -match '^Manual\d+-\d+$' })
 if (!$manual.Count) { return }
@@ -82,7 +82,7 @@ foreach ($part in $manual) {
 # Read the fixed native phase format once. Retain only selected shader
 # labels but include inactive windows in the frame-weighted denominator.
 if (!(Test-Path "$Output\native.csv") -or !(Test-Path "$Output\native.phases.csv")) { return }
-if ($meta.Generation -in '17','18','19','20','21','22','23','24','25','26','27','28' -and $PatrickReport17 -and $PatrickReport17.Output -eq $Output -and $null -ne $PatrickReport17.Windows) {
+if ($meta.Generation -in '17','18','19','20','21','22','23','24','25','26','27','28','29' -and $PatrickReport17 -and $PatrickReport17.Output -eq $Output -and $null -ne $PatrickReport17.Windows) {
     $intervals = $PatrickReport17.Windows
 } else {
     $first=Import-Csv "$Output\native.csv" | Select-Object -First 1
@@ -177,7 +177,7 @@ foreach ($part in $manual) {
     }
     $rows | Sort-Object MeanMs -Descending |
         Export-Csv -LiteralPath "$dir\compute-shapes.csv" -NoTypeInformation -Encoding UTF8
-    if ($meta.Generation -in '17','18','19','20','21','22','23','24','25','26','27','28') {
+    if ($meta.Generation -in '17','18','19','20','21','22','23','24','25','26','27','28','29') {
         Add-Content $status "$($part.Name) compute-shapes.csv counts timed dispatch shapes. Program totals in compute-sensitivity.csv include setup labels, so spans can exceed dispatch counts."
     }
 }
