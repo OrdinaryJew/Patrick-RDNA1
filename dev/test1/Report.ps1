@@ -19,19 +19,22 @@ try {
     if (Test-Path "$runtime\patrick-preload.txt") { Copy-Item "$runtime\patrick-preload.txt" -Destination $Output }
     if (Test-Path "$runtime\patrick-assets16.csv") { Copy-Item "$runtime\patrick-assets16.csv" -Destination $Output }
     if (Test-Path "$runtime\logs") {
-        $test25=(Get-Content "$Output\active-profile.txt") -contains 'Generation=25'
+        $generationFlags=Get-Content "$Output\active-profile.txt"
+        $test26=$generationFlags -contains 'Generation=26'
+        $automatic=$test26 -or ($generationFlags -contains 'Generation=25')
         Get-ChildItem -LiteralPath "$runtime\logs" -File | Where-Object {
-            if ($test25 -and $_.Name -like 'patrick-*.txt') {
-                $_.Name -match '^patrick-(?:catalog24|static24|objects23|sources24|compute24|pairs23|tiles23|render25|inputs25|history|previous|preload|test25-profile-\d{8}-\d{6}-\d{3})\.txt$'
+            if ($automatic -and $_.Name -like 'patrick-*.txt') {
+                if ($test26 -and $_.Name -in 'patrick-probe26.txt','patrick-geometry26.txt') { return $true }
+                $_.Name -match '^patrick-(?:catalog24|static24|objects23|sources24|compute24|pairs23|tiles23|render25|inputs25|history|previous|preload|test(?:25|26)-profile-\d{8}-\d{6}-\d{3})\.txt$'
             } else {
                 $_.Name -match '^(shader-misses\.csv|native(\.cpu|\.bindings|\.phases|\.assets)?\.csv|larp-.*\.log|patrick-catalog23\.csv|patrick-(catalog|bake|discoveries)24\.csv|patrick-.*\.txt)$'
             }
         } | Copy-Item -Destination $Output
     }
-    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=(?:1[123456789]|20|21|22|23|24|25)$' -and (Test-Path "$Output\native.csv")) {
+    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=(?:1[123456789]|20|21|22|23|24|25|26)$' -and (Test-Path "$Output\native.csv")) {
         & "$repo\dev\test11\Validate.ps1" -Output $Output
     }
-    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=(?:1[789]|20|21|22|23|24|25)$') {
+    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=(?:1[789]|20|21|22|23|24|25|26)$') {
         . "$repo\dev\test17\Fast.ps1"
         Write-Host 'Report    Reading frame and CPU counters once...'
         $PatrickReport17 = New-PatrickReport17 -Output $Output
@@ -91,23 +94,23 @@ try {
         Write-Host 'Report    Analyzing GPU timings and workloads...'
     }
     $metadata = Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-    if ($metadata.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25') {
+    if ($metadata.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26') {
         & "$PSScriptRoot\..\test3\Analyze.ps1" -Output $Output
     } elseif ($metadata.Generation -eq '2') {
         & "$PSScriptRoot\..\test2\Analyze.ps1" -Output $Output
     }
     if ($PatrickReport17) { Write-PatrickStage17 $PatrickReport17 'GPU and workload' }
-    if ($metadata.Generation -in '4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
-    if ($metadata.Generation -in '8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25') {
+    if ($metadata.Generation -in '4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
+    if ($metadata.Generation -in '8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26') {
         & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $Output
         & "$PSScriptRoot\..\test8\Analyze.ps1" -Output $Output -Session $session
-        if ($metadata.Generation -in '9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
+        if ($metadata.Generation -in '9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
     }
     if ($PatrickReport17) {
         Write-PatrickStage17 $PatrickReport17 'Timeline and memory'
         Write-Host 'Report    Matching frames to assets and compute passes...'
     }
-    if ($metadata.Generation -in '13','14','15','16','17','18','19','20','21','22','23','24','25') {
+    if ($metadata.Generation -in '13','14','15','16','17','18','19','20','21','22','23','24','25','26') {
         & "$PSScriptRoot\..\test$($metadata.Generation)\Analyze.ps1" -Output $Output
     }
     if ($metadata.Generation -eq '12') {
@@ -130,8 +133,10 @@ try {
 } finally {
     if (Test-Path "$Output\active-profile.txt") {
         $flags=Get-Content "$Output\active-profile.txt"
-        if (($flags -contains 'Generation=19' -or $flags -contains 'Generation=20' -or $flags -contains 'Generation=21' -or $flags -contains 'Generation=22' -or $flags -contains 'Generation=23' -or $flags -contains 'Generation=24' -or $flags -contains 'Generation=25') -and $CacheRoot) {
-            $priorityOwner=if ($test25 -and $flags -contains 'ShaderCacheOwner=24') { 24 } else { $metadata.Generation }
+        if (($flags -contains 'Generation=19' -or $flags -contains 'Generation=20' -or $flags -contains 'Generation=21' -or $flags -contains 'Generation=22' -or $flags -contains 'Generation=23' -or $flags -contains 'Generation=24' -or $flags -contains 'Generation=25' -or $flags -contains 'Generation=26') -and $CacheRoot) {
+            $priorityOwner=if ($metadata.Generation -in 25,26 -and $flags -contains 'ShaderCacheOwner=24') { 24 }
+                elseif ($metadata.Generation -eq 26 -and $flags -contains 'ShaderCacheOwner=25') { 25 }
+                else { $metadata.Generation }
             try { & "$repo\dev\test19\Priority.ps1" -CacheRoot $CacheRoot -Output $Output -Generation $priorityOwner }
             catch { Add-Content $status "Priority update unavailable. $($_.Exception.Message)" }
         }
@@ -144,7 +149,7 @@ try {
             }
         }
     }
-    if ($flags -contains 'Generation=21' -or $flags -contains 'Generation=22' -or $flags -contains 'Generation=23' -or $flags -contains 'Generation=24' -or $flags -contains 'Generation=25') {
+    if ($flags -contains 'Generation=21' -or $flags -contains 'Generation=22' -or $flags -contains 'Generation=23' -or $flags -contains 'Generation=24' -or $flags -contains 'Generation=25' -or $flags -contains 'Generation=26') {
         try { & "$repo\dev\test$($metadata.Generation)\Profile.ps1" -Session $session -Output $Output }
         catch { Add-Content $status "Capture validation unavailable. $($_.Exception.Message)" }
     }
@@ -154,16 +159,16 @@ try {
             Write-PatrickStage17 $PatrickReport17 'Trace and comparison'
         } catch { Add-Content $status "Comparison unavailable. $($_.Exception.Message)" }
     }
-    if ($CacheRoot -and ($flags -contains 'Generation=24' -or $flags -contains 'Generation=25') -and $flags -contains 'ProfileGpu=True') {
+    if ($CacheRoot -and ($flags -contains 'Generation=24' -or $flags -contains 'Generation=25' -or $flags -contains 'Generation=26') -and $flags -contains 'ProfileGpu=True') {
         try {
             $studyArgs=@{}
-            if ($metadata.Generation -eq 25) { $studyArgs.RanksPath=Join-Path $runtime 'logs\patrick-ranks25.csv' }
+            if ($metadata.Generation -in 25,26) { $studyArgs.RanksPath=Join-Path $runtime 'logs\patrick-ranks25.csv' }
             & "$repo\dev\test$($metadata.Generation)\Discovery.ps1" -Cache $CacheRoot -Output $Output @studyArgs
         }
         catch { Add-Content $status "Cross-drive comparison unavailable. $($_.Exception.Message)" }
     }
-    if ($flags -contains 'Generation=25' -and $flags -contains 'ProfileGpu=True') {
-        try { & "$repo\dev\test25\Bindings.ps1" -Output $Output }
+    if (($flags -contains 'Generation=25' -or $flags -contains 'Generation=26') -and $flags -contains 'ProfileGpu=True') {
+        try { & "$repo\dev\test$($metadata.Generation)\Bindings.ps1" -Output $Output }
         catch { Add-Content $status "Binding analysis unavailable. $($_.Exception.Message)" }
     }
     # Publish one complete archive, including both raw counters and segments.
@@ -181,7 +186,7 @@ try {
             } finally { $archive.Dispose() }
         }
         [IO.File]::Move($partial,"$Output.zip")
-        if ($flags -match '^Generation=(?:1[3456789]|20|21|22|23|24|25)$') {
+        if ($flags -match '^Generation=(?:1[3456789]|20|21|22|23|24|25|26)$') {
             Set-Content -LiteralPath (Join-Path $session 'report-complete.txt') -Value 'Published' -Encoding ASCII -ErrorAction Continue
         }
     } finally {
@@ -189,7 +194,7 @@ try {
     }
     Write-Host "Upload the finished ZIP at $Output.zip"
     if (Test-Path $status) { Get-Content $status | Write-Host }
-    $gen = if ($flags -contains 'Generation=25') { 25 } elseif ($flags -contains 'Generation=24') { 24 } elseif ($flags -contains 'Generation=23') { 23 } elseif ($flags -contains 'Generation=22') { 22 } elseif ($flags -contains 'Generation=21') { 21 } elseif ($flags -contains 'Generation=20') { 20 } elseif ($flags -contains 'Generation=19') { 19 } elseif ($flags -contains 'Generation=18') { 18 } elseif ($flags -contains 'Generation=17') { 17 } elseif ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } else { 13 }
+    $gen = if ($flags -contains 'Generation=26') { 26 } elseif ($flags -contains 'Generation=25') { 25 } elseif ($flags -contains 'Generation=24') { 24 } elseif ($flags -contains 'Generation=23') { 23 } elseif ($flags -contains 'Generation=22') { 22 } elseif ($flags -contains 'Generation=21') { 21 } elseif ($flags -contains 'Generation=20') { 20 } elseif ($flags -contains 'Generation=19') { 19 } elseif ($flags -contains 'Generation=18') { 18 } elseif ($flags -contains 'Generation=17') { 17 } elseif ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } else { 13 }
     if ($gen -ge 21 -and (Test-Path "$Output\test$gen-capture.csv")) {
         foreach ($c in (Import-Csv "$Output\test$gen-capture.csv")) {
             Write-Host "Recording    $($c.Segment)    $($c.Status)    $($c.PresentSpanSeconds) seconds"
@@ -199,26 +204,31 @@ try {
         foreach ($draw in (Import-Csv "$Output\test$gen-draws.csv")) {
             Write-Host "Patrick Assets    $($draw.Segment)    $($draw.Status)" -ForegroundColor Cyan
             if ($draw.RecordedCommands) {
-                $label=if ($gen -eq 25) { 'Generated shader layouts on' } else { 'Generated assets on' }
+                $label=if ($gen -in 25,26) { 'Generated shader layouts on' } else { 'Generated assets on' }
                 Write-Host "  $label $($draw.WithGenerated) of $($draw.RecordedCommands) mesh commands ($($draw.WithGeneratedPct)%)    Paired $($draw.Paired)"
             }
         }
     }
-    if ($gen -eq 25 -and (Test-Path "$Output\test25-render.csv")) {
-        foreach ($r in (Import-Csv "$Output\test25-render.csv")) {
+    if ($gen -in 25,26 -and (Test-Path "$Output\test$gen-render.csv")) {
+        foreach ($r in (Import-Csv "$Output\test$gen-render.csv")) {
             Write-Host "Patrick Render    $($r.Segment)    $($r.Status)" -ForegroundColor Cyan
+            if ($gen -eq 26 -and $r.ResidentIndexPages -match '^\d+$') {
+                Write-Host "  Resident index pages    $($r.ResidentIndexPages)    Archive records    $($r.ArchiveRows)"
+            }
             if ($r.SampledLocalIndexCommands -match '^\d+$') {
                 Write-Host "  Verified local index commands in GPU samples    $($r.SampledLocalIndexCommands)"
             }
             if ($r.FullMeshDispatchesBypassed -match '^\d+$') {
-                Write-Host "  Complete mesh dispatches bypassed    $($r.FullMeshDispatchesBypassed)"
+                $label=if ($gen -eq 26) { 'Full dispatches replaced by archived vertex and index buffers' }
+                    else { 'Complete mesh dispatches bypassed' }
+                Write-Host "  $label    $($r.FullMeshDispatchesBypassed)"
             }
             if ([long]$r.SampledBindingErrors -or [long]$r.SampledWidthErrors) {
                 Write-Warning 'GPU validation error. Keep this report and stop performance comparisons.'
             }
         }
     }
-    if ($gen -ge 17 -and $gen -ne 25 -and (Test-Path "$Output\test$gen-topology.csv")) {
+    if ($gen -ge 17 -and $gen -notin 25,26 -and (Test-Path "$Output\test$gen-topology.csv")) {
         foreach ($sample in (Import-Csv "$Output\test$gen-topology.csv" | Where-Object Segment -like 'Manual*')) {
             if ($sample.LiveReusePct -ne '') {
                 Write-Host "Triangle reuse    $($sample.LiveMatches) of $($sample.LiveBlocks) sampled live blocks    $($sample.LiveReusePct)%"
@@ -228,12 +238,12 @@ try {
             }
         }
     }
-    if ($flags -match '^Generation=(?:1[3456789]|20|21|22|23|24|25)$' -and (Test-Path "$Output\test$gen-summary.csv")) {
-        if ($gen -in 16,17,18,19,20,21,22,23,24,25 -and (Test-Path "$Output\test$gen-assets.csv")) {
+    if ($flags -match '^Generation=(?:1[3456789]|20|21|22|23|24|25|26)$' -and (Test-Path "$Output\test$gen-summary.csv")) {
+        if ($gen -in 16,17,18,19,20,21,22,23,24,25,26 -and (Test-Path "$Output\test$gen-assets.csv")) {
             $assets=Import-Csv "$Output\test$gen-assets.csv" | Select-Object -First 1
             Write-Host "Compact pipelines $($assets.CompactPipelines)    Pruned writes $($assets.StorePipelines)    Standard shaders $($assets.StandardReady)    Indexed shaders $($assets.IndexedReady)"
             if ($assets.Mode -eq 'Clean' -and $assets.LayoutsEnabled -eq 'True' -and [long]$assets.AcceptedPipelines -gt 0) {
-                if ($gen -eq 25) {
+                if ($gen -in 25,26) {
                     if ($flags -contains 'LocalReuseRequested=True') { Write-Host 'Use 4 to repeat this route with local geometry off and the same generated layouts.' }
                     else { Write-Host 'Use 3 to repeat this route with local geometry on and the same generated layouts.' }
                 } else {
@@ -249,7 +259,7 @@ try {
             }
             Write-Host "$($row.Mode) $($row.Segment)    $($row.AverageFPS) FPS    Mean $($row.MeanFrameMs) ms    P99 $($row.P99ms) ms    Peak $($row.PeakFrameMs) ms"
             Write-Host "At least 80 ms = $($row.AtLeast80ms)    At least 100 ms = $($row.AtLeast100ms)    $($row.Status)"
-            if ($gen -in 16,17,18,19,20,21,22,23,24,25 -and (Test-Path "$Output\test$gen-deadlines.csv")) {
+            if ($gen -in 16,17,18,19,20,21,22,23,24,25,26 -and (Test-Path "$Output\test$gen-deadlines.csv")) {
                 $budget=Import-Csv "$Output\test$gen-deadlines.csv" | Where-Object { $_.Segment -eq $row.Segment -and $_.TargetFPS -eq '60' } | Select-Object -First 1
                 if ($budget) {
                     $tail=[math]::Round([double]$budget.P999Ms,3)

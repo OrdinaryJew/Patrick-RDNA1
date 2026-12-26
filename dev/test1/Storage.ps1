@@ -50,13 +50,13 @@ function Copy-TestSave([string]$Source,[string]$Destination) {
     }
 }
 
-function Get-TestCacheRoot([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25)][int]$Generation=1) {
+function Get-TestCacheRoot([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26)][int]$Generation=1) {
     $root = Join-Path $env:LOCALAPPDATA "Patrick\Prerelease-1.0.2\Test$Generation\Caches"
     Assert-PlainPath $root
     return $root
 }
 
-function Get-TestCaches([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25)][int]$Generation=1) {
+function Get-TestCaches([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26)][int]$Generation=1) {
     $root = Get-TestCacheRoot $Generation
     if (!(Test-Path -LiteralPath $root)) { return }
     foreach ($dir in (Get-ChildItem -LiteralPath $root -Directory -Force)) {
@@ -73,7 +73,7 @@ function Get-TestCaches([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,1
     }
 }
 
-function New-TestCache([string]$Name,[ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25)][int]$Generation=1) {
+function New-TestCache([string]$Name,[ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26)][int]$Generation=1) {
     $dir = Join-Path (Get-TestCacheRoot $Generation) $Name
     Assert-PlainPath $dir
     $stamp = Join-Path $dir '.patrick-cache'
@@ -108,27 +108,39 @@ function Get-LegacyCaches {
     }
 }
 
-# Test 25 retains the exact shader compiler, driver replay and layout ABI
-# identified by this original Test 24 commit. Runtime packages and captures
-# always live under Test 25. A mismatched input gets a private Test 25 cache.
-function Get-PatrickCacheOwner25($Inputs) {
+# Tests 25 and 26 retain the original Test 24 translator and layout ABI.
+# Packages and captures always belong to the current test. Reuse only the
+# selected inventory, never an arbitrary sibling or a pending transfer.
+function Test-PatrickSharedOwner([ValidateSet(24,25)][int]$Owner,$Inputs) {
+    if (!$Inputs.DriverKnown -or !$Inputs.Inputs) { return $false }
     $name='3edca40b7952-PatrickUnified'
-    $root=Join-Path (Get-TestCacheRoot 24) $name
-    if (![IO.Directory]::Exists($root)) { return 25 }
-    foreach ($path in '.patrick-cache','active.txt','transfer23.txt') { Assert-PlainPath (Join-Path $root $path) }
-    if (!$Inputs.DriverKnown -or !$Inputs.Inputs -or
-        [IO.File]::Exists("$root\transfer23.txt") -or
+    $root=Join-Path (Get-TestCacheRoot $Owner) $name
+    if (![IO.Directory]::Exists($root)) { return $false }
+    $journal="transfer$($Owner-1).txt"
+    foreach ($path in '.patrick-cache','active.txt',$journal) { Assert-PlainPath (Join-Path $root $path) }
+    if ([IO.File]::Exists("$root\$journal") -or
         ![IO.File]::Exists("$root\.patrick-cache") -or [IO.FileInfo]::new("$root\.patrick-cache").Length -gt 128 -or
-        [IO.File]::ReadAllText("$root\.patrick-cache") -cne "Patrick-102-T24/$name" -or
-        ![IO.File]::Exists("$root\active.txt") -or [IO.FileInfo]::new("$root\active.txt").Length -gt 64) { return 25 }
+        [IO.File]::ReadAllText("$root\.patrick-cache") -cne "Patrick-102-T$Owner/$name" -or
+        ![IO.File]::Exists("$root\active.txt") -or [IO.FileInfo]::new("$root\active.txt").Length -gt 64) { return $false }
     $leaf=[IO.File]::ReadAllText("$root\active.txt")
-    if ($leaf -cnotmatch '\Alocal-[a-f0-9]{12}\z') { return 25 }
+    if ($leaf -cnotmatch '\Alocal-[a-f0-9]{12}\z') { return $false }
     $selected=Join-Path $root $leaf
     $index=Join-Path $selected 'patrick-index17.txt'
     foreach ($path in $index,"$selected\patrick-preload.txt","$selected\PatrickGeometry24") { Assert-PlainPath $path }
-    if (![IO.File]::Exists("$selected\patrick-preload.txt") -or ![IO.File]::Exists($index)) { return 25 }
-    if (Test-PatrickCacheInput25 $index $Inputs) { return 24 }
+    if (![IO.File]::Exists("$selected\patrick-preload.txt") -or ![IO.File]::Exists($index)) { return $false }
+    return (Test-PatrickCacheInput25 $index $Inputs)
+}
+
+function Get-PatrickCacheOwner25($Inputs) {
+    if (Test-PatrickSharedOwner 24 $Inputs) { return 24 }
     return 25
+}
+
+function Get-PatrickCacheOwner26($Inputs) {
+    foreach ($owner in 24,25) {
+        if (Test-PatrickSharedOwner $owner $Inputs) { return $owner }
+    }
+    return 26
 }
 
 # Compare only the input identity here. The normal inventory verifier
@@ -155,18 +167,18 @@ function Get-PatrickGeometryReceipt25([string]$Cache) {
     $pc=Join-Path $library 'pc-index25.bin'
     foreach ($path in $receipt,$active,$pc) {
         Assert-PlainPath $path
-        if (![IO.File]::Exists($path)) { throw 'Missing Test 25 geometry publication. Choose 1 to prepare.' }
+        if (![IO.File]::Exists($path)) { throw 'Missing Patrick geometry publication. Choose 1 to prepare.' }
     }
     if ([IO.FileInfo]::new($receipt).Length -gt 256 -or
         [IO.File]::ReadAllText($receipt) -cnotmatch '\APC25/([A-F0-9]{64})/(0|[1-9][0-9]{0,4})/([A-F0-9]{64})\z') {
-        throw 'Invalid Test 25 geometry receipt.'
+        throw 'Invalid Patrick geometry receipt.'
     }
     $sourceHash=$Matches[1]
     $rows=[int]$Matches[2]
     $pcHash=$Matches[3]
     if ($rows -gt 65536 -or [IO.FileInfo]::new($pc).Length -ne (768L*$rows) -or
         [IO.FileInfo]::new($active).Length -gt 64MB -or [IO.FileInfo]::new($active).Length -lt (448L*$rows)) {
-        throw 'Invalid Test 25 geometry archive or PC index size.'
+        throw 'Invalid Patrick geometry archive or PC index size.'
     }
     "GeometryHash=$sourceHash"
     "PCIndexHash=$pcHash"

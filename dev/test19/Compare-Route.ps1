@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Off
 $meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -notin '19','20','21','22','23','24','25') { return }
+if ($meta.Generation -notin '19','20','21','22','23','24','25','26') { return }
 $gen=[int]$meta.Generation
 $folder="$PSScriptRoot\..\test$gen"
 $prev=$gen-1
@@ -76,7 +76,8 @@ if ($meta.ProfileGpu -ne 'True' -or $mode -notin 'Diagnostic','AMD Profile') { r
 $prior=@(Import-Csv -LiteralPath "$folder\reference.csv" | Where-Object Mode -eq $mode)
 if ($gen -ge 21 -and $mode -ne 'Diagnostic') { return } # Test 20 AMD hung before the drive ended.
 $eligibility=if ($gen -ge 21) { @(Read-Table19 "$Output\test$gen-capture.csv") }
-$note=if ($gen -eq 25) { "T24 final diagnostic drive, native 1080p. Traffic uncontrolled." }
+$note=if ($gen -eq 26) { "T25 second diagnostic drive, native 1080p. Traffic uncontrolled." }
+    elseif ($gen -eq 25) { "T24 final diagnostic drive, native 1080p. Traffic uncontrolled." }
     elseif ($gen -eq 24) { "T23 Diagnostic. 1080p reported, first query labelled T22. Traffic uncontrolled." }
     elseif ($gen -eq 23) { "T22 Diagnostic. Local templates and duplicate work sharing added. Traffic uncontrolled." }
     elseif ($gen -eq 22) { "T21 Diagnostic. Same profile. Traffic uncontrolled." }

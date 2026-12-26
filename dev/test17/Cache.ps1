@@ -1,4 +1,4 @@
-# Tests 17 through 25 share this index format. Start.ps1 holds the existing launch/cache mutex during
+# Tests 17 through 26 share this index format. Start.ps1 holds the existing launch/cache mutex during
 # selection, preparation and publication. Other tests keep their cold policy.
 function Initialize-PatrickIndex17 {
     if (!('Patrick.Test17.CacheIndex' -as [type])) {
@@ -41,7 +41,7 @@ function Get-PatrickStamp17([string]$Cache,$Inputs) {
     return $parts -join '/'
 }
 
-function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(17,18,19,20,21,22,23,24,25)][int]$Version=17,
+function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(17,18,19,20,21,22,23,24,25,26)][int]$Version=17,
     [switch]$Verified,[string]$PreparedIn,[switch]$ReadOnly) {
     $metadata=if ($PreparedIn) { $PreparedIn } else { $Cache }
     $record = Join-Path $metadata 'patrick-preload.txt'
@@ -85,7 +85,7 @@ function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Ob
     return 'missing index, changed inputs or missing files'
 }
 
-function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19,20,21,22,23,24,25)][int]$Version=17) {
+function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19,20,21,22,23,24,25,26)][int]$Version=17) {
     Assert-PlainPath $Root
     $leaf = Split-Path $Root -Leaf
     $tag = Join-Path $Root '.patrick-cache'
@@ -110,9 +110,9 @@ function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19,20,2
     $options = foreach ($dir in (Get-ChildItem -LiteralPath $Root -Directory -Force)) {
         if ($dir.Name -cnotmatch '^local-[a-f0-9]{12}$') { continue }
         Assert-PlainPath $dir.FullName
-        # Private Test 25 generations may represent different games/drivers.
+        # Private Test 25 and 26 generations may represent different games/drivers.
         # Never import their geometry or rewrite them after a driver change.
-        if ($Version -eq 25 -and !(Test-PatrickCacheInput25 "$($dir.FullName)\patrick-index17.txt" $Inputs)) { continue }
+        if ($Version -in 25,26 -and !(Test-PatrickCacheInput25 "$($dir.FullName)\patrick-index17.txt" $Inputs)) { continue }
         # An interrupted cold start can leave an unselected, empty folder.
         # It is not a partial preparation and must not bypass whole-cache reuse.
         if ($Version -ge 20 -and !$active -and ![IO.Directory]::GetFileSystemEntries($dir.FullName).Length) { continue }
@@ -226,7 +226,7 @@ function Import-PatrickHistory17([string]$Root,[ValidateSet(17,18)][int]$Version
     }
 }
 
-function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18,19,20,21,22,23,24,25)][int]$Version=17,[switch]$IndexedOnly) {
+function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18,19,20,21,22,23,24,25,26)][int]$Version=17,[switch]$IndexedOnly) {
     $current=Split-Path $Target -Parent
     $roots=@()
     $old=$null

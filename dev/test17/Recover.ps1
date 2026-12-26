@@ -1,6 +1,6 @@
 # Keep interrupted captures separate from the scored reports. Never rerun -Split on a live session.
 [CmdletBinding()]
-param([ValidateSet(17,18,19,20,21,22,23,24,25)][int]$Generation=17,[string]$Desktop = [Environment]::GetFolderPath('Desktop'))
+param([ValidateSet(17,18,19,20,21,22,23,24,25,26)][int]$Generation=17,[string]$Desktop = [Environment]::GetFolderPath('Desktop'))
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\..\test1\Storage.ps1"
 Add-Type -AssemblyName System.IO.Compression
@@ -90,11 +90,12 @@ try {
             $runtime = 'active-profile.txt','BUILD-ID.txt','test16-runtime-build.txt','patrick-preload.txt','patrick-assets16.csv'
             $logs = 'native.csv','native.cpu.csv','native.phases.csv','native.assets.csv','native.bindings.csv','shader-misses.csv','patrick-previous.txt'
         }
-        if ($Generation -in 24,25) {
+        if ($Generation -in 24,25,26) {
             $sources[$logs] += 'patrick-catalog24.csv','patrick-catalog24.txt','patrick-bake24.csv','patrick-discoveries24.csv','patrick-static24.txt',
                 'patrick-objects23.txt','patrick-sources24.txt','patrick-compute24.txt','patrick-pairs23.txt','patrick-tiles23.txt'
         }
-        if ($Generation -eq 25) { $sources[$logs] += 'patrick-render25.txt','patrick-inputs25.txt' }
+        if ($Generation -in 25,26) { $sources[$logs] += 'patrick-render25.txt','patrick-inputs25.txt' }
+        if ($Generation -eq 26) { $sources[$logs] += 'patrick-probe26.txt','patrick-geometry26.txt' }
         if ($Generation -eq 23) {
             $sources[$logs] += 'patrick-catalog23.csv','patrick-catalog23.txt','patrick-objects23.txt',
                 'patrick-compute23.txt','patrick-pairs23.txt','patrick-tiles23.txt','patrick-local23.txt','patrick-learned23.txt'
@@ -103,7 +104,7 @@ try {
         Assert-PlainPath $logs
         if (Test-Path -LiteralPath $logs -PathType Container) {
             $sources[$logs] += @(Get-ChildItem -LiteralPath $logs -File | Where-Object {
-                $_.Name -match '^(larp-\d{8}-\d{6}\.log|patrick-test(?:1[789]|20|21|22|23|24|25)-profile-\d{8}-\d{6}-\d{3}\.txt)$'
+                $_.Name -match '^(larp-\d{8}-\d{6}\.log|patrick-test(?:1[789]|20|21|22|23|24|25|26)-profile-\d{8}-\d{6}-\d{3}\.txt)$'
             } | Select-Object -ExpandProperty Name)
         }
         foreach ($folder in $sources.Keys) {
