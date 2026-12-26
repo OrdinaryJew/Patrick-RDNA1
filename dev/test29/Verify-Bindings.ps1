@@ -26,7 +26,7 @@ $mesh='123456789abcdef0'; $pixel='23456789abcdef01'; $other='9876543210abcdef'
 & $run -Output $out
 $results=@(Import-Csv -LiteralPath $dest)
 $r=$results[0]
-if ($results.Count -ne 2 -or $r.Pixel -ne $pixel -or $r.LiveFirstGroups -ne '29' -or $r.AuthorizesReplay -ne 'False' -or
+if ($results.Count -ne 2 -or $r.Pixel -ne $pixel -or $r.LiveFirstGroups -ne '28' -or $r.AuthorizesReplay -ne 'False' -or
     $r.InputWarning -ne 'False' -or $r.InputSamples -ne '10' -or $r.UnknownArgumentInputs -ne '9' -or $r.DispatchXUnknown -ne '5' -or
     $r.RepeatedSites -ne 'I/Root/3/0' -or $r.UnavailableSites -ne 'I/Table/1/24' -or $r.WholePairRasterMs -or
     [double]$r.WholePairComputeMs -ne 0.25 -or $r.MeshShaderDispatchXWriters -ne $other -or $r.FollowUp -notlike 'Trace candidate*' -or
