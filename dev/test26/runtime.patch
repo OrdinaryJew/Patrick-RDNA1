@@ -1,0 +1,785 @@
+diff --git a/crates/larp-gpu/src/benchmark.rs b/crates/larp-gpu/src/benchmark.rs
+index 644fddb..183f69d 100644
+--- a/crates/larp-gpu/src/benchmark.rs
++++ b/crates/larp-gpu/src/benchmark.rs
+@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
+ // Cumulative, cross-thread diagnostics. No GPU readback or locks on draw paths.
+ // Share the CPU timer's thread-to-lane mapping. Modulo collisions use
+ // atomic adds. Sampling reads each lane once and never resets a producer.
+-const PROBE_COUNT: usize = 610;
++const PROBE_COUNT: usize = 626;
+ #[repr(align(64))]
+ struct ProbeBank([AtomicU64; PROBE_COUNT]);
+ impl ProbeBank {
+@@ -55,7 +55,7 @@ fn patrick22_probe_totals_survive_thread_collisions_and_sampling() {
+ 
+ fn enabled(mode: &str, name: &str) -> bool {
+     if mode == "PatrickUnified" {
+-        return name == mode || name == "Test25" || name == "Test24" || name == "Test23" || name == "Test22" || name == "Test21" || name == "Test20" || name == "Test19" || name == "Test18" || name == "Test17" || name == "Test16" || name == "Test15" || name == "Test14" || name == "Test13" || name == "Test12" || name == "Test11" || name == "Test10" || enabled("PatrickFlow",name);
++        return name == mode || name == "Test26" || name == "Test25" || name == "Test24" || name == "Test23" || name == "Test22" || name == "Test21" || name == "Test20" || name == "Test19" || name == "Test18" || name == "Test17" || name == "Test16" || name == "Test15" || name == "Test14" || name == "Test13" || name == "Test12" || name == "Test11" || name == "Test10" || enabled("PatrickFlow",name);
+     }
+     if matches!(mode, "PatrickFlow" | "PatrickTile" | "PatrickBoost") {
+         return name == mode || name == "Test9" || enabled("PatrickCore", name);
+@@ -368,7 +368,7 @@ fn capture() -> Option<&'static Mutex<Capture>> {
+                 return None;
+             }
+         });
+-        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,direct_draw_bypass_total,direct_indices_total,paired_direct_total,paired_indirect_total,mesh_faces128_total,mesh_faces256_total,mesh_otherfaces_total,mesh_short_vertex_total,mesh_long_vertex_total,compact_direct_total,compact_indirect_total,priority_hint_total,priority_ready_total,priority_cold_total,queue_depth_samples_total,queue_depth_sum_total,queue_over64_total,dispatch_tiny_total,dispatch_medium_total,dispatch_large_total,dispatch_volume39_total,dispatch_volume8b_total,reserve_saturated_total,reserve_negative_total,reserve_safe_total,reserve_growth_total,reserve_return_total,indirect_compute_calls_total,indirect_compute_records_cap_total,indirect_compute_counted_total,indirect_compute_parts_total,indirect_8bbc_total,indirect_8bbc_parts_total,indirect_2dc3_total,indirect_2dc3_parts_total,indirect_df11_total,indirect_39f0_total,indirect_split_calls_total,indirect_split_full_total,indirect_post_clamp_total,tile128_direct_total,tile128_indirect_total,priority_enqueued_total,priority_promoted_total,priority_first_ready_total,priority_first_cold_total,small_dispatches_total,empty_dispatches_total,large_dispatches_total,gather_layout_checks_total,gather_layout_matches_total,gather_layout_padded_total,reserve_held_total,reserve_released_mb_total,shape_cache_hits_total,shape_cache_misses_total,mesh_aux_reuse_total,mesh_direct_candidates_total,mesh_indirect_candidates_total,mesh_direct_output_bytes_total,arena_batches_total,arena_output_total,arena_index_total,arena_transitions_saved_total,heap_candidates_total,heap_written_total,arg_arenas_total,arg_transitions_saved_total,narrow_direct_total,narrow_indirect_total,narrow_direct_bytes_saved_total,wide_ordered_total,pass39_groups_total,pass8b_groups_total,pass2d_groups_total,passdf_groups_total,other_compute_groups_total,broad_dispatches_total,mesh_pair128_direct_draws_total,mesh_pair128_indirect_draws_total,mesh_pair128_narrow_draws_total,mesh_pair128_fallback_draws_total,gather_output_missing_total,gather_flags_missing_total,gather_flags_mismatch_total,gather_mask_missing_total,gather_list_missing_total,gather_grid_mismatch_total,gather_extent_mismatch_total,single_dispatch_clamps_total,multi_dispatch_clamps_total,pass19_groups_total,pass91_groups_total,pass19_indirect_calls_total,pass91_indirect_calls_total,render_tile_ready_total,render_tile_fallback_total,prep_lists_us_total,prep_copy_us_total,prep_upload_us_total,prep_objects_us_total,prep_card_us_total,prep_close_us_total,prep_settle_us_total,prep_submissions_total,prep_list_count_total,flags_undeclared_total,flags_unbound_total,flags_view_rejected_total,mip_send_us_total,texture_drain_us_total,texture_flip_us_total,mip_burst_us_total,mip_ops_total,compute_words_saved_total,raster_words_saved_total,mesh_direct_keys_total,mesh_prior_frame_keys_total,mesh_same_frame_keys_total,mesh_key_conflicts_total,mesh_direct_key_bytes_total,mesh_prior_key_bytes_total,mesh_indirect_unresolved_total,mip_targets_total,mip_uploads_total,mip_gpu_uploads_total,mip_copy_regions_total,mip_footprint_bytes_total,mip_gpu_footprint_bytes_total,mip_waves_total,mip_barriers_total,compute_thread_dispatches_total,compute_requested_threads_total,compute_padded_threads_total,compute_unknown_shape_total,compute_clamped_total,pso_shared_hits_total,pso_shared_inserts_total,pso_trimmed_total,ram_shader_hits_total,ram_shader_misses_total,ram_shader_admit_bytes_total,ram_shader_release_bytes_total,ram_shader_hit_bytes_total,ram_pressure_samples_total,ram_budget_samples_total,ram_budget_mib_total,ram_shader_live_bytes_total,ram_shader_read_us_total,ram_shader_hit_us_total,mip_repeat_targets_total,mesh_arg_prior_total,mesh_arg_same_total,mesh_arg_conflicts_total,copy_queue_bytes_total,copy_queue_regions_total,copy_queue_lists_total,copy_tile_dependencies_total,readback_declared_bytes_total,helper_texture_barriers_total,helper_buffer_barriers_total,mesh_survey_ns_total,hybrid_samples_total,hybrid_tight_total,hybrid_enabled_total,hybrid_free_mib_total,hybrid_commit_mib_total,hybrid_ws_mib_total,hybrid_live_bytes_total,hybrid_reserved_bytes_total,hybrid_small_heaps_total,hybrid_growth_denied_total,hybrid_heap_failed_total,hybrid_placement_failed_total,hybrid_hold_failed_total,hybrid_bad_class_total,hybrid_budget_denied_total,hybrid_pressure_denied_total,hybrid_ram_denied_total,hybrid_placed_total,hybrid_bytes_total,hybrid_large_bytes_total,hybrid_large_candidates_total,hybrid_large_candidate_bytes_total,peer_reuse_count_total,peer_new_count_total,peer_reuse_bytes_total,peer_pool_trim_bytes_total,peer_hybrid_ticks_total,flags_placed_buffer_total,flags_placed_texture_total,flags_srv_buffer_total,flags_srv_mip_total,flags_srv_array_total,flags_srv_other_total,flags_wrong_type_total,flags_copy_absent_total,flags_extent_invalid_total,mesh16_batches_total,mesh16_prep_records_total,mesh16_prep_dispatches_total,mesh16_prep_saved_total,mesh16_fences_saved_total,mesh16_fallback_batches_total,mesh16_pipeline_ready_total,mesh16_pipeline_failed_total,flags_nonzero_mip_total,flags_empty_mips_total,flags_nonzero_plane_total,flags_lod_clamp_total,flags_valid_stencil_total,flags_valid_mip_total,resolve_shared_ready_total,resolve_shared_fallback_total,asset16_requests_total,asset16_hits_total,asset16_misses_total,asset16_lookup_us_total,asset16_accepted_total,asset16_original_bytes_total,asset16_packed_bytes_total,mem16_page_requests_total,mem16_micro_requests_total,mem16_growth_bytes_total,mem16_early_fallback_total,geo16_direct_total,geo16_direct_bytes_total,geo16_indirect_total,geo16_no_srv_total,geo16_table_total,geo16_direct_samples_total,geo16_indirect_samples_total,geo16_sample_bytes_total,geo16_same_total,geo16_next_total,geo16_short_total,geo16_long_total,geo16_prior_changed_total,geo16_prior_bytes_total,geo16_indirect_prior_total,geo16_conflicts_total,geo16_unknown_version_total,geo16_cpu_ns_total,geo16_bound_views_total,geo16_range_bytes_total,geo16_unresolved_total,geo16_pending_total,geo16_deferred_total,geo16_in_flight_total,geo16_write_samples_total,asset16_index_hits_total,asset16_index_ready_total,asset16_store_pipelines_total,asset16_compact_direct_total,asset16_compact_indirect_total,asset16_direct_groups_total,asset16_direct_saved_bytes_total,asset16_store_direct_total,asset16_store_indirect_total,asset16_color_candidates_total,asset16_unknown_pairs_total,asset16_compact_pipelines_total,asset16_standard_hits_total,asset16_standard_misses_total,asset16_standard_us_total,asset16_standard_ready_total,topo17_draws_total,topo17_groups_total,topo17_empty_built_total,topo17_empty_hit_total,topo17_live_built_total,topo17_live_hit_total,assets18_lists_total,assets18_tables_total,assets18_memory_total,assets18_structures_total,assets18_promoted_total,assets18_root_cbv_total,assets18_root_srv_total,assets18_stable_direct_total,assets18_stable_indirect_total,assets18_repeat_bytes_total,assets18_write_busy_total,assets18_range_unknown_total,assets18_table_only_total,assets18_quiet_sample_total,assets18_reader_reuse_total,assets18_reader_checks_total,mesh19_grouped_batches_total,mesh19_index_records_total,mesh19_index_dispatches_total,mesh19_dispatches_saved_total,mesh19_fallback_batches_total,mesh19_group_ready_total,pipeline19_candidates_total,pipeline19_ready_total,pipeline19_cold_total,asset19_ram_hits_total,asset19_disk_reads_total,asset19_disk_us_total,asset19_no_layout_total,assets20_draws_total,assets20_any_total,assets20_compact_total,assets20_stores_total,assets20_indexed_reader_total,assets20_standard_reader_total,assets20_compact_reader_total,assets20_triangle_total,assets20_paired_total,assets20_direct_groups_total,assets20_direct_saved_bytes_total,assets20_stable_direct_total,assets20_stable_indirect_total,assets20_stable_table_total,assets20_stable_busy_total,assets20_stable_unknown_total,gather20_checked_total,gather20_extent_ok_total,gather20_plane_rejected_total,gather20_fast_total,gather20_saved_total,render20_ready_total,render20_fallback_total,render20_dispatches_total,pipeline20_hits_total,pipeline20_misses_total,pipeline20_cached_total,pipeline20_skipped_total,assets20_stable_constants_total,assets20_stable_arguments_total,assets20_stable_joint_total,assets20_gpu_compute_total,assets20_gpu_reader_total,assets21_direct_total,assets21_indirect_total,assets21_prior_direct_total,assets21_prior_indirect_total,assets21_changed_constants_total,assets21_changed_arguments_total,assets21_table_churn_total,assets21_recent_table_total,assets21_repeat_direct_total,assets21_repeat_indirect_total,assets21_repeat_bytes_total,assets21_busy_total,assets21_incomplete_total,assets21_conflicts_total,assets21_published_total,mesh21_prep_packs_total,render21_ready_total,render21_fallback_total,render21_dispatches_total,render21_halo_saved_total,render21_probe_saved_total,gather21_absent_total,gather21_rejected_total,gather21_mip_total,pipeline21_shadow_ready_total,pipeline21_shadow_miss_total,pipeline21_other_ready_total,pipeline21_other_miss_total,pipeline21_history_ready_total,pipeline21_history_miss_total,memory21_samples_total,memory21_denied_total,compute22_activate_binds_total,compute22_image_binds_total,compute22_dual_promotions_total,compute22_dual_hits_total,compute22_read_plans_total,compute22_read_elided_total,compute22_table_binds_total,compute22_host_overflow_total,compute22_selected_overflow_total,compute22_list_overflow_total,compute22_heap_inputs_total,compute22_heap_resorts_saved_total,mesh22_arena_indirect_total,mesh22_arena_direct_total,mesh22_private_indexed_total,mesh22_index_binds_total,mesh22_index_elided_total,assets22_table_missing_total,assets22_constants_missing_total,assets22_root_unresolved_total,assets22_ranges_partial_total,assets22_inputs_stable_total,assets22_hot_direct_total,assets22_hot_indirect_total,pipeline22_shadow_deferred_total,pipeline22_other_deferred_total,pipeline22_compute_ready_total,pipeline22_compute_miss_total,memory22_exact_fit_total,memory22_probes_saved_total,memory22_shared_reduced_total,memory22_capacity_delta_total,hybrid23_attempted_total,hybrid23_eligible_total,hybrid23_shared_direct_total,hybrid23_shared_indirect_total,hybrid23_direct_groups_total,hybrid23_local_draws_total,hybrid23_samples_queued_total,hybrid23_samples_retired_total,hybrid23_empty_total,hybrid23_live_faces_total,hybrid23_template_hits_total,hybrid23_mismatches_total,hybrid23_sample_dropped_total,hybrid23_labelled_total,hybrid23_compiled_total,hybrid23_fallback_total,static24_draws_total,static24_indirect_total,static24_direct_multi_total,static24_external_total,static24_eligible_total,static24_misses_total,static24_replay_total,static24_avoided_bytes_total,static24_captured_total,static24_single_total,static24_keyed_total,static24_limited_total,static24_capture_errors_total,static24_page_matches_total,static24_page_faces_total,static24_verified_total,width25_ready_total,width25_commands_total,width25_sampled_total,width25_new_short_total,width25_saved_bytes_total,width25_wide_total,width25_invalid_total,width25_zero_total,compute25_hits_total,compute25_misses_total,compute25_saved_bytes_total,render25_loaded_total,render25_bound_total,render25_invalid_total,render25_no_direct_total,render25_wide_total,render25_external_total,render25_bad_key_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
++        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,direct_draw_bypass_total,direct_indices_total,paired_direct_total,paired_indirect_total,mesh_faces128_total,mesh_faces256_total,mesh_otherfaces_total,mesh_short_vertex_total,mesh_long_vertex_total,compact_direct_total,compact_indirect_total,priority_hint_total,priority_ready_total,priority_cold_total,queue_depth_samples_total,queue_depth_sum_total,queue_over64_total,dispatch_tiny_total,dispatch_medium_total,dispatch_large_total,dispatch_volume39_total,dispatch_volume8b_total,reserve_saturated_total,reserve_negative_total,reserve_safe_total,reserve_growth_total,reserve_return_total,indirect_compute_calls_total,indirect_compute_records_cap_total,indirect_compute_counted_total,indirect_compute_parts_total,indirect_8bbc_total,indirect_8bbc_parts_total,indirect_2dc3_total,indirect_2dc3_parts_total,indirect_df11_total,indirect_39f0_total,indirect_split_calls_total,indirect_split_full_total,indirect_post_clamp_total,tile128_direct_total,tile128_indirect_total,priority_enqueued_total,priority_promoted_total,priority_first_ready_total,priority_first_cold_total,small_dispatches_total,empty_dispatches_total,large_dispatches_total,gather_layout_checks_total,gather_layout_matches_total,gather_layout_padded_total,reserve_held_total,reserve_released_mb_total,shape_cache_hits_total,shape_cache_misses_total,mesh_aux_reuse_total,mesh_direct_candidates_total,mesh_indirect_candidates_total,mesh_direct_output_bytes_total,arena_batches_total,arena_output_total,arena_index_total,arena_transitions_saved_total,heap_candidates_total,heap_written_total,arg_arenas_total,arg_transitions_saved_total,narrow_direct_total,narrow_indirect_total,narrow_direct_bytes_saved_total,wide_ordered_total,pass39_groups_total,pass8b_groups_total,pass2d_groups_total,passdf_groups_total,other_compute_groups_total,broad_dispatches_total,mesh_pair128_direct_draws_total,mesh_pair128_indirect_draws_total,mesh_pair128_narrow_draws_total,mesh_pair128_fallback_draws_total,gather_output_missing_total,gather_flags_missing_total,gather_flags_mismatch_total,gather_mask_missing_total,gather_list_missing_total,gather_grid_mismatch_total,gather_extent_mismatch_total,single_dispatch_clamps_total,multi_dispatch_clamps_total,pass19_groups_total,pass91_groups_total,pass19_indirect_calls_total,pass91_indirect_calls_total,render_tile_ready_total,render_tile_fallback_total,prep_lists_us_total,prep_copy_us_total,prep_upload_us_total,prep_objects_us_total,prep_card_us_total,prep_close_us_total,prep_settle_us_total,prep_submissions_total,prep_list_count_total,flags_undeclared_total,flags_unbound_total,flags_view_rejected_total,mip_send_us_total,texture_drain_us_total,texture_flip_us_total,mip_burst_us_total,mip_ops_total,compute_words_saved_total,raster_words_saved_total,mesh_direct_keys_total,mesh_prior_frame_keys_total,mesh_same_frame_keys_total,mesh_key_conflicts_total,mesh_direct_key_bytes_total,mesh_prior_key_bytes_total,mesh_indirect_unresolved_total,mip_targets_total,mip_uploads_total,mip_gpu_uploads_total,mip_copy_regions_total,mip_footprint_bytes_total,mip_gpu_footprint_bytes_total,mip_waves_total,mip_barriers_total,compute_thread_dispatches_total,compute_requested_threads_total,compute_padded_threads_total,compute_unknown_shape_total,compute_clamped_total,pso_shared_hits_total,pso_shared_inserts_total,pso_trimmed_total,ram_shader_hits_total,ram_shader_misses_total,ram_shader_admit_bytes_total,ram_shader_release_bytes_total,ram_shader_hit_bytes_total,ram_pressure_samples_total,ram_budget_samples_total,ram_budget_mib_total,ram_shader_live_bytes_total,ram_shader_read_us_total,ram_shader_hit_us_total,mip_repeat_targets_total,mesh_arg_prior_total,mesh_arg_same_total,mesh_arg_conflicts_total,copy_queue_bytes_total,copy_queue_regions_total,copy_queue_lists_total,copy_tile_dependencies_total,readback_declared_bytes_total,helper_texture_barriers_total,helper_buffer_barriers_total,mesh_survey_ns_total,hybrid_samples_total,hybrid_tight_total,hybrid_enabled_total,hybrid_free_mib_total,hybrid_commit_mib_total,hybrid_ws_mib_total,hybrid_live_bytes_total,hybrid_reserved_bytes_total,hybrid_small_heaps_total,hybrid_growth_denied_total,hybrid_heap_failed_total,hybrid_placement_failed_total,hybrid_hold_failed_total,hybrid_bad_class_total,hybrid_budget_denied_total,hybrid_pressure_denied_total,hybrid_ram_denied_total,hybrid_placed_total,hybrid_bytes_total,hybrid_large_bytes_total,hybrid_large_candidates_total,hybrid_large_candidate_bytes_total,peer_reuse_count_total,peer_new_count_total,peer_reuse_bytes_total,peer_pool_trim_bytes_total,peer_hybrid_ticks_total,flags_placed_buffer_total,flags_placed_texture_total,flags_srv_buffer_total,flags_srv_mip_total,flags_srv_array_total,flags_srv_other_total,flags_wrong_type_total,flags_copy_absent_total,flags_extent_invalid_total,mesh16_batches_total,mesh16_prep_records_total,mesh16_prep_dispatches_total,mesh16_prep_saved_total,mesh16_fences_saved_total,mesh16_fallback_batches_total,mesh16_pipeline_ready_total,mesh16_pipeline_failed_total,flags_nonzero_mip_total,flags_empty_mips_total,flags_nonzero_plane_total,flags_lod_clamp_total,flags_valid_stencil_total,flags_valid_mip_total,resolve_shared_ready_total,resolve_shared_fallback_total,asset16_requests_total,asset16_hits_total,asset16_misses_total,asset16_lookup_us_total,asset16_accepted_total,asset16_original_bytes_total,asset16_packed_bytes_total,mem16_page_requests_total,mem16_micro_requests_total,mem16_growth_bytes_total,mem16_early_fallback_total,geo16_direct_total,geo16_direct_bytes_total,geo16_indirect_total,geo16_no_srv_total,geo16_table_total,geo16_direct_samples_total,geo16_indirect_samples_total,geo16_sample_bytes_total,geo16_same_total,geo16_next_total,geo16_short_total,geo16_long_total,geo16_prior_changed_total,geo16_prior_bytes_total,geo16_indirect_prior_total,geo16_conflicts_total,geo16_unknown_version_total,geo16_cpu_ns_total,geo16_bound_views_total,geo16_range_bytes_total,geo16_unresolved_total,geo16_pending_total,geo16_deferred_total,geo16_in_flight_total,geo16_write_samples_total,asset16_index_hits_total,asset16_index_ready_total,asset16_store_pipelines_total,asset16_compact_direct_total,asset16_compact_indirect_total,asset16_direct_groups_total,asset16_direct_saved_bytes_total,asset16_store_direct_total,asset16_store_indirect_total,asset16_color_candidates_total,asset16_unknown_pairs_total,asset16_compact_pipelines_total,asset16_standard_hits_total,asset16_standard_misses_total,asset16_standard_us_total,asset16_standard_ready_total,topo17_draws_total,topo17_groups_total,topo17_empty_built_total,topo17_empty_hit_total,topo17_live_built_total,topo17_live_hit_total,assets18_lists_total,assets18_tables_total,assets18_memory_total,assets18_structures_total,assets18_promoted_total,assets18_root_cbv_total,assets18_root_srv_total,assets18_stable_direct_total,assets18_stable_indirect_total,assets18_repeat_bytes_total,assets18_write_busy_total,assets18_range_unknown_total,assets18_table_only_total,assets18_quiet_sample_total,assets18_reader_reuse_total,assets18_reader_checks_total,mesh19_grouped_batches_total,mesh19_index_records_total,mesh19_index_dispatches_total,mesh19_dispatches_saved_total,mesh19_fallback_batches_total,mesh19_group_ready_total,pipeline19_candidates_total,pipeline19_ready_total,pipeline19_cold_total,asset19_ram_hits_total,asset19_disk_reads_total,asset19_disk_us_total,asset19_no_layout_total,assets20_draws_total,assets20_any_total,assets20_compact_total,assets20_stores_total,assets20_indexed_reader_total,assets20_standard_reader_total,assets20_compact_reader_total,assets20_triangle_total,assets20_paired_total,assets20_direct_groups_total,assets20_direct_saved_bytes_total,assets20_stable_direct_total,assets20_stable_indirect_total,assets20_stable_table_total,assets20_stable_busy_total,assets20_stable_unknown_total,gather20_checked_total,gather20_extent_ok_total,gather20_plane_rejected_total,gather20_fast_total,gather20_saved_total,render20_ready_total,render20_fallback_total,render20_dispatches_total,pipeline20_hits_total,pipeline20_misses_total,pipeline20_cached_total,pipeline20_skipped_total,assets20_stable_constants_total,assets20_stable_arguments_total,assets20_stable_joint_total,assets20_gpu_compute_total,assets20_gpu_reader_total,assets21_direct_total,assets21_indirect_total,assets21_prior_direct_total,assets21_prior_indirect_total,assets21_changed_constants_total,assets21_changed_arguments_total,assets21_table_churn_total,assets21_recent_table_total,assets21_repeat_direct_total,assets21_repeat_indirect_total,assets21_repeat_bytes_total,assets21_busy_total,assets21_incomplete_total,assets21_conflicts_total,assets21_published_total,mesh21_prep_packs_total,render21_ready_total,render21_fallback_total,render21_dispatches_total,render21_halo_saved_total,render21_probe_saved_total,gather21_absent_total,gather21_rejected_total,gather21_mip_total,pipeline21_shadow_ready_total,pipeline21_shadow_miss_total,pipeline21_other_ready_total,pipeline21_other_miss_total,pipeline21_history_ready_total,pipeline21_history_miss_total,memory21_samples_total,memory21_denied_total,compute22_activate_binds_total,compute22_image_binds_total,compute22_dual_promotions_total,compute22_dual_hits_total,compute22_read_plans_total,compute22_read_elided_total,compute22_table_binds_total,compute22_host_overflow_total,compute22_selected_overflow_total,compute22_list_overflow_total,compute22_heap_inputs_total,compute22_heap_resorts_saved_total,mesh22_arena_indirect_total,mesh22_arena_direct_total,mesh22_private_indexed_total,mesh22_index_binds_total,mesh22_index_elided_total,assets22_table_missing_total,assets22_constants_missing_total,assets22_root_unresolved_total,assets22_ranges_partial_total,assets22_inputs_stable_total,assets22_hot_direct_total,assets22_hot_indirect_total,pipeline22_shadow_deferred_total,pipeline22_other_deferred_total,pipeline22_compute_ready_total,pipeline22_compute_miss_total,memory22_exact_fit_total,memory22_probes_saved_total,memory22_shared_reduced_total,memory22_capacity_delta_total,hybrid23_attempted_total,hybrid23_eligible_total,hybrid23_shared_direct_total,hybrid23_shared_indirect_total,hybrid23_direct_groups_total,hybrid23_local_draws_total,hybrid23_samples_queued_total,hybrid23_samples_retired_total,hybrid23_empty_total,hybrid23_live_faces_total,hybrid23_template_hits_total,hybrid23_mismatches_total,hybrid23_sample_dropped_total,hybrid23_labelled_total,hybrid23_compiled_total,hybrid23_fallback_total,static24_draws_total,static24_indirect_total,static24_direct_multi_total,static24_external_total,static24_eligible_total,static24_misses_total,static24_replay_total,static24_avoided_bytes_total,static24_captured_total,static24_single_total,static24_keyed_total,static24_limited_total,static24_capture_errors_total,static24_page_matches_total,static24_page_faces_total,static24_verified_total,width25_ready_total,width25_commands_total,width25_sampled_total,width25_new_short_total,width25_saved_bytes_total,width25_wide_total,width25_invalid_total,width25_zero_total,compute25_hits_total,compute25_misses_total,compute25_saved_bytes_total,render25_loaded_total,render25_bound_total,render25_invalid_total,render25_no_direct_total,render25_wide_total,render25_external_total,render25_bad_key_total,bypass26_predicated_total,bypass26_direct_total,bypass26_indirect_total,bypass26_draw_predicated_total,bypass26_zero_total,bypass26_nonzero_total,bypass26_invalid_total,local26_extended_total,local26_deep_total,local26_enabled_total,local26_rows_total,local26_bytes_total,local26_table_hits_total,local26_table_misses_total,local26_table_bytes_total,bypass26_groups_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
+             tracing::warn!(?path, "benchmark CSV header could not be written");
+             return None;
+         }
+@@ -665,10 +665,10 @@ fn patrick_nine_keeps_the_core_visual_path() {
+ 
+ #[test]
+ fn patrick_ten_native_contract() {
+-    for f in ["Test25","Test24","Test23","Test22","Test21","Test20","Test19","Test18","Test17","Test16","Test15","Test14","Test13","Test12","Test11","Test10","Test9","Mesh7","PatrickRender","Combined","Atlas","Fusion"] {
++    for f in ["Test26","Test25","Test24","Test23","Test22","Test21","Test20","Test19","Test18","Test17","Test16","Test15","Test14","Test13","Test12","Test11","Test10","Test9","Mesh7","PatrickRender","Combined","Atlas","Fusion"] {
+         assert!(enabled("PatrickUnified",f));
+     }
+     assert!(!enabled("PatrickUnified","PatrickBoost"));
+     assert!(!enabled("PatrickFlow","Test10"));
+-    assert_eq!(PROBES[0].0.len(),610);
++    assert_eq!(PROBES[0].0.len(),626);
+ }
+diff --git a/crates/larp-gpu/src/cardzones.rs b/crates/larp-gpu/src/cardzones.rs
+index 0be035f..0b7e419 100644
+--- a/crates/larp-gpu/src/cardzones.rs
++++ b/crates/larp-gpu/src/cardzones.rs
+@@ -417,21 +417,26 @@ pub(crate) fn can_sample23(list:&HostList)->bool{
+     m.on && m.tile23.is_none() && m.stamps.is_some() && crate::tiles23::room()
+ }
+ 
++#[allow(clippy::too_many_arguments)]
+ pub(crate) fn tile23(list:&HostList, raw:&ID3D12Resource, raw_offset:u64,
+-    compact:&ID3D12Resource, index_offset:u64, sample:crate::tiles23::Sample) {
++    compact:&ID3D12Resource, index_offset:u64, indirect:&ID3D12Resource,
++    args_offset:u64, sample:crate::tiles23::Sample) {
+     let mut m=list.zones.marks();
+     if !m.on || m.tile23.is_some() {return;}
+     let Some(s)=m.stamps.as_ref() else{return;};
+     let dest=u64::from(s.count)*16+512;
+     let header=crate::tiles23::HEADER as u64;
+-    // SAFETY: both sources are in COPY_SOURCE, and the dedicated destination
++    // SAFETY: copied sources are in COPY_SOURCE, and the dedicated destination
+     // tail is disjoint from both timestamp regions and topology17 samples.
+     unsafe {
+         list.list.CopyBufferRegion(&s.back,dest,compact,index_offset,header);
+-        let payload=sample.len() as u64-if sample.dynamic25 {36}else{0};
++        let payload=sample.len() as u64-if sample.dynamic25 {crate::tiles23::TRAILER26 as u64}else{0};
+         list.list.CopyBufferRegion(&s.back,dest+header,raw,raw_offset,payload-header);
+         if sample.dynamic25 {
+             list.list.CopyBufferRegion(&s.back,dest+payload,compact,index_offset+sample.tail25,36);
++            // The count lives in the prepared indirect dispatch, separately
++            // from the compact header and from the selected IBV/draw record.
++            list.list.CopyBufferRegion(&s.back,dest+payload+36,indirect,args_offset,4);
+         }
+     }
+     m.tile23=Some(sample);
+@@ -776,7 +781,7 @@ fn landed_on(queue: usize, zones: &OnList, sent: Sending) {
+     let t = unsafe { std::slice::from_raw_parts(stamps.at, m.closed + usize::from(m.probed)) };
+     if times() {
+         if let Some(sample)=m.tile23.clone() {
+-            // SAFETY: this list's fence retired both copies. Consume exactly
++            // SAFETY: this list's fence retired all copies. Consume exactly
+             // the written range before handing the buffer back to the pool.
+             let b=unsafe {std::slice::from_raw_parts(
+                 stamps.at.cast::<u8>().add(stamps.count as usize*16+512),sample.len())};
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+index ba9f272..752e2d3 100644
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -487,7 +487,7 @@ fn patrick_native_start() -> bool {
+             &setting("LARP_RENDER_SCALE"), &setting("LARP_RESOLUTION"),
+         );
+         if pin {
+-            tracing::info!("Patrick Test 24 native sizing from first query");
++            tracing::info!("Patrick Test 26 native sizing from first query");
+         }
+         pin
+     })
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 99f4cde..65b01d0 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -13840,7 +13840,10 @@ impl State {
+             // Live descriptors, UAV writes, shifts, nulls and texture twins have
+             // all been resolved. Reuse only an identical immutable upload, never
+             // its resource bindings. A single list cannot require convergence.
+-            let reusable = compute
++            // The same single-list rule also applies to graphics tables. All
++            // live bindings have been resolved. Only identical uploaded words
++            // on this list, heap and still-active slab may share an address.
++            let reusable = (compute || crate::static24::enabled())
+                 && starts.len() == 1 && matches!(starts[0].source, Source::Own(0))
+                 && starts[0].len == words.len() && words.len() <= 256
+                 && words.capacity() <= 1024 && compute24::flags().reuse;
+@@ -13850,12 +13853,12 @@ impl State {
+                 let entry = uploads25.choose(words);
+                 if let Some(place) = entry.find(scope, active, words)
+                     && self.has_list_view(heap_key, active) {
+-                    crate::benchmark::probe(600, 1);
+-                    crate::benchmark::probe(602, words.len() as u64 * 4);
++                    crate::benchmark::probe(if compute {600} else {622}, 1);
++                    crate::benchmark::probe(if compute {602} else {624}, words.len() as u64 * 4);
+                     place
+                 } else {
+                     let place = self.put(list, heap_key, host, words)?;
+-                    crate::benchmark::probe(601, 1);
++                    crate::benchmark::probe(if compute {601} else {623}, 1);
+                     retain25 = Some((scope, place));
+                     place
+                 }
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 9f8eb98..0bba293 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -2172,7 +2172,10 @@ pub(crate) fn flush_batch(
+     let mut reuse24=0u64;
+     let mut owners23=[0usize;RING];
+     let mut shared23=0u64;
+-    let experiment23=crate::tiles23::enabled();
++    // Reuse is restricted to one immutable, batch-safe list interval. This
++    // is independent of optional legacy four-triangle specialization.
++    let enabled26=crate::static24::enabled();
++    let experiment23=crate::tiles23::enabled() || enabled26;
+     let eligible23=pair128_mask & !topology_mask;
+     if eligible23!=0 && crate::benchmark::experiment("Test24") {
+         let mut stats=[0u64;8];
+@@ -2208,14 +2211,17 @@ pub(crate) fn flush_batch(
+         let mut labels=0;
+         for (i,d) in items.iter().enumerate() {
+             let id=d.slot_index;
+-            if experiment23 && eligible23&(1u64<<id)!=0 {
+-                // Most batches are short. Bound comparisons on long runs.
+-                for prior in items[i.saturating_sub(8)..i].iter().rev() {
+-                    if (eligible23 & !shared23)&(1u64<<prior.slot_index)!=0 && same_work23(d,prior) {
++            if experiment23 && (eligible23 & !reuse24)&(1u64<<id)!=0 {
++                // Never reference the unfilled slot of a static replay.
++                // Search this ring batch only, never across writes or barriers.
++                for prior in items[..i].iter().rev() {
++                    if (eligible23 & !(shared23|reuse24))&(1u64<<prior.slot_index)!=0 && same_work23(d,prior) {
+                         shared23|=1u64<<id;
+                         owners23[id]=prior.slot_index;
+                         count(562+usize::from(d.direct_groups==0),1);
+                         count(564,u64::from(d.direct_groups));
++                        count(611+usize::from(d.direct_groups==0),1);
++                        count(625,u64::from(d.direct_groups));
+                         break;
+                     }
+                 }
+@@ -2259,6 +2265,7 @@ pub(crate) fn flush_batch(
+     let live_width25 = grouped19.as_ref()
+         .filter(|(p,_)| p.draw25.is_some()).map_or(0, |(_,plan)| plan.records);
+     if has_compact_prep && grouped19.is_none() { count(454, 1); }
++    if enabled26 { count(610,u64::from(live_width25.count_ones())); }
+     let indexed_draw = |item: &PendingMeshDraw| compact & (1u64 << item.slot_index) != 0;
+     let needs_prep = |item: &PendingMeshDraw| indirect & (1u64 << item.slot_index) != 0;
+     let needs_compact_prep = |item: &PendingMeshDraw| (compact & indirect) & (1u64 << item.slot_index) != 0;
+@@ -2580,14 +2587,13 @@ pub(crate) fn flush_batch(
+                         item.dred_label.as_deref().unwrap_or("")
+                     )
+                 });
+-                l.ExecuteIndirect(
+-                    &bufs.dispatch_sig,
+-                    1,
+-                    &slot.indirect,
+-                    slot.args_offset + INDIRECT_DISPATCH_OFFSET,
+-                    None,
+-                    0,
+-                );
++                // The GPU just emitted bounded (x,1,1) after validating the
++                // argument source. Reuse x as MaxCommandCount=1's count word.
++                // This removes the command for x==0, never a nonempty draw.
++                let pos=slot.args_offset+INDIRECT_DISPATCH_OFFSET;
++                let gate=enabled26 && live_width25 & (1u64<<item.slot_index)!=0;
++                l.ExecuteIndirect(&bufs.dispatch_sig,1,&slot.indirect,pos,
++                    gate.then_some(&slot.indirect),if gate {pos}else{0});
+             }
+         }
+     }
+@@ -2746,8 +2752,12 @@ pub(crate) fn flush_batch(
+                     let copy=D3D12_RESOURCE_STATE_COPY_SOURCE;
+                     pre_cs_buf.push(&slot.output,srv,copy);
+                     pre_cs_buf.push(&slot.compact,COMPACT_READ_STATE,copy);
++                    let dynamic=s.dynamic25;
++                    if dynamic {pre_cs_buf.push(&slot.indirect,D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT,copy);}
+                     pre_cs_buf.record(l);
+-                    crate::cardzones::tile23(list,&slot.output,offset,&slot.compact,slot.compact_offset,s);
++                    crate::cardzones::tile23(list,&slot.output,offset,&slot.compact,slot.compact_offset,
++                        &slot.indirect,slot.args_offset+INDIRECT_DISPATCH_OFFSET,s);
++                    if dynamic {pre_cs_buf.push(&slot.indirect,copy,D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);}
+                     pre_cs_buf.push(&slot.output,copy,srv);
+                     pre_cs_buf.push(&slot.compact,copy,COMPACT_READ_STATE);
+                     pre_cs_buf.record(l);
+@@ -2874,7 +2884,8 @@ pub(crate) fn flush_batch(
+                     // The IBV argument resets IA index state on return.
+                     // Never reuse that state for a following direct draw.
+                     l.ExecuteIndirect(signature, 1, &slot.compact,
+-                        slot.compact_offset + bufs.compact_allocation17 - WIDTH_TAIL25, None, 0);
++                        slot.compact_offset + bufs.compact_allocation17 - WIDTH_TAIL25,
++                        enabled26.then_some(&slot.compact),if enabled26 {slot.compact_offset}else{0});
+                     current_ib22 = None;
+                     width25_commands += 1;
+                     indices22[0] += 1;
+@@ -2987,6 +2998,7 @@ pub(crate) fn flush_batch(
+     for (i,n) in use20.into_iter().enumerate() { count(463 + i,n); }
+     for (i,n) in indices22.into_iter().enumerate() { count(540 + i,n); }
+     count(593, width25_commands);
++    if enabled26 {count(613,width25_commands);}
+     if !tail_om.is_empty() {
+         apply_om(list, tail_om);
+     }
+@@ -3668,6 +3680,9 @@ impl Plan19 {
+         unsafe {
+             l.SetComputeRootSignature(&program.index.0);
+             l.SetPipelineState(&program.index.1);
++            if let Some(bank)=program._local25.as_ref(){
++                l.SetComputeRootShaderResourceView(3,bank.GetGPUVirtualAddress());
++            }
+             for i in arena_indices(self.leaders) {
+                 let s = bufs.slot(i);
+                 l.SetComputeRoot32BitConstants(0, 24, self.packs[i / 4].index.as_ptr().cast(), 4);
+@@ -5209,6 +5224,7 @@ fn create_live25(device:&ID3D12Device,source:&str,constant_count:u32)
+         if let Some(p)=create_compact_pipeline(device,&src,constant_count){
+             crate::benchmark::probe(574,1);
+             crate::benchmark::probe(603,1);
++            crate::benchmark::probe(619,1);
+             return Some((p,Some(resource)));
+         }
+         crate::benchmark::probe(575,1);
+@@ -5229,6 +5245,25 @@ fn create_tiles23(device:&ID3D12Device,source:&str,constant_count:u32)
+     create_compact_pipeline(device,source,constant_count)
+ }
+ 
++#[test]
++fn patrick26_bank_compiles_with_and_without_diagnostics(){
++    for audit in [true,false] {
++        let source=crate::static24::source26(&width_source25(&grouped19_source()),32768,0x1fffffe00,audit).unwrap();
++        assert!(source.contains("patrickBank26.Load4(off26)"));
++        assert!(source.contains("if (any(patrickLocal25!=0u)) return;"));
++        let mut code=None;
++        let mut err=None;
++        // SAFETY: pointers are backed by the source and the returned blobs.
++        let result=unsafe {D3DCompile(source.as_ptr().cast(),source.len(),s!("patrick26"),None,None,
++            s!("main"),s!("cs_5_1"),0,0,&mut code,Some(&mut err))};
++        if let Some(err)=err {
++            let data=unsafe{std::slice::from_raw_parts(err.GetBufferPointer().cast::<u8>(),err.GetBufferSize())};
++            assert!(result.is_ok(),"{}",String::from_utf8_lossy(data));
++        }
++        result.unwrap();
++    }
++}
++
+ #[test]
+ fn patrick24_index_pages_compile_all_three_profiles(){
+     for src in [pair128_source(),arena16_source(),grouped19_source()] {
+@@ -5270,7 +5305,7 @@ fn create_compact_pipeline(
+     source: &str,
+     constant_count: u32,
+ ) -> Option<(ID3D12RootSignature, ID3D12PipelineState)> {
+-    let params = [
++    let mut params = vec![
+         D3D12_ROOT_PARAMETER {
+             ParameterType: D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
+             Anonymous: D3D12_ROOT_PARAMETER_0 {
+@@ -5303,6 +5338,15 @@ fn create_compact_pipeline(
+             ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
+         },
+     ];
++    if source.contains("#define PATRICK_BANK26 1") {
++        params.push(D3D12_ROOT_PARAMETER {
++            ParameterType:D3D12_ROOT_PARAMETER_TYPE_SRV,
++            Anonymous:D3D12_ROOT_PARAMETER_0 {
++                Descriptor:D3D12_ROOT_DESCRIPTOR {ShaderRegister:1,RegisterSpace:0},
++            },
++            ShaderVisibility:D3D12_SHADER_VISIBILITY_ALL,
++        });
++    }
+     let root_desc = D3D12_ROOT_SIGNATURE_DESC {
+         NumParameters: params.len() as u32,
+         pParameters: params.as_ptr(),
+@@ -5654,7 +5698,7 @@ mod tests {
+                 let constants = [128,576,384 | width,4,16,512,0];
+                 bind_prep(&list, &mut PrepBindings::<7>::new(), constants, 7, inputs.GetGPUVirtualAddress());
+                 list.SetComputeRootUnorderedAccessView(2,index.GetGPUVirtualAddress()+u64::from(header[i]));
+-                list.ExecuteIndirect(&dispatch, 1, &commands, (i * 256) as u64, None, 0);
++                list.ExecuteIndirect(&dispatch, 1, &commands, (i * 256) as u64, Some(&commands), (i*256) as u64);
+             }
+             transition(&list, &index, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+             list.CopyBufferRegion(&output, 0, &index, 0, 2560);
+@@ -5794,13 +5838,15 @@ mod tests {
+             let page_va = resident.GetGPUVirtualAddress();
+             let mut page_ptr = std::ptr::null_mut();
+             resident.Map(0,None,Some(&mut page_ptr)).unwrap();
+-            let page_ids = trials[0].5.map(|id|id as u16);
+-            std::ptr::copy_nonoverlapping(page_ids.as_ptr(),page_ptr.cast::<u16>(),page_ids.len());
++            let page_ids = crate::static24::fixture26();
++            assert!(page_ids.len()<=4096);
++            std::ptr::copy_nonoverlapping(page_ids.as_ptr(),page_ptr.cast::<u8>(),page_ids.len());
+             resident.Unmap(0,None);
+-            let src = crate::static24::fixture25(&width_source25(&grouped19_source()), page_va, true);
++            let src = crate::static24::source26(&width_source25(&grouped19_source()),3,page_va,true).unwrap();
+             let (root25,pso25) = create_compact_pipeline(&device,&src,32).expect("resident index variant");
+             list.SetComputeRootSignature(&root25);
+             list.SetPipelineState(&pso25);
++            list.SetComputeRootShaderResourceView(3,page_va);
+             let mut page_trials = Vec::new();
+             for (n,_,source,_,_,expected) in &trials {
+                 if *n == 3 {continue;}
+@@ -5912,7 +5958,7 @@ mod tests {
+                 let mut ptr=std::ptr::null_mut();
+                 copy.Map(0,None,Some(&mut ptr)).unwrap();
+                 let data=std::slice::from_raw_parts(ptr.cast::<u32>(),1024);
+-                let va=if n==0 {page_va} else {base};
++                let va=if n==0 {page_va+2*768} else {base};
+                 let size=if n==0 {768u32} else {4064};
+                 assert_eq!(&data[1008..1017],&[va as u32,(va>>32) as u32,size,57,384,1,0,0,0]);
+                 if n==0 {
+diff --git a/crates/larp-gpu/src/static24.rs b/crates/larp-gpu/src/static24.rs
+index e7075a7..ac26f3c 100644
+--- a/crates/larp-gpu/src/static24.rs
++++ b/crates/larp-gpu/src/static24.rs
+@@ -194,9 +194,9 @@ fn unpack(data:&[u8])->Option<Bank>{
+         bank.records+=1;
+         rest=&rest[size..];
+     }
+-    let mut scored=weights.into_iter().filter(|(_,n)|n.0>=2).collect::<Vec<_>>();
++    let mut scored=weights.into_iter().collect::<Vec<_>>();
+     scored.sort_unstable_by_key(|(p,n)|std::cmp::Reverse((n.0,p.ids.iter().filter(|&&i|i!=0).count(),p.layout,p.ids)));
+-    for (page,(_,row)) in scored.into_iter().take(2) { bank.pages.push(page); bank.rows25.push(row); }
++    for (page,(_,row)) in scored.into_iter().take(ROWS26) { bank.pages.push(page); bank.rows25.push(row); }
+     Some(bank)
+ }
+ 
+@@ -360,36 +360,38 @@ pub(crate) fn fixture(source:&str,audit:bool)->String{
+     shader(source,&test_pages25(),audit)
+ }
+ 
+-#[cfg(test)]
+-pub(crate) fn fixture25(source:&str,va:u64,audit:bool)->String{
+-    local_program25(source,&test_pages25(),va,audit).unwrap()
+-}
+-
+ // The archive has already been checked independently. A PC index row is
+ // never trusted by filename, timestamp or hash alone. Compare every index
+ // with a decoded archive page before assigning it a live device address.
+ fn pc25(b:&Bank)->Option<Vec<u8>>{
+-    use std::io::{Seek,SeekFrom};
+     let path=dir()?.join("pc-index25.bin");
+     let info=std::fs::symlink_metadata(&path).ok()?;
+     if !info.is_file() || info.is_symlink() || info.len()!=b.records as u64*IB as u64 {return None;}
+     #[cfg(windows)]
+     if std::os::windows::fs::MetadataExt::file_attributes(&info)&0x400!=0{return None;}
+-    let mut file=std::fs::File::open(path).ok()?;
++    let mut file=std::io::BufReader::new(std::fs::File::open(path).ok()?);
++    // One sequential read replaces up to 32,768 tiny seeks. Verify the
++    // corresponding archived IDs in CPU memory before any GPU publication.
++    let mut raw=Vec::new();
++    file.by_ref().take(IB as u64*b.records as u64+1).read_to_end(&mut raw).ok()?;
++    if raw.len()!=IB*b.records {return None;}
+     let mut blob=Vec::with_capacity(IB*b.pages.len());
+     for (p,&row) in b.pages.iter().zip(&b.rows25) {
+-        let mut bytes=[0u8;IB];
+-        file.seek(SeekFrom::Start((row*IB) as u64)).ok()?;
+-        file.read_exact(&mut bytes).ok()?;
++        let bytes=raw.get(row*IB..row*IB+IB)?;
+         if !bytes.chunks_exact(2).zip(p.ids.iter()).all(|(v,&id)|v==[id,0]){return None;}
+-        blob.extend_from_slice(&bytes);
++        blob.extend_from_slice(bytes);
+     }
+-    (blob.len()==IB*b.pages.len()).then_some(blob)
++    append26(&mut blob,&b.pages)?;
++    Some(blob)
+ }
+ pub(crate) fn resident25(device:&ID3D12Device)->Option<(ID3D12Resource,u64)>{
+     let b=bank();
+     let pc=pc25(b);
+     let result=pc.as_deref().and_then(|bytes|upload_bytes(device,bytes));
++    if result.is_some(){
++        probe(620,b.pages.len() as u64);
++        probe(621,pc.as_ref().map_or(0,|x|x.len() as u64));
++    }
+     if let Some(p)=std::env::var_os("LARP_BENCH_CSV"){
+         let path=PathBuf::from(p).with_file_name("patrick-render25.txt");
+         let _=std::fs::write(path,format!("Requested={}\nArchiveRows={}\nHotPages={}\nMatchedFile={}\nResidentBytes={}\n",
+@@ -410,33 +412,130 @@ pub(crate) fn verify25(base:u64,stamp:u32,cmd:&[u8])->Option<&'static [u8;384]>{
+     let pages=&bank().pages;
+     Some(&pages[check25(pages,base,stamp,cmd)?].ids)
+ }
++// Test 26. A compact directory follows the immutable R16 bank in the same
++// resource. A hash selects a candidate only. Every one of the 384 indices
++// and all layout words must match before the command can use its address.
++const ROWS26:usize=32768;
++const PROBES26:usize=12;
++fn lanes26(ids:&[u8])->u32 {
++    let mut sum=0u32;
++    for (i,quad) in ids.chunks_exact(12).enumerate() {
++        let mut v=(i as u32+1).wrapping_mul(0x9e3779b9);
++        for t in quad.chunks_exact(3) {
++            let face=u32::from(t[0])|(u32::from(t[1])<<8)|(u32::from(t[2])<<16);
++            v=(v^face).wrapping_mul(0x01000193);
++        }
++        sum=sum.wrapping_add(v^(v>>16));
++    }
++    sum
++}
++fn bucket26(n:usize)->usize { (n.max(1)*4).next_power_of_two() }
++fn append26(blob:&mut Vec<u8>,pages:&[Page])->Option<()> {
++    if pages.is_empty() || pages.len()>ROWS26 || blob.len()!=pages.len()*IB {return None;}
++    let size=bucket26(pages.len());
++    let mut slots=vec![[0u32;5];size];
++    for (row,page) in pages.iter().enumerate(){
++        let [v,s,p]=page.layout;
++        let sum=lanes26(&page.ids)^v.wrapping_mul(0x85ebca6b)^s.wrapping_mul(0xc2b2ae35)^p;
++        let hash=sum^(sum>>16);
++        // Keep high frequency entries first. Excess collisions miss safely.
++        if let Some(index)=(0..PROBES26).map(|step|(hash as usize+step)&(size-1)).find(|&at|slots[at][0]==0){
++            slots[index]=[row as u32+1,hash,v,s,p];
++        }
++    }
++    blob.reserve(size*20);
++    for slot in slots { for word in slot {blob.extend_from_slice(&word.to_le_bytes());} }
++    Some(())
++}
++#[cfg(test)]
++pub(crate) fn fixture26()->Vec<u8>{
++    let [a,b]=test_pages25();
++    let mut c=a.clone();
++    c.layout[1]=8;
++    let pages=[b,c,a];
++    let mut bytes=Vec::new();
++    for page in &pages {for &id in &page.ids {bytes.extend_from_slice(&[id,0]);}}
++    append26(&mut bytes,&pages).unwrap();
++    bytes
++}
+ pub(crate) fn program25(source:&str,base:u64)->Option<String>{
+-    local_program25(source,&bank().pages,base,crate::cardzones::times())
+-}
+-fn local_program25(source:&str,pages:&[Page],base:u64,audit:bool)->Option<String>{
+-    if base==0 || pages.is_empty() || !source.contains("#define PATRICK_LIVE25 1"){return None;}
+-    let s=shader(source,pages,audit);
+-    let trigger="local23=whole24!=0u && any(dropped==0u);";
+-    // The reduction uses the same predicate before the resident pointer
+-    // exists. Only intercept the full-page stores after the audit barrier.
+-    let store="[branch] if (whole24!=0u) {\n        if ((capacity&0x80000000u)!=0u) {";
+-    if !s.contains(trigger) || !s.contains(store) || !s.contains("// PATRICK_COMMAND25"){return None;}
+-    let mut pick=format!("{trigger}\n    if (patrickCount25==1u && mesh==0u) {{\n");
+-    for i in 0..pages.len(){
+-        let address=base.checked_add((i*IB) as u64)?;
+-        pick+=&format!("        if ((whole24&{}u)!=0u) patrickLocal25=uint2({}u,{}u);\n",
+-            1u32<<i,address as u32,(address>>32) as u32);
++    source26(source,bank().pages.len(),base,crate::cardzones::times())
++}
++pub(crate) fn source26(source:&str,n:usize,base:u64,audit:bool)->Option<String>{
++    if base==0 || n==0 || n>ROWS26 || base.checked_add((n*IB) as u64).is_none()
++        || !source.contains("#define PATRICK_LIVE25 1") || !source.contains("// PATRICK_SPECIALIZE23") {return None;}
++    let header=format!(r#"
++#define PATRICK_BANK26 1
++#define TABLE26 {}u
++#define MASK26 {}u
++#define SIZE26 {}u
++#define LO26 {}u
++#define HI26 {}u
++#define STEPS26 {}u
++ByteAddressBuffer patrickBank26 : register(t1);
++groupshared uint laneKey26[32];
++groupshared uint chosen26;
++groupshared uint reject26;
++uint mix26(uint h,uint3 t) {{
++    return (h^(t.x|(t.y<<8u)|(t.z<<16u)))*0x01000193u;
++}}
++"#,n*IB,bucket26(n)-1,n,base as u32,(base>>32) as u32,PROBES26);
++    // Only the single-group command can bind one complete PC row. All
++    // barriers are group-uniform. The multi-group path pays no lookup cost.
++    let select=r#"
++    uint row26=0u;
++    [branch] if (patrickCount25==1u) {
++        a=validatedFace(words.x); b=validatedFace(words.y);
++        c=validatedFace(words.z); d=validatedFace(words.w);
++        uint h26=mix26(mix26(mix26(mix26((lane+1u)*0x9e3779b9u,a),b),c),d);
++        laneKey26[lane]=h26^(h26>>16u);
++        GroupMemoryBarrierWithGroupSync();
++        if (lane==0u) {
++            uint sum26=0u;
++            [unroll] for (uint j26=0u;j26<32u;++j26) sum26+=laneKey26[j26];
++            sum26^=(vertices*0x85ebca6bu)^(strideBytes*0xc2b2ae35u)^posOffset;
++            uint hash26=sum26^(sum26>>16u);
++            uint pick26=0u;
++            [loop] for (uint i26=0u;i26<STEPS26;i26++) {
++                uint at26=TABLE26+((hash26+i26)&MASK26)*20u;
++                uint4 slot26=patrickBank26.Load4(at26);
++                if (slot26.x==0u) break;
++                if (slot26.x<=SIZE26 && slot26.y==hash26 && slot26.z==vertices &&
++                    slot26.w==strideBytes && patrickBank26.Load(at26+16u)==posOffset) {
++                    pick26=slot26.x; break;
++                }
++            }
++            chosen26=pick26;
++            reject26=0u;
++        }
++        GroupMemoryBarrierWithGroupSync();
++        uint id26=chosen26;
++        [branch] if (id26!=0u) {
++            uint off26=(id26-1u)*768u+lane*24u;
++            uint4 lo26=uint4(a.x|(a.y<<16u),a.z|(b.x<<16u),b.y|(b.z<<16u),c.x|(c.y<<16u));
++            uint2 hi26=uint2(c.z|(d.x<<16u),d.y|(d.z<<16u));
++            if (any(patrickBank26.Load4(off26)!=lo26) || any(patrickBank26.Load2(off26+16u)!=hi26))
++                InterlockedOr(reject26,1u);
++        }
++        GroupMemoryBarrierWithGroupSync();
++        if (id26!=0u && reject26==0u) {
++            row26=id26-1u;
++            uint address26=LO26+row26*768u;
++            patrickLocal25=uint2(address26,HI26+uint(address26<LO26));
++            local23=any(a!=0u)||any(b!=0u)||any(c!=0u)||any(d!=0u);
++        }
+     }
+-    pick+="    }";
+-    // All lanes completed the exact comparison and audit barrier. The
+-    // indirect command now names the immutable PC buffer, so skip all 384
+-    // expanded index writes. Live vertices and pixel shading are retained.
+-    Some(s.replacen(trigger,&pick,1)
++"#;
++    let prefix=if audit {"#define PATRICK_AUDIT23 1\n"}else{""};
++    let body=source.replacen("// PATRICK_SPECIALIZE23",select,1)
+         .replacen("indices.Store2(ib-8u,uint2(0x23544150u,hits));",
+-            "indices.Store2(ib-8u,uint2(any(patrickLocal25!=0u)?(0x25300000u+uint(firstbitlow(whole24))):0x23544150u,hits));",1)
+-        .replacen(store,&format!("[branch] if (any(patrickLocal25!=0u)) return;\n    {store}"),1))
++           "indices.Store2(ib-8u,uint2(any(patrickLocal25!=0u)?(0x25300000u+row26):0x23544150u,hits));",1)
++        .replacen("[branch] if (!local23 && any(dropped == 0u))",
++           "if (any(patrickLocal25!=0u)) return;\n    [branch] if (patrickCount25!=1u && any(dropped == 0u))",1);
++    Some(format!("{prefix}{header}{body}"))
+ }
+ 
++
+ #[test]
+ fn patrick25_bind_requires_exact_device_address_format_and_draw(){
+     let pages=test_pages25();
+diff --git a/crates/larp-gpu/src/tiles23.rs b/crates/larp-gpu/src/tiles23.rs
+index bfb95e0..3f3f863 100644
+--- a/crates/larp-gpu/src/tiles23.rs
++++ b/crates/larp-gpu/src/tiles23.rs
+@@ -10,7 +10,9 @@ use std::sync::{OnceLock, atomic::{AtomicUsize, Ordering::Relaxed}, mpsc::{SyncS
+ use crate::benchmark::probe;
+ pub(crate) const HEADER: usize = 32 + 384 * 4;
+ pub(crate) const MAX_RAW: usize = 32768;
+-pub(crate) const READ_BYTES: usize = HEADER + MAX_RAW + 36;
++// IBV and indexed draw (36 bytes), then independent dispatch count (4).
++pub(crate) const TRAILER26: usize = 40;
++pub(crate) const READ_BYTES: usize = HEADER + MAX_RAW + TRAILER26;
+ type Block = [u8;12];
+ type Pair = (u64,u64);
+ const SEEDS: [Block;2] = [[0,1,2,2,1,3,2,3,4,4,3,5],[0,1,2,0,2,3,4,5,6,4,6,7]];
+@@ -120,7 +122,7 @@ pub(crate) struct Sample {
+     pub arena25:[u32;4],
+ }
+ impl Sample {
+-    pub fn len(&self)->usize { HEADER + (self.bytes as usize).min(MAX_RAW) + if self.dynamic25 {36}else{0} }
++    pub fn len(&self)->usize { HEADER + (self.bytes as usize).min(MAX_RAW) + if self.dynamic25 {TRAILER26}else{0} }
+ }
+ 
+ fn word(raw:&[u8],i:usize)->Option<u32>{
+@@ -147,7 +149,8 @@ struct Audit {
+ 
+ fn examine(s:&Sample,b:&[u8],local:bool)->Option<Audit>{
+     if b.len()!=s.len() || !(1..=128).contains(&s.vertices) || s.bytes<512 {return None;}
+-    let (b,cmd)=b.split_at(b.len()-if s.dynamic25 {36}else{0});
++    let (b,trailer)=b.split_at(b.len()-if s.dynamic25 {TRAILER26}else{0});
++    let cmd=if s.dynamic25 {trailer.get(..36)?} else {trailer};
+     let groups=if s.direct!=0 {s.direct} else {
+         let n=word(b,0)?;
+         if n%384!=0 || n/384>s.cap{return None;}
+@@ -156,7 +159,7 @@ fn examine(s:&Sample,b:&[u8],local:bool)->Option<Audit>{
+     // The recorder knows only the upper bound. The GPU prep reports its
+     // exact selected width in a formerly unused grouped header dword.
+     let short=if s.dynamic25 {
+-        if s.direct!=0 {return None;}
++        if s.direct!=0 || word(trailer,36)?!=groups {return None;}
+         let fits=groups!=0 && groups<=65534/s.vertices;
+         let tag=0x2500_0000 | if fits {57} else {42};
+         if word(b,20)?!=tag {return None;}
+@@ -217,10 +220,84 @@ fn examine(s:&Sample,b:&[u8],local:bool)->Option<Audit>{
+             if enabled() || cfg!(test) {a.patterns.extend(ids.chunks_exact(12).filter_map(block));}
+         }
+     }
+-    if bound.is_some(){probe(if a.mismatch==0 && a.live!=0 {604}else{605},1);}
++    if bound.is_some(){
++        if a.mismatch==0 && a.live!=0 {
++            probe(604,1);
++            let row=tag&0xffff;
++            if row>=2 {probe(617,1);}
++            if row>=128 {probe(618,1);}
++        } else {probe(605,1);}
++    }
+     Some(a)
+ }
+ 
++// Compare only referenced records from a verified first group. Position
++// means post-shader SV_Position. Raw vertex records, GPU addresses, and
++// data for culled faces never leave this worker. No replay authorization.
++const GEOMETRY26:&str="UtcMs,Epoch,Mesh,Pixel,Direct,Groups,GroupBytes,Vertices,Stride,PosOffset,LiveFaces,LiveVertices,Shape,Position,Attributes,Primitive,LiveBody,AttributeBytes,PrimitiveBytes";
++#[derive(Debug,PartialEq)]
++struct Fields26 {
++    vertices:usize,
++    position:u64,
++    attributes:u64,
++    primitive:u64,
++    body:u64,
++    attribute_bytes:usize,
++    primitive_bytes:usize,
++}
++fn fields26(s:&Sample,a:&Audit,raw:&[u8])->Option<Fields26>{
++    if a.mismatch!=0 || a.live==0 || raw.len()!=s.bytes as usize ||
++        !(1..=128).contains(&s.vertices) || s.stride%4!=0 || s.pos%4!=0 {return None;}
++    // Ordered pair128 layout: 128 index words, V fixed vertex records,
++    // then 128 fixed primitive records. Ignore the inactive slots entirely.
++    let stride=s.stride as usize;
++    let pos=(s.pos as usize).checked_sub(512)?;
++    let prim_base=512usize.checked_add(stride.checked_mul(s.vertices as usize)?)?;
++    let tail=raw.len().checked_sub(prim_base)?;
++    if pos+16>stride || tail%(128*4)!=0 {return None;}
++    let prim_stride=tail/128;
++    let mut refs=[false;128];
++    let mut primitive=DefaultHasher::new();
++    let mut faces=0usize;
++    for (f,ids) in a.indices24.chunks_exact(3).enumerate(){
++        if ids[0]==0 {continue;}
++        for &id in ids {
++            if id==0 || u32::from(id)>s.vertices {return None;}
++            refs[usize::from(id-1)]=true;
++        }
++        let start=prim_base+f*prim_stride;
++        primitive.write(&raw[start..start+prim_stride]);
++        faces+=1;
++    }
++    if faces!=a.live as usize {return None;}
++    let mut position=DefaultHasher::new();
++    let mut attributes=DefaultHasher::new();
++    let mut vertices=0;
++    for (v,used) in refs.into_iter().enumerate(){
++        if !used {continue;}
++        let start=512+v*stride;
++        let record=&raw[start..start+stride];
++        position.write(&record[pos..pos+16]);
++        attributes.write(&record[..pos]);
++        attributes.write(&record[pos+16..]);
++        vertices+=1;
++    }
++    let (position,attributes,primitive)=(position.finish(),attributes.finish(),primitive.finish());
++    let mut body=DefaultHasher::new();
++    (s.bytes,s.vertices,s.stride,s.pos,&a.indices24,position,attributes,primitive).hash(&mut body);
++    Some(Fields26{vertices,position,attributes,primitive,body:body.finish(),
++        attribute_bytes:vertices*(stride-16),primitive_bytes:faces*prim_stride})
++}
++
++fn geometry26(out:&mut std::fs::File,s:&Sample,a:&Audit,raw:&[u8])->std::io::Result<()> {
++    let Some(f)=fields26(s,a,raw) else{return Ok(());};
++    let optional=|n:usize,value:u64|if n==0 {"-".to_string()}else{format!("{value:016x}")};
++    writeln!(out,"{},{},{:016x},{:016x},{},{},{},{},{},{},{},{},{},{:016x},{},{},{:016x},{},{}",
++        s.utc,s.epoch,s.pair.0,s.pair.1,u8::from(s.direct!=0),a.groups,s.bytes,s.vertices,s.stride,
++        s.pos,a.live,f.vertices,a.shape,f.position,optional(f.attribute_bytes,f.attributes),
++        optional(f.primitive_bytes,f.primitive),f.body,f.attribute_bytes,f.primitive_bytes)
++}
++
+ #[derive(Default)]
+ struct Library {
+     seen: HashMap<Block,(u32,u32,u64)>,
+@@ -269,6 +346,7 @@ fn send(msg:Event){
+         std::thread::Builder::new().name("patrick-assets23".into()).spawn(move||{
+             let mut tiles=writer("patrick-tiles23.txt","UtcMs,Epoch,Mesh,Pixel,Direct,Groups,GroupBytes,Vertices,Short,LiveFaces,Shape,Body,HitMask,Mismatch,Local,FullPage,Source");
+             let mut pairs=writer("patrick-pairs23.txt","Mesh,Pixel,Direct,Indirect,Ordered,Shared");
++            let mut geometry=writer("patrick-geometry26.txt",GEOMETRY26);
+             let mut library=Library::default();
+             let mut capture=crate::static24::Capture::default();
+             let mut n=0usize;
+@@ -286,11 +364,15 @@ fn send(msg:Event){
+                     }
+                     Event::Tile(s,b)=>{
+                         let active=crate::static24::pages()!=0;
++                        let gated=s.dynamic25 && crate::static24::enabled();
+                         let Some(a)=examine(&s,&b,enabled() || active) else {
++                            if gated && (b.len()!=s.len() || word(&b,0).is_none_or(|n|
++                                n%384!=0 || n/384>s.cap || word(&b,b.len()-4)!=Some(n/384))) {probe(616,1);}
+                             if s.dynamic25 {probe(598,1); if word(&b,24).is_some_and(|v|v&0xffff_0000==0x2530_0000){probe(605,1);} }
+                             probe(572,1);continue;
+                         };
+                         if s.dynamic25 {
++                            if gated {probe(if a.groups==0 {614}else{615},1);}
+                             probe(594,1);
+                             if a.mismatch!=0 {probe(598,1);}
+                             else if a.groups==0 {probe(599,1);}
+@@ -308,7 +390,11 @@ fn send(msg:Event){
+                         if verified {
+                             probe(591,1);
+                             if full { probe(589,1); probe(590,u64::from(a.live)); }
+-                            capture.collect(&s,&b[HEADER..HEADER+(s.bytes as usize).min(MAX_RAW)],a.groups,&a.indices24);
++                            let raw=&b[HEADER..HEADER+(s.bytes as usize).min(MAX_RAW)];
++                            capture.collect(&s,raw,a.groups,&a.indices24);
++                            if let Some(out)=geometry.as_mut() {
++                                if geometry26(out,&s,&a,raw).is_err() {geometry=None;probe(572,1);}
++                            }
+                         }
+                         if writeln!(f,"{},{},{:016x},{:016x},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+                             s.utc,s.epoch,s.pair.0,s.pair.1,u8::from(s.direct!=0),a.groups,s.bytes,s.vertices,u8::from(a.short),
+@@ -377,6 +463,49 @@ mod tests {
+         assert_eq!(l.leaders(),vec![SEEDS[0]]);
+     }
+     #[test]
++    fn patrick26_empty_dispatch_needs_a_zero_count_and_a_valid_empty_draw(){
++        let s=Sample{va25:0,tail25:0,arena25:[16,0,4096,1024],dynamic25:true,source24:None,
++            utc:0,epoch:1,pair:(1,2),direct:0,cap:512,bytes:576,vertices:4,short:false,stride:16,pos:512};
++        let mut b=vec![0u8;s.len()];
++        b[8..12].copy_from_slice(&256u32.to_le_bytes());
++        b[20..24].copy_from_slice(&0x2500_002au32.to_le_bytes());
++        let start=b.len()-TRAILER26;
++        for (dest,n) in b[start..].chunks_exact_mut(4).zip([16u32,0,4096,42,0,1,256,0,0,0]){
++            dest.copy_from_slice(&n.to_le_bytes());
++        }
++        assert_eq!(examine(&s,&b,false).unwrap().groups,0);
++        b[start+36]=1;
++        assert!(examine(&s,&b,false).is_none());
++        b[start+36]=0;
++        b[start+16]=1;
++        assert!(examine(&s,&b,false).is_none());
++    }
++    #[test]
++    fn patrick26_live_fields_ignore_inactive_slots_and_separate_changes(){
++        let s=Sample{va25:0,tail25:0,arena25:[0;4],dynamic25:false,source24:None,
++            utc:0,epoch:1,pair:(1,2),direct:1,cap:1,bytes:1120,vertices:4,short:true,stride:24,pos:516};
++        let mut a=Audit{indices24:[0;384],short:true,groups:1,live:1,hits:0,mismatch:0,
++            shape:String::new(),body:String::new(),patterns:Vec::new()};
++        a.indices24[..3].copy_from_slice(&[1,2,3]);
++        let mut raw=vec![0;s.bytes as usize];
++        let first=fields26(&s,&a,&raw).unwrap();
++        assert_eq!((first.vertices,first.attribute_bytes,first.primitive_bytes),(3,24,4));
++        raw[512+3*24]=1;
++        raw[612]=1;
++        assert_eq!(fields26(&s,&a,&raw).unwrap(),first);
++        for (i,expected) in [(516,0),(512,1),(532,1),(608,2)]{
++            raw[i]^=1;
++            let v=fields26(&s,&a,&raw).unwrap();
++            assert_eq!((v.position!=first.position,v.attributes!=first.attributes,v.primitive!=first.primitive),
++                (expected==0,expected==1,expected==2));
++            assert_ne!(v.body,first.body);
++            raw[i]^=1;
++        }
++        assert!(fields26(&s,&a,&raw[..1119]).is_none());
++        a.indices24[0]=5;
++        assert!(fields26(&s,&a,&raw).is_none());
++    }
++    #[test]
+     fn patrick23_first_group_checks_live_r16_r32_and_culling(){
+         for short in [true,false] {
+             let s=Sample{va25:0,tail25:0,arena25:[0;4],dynamic25:false,source24:None,utc:0,epoch:1,pair:(1,2),direct:0,cap:1,bytes:640,vertices:8,short,stride:16,pos:512};
+@@ -411,8 +540,8 @@ mod tests {
+             live.arena25=[32,2,2<<20,4096];
+             let first=if short {2048u32}else{1024};
+             trial[8..12].copy_from_slice(&first.to_le_bytes());
+-            let at=trial.len()-36;
+-            let cmd=[32u32,2,2<<20,marker&255,n*384,1,first,0,0];
++            let at=trial.len()-TRAILER26;
++            let cmd=[32u32,2,2<<20,marker&255,n*384,1,first,0,0,n];
+             for (dst,v) in trial[at..].chunks_exact_mut(4).zip(cmd) {
+                 dst.copy_from_slice(&v.to_le_bytes());
+             }
