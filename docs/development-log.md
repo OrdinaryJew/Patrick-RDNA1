@@ -1332,3 +1332,31 @@ The shared directory grew from 100,003 to 197,016 shaders and from 38,121 to 76,
 - **Measurement** separates session-level creation failures, recorded draws, completed GPU timing spans and complete geometry replay. A flagged partial last interval preserves the first 170 seconds of valid counters. Interior gaps and reordered samples remain invalid. The package retains the Test 27 sizing message. Its exact build and executable hash, marker order and native dimensions are checked before accepting that label.
 
 See the [Test 28 instructions](../dev/test28/README.md) for the first drive and comparison protocol. The native build and synthetic checks cannot establish an in-game bypass count or frame-time improvement.
+
+## Test 28 driving results
+
+The December 26 diagnostic on the RX 5500 XT recorded 2,033 presentation intervals over 179.821 seconds at native 1920 × 1080. The following values describe this drive only. GPU categories overlap and should be read separately.
+
+| Measurement | Test 28 |
+|---|---:|
+| Average FPS | 11.30 |
+| Mean frame time | 88.49 ms |
+| P99 / peak frame time | 110.80 / 134.44 ms |
+| GPU busy | 98.99% |
+| Minimum local memory headroom | 449 MiB |
+| General compute | 40.45 ms |
+| Mesh total / mesh compute | 25.48 / 8.01 ms |
+
+All 171 direct vertex attempts across 73 mesh shader families encountered a live wave or quad dependency. No direct pipeline became ready. The manual segment had 199 sampled local index commands, 2,856 sampled empty dispatches suppressed and zero known nonempty mesh dispatches replaced. Among 3,091 single-body samples there were no complete sets of observed pre-transform inputs. The private bank ended at 118,375,800 bytes.
+
+At startup there were 41,573 shader hits and zero shader misses. The driver loaded 12,508 pipelines from blobs and created 60 without one. Separately, runtime compact layout lookups and standard reader hits were both zero across 1,755 requests, even though 76,242 files were available. Of the compact requests, 356 had no smaller layout available. The remaining 1,399 need a verified layout lookup. The logs do not establish why the exact entries missed.
+
+## Test 29 implementation
+
+- **Patrick Mesh** reconstructs supported logical 32- and 64-lane operations in the direct vertex translator, including lane selection, quad exchange and bounded votes. It retains the fallback for unresolved control flow, unsupported operations, excessive expansion or an invalid graphics pipeline. The trial targets nonempty single-group direct calls. It calculates current positions on the GPU.
+- **Patrick Assets and Render** check the exact key for each eligible layout and reader. A missing or rejected entry can be generated from the live mesh, pixel code and layout, checked and persisted. Reports distinguish existing entries, repair attempts, final layout acceptance and use during the drive.
+- **Patrick Compute** can combine two exact private table spans from different uploads on the same recording list, serial, heap and active allocation. The report counts avoided upload bytes separately from GPU timing.
+- **Discovery** concentrates more samples on direct single groups. It records why a view cannot be read, compares partial observations across epochs and retains a separate history for complete sets. The local pre-transform bank grows only on distinct records, up to 192 MiB. Unverified views remain excluded from replay.
+- **Shader preparation** can import an intact Test 28 receipt and retain a checked per-container index. An append verifies the old prefix and selects new IDs and changed variants. An interrupted pass retains the last published state. Rechecking an unchanged verified history skips the native selector.
+
+See the [Test 29 guide](../dev/test29/README.md) for the verification route. Actual bypasses, image quality and frame-time changes require hardware measurements.
