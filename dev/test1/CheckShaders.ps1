@@ -47,6 +47,7 @@ $patches += "$PSScriptRoot/../test18/runtime.patch"
 $patches += "$PSScriptRoot/../test19/runtime.patch"
 $patches += "$PSScriptRoot/../test20/runtime.patch"
 $patches += "$PSScriptRoot/../test21/runtime.patch"
+$patches += "$PSScriptRoot/../test22/runtime.patch"
 foreach ($patch in $patches) {
     git -C $target apply --whitespace=nowarn --include=crates/larp-gpu/src/ambient.rs --include=crates/larp-gpu/src/mesh_emu.rs $patch
     if ($LASTEXITCODE) { throw "Shader reconstruction failed: $patch" }
@@ -109,3 +110,5 @@ Test-Shader ambient SOURCE raise ($render + "`n#define FAST_RESOLVE`n#define PRO
 $gather21 = "#define GATHER`n#define PROBE_Z_CACHE`n#define PERF_PROBES 80`n#define PATRICK_GATHER21"
 Test-Shader ambient SOURCE gather $gather21
 Test-Shader ambient SOURCE gather ($gather21 + "`n#define COHERENT_GATHER")
+Test-Shader ambient SOURCE compact_cells '#define COMPACT_CELLS'
+Test-Shader ambient SOURCE compact_cells "#define COMPACT_CELLS`n#define PATRICK_COMPACT22"

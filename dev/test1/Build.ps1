@@ -1,9 +1,10 @@
 # Run in a clean Windows build environment with the 1.0.1 recipe checked out separately.
 [CmdletBinding()]
-param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[Parameter(Mandatory)][string]$Recipe,
+param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[Parameter(Mandatory)][string]$Recipe,
       [Parameter(Mandatory)][string]$SourceRoot,
       [ValidateSet('Tests','Release','All')][string]$Phase='All')
 $ErrorActionPreference = 'Stop'
+if ($Test22) { $Test21 = $true }
 if ($Test21) { $Test20 = $true }
 if ($Test20) { $Test19 = $true }
 if ($Test19) { $Test18 = $true }
@@ -153,6 +154,10 @@ try {
         $twentyFirst = (Resolve-Path "$PSScriptRoot/../test21/runtime.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $twentyFirst
     }
+    if ($Test22) {
+        $twentySecond = (Resolve-Path "$PSScriptRoot/../test22/runtime.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $twentySecond
+    }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
     if ($Phase -ne 'Tests') {
@@ -168,6 +173,7 @@ try {
         if ($Test12) { Add-Content $report "PatrickTest12Patch=$((Get-FileHash $twelfth).Hash)" }
         if ($Test13) { Add-Content $report "PatrickTest13Patch=$((Get-FileHash $thirteenth).Hash)" }
         if ($Test14) { Add-Content $report "PatrickTest14Patch=$((Get-FileHash $fourteenth).Hash)" }
+        if ($Test22) { Add-Content $report "PatrickTest22Patch=$((Get-FileHash $twentySecond).Hash)" }
         if ($Test21) { Add-Content $report "PatrickTest21Patch=$((Get-FileHash $twentyFirst).Hash)" }
         if ($Test20) { Add-Content $report "PatrickTest20Patch=$((Get-FileHash $twentieth).Hash)" }
         if ($Test19) { Add-Content $report "PatrickTest19Patch=$((Get-FileHash $nineteenth).Hash)" }
