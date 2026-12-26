@@ -1,9 +1,10 @@
 # Run in a clean Windows build environment with the 1.0.1 recipe checked out separately.
 [CmdletBinding()]
-param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[switch]$Test28,[switch]$Test29,[switch]$Test30,[Parameter(Mandatory)][string]$Recipe,
+param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[switch]$Test28,[switch]$Test29,[switch]$Test30,[switch]$Test31,[Parameter(Mandatory)][string]$Recipe,
       [Parameter(Mandatory)][string]$SourceRoot,
       [ValidateSet('Tests','Release','All')][string]$Phase='All')
 $ErrorActionPreference = 'Stop'
+if ($Test31) { $Test30 = $true }
 if ($Test30) { $Test29 = $true }
 if ($Test29) { $Test28 = $true }
 if ($Test28) { $Test27 = $true }
@@ -104,6 +105,16 @@ if ($env:PATRICK_PATCH -match 'test28[\\/]runtime\.patch') {
         $pins28['src/emit/mesh_emu.rs']='62e209f1e57cf6a246b0a6d146d0854e5a01357d48353abb543bfda07ebb2dd4'
         $pins28['src/emit/mod.rs']='27507a03f5fd7e411338445d8f63843ab7b73ec0702746c8f0d0f7e8b67fca09'
         $pins28['shader_cache.rs']='ed6301400ad302aad60ec82a3e2c06e2f096c01912f5754bbe1b26ee5554b23b'
+    }
+    if ($env:PATRICK_PATCH -match 'test31[\\/]runtime\.patch') {
+        # Only the reviewed direct vertex lowering and derived asset lookups
+        # may change while the ordinary translator key remains shared.
+        $pins28['src/emit/bitcode.rs']='90c628841e48912c70dd88268acd3ad300a120a72ed8e94b9639b440f3154f60'
+        $pins28['src/emit/lower.rs']='4ae361dc3e7b7a08733ef2a06b959e06a0f5e4633b582883dd25a5fac6f1c26b'
+        $pins28['src/emit/mesh_emu.rs']='62e209f1e57cf6a246b0a6d146d0854e5a01357d48353abb543bfda07ebb2dd4'
+        $pins28['src/emit/mod.rs']='4b870dac152cf3e1632e6dd4acccecc62fb2817c6ac983ff1ee0bdbc2fa87567'
+        $pins28['src/emit/bary_gs.rs']='42c2bcf70a0e7f230fb01fafa450fbdab31eaf401c77f9f5c079b9add3b4656d'
+        $pins28['shader_cache.rs']='d6b1f8cc2937c1d1373135672e9129d72bb8a1853a95ffbcbffe82dc4d2a2662'
     }
     $shaderRoot=Join-Path $Candidate 'crates/larp-shader'
     $source=@(Get-ChildItem "$shaderRoot/src" -File -Recurse)
@@ -268,6 +279,10 @@ try {
         $thirtieth = (Resolve-Path "$PSScriptRoot/../test30/runtime.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $thirtieth
     }
+    if ($Test31) {
+        $thirtyFirst = (Resolve-Path "$PSScriptRoot/../test31/runtime.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $thirtyFirst
+    }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
     if ($Phase -ne 'Tests') {
@@ -283,6 +298,7 @@ try {
         if ($Test12) { Add-Content $report "PatrickTest12Patch=$((Get-FileHash $twelfth).Hash)" }
         if ($Test13) { Add-Content $report "PatrickTest13Patch=$((Get-FileHash $thirteenth).Hash)" }
         if ($Test14) { Add-Content $report "PatrickTest14Patch=$((Get-FileHash $fourteenth).Hash)" }
+        if ($Test31) { Add-Content $report "PatrickTest31Patch=$((Get-FileHash $thirtyFirst).Hash)" }
         if ($Test30) { Add-Content $report "PatrickTest30Patch=$((Get-FileHash $thirtieth).Hash)" }
         if ($Test29) { Add-Content $report "PatrickTest29Patch=$((Get-FileHash $twentyNinth).Hash)" }
         if ($Test28) { Add-Content $report "PatrickTest28Patch=$((Get-FileHash $twentyEighth).Hash)" }
