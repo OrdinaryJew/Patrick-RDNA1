@@ -3,15 +3,17 @@ $ErrorActionPreference='Stop'
 . "$PSScriptRoot\..\test1\Storage.ps1"
 . "$PSScriptRoot\..\test8\Cache.ps1"
 . "$PSScriptRoot\..\test17\Cache.ps1"
-. "$PSScriptRoot\..\test29\Replay.ps1"
 . "$PSScriptRoot\Replay.ps1"
 . "$PSScriptRoot\Shared.ps1"
 Initialize-PatrickIndex17
 $original=$env:LOCALAPPDATA
-$sandbox=Join-Path $env:TEMP ('Patrick shared '+[guid]::NewGuid().ToString('N'))
+# Keep the real 64-hex driver bucket path below the desktop CLR path limit.
+$sandbox=Join-Path $env:TEMP ('P '+[guid]::NewGuid().ToString('N').Substring(0,16))
+if (Test-Path -LiteralPath $sandbox) { throw 'Fixture directory already exists.' }
 $prefix='3edca40b7952'
 $name="$prefix-PatrickUnified"
 $leaf='local-35549ab3496d'
+$pair='0011223344556677,8899aabbccddeeff'
 $identity=[pscustomobject]@{DriverKnown=$true; Inputs='fixture'}
 $pin=[pscustomobject]@{cachePrefix=$prefix}
 $payloads=@(
@@ -24,7 +26,7 @@ $payloads=@(
 function New-Fixture30([int]$Generation=29) {
     $path=New-TestCache $name $Generation
     [IO.File]::WriteAllText("$path\active.txt",$leaf)
-    [IO.File]::WriteAllText("$path\observed16.csv",'history')
+    [IO.File]::WriteAllText("$path\observed16.csv",$pair)
     $other='local-111111111111'
     [void][IO.Directory]::CreateDirectory("$path\$other")
     [IO.File]::WriteAllText("$path\$other\patrick-replay29.bin",'inactive')
@@ -67,15 +69,15 @@ function Assert-Complete30([string]$Root) {
     $dir=Get-PatrickGeneration $Root
     if ($dir -ne "$Root\$leaf" -or [IO.File]::Exists("$Root.migrate") -or
         [IO.File]::ReadAllText("$Root\.patrick-cache") -cne "Patrick-102-T30/$name" -or
-        [IO.File]::ReadAllText("$Root\observed16.csv") -cne 'history' -or
+        [IO.File]::ReadAllText("$Root\observed16.csv") -cne $pair -or
         [IO.File]::ReadAllText("$Root\local-111111111111\patrick-replay29.bin") -cne 'inactive' -or
         [IO.File]::ReadAllText("$Root\$leaf.previous") -cne 'local-111111111111' -or
         !(Get-PatrickReplay28 $dir).Complete) { throw 'Lost pipeline history, selection or inactive inventory.' }
     foreach ($file in $payloads) {
         if ([IO.File]::ReadAllText("$dir\$file") -cne $file) { throw "Changed payload $file" }
     }
-    $stamp=Get-PatrickProof30 $dir $pin $identity
-    if ((Get-PatrickReplayMode30 $dir $stamp) -cne 'ready') { throw 'A valid Test 29 replay receipt became cold.' }
+    $stamp=Get-PatrickProof29 $dir $pin $identity
+    if ((Get-PatrickReplayMode29 $dir $stamp) -cne 'ready') { throw 'A valid Test 29 replay receipt became cold.' }
     if (@(Get-PatrickGeometryReceipt25 $dir) -notcontains 'PCIndexRows=1') { throw 'Lost indexed geometry.' }
 }
 try {
@@ -135,8 +137,10 @@ try {
     if (!$pick.Migrated -or $pick.Source -ne 24 -or (Test-Path -LiteralPath $old)) { throw 'Missed prior physical owner.' }
     Assert-Complete30 (Get-PatrickSharedRoot30 $prefix)
 
-    foreach ($step in 'before','renamed','published','changed','collision','foreign') {
-        $env:LOCALAPPDATA="$sandbox\resume-$step"
+    $scenario=0
+    foreach ($step in 'before','updated','renamed','published','changed','collision','foreign') {
+        $scenario++
+        $env:LOCALAPPDATA="$sandbox\r$scenario"
         $old=New-Fixture30
         $root=Get-PatrickSharedRoot30 $prefix
         [void][IO.Directory]::CreateDirectory((Split-Path $root -Parent))
@@ -148,7 +152,8 @@ try {
             if (![IO.Directory]::Exists($old)) { throw 'Invalid journal moved the inventory.' }
             continue
         }
-        if ($step -ne 'before') { [IO.Directory]::Move($old,$root) }
+        if ($step -eq 'updated') { [IO.File]::WriteAllText("$old\$leaf\PatrickGeometry24\study-999-456.bin",'later') }
+        if ($step -notin 'before','updated') { [IO.Directory]::Move($old,$root) }
         if ($step -eq 'published') { [IO.File]::WriteAllText("$root\.patrick-cache","Patrick-102-T30/$name") }
         if ($step -eq 'collision') {
             [void](New-Fixture30)
@@ -165,6 +170,9 @@ try {
         if ((Find-PatrickShared30 $prefix) -notmatch 'resume' -or
             !(Initialize-PatrickShared30 $prefix $identity).Migrated) { throw "Failed recovery at $step" }
         Assert-Complete30 $root
+        if ($step -eq 'updated' -and [IO.File]::ReadAllText("$root\$leaf\PatrickGeometry24\study-999-456.bin") -cne 'later') {
+            throw 'A newer discovery was lost on resume.'
+        }
     }
     $env:LOCALAPPDATA="$sandbox\unsafe"
     $old=New-Fixture30

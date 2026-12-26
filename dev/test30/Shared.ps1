@@ -106,14 +106,22 @@ function Move-PatrickShared30([string]$Prefix,[int]$Source) {
         [void](Get-PatrickMarker30 $old $Source)
         Write-Host "Checking the Test $Source inventory before moving it to SharedCache." -ForegroundColor Cyan
         $before=[Patrick.Test30.SharedInventory]::Inspect($old)
-        if ($proof -and $before.Digest -cne $proof) {
-            throw 'Source changed after migration began. Original cache retained.'
-        }
-        if (!$proof) {
+        if ($before.Digest -cne $proof) {
+            # If the user returned to Test 29 after interrupting the move,
+            # its owned source may have legitimately grown. Recheck ownership
+            # and journal the current inventory only while no destination
+            # exists. A post-rename mismatch is never papered over.
+            $replace=[bool]$proof
+            if ($replace) {
+                if ((Get-PatrickLegacy30 $Prefix) -ne $Source -or [IO.Directory]::Exists($root)) {
+                    throw 'Migration source changed. Keep both cache locations intact.'
+                }
+                Write-Host 'The original cache changed before the move. Including new discoveries.'
+            }
             $proof=$before.Digest
             [void][IO.Directory]::CreateDirectory($base)
             Assert-PlainPath $base
-            [Patrick.Test30.SharedInventory]::Publish($base,$journal,"PatrickShared30/1 $Source $proof",$false)
+            [Patrick.Test30.SharedInventory]::Publish($base,$journal,"PatrickShared30/1 $Source $proof",$replace)
         }
         [void](Get-PatrickMarker30 $old $Source)
         # Same-volume rename. Never copy, merge over a destination or delete

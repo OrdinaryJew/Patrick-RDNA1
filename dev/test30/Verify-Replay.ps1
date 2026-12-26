@@ -24,9 +24,9 @@ try {
     [IO.File]::WriteAllBytes($source,$first)
     [IO.File]::WriteAllBytes("$cache\pipelines\created-pipelines.bin",[byte[]]([Text.Encoding]::ASCII.GetBytes('VICPSOS1')+@(1,0,0,0,1)))
     $proof=Get-PatrickProof29 $cache $pin $inputs
-    if ((Get-PatrickReplayMode30 $cache $proof) -cne 'cold') { throw 'Unexpected migration without prior receipt.' }
+    if ((Get-PatrickReplayMode29 $cache $proof) -cne 'cold') { throw 'Unexpected migration without prior receipt.' }
     [IO.File]::WriteAllText("$cache\patrick-replay28.txt",$proof.Compatible)
-    if ((Get-PatrickReplayMode30 $cache $proof) -cne 'seed') { throw 'Compatible earlier receipt rejected.' }
+    if ((Get-PatrickReplayMode29 $cache $proof) -cne 'seed') { throw 'Compatible earlier receipt rejected.' }
     if ($Runtime) {
         $real="$root\native"
         [void][IO.Directory]::CreateDirectory($real)
@@ -95,7 +95,7 @@ public class Replay29Fixture {
     [IO.File]::Delete("$cache\unexpected")
     [IO.File]::WriteAllBytes($source,$second)
     $next=Get-PatrickProof29 $cache $pin $inputs
-    if ((Get-PatrickReplayMode30 $cache $next) -cne 'delta') { throw 'Did not detect appended shader.' }
+    if ((Get-PatrickReplayMode29 $cache $next) -cne 'delta') { throw 'Did not detect appended shader.' }
     'stop' | Set-Content "$cache\stop"
     $failed=$false
     try { Test-ReplayInvocation29 }
@@ -111,11 +111,11 @@ public class Replay29Fixture {
     if ([IO.File]::ReadAllText("$cache\patrick-preload.txt") -cne "ExitCode=0") { throw 'Modified the full scan receipt.' }
     [IO.File]::WriteAllText("$cache\patrick-variants.csv",('a'*64+',2'))
     $variants=Get-PatrickProof29 $cache $pin $inputs
-    if ((Get-PatrickReplayMode30 $cache $variants) -cne 'delta') { throw 'Variant-only update ignored.' }
+    if ((Get-PatrickReplayMode29 $cache $variants) -cne 'delta') { throw 'Variant-only update ignored.' }
     Test-ReplayInvocation29
     if (!(Test-PatrickReplayProof29 $cache $variants)) { throw 'Variant-only update did not finish.' }
     $inputs.Inputs='different'
-    if ((Get-PatrickReplayMode30 $cache (Get-PatrickProof29 $cache $pin $inputs)) -cne 'cold') { throw 'Wrong driver accepted.' }
+    if ((Get-PatrickReplayMode29 $cache (Get-PatrickProof29 $cache $pin $inputs)) -cne 'cold') { throw 'Wrong driver accepted.' }
     [IO.File]::AppendAllText("$cache\patrick-replay29.bin",'bad')
     if (Test-PatrickReplayProof29 $cache $variants) { throw 'Corrupt index passed.' }
     Write-Host 'Test 30 verified replay migration, unchanged history, selection, retry, variants and receipt validation.'
