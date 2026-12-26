@@ -5,12 +5,12 @@ $ErrorActionPreference = 'Stop'
 $status = Join-Path $Output 'status.txt'
 $profileData = Get-Content "$Output/active-profile.txt" -Raw | ConvertFrom-StringData
 $res = Import-Csv "$Output/resolution.csv"
-$wanted = if ($profileData.Generation -in '7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27') { '1920x1080' } else { '1280x720' }
+$wanted = if ($profileData.Generation -in '7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28') { '1920x1080' } else { '1280x720' }
 if ($res.Internal -ne $wanted) {
     Add-Content $status "Check internal render size. Observed $($res.Internal). Excluded from matched comparisons."
 }
 if (!(Test-Path "$Output/native.csv")) { return }
-$useCache17 = $profileData.Generation -in '17','18','19','20','21','22','23','24','25','26','27' -and $PatrickReport17 -and $PatrickReport17.Output -eq $Output
+$useCache17 = $profileData.Generation -in '17','18','19','20','21','22','23','24','25','26','27','28' -and $PatrickReport17 -and $PatrickReport17.Output -eq $Output
 if ($useCache17) {
     $first = $PatrickReport17.Frames[0]
     $last = $PatrickReport17.Frames[-1]
@@ -74,7 +74,7 @@ if ($useCache17 -and $null -ne $PatrickReport17.Windows) {
             $groupKey=$name
             $window.Pipelines[$name] += $ms
         }
-        if ($groupKey -and $profileData.Generation -in '13','14','15','16','17','18','19','20','21','22','23','24','25','26','27' -and $_.stretches_per_frame -match '^\d+(\.\d+)?$') {
+        if ($groupKey -and $profileData.Generation -in '13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28' -and $_.stretches_per_frame -match '^\d+(\.\d+)?$') {
             $window.Spans[$groupKey] += [double]$_.stretches_per_frame
             if ($_.longest_ms -match '^\d+(\.\d+)?$') {
                 $window.Longest[$groupKey]=[math]::Max([double]$window.Longest[$groupKey],[double]$_.longest_ms)
@@ -133,7 +133,7 @@ foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory)) {
         $stats[$k+'Ms'] = [math]::Round($sum / $frames,4)
     }
     $stats.MeshMs = [math]::Round($stats.MeshCSMs + $stats.RasterMs + $stats.CompactMs + $stats.PrepareMs,4)
-    if ($profileData.Generation -eq '27') {
+    if ($profileData.Generation -in '27','28') {
         # Nested in RasterMs, never add the same time to MeshMs twice.
         $cornerTime=0.0
         $cornerSpans=0.0
@@ -161,13 +161,13 @@ foreach ($part in (Get-ChildItem -LiteralPath $Output -Directory)) {
     [pscustomobject]$stats | Export-Csv "$dir/gpu-summary.csv" -NoTypeInformation
     $inside | Select-Object Start,End,Frames,Main,Async,MeshCS,Raster,Compact,Prepare,Compute,Pass39,Pass22,Ambient,Gaps,Draws |
         Export-Csv "$dir/gpu-windows.csv" -NoTypeInformation
-    if ($profileData.Generation -in '9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27') {
+    if ($profileData.Generation -in '9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28') {
         & "$PSScriptRoot/../test9/Hotspots.ps1" -Intervals $inside -Folder $dir -TimingStatus $stats.TimingStatus
     }
-    if ($profileData.Generation -in '12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27') {
+    if ($profileData.Generation -in '12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28') {
         & "$PSScriptRoot/../test12/Compute.ps1" -Intervals $inside -Folder $dir -TimingStatus $stats.TimingStatus
     }
-    if ($profileData.Generation -in '13','14','15','16','17','18','19','20','21','22','23','24','25','26','27') {
+    if ($profileData.Generation -in '13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28') {
         & "$PSScriptRoot/../test12/Compute.ps1" -Intervals $inside -Folder $dir -TimingStatus $stats.TimingStatus -Mesh
     }
     # Rank compute programs over all in-range frames, including zero-cost windows.

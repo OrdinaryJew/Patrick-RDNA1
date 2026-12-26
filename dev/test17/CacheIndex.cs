@@ -15,6 +15,7 @@ namespace Patrick.Test17
         public int Shaders, Assets, Warm, Blobs, Invalid;
         public long AssetBytes, LatestInput, BlobBytes;
         public string Inputs, PreviousInputs;
+        private readonly List<string> broken28 = new List<string>();
         private readonly HashSet<string> entries = new HashSet<string>(StringComparer.Ordinal);
 
         static IEnumerable<FileInfo> Files(string path, bool game, bool entireTree = false)
@@ -225,7 +226,7 @@ namespace Patrick.Test17
                 if ((asset || shader) && parts.Length == 3 && Hex(parts[1],2) && Hex(f.Name,62))
                 {
                     // Native entries include a 32-byte integrity trailer.
-                    if (f.Length <= 32) { result.Invalid++; continue; }
+                    if (f.Length <= 32) { result.Invalid++; result.broken28.Add(relative); continue; }
                     if (asset) { result.Assets++; result.AssetBytes += f.Length; }
                     else result.Shaders++;
                 }
@@ -372,6 +373,212 @@ namespace Patrick.Test17
                 if (--remaining == 0) return true;
             }
             return remaining == 0;
+        }
+
+        // Test 28. Active gameplay appends variant observations and can grow
+        // the warm list. Neither is an identity for another shader. The ABI,
+        // game, driver, preparation receipt, layout audit and frozen pair
+        // list must still agree before trusting even one inventory row.
+        public sealed class Changes28
+        {
+            public int Unchanged, Missing;
+            public string Previous;
+            public readonly List<string> Check = new List<string>();
+            internal Dictionary<string,string> Required;
+        }
+
+        static string Request28(string relative)
+        {
+            string[] p = relative.Split(Path.DirectorySeparatorChar);
+            if (p.Length == 3 && Hex(p[1], 2) && Hex(p[2], 62))
+            {
+                if (p[0] == "shaders") return "shader " + p[1] + p[2];
+                if (p[0] == "PatrickLayouts16") return "layout " + p[1] + p[2];
+            }
+            const string prefix = "warmed-pipelines-v1-";
+            if (p.Length == 2 && p[0] == "shaders" && p[1].Length == prefix.Length + 68 &&
+                p[1].StartsWith(prefix, StringComparison.Ordinal) && p[1].EndsWith(".bin", StringComparison.Ordinal))
+            {
+                string key = p[1].Substring(prefix.Length,64);
+                if (Hex(key,64)) return "warm " + key;
+            }
+            return null;
+        }
+
+        static string RowKey28(string row)
+        {
+            if (String.IsNullOrEmpty(row) || row.Length > 160) return null;
+            string[] p = row.Split('|');
+            long size, ticks;
+            if (p.Length != 3 || !Int64.TryParse(p[1], NumberStyles.None, CultureInfo.InvariantCulture, out size) ||
+                !Int64.TryParse(p[2], NumberStyles.None, CultureInfo.InvariantCulture, out ticks) ||
+                size <= 32 || ticks > DateTime.MaxValue.Ticks) return null;
+            return Request28(p[0]);
+        }
+
+        public Changes28 Compare28(string file, string stamp)
+        {
+            var manifest = new FileInfo(file);
+            if (!manifest.Exists || Redirected(manifest) || manifest.Length > 128L*1024*1024) return null;
+            var result = new Changes28();
+            var required = new Dictionary<string,string>(StringComparer.Ordinal);
+            using (var reader = manifest.OpenText())
+            {
+                string header = reader.ReadLine();
+                const string prefix = "Patrick17/2 ";
+                if (header == null || !header.StartsWith(prefix, StringComparison.Ordinal)) return null;
+                result.Previous = header.Substring(prefix.Length);
+                // The game digest is base64 and can itself contain '/'.
+                string[] now = stamp.Split('/'), old = result.Previous.Split('/');
+                if (now.Length < 5 || now.Length != old.Length) return null;
+                for (int i=0; i<now.Length; ++i)
+                    if (i != now.Length-2 && now[i] != old[i]) return null;
+                int n;
+                if (!Int32.TryParse(reader.ReadLine(), NumberStyles.None, CultureInfo.InvariantCulture, out n)
+                    || n < 2 || n > 800000) return null;
+                for (int i=0; i<n; ++i)
+                {
+                    string row = reader.ReadLine();
+                    string key = RowKey28(row);
+                    if (key == null || required.ContainsKey(key)) return null;
+                    required.Add(key,row);
+                }
+                if (reader.ReadLine() != "END" || reader.ReadLine() != null) return null;
+            }
+            result.Required = required;
+            int present = 0;
+            foreach (string row in entries)
+            {
+                string current = RowKey28(row);
+                if (current == null) return null;
+                string prior;
+                if (required.TryGetValue(current,out prior)) present++;
+                if (row == prior) result.Unchanged++;
+                else result.Check.Add(current);
+            }
+            foreach (string broken in broken28)
+            {
+                string request = Request28(broken);
+                if (request == null) return null;
+                result.Check.Add(request);
+            }
+            result.Missing = required.Count - present;
+            return result;
+        }
+
+        // Only independent old->new pairs may enter the read-only native
+        // verifier. Never derive an arbitrary path from a journal or index.
+        static string Address28(string root, string key)
+        {
+            string[] words = key.Split(' ');
+            if (words.Length != 2 || !Hex(words[1],64) || (words[0] != "shader" && words[0] != "layout"))
+                throw new IOException("Invalid cache key");
+            return Path.Combine(root,words[0] == "shader" ? "shaders" : "PatrickLayouts16",
+                                words[1].Substring(0,2),words[1].Substring(2));
+        }
+
+        static bool Same28(string root, string key, string expected)
+        {
+            var file = new FileInfo(Address28(root,key));
+            if (!file.Exists || Redirected(file) || Redirected(file.Directory) || Redirected(file.Directory.Parent))
+                return false;
+            return expected == file.FullName.Substring(root.Length+1) + "|" + file.Length + "|" + file.LastWriteTimeUtc.Ticks;
+        }
+
+        public Transfer Retire28(string root, string runtime, string stamp)
+        {
+            var report = new Transfer();
+            root = new DirectoryInfo(root).FullName;
+            string journal = Path.Combine(root,"patrick-retire28.txt");
+            string index = Path.Combine(root,"patrick-index17.txt");
+            var plan = Compare28(index,stamp);
+            if (plan == null || plan.Missing != 0 || Invalid != 0) throw new IOException("Unconfirmed inventory");
+            var actual = new Dictionary<string,string>(StringComparer.Ordinal);
+            foreach (string row in entries) actual.Add(RowKey28(row),row);
+            var requested = new Dictionary<string,string[]>(StringComparer.Ordinal);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string row in File.ReadLines(journal))
+            {
+                string[] f = row.Split(',');
+                if (f.Length != 3 || (f[0] != "S" && f[0] != "A") || !Hex(f[1],64) || !Hex(f[2],64) || f[1] == f[2])
+                { report.Skipped++; continue; } // includes an interrupted final line
+                string tag = f[0] == "S" ? "shader " : "layout ";
+                string before = tag + f[1], after = tag + f[2];
+                if (seen.Contains(before) || seen.Contains(after) || !actual.ContainsKey(before) || !actual.ContainsKey(after))
+                    continue;
+                if (!Same28(root,before,actual[before]) || !Same28(root,after,actual[after])) continue;
+                seen.Add(before);
+                seen.Add(after);
+                requested.Add(row,new string[]{before,after});
+            }
+            if (requested.Count == 0) return report;
+
+            string list = Path.Combine(runtime,"verify28-" + Guid.NewGuid().ToString("N") + ".txt");
+            var accepted = new HashSet<string>(StringComparer.Ordinal);
+            try
+            {
+                using (var w = new StreamWriter(new FileStream(list,FileMode.CreateNew,FileAccess.Write)))
+                    foreach (string row in requested.Keys) w.WriteLine(row);
+                var info = new System.Diagnostics.ProcessStartInfo(Path.Combine(runtime,"vodka.exe"),
+                                        "patrick-check-cache \"" + root + "\"");
+                info.WorkingDirectory = runtime;
+                info.UseShellExecute = false;
+                info.CreateNoWindow = true;
+                info.RedirectStandardOutput = true;
+                info.RedirectStandardError = true;
+                info.EnvironmentVariables.Remove("PATRICK_CHECK_DELTA28");
+                info.EnvironmentVariables["PATRICK_RETIRE_VERIFY28"] = list;
+                using (var child = System.Diagnostics.Process.Start(info))
+                {
+                    var error = child.StandardError.ReadToEndAsync();
+                    bool complete = false, bad = false;
+                    string line;
+                    while ((line=child.StandardOutput.ReadLine()) != null)
+                    {
+                        if (!line.StartsWith("PATRICK_",StringComparison.Ordinal)) continue;
+                        if (complete) bad = true;
+                        if (line.StartsWith("PATRICK_SAFE ",StringComparison.Ordinal))
+                        {
+                            string receipt = line.Substring("PATRICK_SAFE ".Length);
+                            if (!requested.ContainsKey(receipt) || !accepted.Add(receipt)) bad = true;
+                        }
+                        else if (line == "PATRICK_END " + requested.Count + " " + accepted.Count) complete = true;
+                        else bad = true;
+                    }
+                    child.WaitForExit();
+                    error.Wait();
+                    if (bad || !complete || child.ExitCode != 0) throw new IOException("Incomplete replacement proof");
+                }
+            }
+            finally { File.Delete(list); }
+
+            report.Skipped += requested.Count-accepted.Count;
+            var next = new CacheIndex();
+            foreach (string match in accepted)
+            {
+                string[] pair = requested[match];
+                if (!Same28(root,pair[0],actual[pair[0]]) || !Same28(root,pair[1],actual[pair[1]]))
+                    throw new IOException("Replacement changed before publication");
+                plan.Required.Remove(pair[0]);
+                plan.Required[pair[1]] = actual[pair[1]];
+            }
+            if (accepted.Count == 0 || plan.Required.Count < 2) return report;
+            foreach (string row in plan.Required.Values) next.entries.Add(row);
+            // Replace the requirement first. A crash can leave an extra file,
+            // never a selector requiring a file that has already been removed.
+            next.Save(index,plan.Previous);
+            foreach (string match in accepted)
+            {
+                string[] pair = requested[match];
+                if (!Same28(root,pair[0],actual[pair[0]]) || !Same28(root,pair[1],actual[pair[1]]))
+                { report.Skipped++; continue; }
+                var file = new FileInfo(Address28(root,pair[0]));
+                long size = file.Length;
+                file.Delete();
+                report.Moved++;
+                report.Bytes += size;
+            }
+            return report;
         }
 
         public void Save(string file, string inputs)

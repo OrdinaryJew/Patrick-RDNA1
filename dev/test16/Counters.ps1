@@ -1,5 +1,5 @@
 # Use the verified native schema for both the counter checks and window aggregation.
-param([ValidateSet(16,17,18,19,20,21,22,23,24,25,26,27)][int]$Generation=16)
+param([ValidateSet(16,17,18,19,20,21,22,23,24,25,26,27,28)][int]$Generation=16)
 $ErrorActionPreference='Stop'
 $schema = if ($Generation -ge 17) { "$PSScriptRoot\..\test$Generation\runtime.patch" } else { "$PSScriptRoot\assets.patch" }
 $header=(Select-String -LiteralPath $schema -Pattern '^\+.*"elapsed_us,window,frame_us' | Select-Object -First 1).Line

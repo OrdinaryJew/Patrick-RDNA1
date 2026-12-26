@@ -11,7 +11,7 @@ function Get-PatrickHeader18([string]$File,[string]$Fingerprint) {
 }
 
 function Initialize-PatrickReuse18($Plan,[string]$Cache,[string]$Runtime,[string]$GameExe,$Inputs,$Check,
-    [ValidateSet(18,19,20,21,22,23,24,25,26,27)][int]$Version=18) {
+    [ValidateSet(18,19,20,21,22,23,24,25,26,27,28)][int]$Version=18) {
     if ($Version -ge 20) {
         . "$PSScriptRoot\..\test20\Cache.ps1"
         return Initialize-PatrickReuse20 $Plan $Cache $Runtime $Inputs
@@ -142,11 +142,11 @@ function Read-PatrickCompute19([string]$Record) {
 }
 
 function Invoke-PatrickPreload18($Launch,[string]$Repo,[string]$Cache,[string]$Runtime,$Inputs,$Reuse,
-    [ValidateSet(18,19,20,21,22,23,24,25,26,27)][int]$Version=18) {
+    [ValidateSet(18,19,20,21,22,23,24,25,26,27,28)][int]$Version=18) {
     $index=Join-Path $Cache 'patrick-index17.txt'
     Assert-PlainPath $index
     $prior=Get-PatrickStamp17 $Cache $Inputs
-    if ($Version -in 22,23,24,25,26,27 -and $Reuse.Delta.Count) {
+    if ($Version -in 22,23,24,25,26,27,28 -and $Reuse.Delta.Count) {
         Invoke-PatrickPairRefresh22 $Launch $Repo $Cache $Runtime $Inputs $Reuse $prior $Version
         if ($Reuse.Ready) { return }
     }
@@ -167,8 +167,18 @@ function Invoke-PatrickPreload18($Launch,[string]$Repo,[string]$Cache,[string]$R
         $metadata=if ($Launch.Repair17) { $stage } else { $Cache }
         $global:LASTEXITCODE=0
         & "$Repo\Run-Patrick-Test16.ps1" @Launch -PrepareShaders
-        $verified=Invoke-PatrickCheck17 $Runtime $Cache
-        $inventory=[Patrick.Test17.CacheIndex]::Scan($Cache,$false)
+        $changes=$null
+        if ($Reuse.Incremental28) {
+            $inventory=[Patrick.Test17.CacheIndex]::Scan($Cache,$false)
+            $changes=$inventory.Compare28($index,$prior)
+        }
+        if ($changes) {
+            $verified=Invoke-PatrickDelta28 $Runtime $Cache $changes
+            if ($changes.Missing) { $verified.Repair=$true }
+        } else {
+            $verified=Invoke-PatrickCheck17 $Runtime $Cache
+            $inventory=[Patrick.Test17.CacheIndex]::Scan($Cache,$false)
+        }
         $issue=Get-PatrickCacheIssue17 $Cache $inventory $Inputs $observed $Version -PreparedIn $metadata
         if (!$verified.Total -or $verified.Repair) { $issue='native content check failed' }
         if (!$issue -and !$inventory.PriorRequiredPresent($index,$prior)) { $issue='previously required keys still missing' }
@@ -258,7 +268,7 @@ function Merge-PatrickPairs22([string]$Cache,[string]$Stage,[string[]]$Queue) {
     [IO.File]::WriteAllLines($receipt,[string[]]$summary,[Text.Encoding]::ASCII)
 }
 
-function Invoke-PatrickPairRefresh22($Launch,[string]$Repo,[string]$Cache,[string]$Runtime,$Inputs,$Reuse,[string]$Stamp,[ValidateSet(22,23,24,25,26,27)][int]$Version=22) {
+function Invoke-PatrickPairRefresh22($Launch,[string]$Repo,[string]$Cache,[string]$Runtime,$Inputs,$Reuse,[string]$Stamp,[ValidateSet(22,23,24,25,26,27,28)][int]$Version=22) {
     if (!$Launch.Repair17 -or !$Reuse.Delta.Count -or $Reuse.Delta.Count -gt 64) { throw 'Invalid pair preparation context' }
     $stage="$Runtime\Preload17"
     $list="$stage\patrick-delta22.csv"
@@ -281,6 +291,12 @@ function Invoke-PatrickPairRefresh22($Launch,[string]$Repo,[string]$Cache,[strin
         $inventory=[Patrick.Test17.CacheIndex]::Scan($Cache,$false)
         if (!$inventory.Covers($index,$Stamp) -or $inventory.Warm -ne 1 -or $inventory.Invalid -or
             (Get-PatrickStamp17 $Cache $Inputs) -cne $Stamp) { throw 'The verified base changed during pair preparation' }
+        if ($Reuse.Incremental28) {
+            $changes=$inventory.Compare28($index,$Stamp)
+            if (!$changes -or $changes.Missing -or (Invoke-PatrickDelta28 $Runtime $Cache $changes).Bad) {
+                throw 'Pair update failed native verification'
+            }
+        }
         $issue=Get-PatrickCacheIssue17 $Cache $inventory $Inputs $requested $Version -PreparedIn $stage
         if ($issue) { throw "Pair refresh failed verification ($issue)" }
     } catch {

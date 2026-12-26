@@ -1,4 +1,4 @@
-# Tests 17 through 27 share this index format. Start.ps1 holds the existing launch/cache mutex during
+# Tests 17 through 28 share this index format. Start.ps1 holds the existing launch/cache mutex during
 # selection, preparation and publication. Other tests keep their cold policy.
 function Initialize-PatrickIndex17 {
     if (!('Patrick.Test17.CacheIndex' -as [type])) {
@@ -41,7 +41,7 @@ function Get-PatrickStamp17([string]$Cache,$Inputs) {
     return $parts -join '/'
 }
 
-function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(17,18,19,20,21,22,23,24,25,26,27)][int]$Version=17,
+function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28)][int]$Version=17,
     [switch]$Verified,[string]$PreparedIn,[switch]$ReadOnly) {
     $metadata=if ($PreparedIn) { $PreparedIn } else { $Cache }
     $record = Join-Path $metadata 'patrick-preload.txt'
@@ -85,7 +85,7 @@ function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Ob
     return 'missing index, changed inputs or missing files'
 }
 
-function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19,20,21,22,23,24,25,26,27)][int]$Version=17) {
+function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28)][int]$Version=17,[switch]$Incremental28) {
     Assert-PlainPath $Root
     $leaf = Split-Path $Root -Leaf
     $tag = Join-Path $Root '.patrick-cache'
@@ -110,9 +110,9 @@ function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19,20,2
     $options = foreach ($dir in (Get-ChildItem -LiteralPath $Root -Directory -Force)) {
         if ($dir.Name -cnotmatch '^local-[a-f0-9]{12}$') { continue }
         Assert-PlainPath $dir.FullName
-        # Private Test 25 through 27 generations may represent different games/drivers.
+        # Private Test 25 through 28 generations may represent different games/drivers.
         # Never import their geometry or rewrite them after a driver change.
-        if ($Version -in 25,26,27 -and !(Test-PatrickCacheInput25 "$($dir.FullName)\patrick-index17.txt" $Inputs)) { continue }
+        if ($Version -in 25,26,27,28 -and !(Test-PatrickCacheInput25 "$($dir.FullName)\patrick-index17.txt" $Inputs)) { continue }
         # An interrupted cold start can leave an unselected, empty folder.
         # It is not a partial preparation and must not bypass whole-cache reuse.
         if ($Version -ge 20 -and !$active -and ![IO.Directory]::GetFileSystemEntries($dir.FullName).Length) { continue }
@@ -125,7 +125,7 @@ function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19,20,2
             $dir.Name,$index.Shaders,$index.Assets,$index.Blobs,$state)
         # Keep the parent's spelling (including Windows 8.3 aliases) for the
         # strict direct-child check used to publish the selection.
-        [pscustomobject]@{ Path=(Join-Path $Root $dir.Name); Active=$selected; Ready=(!$reason); Blobs=$index.Blobs; Inventory=$index
+        [pscustomobject]@{ Incremental28=[bool]$Incremental28; Path=(Join-Path $Root $dir.Name); Active=$selected; Ready=(!$reason); Blobs=$index.Blobs; Inventory=$index
             Files=($index.Shaders+$index.Assets); Time=[IO.File]::GetLastWriteTimeUtc("$($dir.FullName)\patrick-preload.txt") }
     }
     # Do not switch a benchmark to a stale sibling when new variants are
@@ -137,7 +137,7 @@ function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19,20,2
 
 # The native checker is read-only. Never act on partial output or on paths
 # from the child. Reconstruct only native keys under the selected generation.
-function Invoke-PatrickCheck17([string]$Runtime,[string]$Cache,[switch]$InspectOnly) {
+function Invoke-PatrickCheck17([string]$Runtime,[string]$Cache,[switch]$InspectOnly,[string]$Request28,[int]$Count28) {
     Assert-PlainPath $Cache
     $start=[Diagnostics.Stopwatch]::StartNew()
     $bad=[Collections.Generic.List[string]]::new()
@@ -149,6 +149,9 @@ function Invoke-PatrickCheck17([string]$Runtime,[string]$Cache,[switch]$InspectO
     $proc.StartInfo.Arguments='patrick-check-cache "'+$Cache+'"'
     $proc.StartInfo.UseShellExecute=$false
     $proc.StartInfo.CreateNoWindow=$true
+    $proc.StartInfo.EnvironmentVariables.Remove('PATRICK_RETIRE_VERIFY28')
+    $proc.StartInfo.EnvironmentVariables.Remove('PATRICK_CHECK_DELTA28')
+    if ($Request28) { $proc.StartInfo.EnvironmentVariables['PATRICK_CHECK_DELTA28']=$Request28 }
     $proc.StartInfo.RedirectStandardOutput=$true
     $proc.StartInfo.RedirectStandardError=$true
     $running=$false
@@ -186,6 +189,7 @@ function Invoke-PatrickCheck17([string]$Runtime,[string]$Cache,[switch]$InspectO
             } else { throw 'Incomplete or malformed native cache check.' }
         }
         $proc.WaitForExit()
+        if ($Request28 -and $total -ne $Count28) { throw 'Changed-key verification count mismatch.' }
         if ($proc.ExitCode -ne 0 -or !$complete) { throw "Cache verification failed. $($errText.Result)" }
     } finally {
         Write-Progress -Id 42 -Activity $activity -Completed
@@ -226,7 +230,7 @@ function Import-PatrickHistory17([string]$Root,[ValidateSet(17,18)][int]$Version
     }
 }
 
-function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18,19,20,21,22,23,24,25,26,27)][int]$Version=17,[switch]$IndexedOnly) {
+function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28)][int]$Version=17,[switch]$IndexedOnly) {
     $current=Split-Path $Target -Parent
     $roots=@()
     $old=$null
@@ -447,4 +451,50 @@ function Move-PatrickReplay18([string]$Source,[string]$Target,[string]$GameExe) 
         }
         throw
     }
+}
+
+# The replay log grows while driving. Only a checksum-verified shader or
+# layout key may be added to the published inventory, never a path from a log.
+function Invoke-PatrickDelta28([string]$Runtime,[string]$Cache,$Delta) {
+    Write-Host "Patrick cache    Unchanged $($Delta.Unchanged)    Changed or new $($Delta.Check.Count)    Missing $($Delta.Missing)"
+    if (!$Delta.Check.Count) { return [pscustomobject]@{ Total=$Delta.Unchanged; Bad=0; Repair=$false } }
+    $request=Join-Path $Runtime ('verify28-'+[guid]::NewGuid().ToString('N')+'.txt')
+    Assert-PlainPath $request
+    try {
+        [IO.File]::WriteAllLines($request,[string[]]$Delta.Check,[Text.Encoding]::ASCII)
+        $verified=Invoke-PatrickCheck17 $Runtime $Cache -Request28 $request -Count28 $Delta.Check.Count
+        $verified.Total+=$Delta.Unchanged
+        return $verified
+    } finally { [IO.File]::Delete($request) }
+}
+
+function Invoke-PatrickRetire28([string]$Cache,[string]$Runtime,$Inputs,[int]$Owner) {
+    try {
+        $journal=Join-Path $Cache 'patrick-retire28.txt'
+        if (![IO.File]::Exists($journal)) { return }
+        $root=Split-Path $Cache -Parent
+        foreach ($path in $journal,"$root\.patrick-cache","$root\transfer$($Owner-1).txt","$Cache\patrick-index17.txt","$Runtime\vodka.exe") {
+            Assert-PlainPath $path
+        }
+        if (!$Inputs.DriverKnown -or $Owner -lt 24 -or $Owner -gt 28 -or
+            $root -ne (Join-Path (Get-TestCacheRoot $Owner) '3edca40b7952-PatrickUnified') -or
+            [IO.File]::ReadAllText("$root\.patrick-cache") -cne "Patrick-102-T$Owner/3edca40b7952-PatrickUnified" -or
+            [IO.File]::Exists("$root\transfer$($Owner-1).txt") -or
+            (Get-PatrickGeneration $root) -ne $Cache -or [IO.FileInfo]::new($journal).Length -gt 64MB) {
+            throw 'Unverified cache ownership or replacement journal'
+        }
+        if (![IO.FileInfo]::new($journal).Length) {
+            [IO.File]::Delete($journal)
+            return
+        }
+        Write-Host 'Checking native replacement receipts for superseded shaders and layouts.'
+        $inventory=[Patrick.Test17.CacheIndex]::Scan($Cache,$false)
+        $stamp=Get-PatrickStamp17 $Cache $Inputs
+        $report=$inventory.Retire28($Cache,$Runtime,$stamp)
+        # The queue is a disposable hint. Existing keys are never deleted
+        # based on the presence of the list alone. Future lookups may retry.
+        [IO.File]::Delete($journal)
+        Write-Host ('Patrick cache    Removed {0} superseded files ({1:N1} MiB)    Unconfirmed {2}' -f
+            $report.Moved,($report.Bytes/1MB),$report.Skipped) -ForegroundColor Green
+    } catch { Write-Warning "Cache cleanup deferred. $($_.Exception.Message)" }
 }
