@@ -64,7 +64,7 @@ try {
         $names = @($zip.Entries | Select-Object -ExpandProperty FullName)
         $expected=8
         if ($Generation -ge 23) {
-            $expected=9
+            $expected=if ($Generation -eq 24) { 10 } else { 9 }
             if ($Generation -eq 24 -and ($names -notcontains 'patrick-static24.txt' -or $names -contains 'active24.bin' -or $names -contains 'study-100-101.bin')) { throw 'Test 24 recovery selection' }
             if ($names -notcontains 'patrick-tiles23.txt'  -or $names -contains 'patrick-patterns23.bin') { throw 'Incorrect geometry recovery selection' }
         }

@@ -134,7 +134,7 @@ Copy-Item -LiteralPath $from -Destination $Runtime -Recurse
 '@ | Set-Content "$root\dev\test1\Stage.ps1"
     @'
 param([string]$Cache)
-if ($env:PATRICK_REUSE23 -ne '0' -or $env:PATRICK_STATIC24 -ne '1' -or $env:PATRICK_LIBRARY24 -ne "$Cache\PatrickGeometry24" -or
+if ($env:PATRICK_REUSE23 -ne '0' -or $env:PATRICK_STATIC24 -ne '1' -or [IO.Path]::GetFullPath($env:PATRICK_LIBRARY24) -ne [IO.Path]::GetFullPath("$Cache\PatrickGeometry24") -or
     ![IO.Directory]::Exists("$Cache\PatrickGeometry24") -or ![IO.File]::Exists("$Cache\patrick-catalog24.csv")) {
     throw 'Expected the verified shader catalogue and guarded geometry directory before baking.'
 }
@@ -143,8 +143,14 @@ if ($env:PATRICK_REUSE23 -ne '0' -or $env:PATRICK_STATIC24 -ne '1' -or $env:PATR
     @'
 function Invoke-ShaderWarmup($Exe,$GameFolder,$Runtime,$Cache,$Name,$ConsoleMode) {
     $live=$env:LARP_CACHE_DIR
-    if ($env:PATRICK_STATIC24 -ne '1' -or $env:PATRICK_REUSE23 -ne '0' -or $env:PATRICK_PATTERN23 -or
-        $env:PATRICK_LIBRARY24 -ne (Join-Path $live 'PatrickGeometry24')) { throw 'Wrong geometry cache or test mode' }
+    if ($env:PATRICK_STATIC24 -ne '1' -or $env:PATRICK_REUSE23 -ne '0' -or $env:PATRICK_PATTERN23) {
+        throw "Wrong feature settings. Static=$env:PATRICK_STATIC24 legacy=$env:PATRICK_REUSE23 pattern=$env:PATRICK_PATTERN23"
+    }
+    # Windows PowerShell can return an 8.3 TEMP alias for the same directory.
+    $expectedPath=[IO.Path]::GetFullPath((Join-Path $live 'PatrickGeometry24'))
+    if ([IO.Path]::GetFullPath($env:PATRICK_LIBRARY24) -ne $expectedPath) {
+        throw "Expected $expectedPath but the geometry library is $env:PATRICK_LIBRARY24"
+    }
     if ($env:PATRICK_REFRESH22) {
         $pairs=@([IO.File]::ReadAllLines($env:PATRICK_REFRESH22))
         if ($pairs.Count -eq 1) {
