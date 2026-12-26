@@ -1360,3 +1360,40 @@ At startup there were 41,573 shader hits and zero shader misses. The driver load
 - **Shader preparation** can import an intact Test 28 receipt and retain a checked per-container index. An append verifies the old prefix and selects new IDs and changed variants. An interrupted pass retains the last published state. Rechecking an unchanged verified history skips the native selector.
 
 See the [Test 29 guide](../dev/test29/README.md) for the verification route. Actual bypasses, image quality and frame-time changes require hardware measurements.
+
+## Test 29 driving results
+
+Two native 1920 × 1080 Diagnostic drives on December 26, 2026. The table uses the three-minute manual segments. Pipeline creation is counted across the session. GPU categories come from timed windows and can overlap.
+
+| Measurement | Drive 1 | Drive 2 |
+|---|---:|---:|
+| Average FPS | 11.29 | 11.35 |
+| Mean frame time | 88.611 ms | 88.130 ms |
+| P99 frame time | 112.33 ms | 108.14 ms |
+| Maximum frame time | 242.307 ms | 117.021 ms |
+| GPU busy | 98.78% | 99.25% |
+| Minimum local memory headroom | 460 MiB | 523 MiB |
+| General compute | 40.90 ms | 40.34 ms |
+| Total mesh work | 25.15 ms | 25.58 ms |
+| Mesh compute, included above | 8.03 ms | 7.99 ms |
+| Direct vertex pipelines ready in session | 53 of 187 | 49 of 183 |
+| Direct offers | 453,341 | 439,334 |
+| Direct draws replacing mesh dispatches | 64,896 | 65,280 |
+| Offers refused by the per-present limit | 388,445 | 374,054 |
+| Direct binding failures | 0 | 0 |
+| Resident index pages at launch | 0 | 9,110 |
+| Compact pages after exit | 9,110 | 14,194 |
+| Archived full geometry replays | 0 | 0 |
+
+The second drive recorded 680 sampled PC index commands and reobserved 3,423 pages. None of the 935,184 external-input draws in the marked replay report had the complete source identity required for archive replay. Both sessions had 123 direct translation refusals and 11 position guard failures. A trailing partial command in the second indirect log obscured 24,935 complete records. The observed difference between drives cannot establish an FPS gain from caching.
+
+## Test 30 implementation
+
+- **Patrick Render** raises the eligible single-group direct draw ceiling from 32 to 256 per present across recording threads. Diagnostic mode holds back the live vertex shortcut on one present in sixteen. Separate counters distinguish control offers, refusals and real direct draws. Nearby frames with similar offer counts give a directional comparison only.
+- **Patrick Mesh** extends translation to selected control-flow joins and first-active-lane cases, adds direct candidates seen in the Test 29 drives and reports failures while building or validating the position guard. Ambiguous control flow and unsupported resource dependencies retain the existing emulation path.
+- **Patrick Assets** preserves the constants-only replay path. The new path binds a private snapshot for eligible read-only root buffers and includes the complete contents, binding structure, shader, layout and inline constants in the replay identity. It limits snapshot attempts to eight per present and 64 KiB per candidate. Keyed captures receive priority. The compiler requires matching output across distinct observations, rejects conflicts and publishes verified vertex and index data for later launches. Mutable resources, unresolved descriptor tables, indirect and multiple-group work stay live.
+- **Patrick Compute** retains newly uploaded fragments of split private tables for exact reuse within the same list, serial, heap and allocation. The reports distinguish avoided upload bytes from GPU execution time. General compute remained the largest measured category in Test 29.
+- **Storage** moves the owned Test 29 inventory under SharedCache with a resumable journal, metadata verification, owner checks and conflict refusal. It retains the per-record shader ledger. New direct vertex translations have separate keys.
+- **Capture** preserves complete rows preceding an interrupted final write. Invalid complete rows still fail validation. Incomplete input histories cannot replace the prior baseline.
+
+See the [Test 30 guide](../dev/test30/README.md) for the two-drive verification procedure. Actual replay coverage, visual correctness and frame-time changes require measurements on RDNA1.

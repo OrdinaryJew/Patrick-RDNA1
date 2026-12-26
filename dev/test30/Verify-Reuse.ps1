@@ -12,7 +12,7 @@ try {
     $env:LOCALAPPDATA="$Root\reuse28"
     $runtime="$env:LOCALAPPDATA\runtime"
     [void][IO.Directory]::CreateDirectory($runtime)
-    $parent=New-TestCache '3edca40b7952-PatrickUnified' -Generation 24
+    $parent=New-TestCache '3edca40b7952-PatrickUnified' -Generation 30
     $cache=New-PatrickGeneration $parent
     $index="$cache\patrick-index17.txt"
     $oldKey='1'*64
@@ -47,11 +47,11 @@ try {
 
     # Changing a runtime hint does not invalidate the prepared work list.
     "$oldKey,0" | Set-Content "$cache\patrick-variants.csv" -Encoding Ascii
-    $plan=Resolve-PatrickCache17 $parent $inputs 24 -Incremental28
-    $reuse=Initialize-PatrickReuse18 $plan $cache $runtime '' $inputs $null -Version 24
+    $plan=Resolve-PatrickCache17 $parent $inputs 30 -Incremental28
+    $reuse=Initialize-PatrickReuse18 $plan $cache $runtime '' $inputs $null -Version 30
     if (!$reuse.Ready -or !$reuse.Incremental28 -or $reuse.Check -ne 'ChangedKeys') { throw 'Variant history caused compilation' }
     $stamp=Get-PatrickStamp17 $cache $inputs
-    $plan=Resolve-PatrickCache17 $parent $inputs 24 -Incremental28
+    $plan=Resolve-PatrickCache17 $parent $inputs 30 -Incremental28
     if (!$plan.Ready) { throw 'Repaired index failed second invocation' }
 
     # The executable stub supplies protocol replies only in this private fixture.
@@ -81,8 +81,8 @@ public class Fixture28 {
 '@
     [IO.File]::SetLastWriteTimeUtc($layout,[IO.File]::GetLastWriteTimeUtc($layout).AddMinutes(-1))
     @($pair,'3333333333333333,4444444444444444') | Set-Content "$parent\observed16.csv" -Encoding Ascii
-    $plan=Resolve-PatrickCache17 $parent $inputs 24 -Incremental28
-    $reuse=Initialize-PatrickReuse18 $plan $cache $runtime '' $inputs $null -Version 24
+    $plan=Resolve-PatrickCache17 $parent $inputs 30 -Incremental28
+    $reuse=Initialize-PatrickReuse18 $plan $cache $runtime '' $inputs $null -Version 30
     if (!$reuse.Incremental28 -or $reuse.Mode -ne 'Refresh' -or $reuse.Delta.Count -ne 1 -or
         $reuse.Delta[0] -ne '3333333333333333,4444444444444444') { throw 'Unexpected full scan for one new pair' }
     [IO.File]::Move($new,"$cache\hold")
@@ -90,14 +90,14 @@ public class Fixture28 {
     if ($inventory.Compare28($index,$stamp).Missing -ne 1) { throw 'Missing requirement undetected' }
     $journal="$cache\patrick-retire28.txt"
     @("S,$oldKey,$newKey","S,$oldKey,$newKey","S,..\escape,$newKey",'A,partial') | Set-Content $journal -Encoding Ascii
-    Invoke-PatrickRetire28 $cache $runtime $inputs 24
+    Invoke-PatrickRetire28 $cache $runtime $inputs 30
     if (![IO.File]::Exists($old)) { throw 'Deleted original without replacement' }
     [IO.File]::Move("$cache\hold",$new)
     [IO.File]::WriteAllText("$runtime\incomplete",'test')
-    Invoke-PatrickRetire28 $cache $runtime $inputs 24
+    Invoke-PatrickRetire28 $cache $runtime $inputs 30
     if (![IO.File]::Exists($old) -or ![IO.File]::Exists($journal)) { throw 'Partial receipt permitted deletion' }
     [IO.File]::Delete("$runtime\incomplete")
-    Invoke-PatrickRetire28 $cache $runtime $inputs 24
+    Invoke-PatrickRetire28 $cache $runtime $inputs 30
     $inventory=[Patrick.Test17.CacheIndex]::Scan($cache,$false)
     if ([IO.File]::Exists($old) -or !$inventory.Covers($index,$stamp)) { throw 'Retirement or atomic index replacement failed' }
     foreach ($path in $new,$layout,$warm,$blob,$mesh,"$cache\pipelines\created-shaders.bin") {

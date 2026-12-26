@@ -4,22 +4,22 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-**[Test 29 guide](dev/test29/README.md)** · [Windows menu](Patrick-Test29.cmd) · [Test 28 measurements](docs/development-log.md#test-28-driving-results) · [Implementation](docs/development-log.md#test-29-implementation)
+**[Test 30 guide](dev/test30/README.md)** · [Windows menu](Patrick-Test30.cmd) · [Test 29 measurements](docs/development-log.md#test-29-driving-results) · [Implementation](docs/development-log.md#test-30-implementation)
 
-Run `Patrick-Test29.cmd` on `prerelease-1.0.2` with Patrick 1.0.1 installed. Keep your existing shader and pipeline caches. Choose **1** once to check the cache and prepare new or changed shaders. Choose **2** for a Diagnostic drive. Press **Ctrl+Shift+1** at the checkpoint, drive the familiar route for three minutes and let the five-minute sensor window finish. Exit normally and wait for the Desktop ZIP.
+Run `Patrick-Test30.cmd` on `prerelease-1.0.2` with Patrick 1.0.1 installed. **Keep Test 29 in place.** Choose **1** once to move its cache to the permanent **SharedCache** folder and prepare changed shaders. Choose **2** for two separate Diagnostic drives over the same route. Press **Ctrl+Shift+1** at the checkpoint, drive for three minutes and let the five-minute diagnostic window finish. Exit normally and wait for each Desktop ZIP.
 
-Test 28 averaged **88.49 ms (11.30 FPS)** in the native 1920 × 1080 Diagnostic drive. All 171 direct vertex attempts stopped at a wave or quad dependency. Test 29 handles supported subgroup operations, repairs missing generated layouts at runtime and indexes shader history for incremental preparation. Review the first Diagnostic ZIP before doing paired Clean drives. Live vertex draws and full replays of archived geometry are counted separately.
+The second Test 29 drive averaged **88.13 ms (11.35 FPS)** at native 1920 × 1080. Patrick skipped 65,280 mesh dispatches through live vertex draws and loaded 9,110 existing index pages. Complete archived geometry replays remained at zero. Test 30 expands eligible input coverage and measures those three paths separately.
 
 | Branch area | Purpose |
 |---|---|
-| [Test 29](dev/test29/) and [test plan](dev/test29/README.md) | Current runtime changes, build identity, menu, cache selection, measurements and cache repair |
+| [Test 30](dev/test30/) and [test plan](dev/test30/README.md) | Current runtime changes, build identity, menu, cache selection, measurements and cache repair |
 | [Shared harness](dev/test1/) | Windows staging, save isolation, shader worker and report packaging |
 | [Development log](docs/development-log.md) | Decisions, prior measurements and known limitations |
-| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the [Test 29 renderer](dev/test29/runtime.patch) and [automatic discovery](dev/test29/Discovery.cs) |
+| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the [Test 30 renderer](dev/test30/runtime.patch) and [automatic discovery](dev/test30/Discovery.cs) |
 | [Launcher](launcher/) and [release instructions](docs/RELEASE-1.0.1.md) | Published 1.0.1 baseline and save location |
 | [Windows validation](.github/workflows/) | Native tests, shader compilation, packaging and isolated launch checks |
 
-Previous guides for [28](dev/test28/README.md), [27](dev/test27/README.md), [26](dev/test26/README.md), [25](dev/test25/README.md), [24](dev/test24/README.md), [23](dev/test23/README.md), [22](dev/test22/README.md), [21](dev/test21/README.md), [20](dev/test20/README.md), [19](dev/test19/README.md), [18](dev/test18/README.md), [17](dev/test17/README.md), [16](dev/test16/README.md), [15](dev/test15/README.md), [14](dev/test14/README.md), [13](dev/test13/README.md), [12](dev/test12/README.md), [11](dev/test11/README.md), [10](dev/test10/README.md), [9](dev/test9/README.md), [8](dev/test8/README.md), [7](dev/test7/README.md), [6](dev/test6/README.md), [5](dev/test5/README.md), [4](dev/test4/README.md), [3](dev/test3/README.md), [2](dev/test2/README.md) and [1](dev/test1/README.md) document the earlier experiments. The Windows build applies their versioned patches in sequence. The root Test16 helpers still supply the shared launcher and capture interfaces.
+Previous guides for [29](dev/test29/README.md), [28](dev/test28/README.md), [27](dev/test27/README.md), [26](dev/test26/README.md), [25](dev/test25/README.md), [24](dev/test24/README.md), [23](dev/test23/README.md), [22](dev/test22/README.md), [21](dev/test21/README.md), [20](dev/test20/README.md), [19](dev/test19/README.md), [18](dev/test18/README.md), [17](dev/test17/README.md), [16](dev/test16/README.md), [15](dev/test15/README.md), [14](dev/test14/README.md), [13](dev/test13/README.md), [12](dev/test12/README.md), [11](dev/test11/README.md), [10](dev/test10/README.md), [9](dev/test9/README.md), [8](dev/test8/README.md), [7](dev/test7/README.md), [6](dev/test6/README.md), [5](dev/test5/README.md), [4](dev/test4/README.md), [3](dev/test3/README.md), [2](dev/test2/README.md) and [1](dev/test1/README.md) document the earlier experiments. The Windows build applies their versioned patches in sequence. The root Test16 helpers still supply the shared launcher and capture interfaces.
 
 ## Patrick 1.0.1
 

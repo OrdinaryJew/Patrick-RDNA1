@@ -488,7 +488,9 @@ jobs:
               $trials = if ($env:VARIANT -in 'test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29','test30') { 'PatrickUnified' } elseif ($env:VARIANT -eq 'test9') { 'PatrickFlow','PatrickTile','PatrickBoost' } elseif ($env:VARIANT -eq 'test8') { 'PatrickCore','PatrickLean','PatrickTune' } elseif ($env:VARIANT -eq 'test7') { 'NativeControl','PatrickMesh','PatrickRender' } elseif ($env:VARIANT -eq 'test6') { 'Continuity','Geometry','Performance' } elseif ($env:VARIANT -eq 'test5') { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
               if (!$ProfileGpu -or !$PrepareShaders -or $Trial -notin $trials) { throw 'Incorrect unified mode' }
               if ($env:VARIANT -in 'test8','test9','test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29','test30') {
-                  if ($TestCache -notlike "*\$env:VARIANT\Caches\*-$Trial\local-*") { throw 'Expected cold generation' }
+                  if ($env:VARIANT -eq 'test30') {
+                      if ($TestCache -notlike "$env:LOCALAPPDATA\Patrick\Prerelease-1.0.2\SharedCache\3edca40b7952-$Trial\local-*") { throw 'Expected a permanent shader generation' }
+                  } elseif ($TestCache -notlike "*\$env:VARIANT\Caches\*-$Trial\local-*") { throw 'Expected cold generation' }
                   if ($env:VARIANT -in 'test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29','test30') {
                       # Minimal checksum-bound synthetic records for the real verifier.
                       [void][IO.Directory]::CreateDirectory("$TestCache\shaders\11")
