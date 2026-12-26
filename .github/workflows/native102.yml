@@ -1,8 +1,8 @@
-name: Patrick 1.0.2 Test 22 renderer
+name: Patrick 1.0.2 Test 23 renderer
 on:
   push:
     branches: [prerelease-1.0.2]
-    paths: ['dev/test22/runtime.patch', 'dev/test21/runtime.patch', 'dev/test20/runtime.patch', 'dev/test19/runtime.patch', 'dev/test18/runtime.patch', 'dev/test17/cache.patch', 'dev/test17/runtime.patch', 'dev/test16/runtime.patch', 'dev/test16/assets.patch', 'dev/test15/hybrid.patch', 'dev/test15/runtime.patch', 'dev/test14/runtime.patch', 'dev/test13/runtime.patch', 'dev/test12/runtime.patch', 'dev/test11/runtime.patch', 'dev/test11/PatrickAmd.cpp', 'dev/test10/runtime.patch', 'dev/test9/runtime.patch', 'dev/test8/runtime.patch', 'dev/test7/startup.patch', 'dev/test7/runtime.patch', 'dev/test6/runtime.patch', 'dev/test5/runtime.patch', 'dev/test4/runtime.patch', 'dev/test3/diagnostics.patch', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test1/runtime.patch', 'dev/test1/Build.ps1', '.github/workflows/native102.yml']
+    paths: ['dev/test23/runtime.patch', 'dev/test22/runtime.patch', 'dev/test21/runtime.patch', 'dev/test20/runtime.patch', 'dev/test19/runtime.patch', 'dev/test18/runtime.patch', 'dev/test17/cache.patch', 'dev/test17/runtime.patch', 'dev/test16/runtime.patch', 'dev/test16/assets.patch', 'dev/test15/hybrid.patch', 'dev/test15/runtime.patch', 'dev/test14/runtime.patch', 'dev/test13/runtime.patch', 'dev/test12/runtime.patch', 'dev/test11/runtime.patch', 'dev/test11/PatrickAmd.cpp', 'dev/test10/runtime.patch', 'dev/test9/runtime.patch', 'dev/test8/runtime.patch', 'dev/test7/startup.patch', 'dev/test7/runtime.patch', 'dev/test6/runtime.patch', 'dev/test5/runtime.patch', 'dev/test4/runtime.patch', 'dev/test3/diagnostics.patch', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test1/runtime.patch', 'dev/test1/Build.ps1', '.github/workflows/native102.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -67,10 +67,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Apply Test 22 to the verified 1.0.1 source
+      - name: Apply Test 23 to the verified 1.0.1 source
         shell: pwsh
         run: |
-          ./dev/test1/Build.ps1 -Test22 -Recipe "$PWD/recipe" -SourceRoot "$env:RUNNER_TEMP/Patrick-Vodka-Test16" -Phase "${{ matrix.phase }}"
+          ./dev/test1/Build.ps1 -Test23 -Recipe "$PWD/recipe" -SourceRoot "$env:RUNNER_TEMP/Patrick-Vodka-Test16" -Phase "${{ matrix.phase }}"
 
       - name: Require passing tests before publishing the candidate
         if: matrix.phase == 'Release'
@@ -94,14 +94,14 @@ jobs:
           $dest = Split-Path $binary
           Copy-Item PatrickAmd.exe $dest
           Copy-Item adlx-sdk/LICENSE "$dest/ADLX-LICENSE.txt"
-          Write-Host "T22_AMD_SHA256=$((Get-FileHash -LiteralPath "$dest/PatrickAmd.exe" -Algorithm SHA256).Hash)"
-          Write-Host "T22_EXE_SHA256=$((Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash)"
+          Write-Host "T23_AMD_SHA256=$((Get-FileHash -LiteralPath "$dest/PatrickAmd.exe" -Algorithm SHA256).Hash)"
+          Write-Host "T23_EXE_SHA256=$((Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash)"
 
       - name: Upload candidate runtime and source ledger
         if: matrix.phase == 'Release'
         uses: actions/upload-artifact@v4
         with:
-          name: Patrick-102-T22-${{ github.sha }}
+          name: Patrick-102-T23-${{ github.sha }}
           path: |
             ${{ runner.temp }}/Patrick-Vodka-Test16/vodka-candidate-test16/target/release/vodka.exe
             ${{ runner.temp }}/Patrick-Vodka-Test16/vodka-candidate-test16/target/release/PatrickAmd.exe
