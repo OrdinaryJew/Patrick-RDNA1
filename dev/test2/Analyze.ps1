@@ -15,7 +15,7 @@ $log = Get-ChildItem -Path $Output -File -Filter 'larp-*.log' | Sort-Object Last
 if ($log) {
     $startup = ((Get-Content -LiteralPath $log.FullName -TotalCount 5000) -join ' ') -replace '\x1b\[[0-9;]*m',''
     $rejected = $startup -match 'LARP_RESOLUTION=\S+\s+is not a value this option takes'
-    if ($profile.Generation -in '7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26') {
+    if ($profile.Generation -in '7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27') {
         # The title can report a default before its first frame reset.
         # Use the last pair in the startup sample.
         $sizes = @([regex]::Matches($startup,'renders\s+at\s+(\d+x\d+)\s+of\s+a\s+(\d+x\d+)\s+output'))
@@ -41,12 +41,12 @@ $memory = @()
 if (Test-Path "$Output/process-memory.csv") { $memory = @(Import-Csv "$Output/process-memory.csv") }
 if (!$memory.Count) { Add-Content $status 'No process memory samples. RAM is unknown.' }
 $frames = @()
-$useCache17 = $profile.Generation -in '17','18','19','20','21','22','23','24','25','26' -and $PatrickReport17 -and $PatrickReport17.Output -eq $Output
+$useCache17 = $profile.Generation -in '17','18','19','20','21','22','23','24','25','26','27' -and $PatrickReport17 -and $PatrickReport17.Output -eq $Output
 if ($useCache17) { $frames = $PatrickReport17.Frames }
 elseif (Test-Path "$Output/native.csv") { $frames = @(Import-Csv "$Output/native.csv") }
 $cpuRows = @()
 $markers = @()
-if ($profile.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26') {
+if ($profile.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27') {
     if ($useCache17) { $cpuRows = $PatrickReport17.Cpu }
     elseif (Test-Path "$Output/native.cpu.csv") { $cpuRows = @(Import-Csv "$Output/native.cpu.csv") }
     if (Test-Path "$Output/events.csv") { $markers = @(Import-Csv "$Output/events.csv") }
@@ -81,7 +81,7 @@ foreach ($segment in (Get-ChildItem $Output -Directory)) {
         }
     }
     [pscustomobject]$row | Export-Csv (Join-Path $segment.FullName 'native-summary.csv') -NoTypeInformation
-    if ($profile.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26') {
+    if ($profile.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27') {
         & "$PSScriptRoot\..\test3\Workload.ps1" -Dir $segment.FullName -Start $start -Frames $native -Ram $ram -Cpu $cpuRows -Events $markers -Trial $profile.Trial -Profiled ($profile.ProfileGpu -eq 'True') -Version2 ($profile.ReportVersion -eq '2')
     }
 }

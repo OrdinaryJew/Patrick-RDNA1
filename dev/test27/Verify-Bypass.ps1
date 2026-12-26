@@ -1,0 +1,114 @@
+param([Parameter(Mandatory)][string]$Root)
+$ErrorActionPreference='Stop'
+if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike 'Patrick Test27 *') { throw 'Expected isolated fixture' }
+$folder=Join-Path $Root 'bypass26'
+$segment='Manual01-990'
+$sub="$folder\$segment"
+[void][IO.Directory]::CreateDirectory($sub)
+$run="$PSScriptRoot\Bypass.ps1"
+$dest="$folder\test27-bypass.csv"
+$fields="$folder\test27-fields.csv"
+@('Generation=27','CaptureMode=Diagnostic','ProfileGpu=True','LocalReuseRequested=True') | Set-Content "$folder\active-profile.txt"
+@('Segment,Mode,BenchmarkEligible,ManualComplete,Status',"$segment,Diagnostic,True,True,Complete") | Set-Content "$folder\test27-capture.csv"
+@('Segment,VerifiedLocalPipeline,ResidentIndexPages,SampledLocalIndexCommands',"$segment,True,24567,54") | Set-Content "$folder\test27-render.csv"
+$totals=[ordered]@{local26_enabled_total=1;local26_bytes_total=21488896;render27_candidates_total=11
+    render27_translate_fail_total=1;render27_interface_fail_total=2;render27_validation_fail_total=3;render27_ready_total=4}
+[pscustomobject]$totals | Export-Csv "$folder\probe-totals.csv" -NoTypeInformation
+@('Scene=Manual01','Marked=True','RequestedSeconds=180','CaptureStartUTC=2026-01-01T00:00:00Z',
+    'CaptureEndUTC=2026-01-01T00:03:00Z') | Set-Content "$sub\capture-clock.txt"
+$w=[ordered]@{StartSecond=0;Complete='True';native_present_ok_delta=110}
+foreach ($name in (& "$PSScriptRoot\..\test16\Counters.ps1" -Generation 27)) {
+    if ($name -match '^(local26|bypass26|width25|render25|render27|static24)_') { $w[$name+'_delta']=0 }
+}
+if (@($w.Keys | Where-Object { $_ -like 'render27_*' }).Count -ne 10) { throw 'Missing direct vertex pipeline counters' }
+$w.static24_draws_delta=1200
+$w.bypass26_predicated_delta=800
+$w.bypass26_draw_predicated_delta=800
+$w.bypass26_zero_delta=5
+$w.bypass26_nonzero_delta=4
+$w.width25_sampled_delta=9
+$w.width25_zero_delta=5
+$w.render25_bound_delta=3
+$w.local26_extended_delta=2
+$w.local26_deep_delta=1
+function Write-FixtureWindows26 {
+    0..17 | ForEach-Object { $w.StartSecond=$_*10; [pscustomobject]$w } | Export-Csv "$sub\bottleneck-windows.csv" -NoTypeInformation
+}
+Write-FixtureWindows26
+$prefix='1111111111111111,2222222222222222,0,1,608,4,24,512,1,3,3333333333333333'
+$pos='4444444444444444'; $alt='5555555555555555'; $aux='6666666666666666'
+@('UtcMs,Epoch,Mesh,Pixel,Direct,Groups,GroupBytes,Vertices,Stride,PosOffset,LiveFaces,LiveVertices,Shape,Position,Attributes,Primitive,LiveBody,AttributeBytes,PrimitiveBytes',
+    "1767225690000,2,$prefix,$alt,$aux,-,7777777777777777,24,0",
+    "1767225600000,1,$prefix,$pos,$aux,-,8888888888888888,24,0",
+    "1767225779999,3,$prefix,$pos,$aux,-,8888888888888888,24,0",
+    "1767225780000,4,$prefix,$pos,$aux,-,8888888888888888,24,0") | Set-Content "$folder\patrick-geometry26.txt" -Encoding ASCII
+& $run -Output $folder
+$r=Import-Csv $dest
+$f=Import-Csv $fields
+if ($r.Status -ne 'Verified samples' -or $r.SampledEmptyDispatchesSuppressed -ne '90' -or
+    $r.DirectVertexDispatchesBypassed -ne '0' -or $r.SessionVertexCandidates -ne '11' -or $r.SessionVertexReady -ne '4' -or
+    $r.SessionVertexUnattributedCandidates -ne '1' -or
+    $r.SessionVertexTranslateFailures -ne '1' -or $r.SessionVertexInterfaceFailures -ne '2' -or $r.SessionVertexValidationFailures -ne '3' -or
+    $r.KnownNonemptyDispatchesBypassed -ne '0' -or $r.SampledBeyondTop2 -ne '36' -or $r.SampledBeyondTop128 -ne '18' -or
+    $r.SampledPCIndexCommands -ne '54' -or $f.SameAttributesNewPosition -ne '1' -or $f.SameLiveBody -ne '1' -or
+    $f.AuthorizesReplay -ne 'False' -or $f.Samples -ne '3') { throw "Empty or index-only operation credited as geometry, or bad fields $r $f" }
+$w.bypass26_direct_delta=1
+$w.bypass26_groups_delta=2
+$w.bypass26_indirect_delta=8
+$w.static24_replay_delta=1
+$w.bypass26_invalid_delta=1
+Write-FixtureWindows26
+& $run -Output $folder
+$r=Import-Csv $dest
+if ($r.KnownNonemptyDispatchesBypassed -ne '36' -or $r.SampledEmptyDispatchesSuppressed -or $r.SampledPCIndexCommands) {
+    throw 'Invalid sample or indirect command claimed as nonempty.'
+}
+# Direct vertex submissions bypass the old ordered path. They may outnumber
+# its commands, even with no archive replay and no GPU index evidence.
+$w.render27_offers_delta=1503
+$w.render27_draws_delta=1500
+$w.render27_limit_delta=2
+$w.render27_bind_fail_delta=1
+$w.render27_corners_delta=576000
+Write-FixtureWindows26
+& $run -Output $folder
+$r=Import-Csv $dest
+if ($r.KnownNonemptyDispatchesBypassed -ne '27036' -or $r.DirectVertexDispatchesBypassed -ne '27000' -or
+    $r.ArchivedFullMeshDispatches -ne '18' -or $r.OrderedCommands -ne '21600' -or
+    $r.DirectVertexOffers -ne '27054' -or $r.DirectVertexLimit -ne '36' -or
+    $r.DirectVertexBindFailures -ne '18' -or $r.DirectVertexCorners -ne '10368000') {
+    throw 'Direct vertex recording mixed with replays, fallback attempts or the ordered denominator.'
+}
+foreach ($field in 'render27_offers_delta','render27_corners_delta') {
+    $old=$w[$field]
+    $w[$field]+=3
+    Write-FixtureWindows26
+    & $run -Output $folder
+    $r=Import-Csv $dest
+    if ($r.Status -ne 'Counter conflict' -or $r.KnownNonemptyDispatchesBypassed -or $r.DirectVertexDispatchesBypassed) {
+        throw "Conflicting vertex evidence was credited for $field."
+    }
+    $w[$field]=$old
+}
+@('Generation=27','CaptureMode=Clean','ProfileGpu=False','LocalReuseRequested=True') | Set-Content "$folder\active-profile.txt"
+@('Segment,Mode,BenchmarkEligible,ManualComplete,Status',"$segment,Clean,True,True,Complete") | Set-Content "$folder\test27-capture.csv"
+$w.static24_replay_delta=0
+$w.bypass26_direct_delta=0
+$w.bypass26_groups_delta=0
+$w.bypass26_indirect_delta=0
+$w.bypass26_predicated_delta=0
+$w.bypass26_draw_predicated_delta=0
+Write-FixtureWindows26
+& $run -Output $folder
+$r=Import-Csv $dest
+if ($r.KnownNonemptyDispatchesBypassed -ne '27000' -or $r.ArchivedFullMeshDispatches -ne '0' -or
+    $r.SampledPCIndexCommands -or $r.SampledEmptyDispatchesSuppressed) { throw 'Clean recording assumed GPU evidence.' }
+@('Generation=27','CaptureMode=Clean','ProfileGpu=False','LocalReuseRequested=False') | Set-Content "$folder\active-profile.txt"
+& $run -Output $folder
+$r=Import-Csv $dest
+if ($r.Status -ne 'Counter conflict' -or $r.KnownNonemptyDispatchesBypassed) { throw 'Control silently accepted live vertex draws.' }
+$w.Complete='False'
+Write-FixtureWindows26
+& $run -Output $folder
+if ((Test-Path $dest) -or (Test-Path $fields)) { throw 'Incomplete drive retained stale bypass evidence.' }
+Write-Host 'Test 27 verified direct vertex, replay, shared output, empty, index-only and changed-position accounting.'

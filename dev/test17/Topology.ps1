@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 $meta=Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -notin '17','18','19','20','21','22','23','24','25','26') { throw 'Expected Test 17 through 26 topology counters.' }
+if ($meta.Generation -notin '17','18','19','20','21','22','23','24','25','26','27') { throw 'Expected Test 17 through 27 topology counters.' }
 $keys='draws','groups','empty_built','empty_hit','live_built','live_hit'
 $rows=foreach ($folder in (Get-ChildItem -LiteralPath $Output -Directory)) {
     $timeline=Join-Path $folder.FullName 'bottleneck-windows.csv'

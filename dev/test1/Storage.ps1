@@ -50,13 +50,13 @@ function Copy-TestSave([string]$Source,[string]$Destination) {
     }
 }
 
-function Get-TestCacheRoot([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26)][int]$Generation=1) {
+function Get-TestCacheRoot([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27)][int]$Generation=1) {
     $root = Join-Path $env:LOCALAPPDATA "Patrick\Prerelease-1.0.2\Test$Generation\Caches"
     Assert-PlainPath $root
     return $root
 }
 
-function Get-TestCaches([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26)][int]$Generation=1) {
+function Get-TestCaches([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27)][int]$Generation=1) {
     $root = Get-TestCacheRoot $Generation
     if (!(Test-Path -LiteralPath $root)) { return }
     foreach ($dir in (Get-ChildItem -LiteralPath $root -Directory -Force)) {
@@ -73,7 +73,7 @@ function Get-TestCaches([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,1
     }
 }
 
-function New-TestCache([string]$Name,[ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26)][int]$Generation=1) {
+function New-TestCache([string]$Name,[ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27)][int]$Generation=1) {
     $dir = Join-Path (Get-TestCacheRoot $Generation) $Name
     Assert-PlainPath $dir
     $stamp = Join-Path $dir '.patrick-cache'
@@ -108,10 +108,10 @@ function Get-LegacyCaches {
     }
 }
 
-# Tests 25 and 26 retain the original Test 24 translator and layout ABI.
+# Tests 25 through 27 retain the original Test 24 translator and layout ABI.
 # Packages and captures always belong to the current test. Reuse only the
 # selected inventory, never an arbitrary sibling or a pending transfer.
-function Test-PatrickSharedOwner([ValidateSet(24,25)][int]$Owner,$Inputs) {
+function Test-PatrickSharedOwner([ValidateSet(24,25,26)][int]$Owner,$Inputs) {
     if (!$Inputs.DriverKnown -or !$Inputs.Inputs) { return $false }
     $name='3edca40b7952-PatrickUnified'
     $root=Join-Path (Get-TestCacheRoot $Owner) $name
@@ -141,6 +141,13 @@ function Get-PatrickCacheOwner26($Inputs) {
         if (Test-PatrickSharedOwner $owner $Inputs) { return $owner }
     }
     return 26
+}
+
+function Get-PatrickCacheOwner27($Inputs) {
+    foreach ($owner in 24,25,26) {
+        if (Test-PatrickSharedOwner $owner $Inputs) { return $owner }
+    }
+    return 27
 }
 
 # Compare only the input identity here. The normal inventory verifier

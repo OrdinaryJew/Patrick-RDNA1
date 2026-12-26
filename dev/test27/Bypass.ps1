@@ -1,0 +1,151 @@
+# Direct-vertex draws still evaluate triangle and vertex math. Only the
+# mesh compute dispatch is omitted. Replays and shared outputs are separate.
+# GPU completion samples concern index use and count gates only.
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Output)
+$ErrorActionPreference='Stop'
+Set-StrictMode -Off
+$dest=Join-Path $Output 'test27-bypass.csv'
+$fields=Join-Path $Output 'test27-fields.csv'
+foreach ($file in $dest,$fields) { if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) } }
+$meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
+if ($meta.Generation -ne '27' -or $meta.LocalReuseRequested -notin 'True','False') { return }
+$enabled=$meta.LocalReuseRequested -eq 'True'
+$profiled=$enabled -and $meta.ProfileGpu -eq 'True' -and $meta.CaptureMode -eq 'Diagnostic'
+function Read-Bypass26([string]$File,[long]$Max=4MB) {
+    if ([IO.File]::Exists($File) -and [IO.FileInfo]::new($File).Length -le $Max) { Import-Csv -LiteralPath $File }
+}
+$drives=@(Read-Bypass26 "$Output\test27-capture.csv" 1MB)
+$render=@(Read-Bypass26 "$Output\test27-render.csv")
+$totals=@(Read-Bypass26 "$Output\probe-totals.csv")
+# Pipeline creation can precede the manual drive. Keep these at session
+# scope, including failures, even when the corresponding window deltas are zero.
+$session=@{}
+foreach ($stage in 'candidates','translate_fail','interface_fail','validation_fail','ready') {
+    if ($totals.Count -eq 1) {
+        $value=$totals[0].('render27_'+$stage+'_total')
+        if ($value -match '^\d{1,15}$') { $session[$stage]=[long]$value }
+    }
+}
+# Later pipeline creation stages and in-flight work have no reason code.
+# Missing inputs or conflicting totals should never imply zero failures.
+$unattributed=if ($session.Count -eq 5) {
+    $difference=$session.candidates-($session.translate_fail+$session.interface_fail+$session.validation_fail+$session.ready)
+    if ($difference -ge 0) { $difference }
+}
+$names=@('bypass26_predicated','bypass26_direct','bypass26_indirect','bypass26_draw_predicated',
+    'bypass26_zero','bypass26_nonzero','bypass26_invalid','local26_extended','local26_deep',
+    'local26_table_hits','local26_table_misses','local26_table_bytes','bypass26_groups','static24_replay',
+    'width25_sampled','width25_zero','width25_invalid','render25_bound','render25_invalid','static24_draws',
+    'render27_offers','render27_limit','render27_bind_fail','render27_draws','render27_corners')
+$results=foreach ($item in $drives) {
+    $id=$item.Segment
+    if ($id -cnotmatch '^Manual\d{1,6}-[1-9]\d{0,19}$' -or $item.BenchmarkEligible -ne 'True' -or
+        $item.ManualComplete -ne 'True' -or $item.Status -ne 'Complete' -or $item.Mode -ne $meta.CaptureMode -or
+        @($drives | Where-Object Segment -CEQ $id).Count -ne 1) { continue }
+    $windows=@(Read-Bypass26 "$Output\$id\bottleneck-windows.csv" 16MB)
+    $r=@($render | Where-Object Segment -CEQ $id)
+    $v=@{}
+    $valid=$windows.Count -eq 18
+    $second=0
+    foreach ($key in $names) { $v[$key]=0L }
+    foreach ($w in $windows) {
+        if ($w.Complete -ne 'True' -or $w.StartSecond -cne "$second" -or
+            $w.native_present_ok_delta -notmatch '^[1-9]\d{0,9}$') { $valid=$false; break }
+        $second+=10
+        foreach ($key in $names) {
+            $n=$w.($key+'_delta')
+            if ($n -notmatch '^\d{1,15}$') { $valid=$false; break }
+            $v[$key]+=[long]$n
+        }
+    }
+    if (!$valid) {
+        Write-Warning "No complete 18-window bypass evidence for $id."
+        continue
+    }
+    $consistent=$v.bypass26_direct -le $v.bypass26_groups -and
+        $v.static24_replay+$v.bypass26_direct+$v.bypass26_indirect -le $v.static24_draws -and
+        ($enabled -or !($v.static24_replay+$v.bypass26_direct+$v.bypass26_indirect+$v.bypass26_predicated+$v.bypass26_draw_predicated))
+    # A successful direct draw is recorded before the ordered mesh path.
+    # Its offers include failed and limited attempts which can fall back.
+    # Never compare the combined count or all offers against static24_draws.
+    $vertexOK=$v.render27_offers -eq ($v.render27_draws+$v.render27_limit+$v.render27_bind_fail) -and
+        $v.render27_corners%3 -eq 0 -and $v.render27_corners -ge 3L*$v.render27_draws -and
+        $v.render27_corners -le 384L*$v.render27_draws -and ($enabled -or !$v.render27_draws)
+    $known=if ($consistent -and $vertexOK) { $v.static24_replay+$v.bypass26_direct+$v.render27_draws }
+    $samples=$v.bypass26_zero+$v.bypass26_nonzero
+    $gate=$profiled -and $consistent -and $v.bypass26_predicated -gt 0 -and $samples -gt 0 -and
+        !$v.bypass26_invalid -and !$v.width25_invalid -and $v.bypass26_zero -eq $v.width25_zero -and
+        $samples -eq $v.width25_sampled
+    $bank=$totals.Count -eq 1 -and $totals[0].local26_enabled_total -match '^[1-9]\d*$' -and
+        $r.Count -eq 1 -and $r[0].VerifiedLocalPipeline -eq 'True'
+    $bound=$gate -and $bank -and !$v.render25_invalid -and
+        $r[0].SampledLocalIndexCommands -match '^\d+$' -and [long]$r[0].SampledLocalIndexCommands -eq $v.render25_bound -and
+        $v.local26_deep -le $v.local26_extended -and $v.local26_extended -le $v.render25_bound -and
+        $v.render25_bound -le $v.bypass26_nonzero
+    $status=if (!$consistent -or !$vertexOK) { 'Counter conflict' } elseif (!$enabled) { 'Control' }
+        elseif (!$profiled) { 'Clean drive, no GPU readback' }
+        elseif (!$gate) { 'Incomplete or conflicting count samples' }
+        elseif (!$bound) { 'Count verified, check index evidence' } else { 'Verified samples' }
+    Write-Host "Patrick Mesh    $id    $status"
+    if ($enabled -and $null -ne $unattributed) {
+        Write-Host "  Vertex pipelines ready this session    $($session.ready) of $($session.candidates) candidates"
+        Write-Host "  Pipeline failures    Translation $($session.translate_fail)    Interface $($session.interface_fail)    Validation $($session.validation_fail)    Unclassified candidates $unattributed"
+    }
+    if ($enabled -and $null -ne $known) {
+        Write-Host "  Nonempty mesh compute dispatches bypassed during command recording    $known"
+        Write-Host "  Live vertex shader draws    $($v.render27_draws)    Archive replays    $($v.static24_replay)    Shared direct outputs    $($v.bypass26_direct)"
+        Write-Host "  Vertex path offers    $($v.render27_offers)    Limited    $($v.render27_limit)    Bind failures    $($v.render27_bind_fail)"
+        Write-Host "  Shared indirect outputs of unknown size    $($v.bypass26_indirect)    Excluded from the total"
+    }
+    if ($gate) { Write-Host "  Sampled empty mesh commands suppressed    $($v.bypass26_zero)/$samples    No vertex work credited" }
+    if ($bound) { Write-Host "  Verified local index commands    $($v.render25_bound)    Beyond previous two rows    $($v.local26_extended)" }
+    [pscustomobject][ordered]@{
+        Segment=$id; Mode=$meta.CaptureMode; Status=$status; LocalEnabled=$enabled; Windows=$windows.Count
+        OrderedCommands=$v.static24_draws
+        SessionVertexCandidates=$session.candidates; SessionVertexReady=$session.ready
+        SessionVertexTranslateFailures=$session.translate_fail; SessionVertexInterfaceFailures=$session.interface_fail
+        SessionVertexValidationFailures=$session.validation_fail; SessionVertexUnattributedCandidates=$unattributed
+        DirectVertexOffers=$v.render27_offers; DirectVertexLimit=$v.render27_limit
+        DirectVertexBindFailures=$v.render27_bind_fail; DirectVertexCorners=$v.render27_corners
+        DirectVertexDispatchesBypassed=$(if ($vertexOK) { $v.render27_draws })
+        ArchivedFullMeshDispatches=$(if ($consistent) { $v.static24_replay })
+        SameBatchDirectDispatchesBypassed=$(if ($consistent) { $v.bypass26_direct })
+        SameBatchDirectGroupsBypassed=$(if ($consistent) { $v.bypass26_groups })
+        SameBatchIndirectCommandsBypassed=$(if ($consistent) { $v.bypass26_indirect })
+        KnownNonemptyDispatchesBypassed=$known
+        Interpretation='Recorded commands only. Live vertex draws skip mesh compute and retain shader math. OrderedCommands excludes those draws. GPU completion and time savings are unconfirmed.'
+        CountGatedMeshCommands=$v.bypass26_predicated; CountGatedDraws=$v.bypass26_draw_predicated
+        SampledEmptyDispatchesSuppressed=$(if ($gate) { $v.bypass26_zero })
+        SampledNonemptyDispatchesPassed=$(if ($gate) { $v.bypass26_nonzero })
+        CountMismatches=$(if ($profiled) { $v.bypass26_invalid })
+        SampledPCIndexCommands=$(if ($bound) { $v.render25_bound })
+        SampledBeyondTop2=$(if ($bound) { $v.local26_extended })
+        SampledBeyondTop128=$(if ($bound) { $v.local26_deep })
+        ResidentIndexPages=$(if ($bank) { $r[0].ResidentIndexPages })
+        SessionBankBytesIncludingDirectory=$(if ($bank) { $totals[0].local26_bytes_total })
+        TableUploadHits=$v.local26_table_hits; TableUploadMisses=$v.local26_table_misses
+        TableUploadBytesAvoided=$v.local26_table_bytes
+    }
+}
+if ($results) { $results | Export-Csv -LiteralPath $dest -NoTypeInformation -Encoding UTF8 }
+if (!$profiled) { return }
+$source=Join-Path $Output 'patrick-geometry26.txt'
+if (![IO.File]::Exists($source) -or [IO.FileInfo]::new($source).Length -gt 12MB) { return }
+$all=@()
+foreach ($row in $results) {
+    $segment=$row.Segment
+    $clock=Get-Content -LiteralPath "$Output\$segment\capture-clock.txt" -Raw | ConvertFrom-StringData
+    if ($clock.Marked -ne 'True' -or $clock.RequestedSeconds -ne '180' -or $clock.Scene -cne $segment.Split('-')[0]) { continue }
+    $culture=[Globalization.CultureInfo]::InvariantCulture
+    $start=[DateTimeOffset]::Parse($clock.CaptureStartUTC,$culture)
+    $end=[DateTimeOffset]::Parse($clock.CaptureEndUTC,$culture)
+    if (($end-$start).Ticks -ne [TimeSpan]::FromSeconds(180).Ticks) { continue }
+    if (!('Patrick.Test27.Fields' -as [type])) { Add-Type -Path "$PSScriptRoot\Fields.cs" -ErrorAction Stop }
+    $tmp=Join-Path $Output ([guid]::NewGuid().ToString('N'))
+    try {
+        [Patrick.Test27.Fields]::Run($source,$tmp,$segment,$start.ToUnixTimeMilliseconds())
+        if ([IO.File]::Exists($tmp)) { $all+=@(Import-Csv -LiteralPath $tmp) }
+    } finally { [IO.File]::Delete($tmp) }
+}
+if ($all) { $all | Export-Csv -LiteralPath $fields -NoTypeInformation -Encoding UTF8 }

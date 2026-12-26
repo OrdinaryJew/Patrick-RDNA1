@@ -6,7 +6,7 @@ $ErrorActionPreference='Stop'
 Set-StrictMode -Off
 $Output=(Get-Item -LiteralPath $Output).FullName
 $meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -notin '18','19','20','21','22','23','24','25','26') { throw 'Expected Test 18 through 26 data.' }
+if ($meta.Generation -notin '18','19','20','21','22','23','24','25','26','27') { throw 'Expected Test 18 through 27 data.' }
 
 function Read-InsightRows18([string]$name) {
     $path=Join-Path $Output $name
