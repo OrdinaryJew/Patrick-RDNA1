@@ -1,6 +1,6 @@
 # One PresentMon process, exact QPC boundaries, and hotkeys scoped to this capture.
 [CmdletBinding()]
-param([switch]$MeshKeys,[switch]$MarkBindings,[switch]$SampleRam,[switch]$EventKeys,[switch]$AmdWindow,[switch]$WaitForTail,
+param([switch]$MeshKeys,[switch]$MarkBindings,[switch]$SampleRam,[switch]$EventKeys,[switch]$AmdWindow,[switch]$WaitForTail,[switch]$ObjectKeys,
       [Parameter(Mandatory=$true)][string]$Session,
     [string]$PresentMon, [int]$GameId, [int]$Seconds=300, [switch]$Split, [switch]$Prearm)
 $ErrorActionPreference='Stop'
@@ -95,6 +95,14 @@ public static class PatrickSceneKeys {
         if (!PeekMessage(out msg,IntPtr.Zero,0x312,0x312,1)) return -1;
         return (int)msg.key.ToUInt32()-1400;
     }
+    // Additional scene labels are optional. A single shortcut conflict
+    // must never interrupt the recorder or disable the other labels.
+    public static bool RegisterObject(int key) {
+        return key>=7 && key<=9 && RegisterHotKey(IntPtr.Zero,1400+key,0x4006,(uint)(0x30+key));
+    }
+    public static void CloseObject(int key) {
+        if (key>=7 && key<=9) UnregisterHotKey(IntPtr.Zero,1400+key);
+    }
     public static void Close(int last) {
         for (int k=0;k<=last;k++) UnregisterHotKey(IntPtr.Zero,1400+k);
     }
@@ -121,7 +129,15 @@ $tailTicks = if ($WaitForTail) { 3L*$freq } else { 0L }
 $profileTrigger = 0L
 $profileManual = $null
 $trace = 'Patrick16-' + [guid]::NewGuid().ToString('N')
+$objectKeysInUse=@()
+$eventLabels=@('Focus','Lighting','Shadow','Geometry','Stutter','Road','Guardrail','Reference')
 try {
+    if ($ObjectKeys -and $EventKeys) {
+        foreach ($key in 7,8,9) {
+            if ([PatrickSceneKeys]::RegisterObject($key)) { $objectKeysInUse+=$key }
+            else { Write-Warning "Ctrl+Shift+$key is unavailable. Skipping the $($eventLabels[$key-2]) marker." }
+        }
+    }
     New-Item -Path $Session -ItemType Directory -ErrorAction Stop | Out-Null
     'Event,Scene,StartQPC,Frequency,Seconds,StartUTC' | Set-Content $marks -Encoding ASCII
     $target = if ($Prearm) { @('--process_name','vodka.exe') } else { @('--process_id',[string]$GameId) }
@@ -154,6 +170,7 @@ try {
         'Event,QPC,UTC' | Set-Content (Join-Path $Session 'events.csv') -Encoding ASCII
         if ($lastKey -eq 6) { Write-Host 'Ctrl+Shift+5 Geometry / 6 Stutter. Mark as soon as you notice it.' }
         Write-Host 'Ctrl+Shift+2 Focus / 3 Lighting / 4 Shadow. Press once per glitch.'
+        foreach ($key in $objectKeysInUse) { Write-Host "Ctrl+Shift+$key marks $($eventLabels[$key-2]) in view." }
     }
     $record = $null
     $serial = 0
@@ -245,8 +262,8 @@ try {
             Play-PatrickTone 1400
         }
         $key = [PatrickSceneKeys]::Next()
-        if ($EventKeys -and $key -ge 2 -and $key -le $lastKey) {
-            $label = @('Focus','Lighting','Shadow','Geometry','Stutter')[$key - 2]
+        if ($EventKeys -and $key -ge 2 -and ($key -le $lastKey -or $key -in $objectKeysInUse)) {
+            $label = $eventLabels[$key - 2]
             $qpc = [Diagnostics.Stopwatch]::GetTimestamp()
             $markedAt = [datetimeoffset]::UtcNow
             Add-Content (Join-Path $Session 'events.csv') "$label,$qpc,$($markedAt.UtcDateTime.ToString('o'))" -Encoding ASCII
@@ -302,6 +319,7 @@ try {
 } finally {
     if ($profileWindow) { $profileWindow.Dispose() }
     [PatrickSceneKeys]::Close($lastKey)
+    foreach ($key in $objectKeysInUse) { [PatrickSceneKeys]::CloseObject($key) }
     if ($pm) {
         $forced=$false
         if (!$pm.WaitForExit(3000)) {

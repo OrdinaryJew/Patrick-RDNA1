@@ -1126,4 +1126,29 @@ Generated assets appeared in 70.665% of surveyed Diagnostic mesh commands. All 1
 - **Cache.** Move the verified Test 21 inventory, refresh small additions from the local pipeline replay and fall back to the full scan when evidence is incomplete. Preserve interrupted reports and retire the owned old folder only after verification.
 - **Measurement.** Distribute native counters across eight banks and add 32 counters. Compare similar Clean workloads against Test 21 and attribute the fast-to-slow spread within Diagnostic. Add an AMD countdown, three-second margin and explicit sensor and present tail measurements. A completed timer still requires coverage validation.
 
-The [native test run](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51918098776) reported 3,538 passed, zero failed and 79 ignored. [Shader compilation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51918098764), [Windows package and recording checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51918997197) and [shared cache checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51918997206) passed. The Windows fixtures use synthetic data and a simulated game boundary. The testing targets remain 60 ms per rendered frame and at least 1 GiB of minimum local budget headroom. Test 22 hardware results are pending.
+The [native test run](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51918098776) reported 3,538 passed, zero failed and 79 ignored. [Shader compilation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51918098764), [Windows package and recording checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51918997197) and [shared cache checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51918997206) passed. The Windows fixtures use synthetic data and a simulated game boundary. The testing targets remain 60 ms per rendered frame and at least 1 GiB of minimum local budget headroom. See the driving results below.
+
+## Test 22 driving results
+
+December 26, 2026. Patrick Unified on the RX 5500 XT 8 GB at native 1920×1080. Each result uses the manual driving segment. The three routes had uncontrolled traffic.
+
+| Capture | Frames | Average frame | Rendered FPS | Minimum local headroom |
+|---|---:|---:|---:|---:|
+| Clean | 2,075 | 86.70 ms | 11.53 | 559 MiB |
+| Diagnostic | 2,062 | 87.26 ms | 11.46 | 584 MiB |
+
+The AMD manual segment finished. The last present was 5.028 s short of the requested AMD window, so the comparison excludes that run. The diagnostic queue measured 87.22 ms with 98.69% timing coverage. General compute contributed 40.55 ms. The 24.45 ms mesh category included 8.16 ms of mesh compute, 2.86 ms of compaction, 12.53 ms of raster and 0.89 ms of preparation. Other draws accounted for 12.90 ms. The largest individual timed compute program, `39f0e9aeb156a61c`, contributed 7.23 ms.
+
+Generated code was selected on 8,642,314 of 12,212,244 recorded manual mesh commands (70.768%). The root input survey found 607,838 stable observations when ignoring descriptor tables across 12,073,742 observations. All 12,073,742 had incomplete dependency information. These counts give no percentage of world objects rendered from local geometry. The Clean run was 0.83 ms slower than the previous single Clean run. Traffic and the scene prevent a causal conclusion.
+
+## Test 23 implementation
+
+[Guide and comparison protocol](../dev/test23/README.md) · [Runtime patch](../dev/test23/runtime.patch) · [Verified package identity](../dev/test23/build.json)
+
+The experiment connects Patrick Assets to the ordered index pass in Patrick Render. Preload builds a catalogue from prepared pairs and the generation audit. The diagnostic drive samples input streams, output connectivity and compute resource bindings. A local library retains up to four recurrent relative triangle blocks. At the next launch the renderer compiles these into the three ordered indexing variants, checks every live candidate against current indices, vertex limits, position validity and culling, and uses the ordinary path on a miss. Positions, camera transforms, shading and rasterization stay live. A separate same-batch check can share a mesh dispatch and its index output between matching draws while preserving raster order. The control disables both experiments together.
+
+The compute path adds a bounded lookup for small dynamic descriptor selections and traces possible producer and consumer links. Shared bindings can narrow a search, but cannot establish the bytes a program read or prove that dispatches can be removed. The timing budget motivates a separate investigation of general compute. Halving mesh compute and compaction alone would save about 5.51 ms on the measured Test 22 breakdown if no other stage changed.
+
+The object survey samples bounded source ranges and reports incomplete, busy and changing inputs separately. Full-group output hashes can include padding and camera-dependent values. A road marker is a time correlation. Progress toward object replay requires a stable source identity, verified ranges and versions, an explicit invalidation rule and a visual comparison under camera, LOD and lighting changes. No static map coverage or Test 23 performance result has been established.
+
+The [native Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51926695022) reported 3,546 passed, zero failed and 79 ignored. The [shader checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51926695080) passed. The build tests include both index widths, culling, local shader compilation, source range checks and invalid templates. Gameplay testing on RDNA1 is still required.

@@ -17,7 +17,7 @@ function Initialize-PatrickSeed19([string]$Target,[string]$Source,[string]$Runti
     $activity="Matching Test $FromTest shaders and mesh layouts before compilation"
     Write-Host $activity -ForegroundColor Cyan
     try {
-        if ($FromTest -eq $Destination -or ($FromTest -eq 19 -and $Destination -eq 20) -or ($FromTest -eq 20 -and $Destination -eq 21) -or ($FromTest -eq 21 -and $Destination -eq 22)) {
+        if ($FromTest -eq $Destination -or ($FromTest -eq 19 -and $Destination -eq 20) -or ($FromTest -eq 20 -and $Destination -eq 21) -or ($FromTest -eq 21 -and $Destination -eq 22) -or ($FromTest -eq 22 -and $Destination -eq 23)) {
             $links=[Patrick.Test19.Seed]::Link($Source,$Target,$progress)
         } elseif ($RequiredIndex) {
             # A new translator changes source keys. Restrict old records to
@@ -71,7 +71,7 @@ function Initialize-PatrickSeed19([string]$Target,[string]$Source,[string]$Runti
         Shaders=$links.Shaders; Layouts=$links.Assets; DriverMatch=$match; WarmCopied=$warmCopied }
 }
 
-function Import-PatrickHistory19([string]$Root,[string]$Source,[ValidateSet(18,19,20,21,22)][int]$Version=19) {
+function Import-PatrickHistory19([string]$Root,[string]$Source,[ValidateSet(18,19,20,21,22,23)][int]$Version=19) {
     $dest=Join-Path $Root 'observed16.csv'
     Assert-PlainPath $dest
     if ([IO.File]::Exists($dest)) { return }

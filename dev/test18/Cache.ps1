@@ -11,7 +11,7 @@ function Get-PatrickHeader18([string]$File,[string]$Fingerprint) {
 }
 
 function Initialize-PatrickReuse18($Plan,[string]$Cache,[string]$Runtime,[string]$GameExe,$Inputs,$Check,
-    [ValidateSet(18,19,20,21,22)][int]$Version=18) {
+    [ValidateSet(18,19,20,21,22,23)][int]$Version=18) {
     if ($Version -ge 20) {
         . "$PSScriptRoot\..\test20\Cache.ps1"
         return Initialize-PatrickReuse20 $Plan $Cache $Runtime $Inputs
@@ -142,12 +142,12 @@ function Read-PatrickCompute19([string]$Record) {
 }
 
 function Invoke-PatrickPreload18($Launch,[string]$Repo,[string]$Cache,[string]$Runtime,$Inputs,$Reuse,
-    [ValidateSet(18,19,20,21,22)][int]$Version=18) {
+    [ValidateSet(18,19,20,21,22,23)][int]$Version=18) {
     $index=Join-Path $Cache 'patrick-index17.txt'
     Assert-PlainPath $index
     $prior=Get-PatrickStamp17 $Cache $Inputs
-    if ($Version -eq 22 -and $Reuse.Delta.Count) {
-        Invoke-PatrickPairRefresh22 $Launch $Repo $Cache $Runtime $Inputs $Reuse $prior
+    if ($Version -in 22,23 -and $Reuse.Delta.Count) {
+        Invoke-PatrickPairRefresh22 $Launch $Repo $Cache $Runtime $Inputs $Reuse $prior $Version
         if ($Reuse.Ready) { return }
     }
     $root=Split-Path $Cache -Parent
@@ -258,7 +258,7 @@ function Merge-PatrickPairs22([string]$Cache,[string]$Stage,[string[]]$Queue) {
     [IO.File]::WriteAllLines($receipt,[string[]]$summary,[Text.Encoding]::ASCII)
 }
 
-function Invoke-PatrickPairRefresh22($Launch,[string]$Repo,[string]$Cache,[string]$Runtime,$Inputs,$Reuse,[string]$Stamp) {
+function Invoke-PatrickPairRefresh22($Launch,[string]$Repo,[string]$Cache,[string]$Runtime,$Inputs,$Reuse,[string]$Stamp,[ValidateSet(22,23)][int]$Version=22) {
     if (!$Launch.Repair17 -or !$Reuse.Delta.Count -or $Reuse.Delta.Count -gt 64) { throw 'Invalid pair preparation context' }
     $stage="$Runtime\Preload17"
     $list="$stage\patrick-delta22.csv"
@@ -268,7 +268,7 @@ function Invoke-PatrickPairRefresh22($Launch,[string]$Repo,[string]$Cache,[strin
     $time=[Diagnostics.Stopwatch]::StartNew()
     $priorEnvironment=[Environment]::GetEnvironmentVariable('PATRICK_REFRESH22','Process')
     try {
-        $requested=@(Read-PatrickPairs16 "$stage\patrick-pairs16.csv" 22)
+        $requested=@(Read-PatrickPairs16 "$stage\patrick-pairs16.csv" $Version)
         foreach ($id in $Reuse.Delta) {
             if ($id -cnotin $requested) { throw 'Changed pair list' }
         }
@@ -281,7 +281,7 @@ function Invoke-PatrickPairRefresh22($Launch,[string]$Repo,[string]$Cache,[strin
         $inventory=[Patrick.Test17.CacheIndex]::Scan($Cache,$false)
         if (!$inventory.Covers($index,$Stamp) -or $inventory.Warm -ne 1 -or $inventory.Invalid -or
             (Get-PatrickStamp17 $Cache $Inputs) -cne $Stamp) { throw 'The verified base changed during pair preparation' }
-        $issue=Get-PatrickCacheIssue17 $Cache $inventory $Inputs $requested 22 -PreparedIn $stage
+        $issue=Get-PatrickCacheIssue17 $Cache $inventory $Inputs $requested $Version -PreparedIn $stage
         if ($issue) { throw "Pair refresh failed verification ($issue)" }
     } catch {
         $Reuse.DeltaFallback=1

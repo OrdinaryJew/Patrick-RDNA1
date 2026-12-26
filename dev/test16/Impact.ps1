@@ -72,7 +72,7 @@ $session=[pscustomobject]@{
     GroupedPrepReady=$last.mesh16_pipeline_ready_total; GroupedPrepFailed=$last.mesh16_pipeline_failed_total
     LightingReady=$last.resolve_shared_ready_total; LightingFallback=$last.resolve_shared_fallback_total
 }
-if ($meta.Generation -in '17','18','19','20','21','22') {
+if ($meta.Generation -in '17','18','19','20','21','22','23') {
     $session | Add-Member NoteProperty CompactReaders $readers
     $session | Add-Member NoteProperty ReaderFallbacks $fallback
     $session | Add-Member NoteProperty InputBytesRetained $retained

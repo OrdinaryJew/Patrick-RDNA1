@@ -4,24 +4,24 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-**[Test 22 guide](dev/test22/README.md)** · [Windows menu](Patrick-Test22.cmd) · [Test 21 results](docs/development-log.md#test-21-driving-results) · [Test 22 implementation](docs/development-log.md#test-22-implementation)
+**[Test 23 guide](dev/test23/README.md)** · [Windows menu](Patrick-Test23.cmd) · [Test 22 driving results](docs/development-log.md#test-22-driving-results) · [Test 23 implementation](docs/development-log.md#test-23-implementation)
 
-Run `Patrick-Test22.cmd` on `prerelease-1.0.2` with Patrick 1.0.1 installed. Keep the Test 21 cache in place. **Option 1 moves compatible files and can remove the entire old Test 21 folder, including completed local runs, after verified migration.** Save local-only results first. Desktop ZIPs and the launcher save live separately.
+Run `Patrick-Test23.cmd` on `prerelease-1.0.2` with Patrick 1.0.1 installed. Keep the Test 22 cache. **Option 1 can remove the entire local Test 22 folder after verified migration, including completed run copies.** Save any results that exist only there first. The launcher save and Desktop ZIPs are separate.
 
-Choose **2** for Diagnostic, **3** for Clean and **4** for five minutes of AMD telemetry. Press **Ctrl+Shift+1** at the usual checkpoint for three minutes of driving. **Ctrl+Shift+0** cancels the manual segment. On option 4, wait for three low tones after the high tones. Let the automatic eight-minute recording finish, then quit normally and wait for the Desktop ZIP. Skip the optional raw trace in **9** during normal testing.
+Choose **1** to prepare, **2** to learn triangle patterns, **3** to measure the new path, **6** for the same Clean drive with local reuse disabled and **4** for AMD telemetry. Use **Ctrl+Shift+1** at the same checkpoint for three minutes. After the diagnostic drive, mark the road, guardrail and a view facing away with **Ctrl+Shift+7, 8 and 9** respectively. See the guide for timing and completion signals.
 
-Test 21 Clean averaged **85.87 ms (11.65 FPS)** with **591 MiB** minimum local budget headroom. Test 22 keeps native 1920×1080, full pipeline replay, generated layouts and triangle reuse off. Its main experiments cover compute resource setup, shared mesh index views, lighting and pipeline residency. The next targets are **60 ms per frame (16.67 FPS)** and **1 GiB of headroom**. Hardware measurements are pending.
+Test 22 Clean averaged **86.70 ms (11.53 FPS)** with a minimum **559 MiB** of local budget headroom. Test 23 keeps native 1920×1080, generated layouts and full pipeline replay. It tests sharing identical work within a batch and using local triangle patterns alongside translated geometry. Full object replacement and map coverage remain open questions. The immediate targets are 60 ms and 1 GiB of headroom.
 
 | Branch area | Purpose |
 |---|---|
-| [Test 22](dev/test22/) and [test plan](dev/test22/README.md) | Current runtime changes, build identity, menu, cache selection, measurements and cache repair |
+| [Test 23](dev/test23/) and [test plan](dev/test23/README.md) | Current runtime changes, build identity, menu, cache selection, measurements and cache repair |
 | [Shared harness](dev/test1/) | Windows staging, save isolation, shader worker and report packaging |
 | [Development log](docs/development-log.md) | Decisions, prior measurements and known limitations |
-| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the [Test 22 patch](dev/test22/runtime.patch) for the latest changes |
+| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the [Test 23 patch](dev/test23/runtime.patch) for the latest changes |
 | [Launcher](launcher/) and [release instructions](docs/RELEASE-1.0.1.md) | Published 1.0.1 baseline and save location |
 | [Windows validation](.github/workflows/) | Native tests, shader compilation, packaging and isolated launch checks |
 
-Previous guides for [21](dev/test21/README.md), [20](dev/test20/README.md), [19](dev/test19/README.md), [18](dev/test18/README.md), [17](dev/test17/README.md), [16](dev/test16/README.md), [15](dev/test15/README.md), [14](dev/test14/README.md), [13](dev/test13/README.md), [12](dev/test12/README.md), [11](dev/test11/README.md), [10](dev/test10/README.md), [9](dev/test9/README.md), [8](dev/test8/README.md), [7](dev/test7/README.md), [6](dev/test6/README.md), [5](dev/test5/README.md), [4](dev/test4/README.md), [3](dev/test3/README.md), [2](dev/test2/README.md) and [1](dev/test1/README.md) document the earlier experiments. The Windows build applies their versioned patches in sequence. The root Test16 helpers still supply the shared launcher and capture interfaces.
+Previous guides for [22](dev/test22/README.md), [21](dev/test21/README.md), [20](dev/test20/README.md), [19](dev/test19/README.md), [18](dev/test18/README.md), [17](dev/test17/README.md), [16](dev/test16/README.md), [15](dev/test15/README.md), [14](dev/test14/README.md), [13](dev/test13/README.md), [12](dev/test12/README.md), [11](dev/test11/README.md), [10](dev/test10/README.md), [9](dev/test9/README.md), [8](dev/test8/README.md), [7](dev/test7/README.md), [6](dev/test6/README.md), [5](dev/test5/README.md), [4](dev/test4/README.md), [3](dev/test3/README.md), [2](dev/test2/README.md) and [1](dev/test1/README.md) document the earlier experiments. The Windows build applies their versioned patches in sequence. The root Test16 helpers still supply the shared launcher and capture interfaces.
 
 ## Patrick 1.0.1
 

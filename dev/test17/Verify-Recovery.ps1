@@ -1,4 +1,4 @@
-param([ValidateSet(17,18,19,20,21,22)][int]$Generation=17)
+param([ValidateSet(17,18,19,20,21,22,23)][int]$Generation=17)
 # Exercise the menu action against synthetic runs without touching a real Desktop or runtime.
 $ErrorActionPreference = 'Stop'
 $original = $env:LOCALAPPDATA
@@ -23,6 +23,10 @@ try {
     Set-Content $existing 'keep'
     $run = Join-Path $runs $interrupted
     $session = Join-Path $run 'Capture'
+    if ($Generation -eq 23) {
+        Set-Content "$run\Runtime\logs\patrick-tiles23.txt" 'test'
+        Set-Content "$run\Runtime\logs\patrick-patterns23.bin" 'private'
+    }
     [void][IO.Directory]::CreateDirectory("$run\UserData")
     Set-Content "$run\UserData\save.bin" 'keep'
     Set-Content "$session\unrelated.csv" 'keep'
@@ -53,7 +57,12 @@ try {
     $zip = [IO.Compression.ZipFile]::OpenRead($path)
     try {
         $names = @($zip.Entries | Select-Object -ExpandProperty FullName)
-        if ($names.Count -ne 8 -or $names -notcontains 'native.assets.csv' -or
+        $expected=8
+        if ($Generation -eq 23) {
+            $expected=9
+            if ($names -notcontains 'patrick-tiles23.txt' -or $names -contains 'patrick-patterns23.bin') { throw 'Incorrect Test 23 recovery selection' }
+        }
+        if ($names.Count -ne $expected -or $names -notcontains 'native.assets.csv' -or
             $names -notcontains 'patrick-assets16.csv' -or $names -contains 'shader.bin' -or $names -notcontains 'native.csv' -or $names -notcontains 'continuous.csv' -or
             $names -match 'other\.log|unrelated|save\.bin|summary') { throw 'Recovery copied unrelated files or scored partial data.' }
         $reader = [IO.StreamReader]::new($zip.GetEntry('status.txt').Open())

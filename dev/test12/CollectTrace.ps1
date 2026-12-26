@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Session,[Parameter(Mandatory)][string]$Output,[ValidateSet(12,13,14,15,16,17,18,19,20,21,22)][int]$Generation=12)
+param([Parameter(Mandatory)][string]$Session,[Parameter(Mandatory)][string]$Output,[ValidateSet(12,13,14,15,16,17,18,19,20,21,22,23)][int]$Generation=12)
 $ErrorActionPreference='Stop'
 $source=Join-Path $Session 'Patrick.rgp'
 $dest=Join-Path $Output "Patrick T$Generation - AMD Profile.rgp"
