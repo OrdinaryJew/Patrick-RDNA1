@@ -6,10 +6,14 @@ $meta=Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
 $status="$Output\status.txt"
 $last=Import-Csv "$Output\probe-totals.csv" | Select-Object -Last 1
 $seen=$made=$reused=$null
+$incremental=$false; $added=0
 $readers=$fallback=$retained=$peakPending=$null
 $standard=$pairs=$matched=$meshes=$pixels=$indexed=$limited=$written=$failed=$null
 if (Test-Path "$Output\patrick-preload.txt") {
     foreach ($s in (Get-Content "$Output\patrick-preload.txt")) {
+        if ($s -match '^Patrick pair22 completed=\d+ containers=\d+ added_variants=(\d{1,5}) base_scan=retained$') {
+            $incremental=$true; $added=[int]$Matches[1]
+        }
         if ($s -match '^Patrick render17 .*peak_pending_bytes=(\d+)') { $peakPending=$Matches[1] }
         if ($s -match '^Patrick render17 compact_readers=(\d+) fallback=(\d+) retained_bytes=(\d+)') {
             $readers=$Matches[1]; $fallback=$Matches[2]; $retained=$Matches[3]
@@ -39,7 +43,17 @@ $selection=foreach ($source in 'patrick-assets16.csv','native.assets.csv') {
         $ready=@($audit | Where-Object { $_.status -in 'created','reused' })
         $compact=@($ready | Where-Object kind -eq 'compact').Count
         $stores=@($ready | Where-Object kind -eq 'stores').Count
-        if ($ready.Count -ne ([int]$made+[int]$reused)) { Add-Content $status 'Incomplete layout decision audit.' }
+        # A retained base receipt covers the original scan. Incremental
+        # refreshes append rows, including variants with no removable tail.
+        $base=[long]$made+[long]$reused
+        if (!$incremental) {
+            if ($ready.Count -ne $base) { Add-Content $status 'Incomplete layout decision audit.' }
+        } else {
+            $extra=[long]$audit.Count-[long]$seen
+            if ($extra -lt $added -or $ready.Count -lt $base -or ($ready.Count-$base) -gt $extra) {
+                Add-Content $status 'Incomplete incremental layout decision audit.'
+            }
+        }
     }
     foreach ($g in ($audit | Group-Object kind,status,unpack,standard)) {
         $first=$g.Group[0]
@@ -56,6 +70,7 @@ $session=[pscustomobject]@{
     Build=$meta.Native; Mode=$meta.CaptureMode; LayoutsEnabled=$meta.LayoutsEnabled
     LayoutsRequested=$meta.LayoutsRequested; LayoutsAvailable=$meta.LayoutsAvailable
     CacheFiles=$meta.LayoutFiles; CacheBytes=$meta.LayoutBytes
+    RetainedBaseScan=$incremental; LatestRefreshVariants=$added
     KnownPairs=$pairs; MatchedPairs=$matched; MeshShaders=$meshes; PixelShaders=$pixels
     CompactVariants=$compact; PrunedVariants=$stores; IndexedVariants=$indexed; StandardVariants=$standard
     PreloadInputLimits=$limited; AssetBytesWritten=$written; PreloadReportFailed=$failed
@@ -72,7 +87,7 @@ $session=[pscustomobject]@{
     GroupedPrepReady=$last.mesh16_pipeline_ready_total; GroupedPrepFailed=$last.mesh16_pipeline_failed_total
     LightingReady=$last.resolve_shared_ready_total; LightingFallback=$last.resolve_shared_fallback_total
 }
-if ($meta.Generation -in '17','18','19','20','21','22','23') {
+if ($meta.Generation -in '17','18','19','20','21','22','23','24') {
     $session | Add-Member NoteProperty CompactReaders $readers
     $session | Add-Member NoteProperty ReaderFallbacks $fallback
     $session | Add-Member NoteProperty InputBytesRetained $retained

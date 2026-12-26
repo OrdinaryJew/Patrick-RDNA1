@@ -1,0 +1,130 @@
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Root)
+$ErrorActionPreference='Stop'
+if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike 'Patrick Test24 *') { throw 'Expected isolated fixture' }
+$testRoot=Join-Path $Root 'Patrick\Prerelease-1.0.2\Test24'
+[void][IO.Directory]::CreateDirectory($testRoot)
+$history=Join-Path $testRoot 'workload24.csv'
+if ([IO.File]::Exists($history)) { Remove-Item -LiteralPath $history -Force }
+$folder=Join-Path $Root 'match24'
+$segment='Manual01-100'
+$part=Join-Path $folder $segment
+[void][IO.Directory]::CreateDirectory($part)
+$runner="$PSScriptRoot\Workload.ps1"
+$report="$folder\test24-workload.csv"
+$detail="$folder\test24-workload-pairs.csv"
+$ref=@(Import-Csv -LiteralPath "$PSScriptRoot\clean-reference.csv")
+@('Generation=24','Trial=PatrickUnified','Scene=Driving','CaptureMode=Clean','ProfileGpu=False',
+    'CoarseGpu=False','ManualSeconds=180','FrameGeneration=Off','Rgp=False','PipelineReplay=Full',
+     'LayoutsEnabled=True','TopologyRequested=False','LocalReuseRequested=True','CacheGeneration=local-0123456789ab',
+    ('Native='+('1'*40)),('RuntimeHash='+('2'*64))) | Set-Content -LiteralPath "$folder\active-profile.txt"
+@('Matched,FirstQueryPin,Internal,Output,FirstInternal','True,True,1920x1080,1920x1080,1920x1080') |
+    Set-Content -LiteralPath "$folder\resolution.csv"
+@('Mode,ManualComplete,BenchmarkEligible,Status,Segment,Rows',"Clean,True,True,Complete,$segment,2096") |
+    Set-Content -LiteralPath "$folder\test24-capture.csv"
+$loadRows=@(foreach ($r in $ref) {
+    [pscustomobject]@{
+        Window=$r.Window; Complete='True'; Presents=$r.Frames
+        mesh_items_per_frame=$r.mesh_items_per_frame; mesh_batches_per_frame=$r.mesh_batches_per_frame
+        mesh_indexed_draws_per_frame=$r.mesh_indexed_draws_per_frame
+    }
+})
+$ref | Sort-Object {[int]$_.Window} -Descending | ForEach-Object {
+    [pscustomobject]@{
+        StartSecond=$_.Window; Complete='True'; Frames=$_.Frames
+        MeanFrameMs=$_.MeanFrameMs; AtLeast100ms=$_.AtLeast100ms
+    }
+} | Export-Csv -LiteralPath "$part\frame-windows.csv" -NoTypeInformation
+function Invoke-MatchFixture {
+    $loadRows | Export-Csv -LiteralPath "$part\workload-windows.csv" -NoTypeInformation
+    & $runner -Output $folder
+}
+Invoke-MatchFixture
+$full=Import-Csv -LiteralPath $report
+$pairs=@(Import-Csv -LiteralPath $detail)
+if ($pairs.Count -ne 18 -or $full.MatchedWindows -ne 18 -or $full.CoveragePct -ne 100 -or
+    $full.T24Frames -ne 2096 -or [math]::Abs([double]$full.T23MeanMs - 85.8377) -gt 0.0001 -or
+    [double]$full.DeltaMs -ne 0 -or @($pairs | Where-Object { $_.T24Second -ne $_.T23Second }).Count) {
+    throw 'Clean self-comparison must recover the frame-weighted baseline in any row order'
+}
+$compare="$folder\test24-local-comparison.csv"
+$comparePairs="$folder\test24-local-pairs.csv"
+if ((Test-Path $compare) -or @(Import-Csv $history).Count -ne 18) { throw 'First arm requires another capture' }
+$base=Get-Content "$folder\active-profile.txt"
+$receipt=Get-Content "$folder\test24-capture.csv"
+$control=Join-Path $folder 'Manual01-200'
+[void][IO.Directory]::CreateDirectory($control)
+$loadRows | Export-Csv "$control\workload-windows.csv" -NoTypeInformation
+$ref | ForEach-Object {
+    [pscustomobject]@{StartSecond=$_.Window; Complete='True'; Frames=$_.Frames;
+        MeanFrameMs=([double]$_.MeanFrameMs+3).ToString([Globalization.CultureInfo]::InvariantCulture)
+        AtLeast100ms=$_.AtLeast100ms}
+} | Export-Csv "$control\frame-windows.csv" -NoTypeInformation
+function Invoke-ControlFixture {
+    ($base -replace 'LocalReuseRequested=True','LocalReuseRequested=False') | Set-Content "$folder\active-profile.txt"
+    ($receipt -replace 'Manual01-100','Manual01-200') | Set-Content "$folder\test24-capture.csv"
+    & $runner -Output $folder
+}
+function Invoke-CleanFixture {
+    $base | Set-Content "$folder\active-profile.txt"
+    $receipt | Set-Content "$folder\test24-capture.csv"
+    Invoke-MatchFixture
+}
+function Assert-ComparisonFixture {
+    $ab=Import-Csv $compare
+    if ($ab.CleanSegment -ne 'Manual01-100' -or $ab.LocalOffSegment -ne 'Manual01-200' -or
+        $ab.CleanFrames -ne '2096' -or $ab.LocalOffFrames -ne '2096' -or $ab.MatchedWindows -ne '18' -or
+        $ab.FasterCleanWindows -ne '18' -or [double]$ab.EstimatedSavedMs -ne 3 -or
+        [double]$ab.DeltaMs -ne -3 -or @(Import-Csv $comparePairs).Count -ne 18 -or
+        @(Import-Csv $history).Count -ne 36) { throw 'A/B labels, window matching or savings sign incorrect' }
+}
+Invoke-ControlFixture
+Assert-ComparisonFixture
+if (Test-Path $report) { throw 'Local Off must never be compared to historical Clean' }
+Remove-Item $history
+Invoke-ControlFixture
+if ((Test-Path $compare) -or (Test-Path $comparePairs)) { throw 'Stale Local Off comparison' }
+Invoke-CleanFixture
+Assert-ComparisonFixture
+# A different binary or game cache invalidates the control.
+foreach ($change in 'Native','RuntimeHash','CacheGeneration') {
+    (Import-Csv $history) | ForEach-Object {
+        $_.$change='changed'
+        $_
+    } | Export-Csv $history -NoTypeInformation
+    Invoke-CleanFixture
+    if ((Test-Path $compare) -or @(Import-Csv $history).Count -ne 18) { throw "Compared different $change" }
+    Invoke-ControlFixture
+    Assert-ComparisonFixture
+}
+# Refuse a damaged control with duplicate positions.
+$broken=@(Import-Csv $history)
+$broken[0].Window=$broken[1].Window
+$broken | Export-Csv $history -NoTypeInformation
+Invoke-CleanFixture
+if ((Test-Path $compare) -or (Test-Path $comparePairs)) { throw 'Duplicate control position accepted' }
+Remove-Item $history
+foreach ($row in $loadRows) { $row.mesh_indexed_draws_per_frame='1' }
+Invoke-MatchFixture
+$none=Import-Csv -LiteralPath $report
+if ($none.MatchedWindows -ne 0 -or $none.T23MeanMs -or (Test-Path -LiteralPath $detail)) {
+    throw 'Unmatched workloads must report zero coverage without stale timings'
+}
+foreach ($key in 'mesh_items_per_frame','mesh_batches_per_frame','mesh_indexed_draws_per_frame') {
+    $loadRows[0].$key=$ref[2].$key
+    $loadRows[1].$key=$ref[2].$key
+}
+Invoke-MatchFixture
+$pairs=@(Import-Csv -LiteralPath $detail)
+if ($pairs.Count -ne 1 -or $pairs[0].T23Second -ne 20 -or $pairs[0].T24Second -ne 0) {
+    throw 'Duplicate workloads must compete for one baseline window with deterministic tie breaking'
+}
+$loadRows[1].Complete='False'
+Invoke-MatchFixture
+if ((Test-Path -LiteralPath $report) -or (Test-Path -LiteralPath $detail)) {
+    throw 'Incomplete workloads must invalidate previous reports'
+}
+$loadRows[1].Complete='True'
+"Clean,True,True,Complete,$segment,2096" | Add-Content -LiteralPath "$folder\test24-capture.csv"
+Invoke-MatchFixture
+if (Test-Path -LiteralPath $report) { throw 'Ambiguous captures must not be compared' }

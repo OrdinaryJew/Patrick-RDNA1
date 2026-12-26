@@ -53,13 +53,14 @@ namespace Patrick.Test20
         // observed inputs, cache inventories or the runtime as delete paths.
         public static long Retire(string source, bool transferred, int previous)
         {
-            if (previous != 19 && previous != 20 && previous != 21 && previous != 22) throw new IOException("Unsupported donor test");
+            if (previous != 19 && previous != 20 && previous != 21 && previous != 22 && previous != 23) throw new IOException("Unsupported donor test");
             var root = new DirectoryInfo(Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"),
                 "Patrick", "Prerelease-1.0.2", "Test" + previous));
             for (DirectoryInfo p = root; p != null; p = p.Parent) Plain(p);
             string leaf = previous == 19 ? "9a21601ea512-PatrickUnified" :
                 previous == 20 ? "8523f2102581-PatrickUnified" :
-                previous == 21 ? "8d8e4c97b6c6-PatrickUnified" : "1dcabc99b4f4-PatrickUnified";
+                previous == 21 ? "8d8e4c97b6c6-PatrickUnified" :
+                previous == 22 ? "1dcabc99b4f4-PatrickUnified" : "8c29af91fb7a-PatrickUnified";
             var caches = new DirectoryInfo(Path.Combine(root.FullName, "Caches"));
             var donor = new DirectoryInfo(Path.Combine(caches.FullName, leaf));
             Plain(caches);

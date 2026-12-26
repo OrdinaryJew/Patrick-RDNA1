@@ -4,20 +4,20 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-**[Test 23 guide](dev/test23/README.md)** · [Windows menu](Patrick-Test23.cmd) · [Test 22 driving results](docs/development-log.md#test-22-driving-results) · [Test 23 implementation](docs/development-log.md#test-23-implementation)
+**[Test 24 guide](dev/test24/README.md)** · [Windows menu](Patrick-Test24.cmd) · [Test 23 driving results](docs/development-log.md#test-23-driving-results) · [Test 24 implementation](docs/development-log.md#test-24-implementation)
 
-Run `Patrick-Test23.cmd` on `prerelease-1.0.2` with Patrick 1.0.1 installed. Keep the Test 22 cache. **Option 1 can remove the entire local Test 22 folder after verified migration, including completed run copies.** Save any results that exist only there first. The launcher save and Desktop ZIPs are separate.
+Run `Patrick-Test24.cmd` on `prerelease-1.0.2` with Patrick 1.0.1 installed. Keep the Test 23 cache for migration. **A verified transfer can remove the entire local Test 23 folder, including local run copies.** Recover unfinished reports first. Your launcher save and Desktop ZIPs are separate.
 
-Choose **1** to prepare, **2** to learn triangle patterns, **3** to measure the new path, **6** for the same Clean drive with local reuse disabled and **4** for AMD telemetry. Use **Ctrl+Shift+1** at the same checkpoint for three minutes. After the diagnostic drive, mark the road, guardrail and a view facing away with **Ctrl+Shift+7, 8 and 9** respectively. See the guide for timing and completion signals.
+Choose **1** to prepare, **7** for the guided diagnostic, **4** for the AMD timing check and **3** then **6** for the same Clean drive with static geometry on and off. Use **Ctrl+Shift+1** at the same checkpoint for three minutes on each pass. Starting the next drive compiles new local observations automatically.
 
-Test 22 Clean averaged **86.70 ms (11.53 FPS)** with a minimum **559 MiB** of local budget headroom. Test 23 keeps native 1920×1080, generated layouts and full pipeline replay. It tests sharing identical work within a batch and using local triangle patterns alongside translated geometry. Full object replacement and map coverage remain open questions. The immediate targets are 60 ms and 1 GiB of headroom.
+Test 23 Clean averaged **85.84 ms (11.65 FPS)** with a minimum **576 MiB** of local budget headroom. Test 24 keeps native 1920×1080 and full pipeline replay. Its reports separate index-page matches from actual skipped mesh dispatches and show estimated milliseconds saved over comparable driving sections. The immediate targets remain 60 ms and 1 GiB of headroom.
 
 | Branch area | Purpose |
 |---|---|
-| [Test 23](dev/test23/) and [test plan](dev/test23/README.md) | Current runtime changes, build identity, menu, cache selection, measurements and cache repair |
+| [Test 24](dev/test24/) and [test plan](dev/test24/README.md) | Current runtime changes, build identity, menu, cache selection, measurements and cache repair |
 | [Shared harness](dev/test1/) | Windows staging, save isolation, shader worker and report packaging |
 | [Development log](docs/development-log.md) | Decisions, prior measurements and known limitations |
-| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the [Test 23 patch](dev/test23/runtime.patch) for the latest changes |
+| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the [Test 24 patch](dev/test24/runtime.patch) for the latest changes |
 | [Launcher](launcher/) and [release instructions](docs/RELEASE-1.0.1.md) | Published 1.0.1 baseline and save location |
 | [Windows validation](.github/workflows/) | Native tests, shader compilation, packaging and isolated launch checks |
 

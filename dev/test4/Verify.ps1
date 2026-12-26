@@ -1,5 +1,5 @@
 # Synthetic containers and reports only. Run with Windows PowerShell 5.1.
-param([ValidateSet(4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23)][int]$Generation=4)
+param([ValidateSet(4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24)][int]$Generation=4)
 $ErrorActionPreference = 'Stop'
 $dir = "$PSScriptRoot\..\test$Generation"
 $profiles = if ($Generation -ge 10) { @('PatrickUnified') } elseif ($Generation -eq 9) { 'PatrickFlow','PatrickTile','PatrickBoost' } elseif ($Generation -eq 8) { 'PatrickCore','PatrickLean','PatrickTune' } elseif ($Generation -eq 7) { 'NativeControl','PatrickMesh','PatrickRender' } elseif ($Generation -eq 6) { 'Continuity','Geometry','Performance' } elseif ($Generation -ge 5) { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
@@ -32,8 +32,8 @@ public static class OfflineFixture {
         string profiles = Environment.GetEnvironmentVariable("LARP_SHADER_PROFILES") ?? "";
         string versionPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"VERSION.txt");
         string version = File.Exists(versionPath) ? File.ReadAllText(versionPath).Trim() : "";
-        bool t14 = version=="patrick-1.0.2-test14" || version=="patrick-1.0.2-test15" || version=="patrick-1.0.2-test16" || version=="patrick-1.0.2-test17" || version=="patrick-1.0.2-test18" || version=="patrick-1.0.2-test19" || version=="patrick-1.0.2-test20" || version=="patrick-1.0.2-test21" || version=="patrick-1.0.2-test22" || version=="patrick-1.0.2-test23";
-        if(version=="patrick-1.0.2-test16" || version=="patrick-1.0.2-test17" || version=="patrick-1.0.2-test18" || version=="patrick-1.0.2-test19" || version=="patrick-1.0.2-test20" || version=="patrick-1.0.2-test21" || version=="patrick-1.0.2-test22" || version=="patrick-1.0.2-test23") {
+        bool t14 = version=="patrick-1.0.2-test14" || version=="patrick-1.0.2-test15" || version=="patrick-1.0.2-test16" || version=="patrick-1.0.2-test17" || version=="patrick-1.0.2-test18" || version=="patrick-1.0.2-test19" || version=="patrick-1.0.2-test20" || version=="patrick-1.0.2-test21" || version=="patrick-1.0.2-test22" || version=="patrick-1.0.2-test23" || version=="patrick-1.0.2-test24";
+        if(version=="patrick-1.0.2-test16" || version=="patrick-1.0.2-test17" || version=="patrick-1.0.2-test18" || version=="patrick-1.0.2-test19" || version=="patrick-1.0.2-test20" || version=="patrick-1.0.2-test21" || version=="patrick-1.0.2-test22" || version=="patrick-1.0.2-test23" || version=="patrick-1.0.2-test24") {
             string assets=Environment.GetEnvironmentVariable("PATRICK_ASSET_CACHE");
             if (!Directory.Exists(assets) || Path.GetFileName(assets)!="PatrickLayouts16") return 16;
             // Windows TEMP can use either an 8.3 alias or the full profile path.
@@ -44,8 +44,8 @@ public static class OfflineFixture {
                 Path.Combine(parent,"patrick-assets16.csv"),StringComparison.OrdinalIgnoreCase)) return 17;
             if (!File.Exists(pairs) || !String.Equals(Path.GetFullPath(pairs),
                 Path.Combine(parent,"patrick-pairs16.csv"),StringComparison.OrdinalIgnoreCase)) return 18;
-            if (version=="patrick-1.0.2-test17" || version=="patrick-1.0.2-test18" || version=="patrick-1.0.2-test19" || version=="patrick-1.0.2-test20" || version=="patrick-1.0.2-test21" || version=="patrick-1.0.2-test22" || version=="patrick-1.0.2-test23") {
-                if (version=="patrick-1.0.2-test18" || version=="patrick-1.0.2-test19" || version=="patrick-1.0.2-test20" || version=="patrick-1.0.2-test21" || version=="patrick-1.0.2-test22" || version=="patrick-1.0.2-test23") {
+            if (version=="patrick-1.0.2-test17" || version=="patrick-1.0.2-test18" || version=="patrick-1.0.2-test19" || version=="patrick-1.0.2-test20" || version=="patrick-1.0.2-test21" || version=="patrick-1.0.2-test22" || version=="patrick-1.0.2-test23" || version=="patrick-1.0.2-test24") {
+                if (version=="patrick-1.0.2-test18" || version=="patrick-1.0.2-test19" || version=="patrick-1.0.2-test20" || version=="patrick-1.0.2-test21" || version=="patrick-1.0.2-test22" || version=="patrick-1.0.2-test23" || version=="patrick-1.0.2-test24") {
                     Directory.CreateDirectory(Path.Combine(assets,"ab"));
                     File.WriteAllText(Path.Combine(assets,"ab",new string('1',62)),new string('x',64));
                     File.WriteAllText(Path.Combine(assets,"log.txt"),"ignore unrelated metadata");

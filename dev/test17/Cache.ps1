@@ -1,4 +1,4 @@
-# Tests 17 through 23 share this index format. Start.ps1 holds the existing launch/cache mutex during
+# Tests 17 through 24 share this index format. Start.ps1 holds the existing launch/cache mutex during
 # selection, preparation and publication. Other tests keep their cold policy.
 function Initialize-PatrickIndex17 {
     if (!('Patrick.Test17.CacheIndex' -as [type])) {
@@ -35,7 +35,7 @@ function Get-PatrickStamp17([string]$Cache,$Inputs) {
     return $parts -join '/'
 }
 
-function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(17,18,19,20,21,22,23)][int]$Version=17,
+function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(17,18,19,20,21,22,23,24)][int]$Version=17,
     [switch]$Verified,[string]$PreparedIn,[switch]$ReadOnly) {
     $metadata=if ($PreparedIn) { $PreparedIn } else { $Cache }
     $record = Join-Path $metadata 'patrick-preload.txt'
@@ -79,7 +79,7 @@ function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Ob
     return 'missing index, changed inputs or missing files'
 }
 
-function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19,20,21,22,23)][int]$Version=17) {
+function Resolve-PatrickCache17([string]$Root,$Inputs,[ValidateSet(17,18,19,20,21,22,23,24)][int]$Version=17) {
     Assert-PlainPath $Root
     $leaf = Split-Path $Root -Leaf
     $tag = Join-Path $Root '.patrick-cache'
@@ -217,7 +217,7 @@ function Import-PatrickHistory17([string]$Root,[ValidateSet(17,18)][int]$Version
     }
 }
 
-function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18,19,20,21,22,23)][int]$Version=17,[switch]$IndexedOnly) {
+function Get-PatrickDonors17([string]$Target,[ValidateSet(17,18,19,20,21,22,23,24)][int]$Version=17,[switch]$IndexedOnly) {
     $current=Split-Path $Target -Parent
     $roots=@()
     $old=$null

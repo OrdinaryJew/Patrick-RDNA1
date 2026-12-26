@@ -1,6 +1,6 @@
 # One PresentMon process, exact QPC boundaries, and hotkeys scoped to this capture.
 [CmdletBinding()]
-param([switch]$MeshKeys,[switch]$MarkBindings,[switch]$SampleRam,[switch]$EventKeys,[switch]$AmdWindow,[switch]$WaitForTail,[switch]$ObjectKeys,
+param([switch]$MeshKeys,[switch]$MarkBindings,[switch]$SampleRam,[switch]$EventKeys,[switch]$AmdWindow,[switch]$WaitForTail,[switch]$ObjectKeys,[switch]$Guided,
       [Parameter(Mandatory=$true)][string]$Session,
     [string]$PresentMon, [int]$GameId, [int]$Seconds=300, [switch]$Split, [switch]$Prearm)
 $ErrorActionPreference='Stop'
@@ -103,6 +103,12 @@ public static class PatrickSceneKeys {
     public static void CloseObject(int key) {
         if (key>=7 && key<=9) UnregisterHotKey(IntPtr.Zero,1400+key);
     }
+    public static bool RegisterGuide() {
+        return RegisterHotKey(IntPtr.Zero,1410,0x4006,0x47); // Ctrl+Shift+G
+    }
+    public static void CloseGuide() {
+        UnregisterHotKey(IntPtr.Zero,1410);
+    }
     public static void Close(int last) {
         for (int k=0;k<=last;k++) UnregisterHotKey(IntPtr.Zero,1400+k);
     }
@@ -111,6 +117,18 @@ public static class PatrickSceneKeys {
 }
 function Play-PatrickTone([int]$Pitch) {
     try { [Console]::Beep($Pitch,150) } catch { }
+}
+function Write-PatrickMarker([string]$Label) {
+    $qpc=[Diagnostics.Stopwatch]::GetTimestamp()
+    $markedAt=[datetimeoffset]::UtcNow
+    Add-Content -LiteralPath (Join-Path $Session 'events.csv') -Value "$Label,$qpc,$($markedAt.UtcDateTime.ToString('o'))" -Encoding ASCII
+    if ($MarkBindings) {
+        Add-Content -LiteralPath (Join-Path $Session 'trace-ms.txt') -Value $markedAt.ToUnixTimeMilliseconds() -Encoding ASCII
+    }
+}
+if ($Guided) {
+    if (!$ObjectKeys -or !$EventKeys -or $AmdWindow) { throw 'Guided mode requires diagnostic object markers.' }
+    . "$PSScriptRoot\dev\test24\Guide.ps1"
 }
 $lastKey = if ($EventKeys -and $MeshKeys) { 6 } elseif ($EventKeys) { 4 } else { 1 }
 $conflict = [PatrickSceneKeys]::Register($lastKey)
@@ -130,6 +148,8 @@ $profileTrigger = 0L
 $profileManual = $null
 $trace = 'Patrick16-' + [guid]::NewGuid().ToString('N')
 $objectKeysInUse=@()
+$guideKey=$false
+$guide=$null
 $eventLabels=@('Focus','Lighting','Shadow','Geometry','Stutter','Road','Guardrail','Reference')
 try {
     if ($ObjectKeys -and $EventKeys) {
@@ -137,6 +157,10 @@ try {
             if ([PatrickSceneKeys]::RegisterObject($key)) { $objectKeysInUse+=$key }
             else { Write-Warning "Ctrl+Shift+$key is unavailable. Skipping the $($eventLabels[$key-2]) marker." }
         }
+    }
+    if ($Guided) {
+        $guideKey=[PatrickSceneKeys]::RegisterGuide()
+        if (!$guideKey) { Write-Warning 'Ctrl+Shift+G is already in use. Use the available manual object markers instead.' }
     }
     New-Item -Path $Session -ItemType Directory -ErrorAction Stop | Out-Null
     'Event,Scene,StartQPC,Frequency,Seconds,StartUTC' | Set-Content $marks -Encoding ASCII
@@ -177,6 +201,10 @@ try {
     if ($Prearm) { Write-Host 'Opening: first 8 minutes of presents will be scored automatically.' }
     Write-Host "Ctrl+Shift+1 starts a $Seconds-second manual segment. Ctrl+Shift+0 cancels only the active manual segment."
     Write-Host 'Repeat the start shortcut for additional segments. Exit the game to save.'
+    if ($guideKey) {
+        Write-Host 'Park with the road in view. Ctrl+Shift+G starts the 18-second guide. Ctrl+Shift+0 stops the guide.' -ForegroundColor Cyan
+        Write-Host 'High tones cue each view for 6 seconds. 1 road, 2 guardrail, 3 reference looking away. Stay still after each low marker tone.'
+    }
     $nextRam = 0L
     if ($SampleRam) {
         $ramFile = Join-Path $Session 'process-memory.csv'
@@ -262,14 +290,52 @@ try {
             Play-PatrickTone 1400
         }
         $key = [PatrickSceneKeys]::Next()
-        if ($EventKeys -and $key -ge 2 -and ($key -le $lastKey -or $key -in $objectKeysInUse)) {
-            $label = $eventLabels[$key - 2]
-            $qpc = [Diagnostics.Stopwatch]::GetTimestamp()
-            $markedAt = [datetimeoffset]::UtcNow
-            Add-Content (Join-Path $Session 'events.csv') "$label,$qpc,$($markedAt.UtcDateTime.ToString('o'))" -Encoding ASCII
-            if ($MarkBindings) {
-                Add-Content -LiteralPath (Join-Path $Session 'trace-ms.txt') -Value $markedAt.ToUnixTimeMilliseconds() -Encoding ASCII
+        if ($guideKey -and $key -eq 10) {
+            if ($record) {
+                Write-Warning 'Finish the manual drive before starting the guide.'
+                Play-PatrickTone 240
+            } elseif (!$guide) {
+                $guide=New-PatrickGuide24 ([Diagnostics.Stopwatch]::GetTimestamp())
             }
+        }
+        if ($guide) {
+            if ($key -eq 0) {
+                $guide=$null
+                Write-Host 'Guide cancelled. Recorded markers are retained. Ctrl+Shift+G starts a fresh sequence.'
+                Play-PatrickTone 350
+                continue
+            }
+            $cue=Update-PatrickGuide24 $guide ([Diagnostics.Stopwatch]::GetTimestamp()) $freq
+            if ($cue -is [string]) {
+                $guide=$null
+                if ($cue -eq 'Missed') {
+                    Write-Warning 'Cue timing interrupted. Earlier markers retained. Press Ctrl+Shift+G to repeat.'
+                    Play-PatrickTone 350
+                } else {
+                    Write-Host 'Recorded Road, Guardrail and Reference. Ctrl+Shift+G repeats at another location.' -ForegroundColor Green
+                    Play-PatrickTone 900
+                    Play-PatrickTone 1200
+                }
+            } elseif ($cue) {
+                if ($cue.Mark) {
+                    Write-PatrickMarker $cue.Label
+                    Write-Host "$($cue.Label) marked. Hold for 2 more seconds." -ForegroundColor Green
+                    Play-PatrickTone 500
+                } else {
+                    Write-Host "$($cue.Label)    $($cue.SecondsLeft) seconds remaining" -ForegroundColor Cyan
+                    for ($i=0; $i -lt $cue.CueCount; $i++) {
+                        if ($i) { Start-Sleep -Milliseconds 70 }
+                        Play-PatrickTone 1250
+                    }
+                }
+            }
+            # Never mix the guided hold into a manual performance score.
+            if ($key -eq 1) { Write-Warning 'Finish the guide before starting a manual drive.'; continue }
+        }
+        if ($EventKeys -and $key -ge 2 -and ($key -le $lastKey -or $key -in $objectKeysInUse)) {
+            $label=$eventLabels[$key-2]
+            Write-PatrickMarker $label
+            if ($key -ge 7) { Write-Host "$label marked." -ForegroundColor Green }
             Play-PatrickTone 900
             continue
         }
@@ -315,9 +381,11 @@ try {
     if ($WaitForTail -and $profileManual -and $profileUntil) {
         Write-Warning 'Game exited before the AMD timer finished. Check sensor and frame coverage in the ZIP.'
     }
+    if ($guide) { Write-Warning 'Guide ended early. Only confirmed view markers were saved.' }
     if ($record) { Write-Warning 'Capture ended during a sample. Collect retains partial data, not a complete score.' }
 } finally {
     if ($profileWindow) { $profileWindow.Dispose() }
+    if ($guideKey) { [PatrickSceneKeys]::CloseGuide() }
     [PatrickSceneKeys]::Close($lastKey)
     foreach ($key in $objectKeysInUse) { [PatrickSceneKeys]::CloseObject($key) }
     if ($pm) {

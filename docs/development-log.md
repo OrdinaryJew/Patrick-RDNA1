@@ -1152,3 +1152,32 @@ The compute path adds a bounded lookup for small dynamic descriptor selections a
 The object survey samples bounded source ranges and reports incomplete, busy and changing inputs separately. Full-group output hashes can include padding and camera-dependent values. A road marker is a time correlation. Progress toward object replay requires a stable source identity, verified ranges and versions, an explicit invalidation rule and a visual comparison under camera, LOD and lighting changes. No static map coverage or Test 23 performance result has been established.
 
 The [native Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51926695022) reported 3,546 passed, zero failed and 79 ignored. The [shader checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/51926695080) passed. The build tests include both index widths, culling, local shader compilation, source range checks and invalid templates. Gameplay testing on RDNA1 is still required.
+
+## Test 23 driving results
+
+December 26, 2026. All four manual captures covered three minutes. The native logs reported 1920×1080 throughout but the first-query message still named Test 22. The strict generation check rejected the label. These are historical measurements reconstructed from the capture and frame tables.
+
+| Pass | Frames | Mean frame time | FPS | Minimum local budget headroom |
+|---|---:|---:|---:|---:|
+| Diagnostic | 2,066 | 87.1054 ms | 11.48 | 577 MiB |
+| Clean | 2,096 | 85.8377 ms | 11.65 | 576 MiB |
+| AMD Profile | 2,104 | 85.4705 ms | 11.70 | 605 MiB |
+| Clean with local reuse off | 2,135 | 84.2848 ms | 11.86 | 599 MiB |
+
+The enabled Clean run issued about 6.7% more mesh commands per frame. In a retrospective match, 13 of 18 ten-second windows qualified. Enabled averaged 84.7955 ms and disabled 84.2164 ms. The resulting estimate of −0.5790 ms per frame gives no evidence of a performance gain. Traffic and camera differences limit the comparison.
+
+The AMD drive confirmed 141,604 of 430,566 sampled live first-group faces used a learned four-face pattern (32.89%). There were zero sampled index mismatches. Across the AMD session 34,578,339 eligible commands yielded zero shared dispatches. Only two shader pairs repeated a complete sampled output across epochs. The most interesting repeated connectivity still had changing vertex data. Index matches cannot be converted into map coverage or skipped mesh compute.
+
+The AMD drive averaged 40.2246 ms of general compute, 7.5361 ms of mesh compute, 11.9019 ms of mesh raster, 2.8711 ms of compaction and 0.8491 ms of preparation. Even eliminating all mesh compute and compaction in that breakdown would remove only 10.41 ms before replacement costs or overlap. The largest remaining area is general compute. Test 23's dependency survey exhausted its row budget before the end of both profiled drives.
+
+## Test 24 implementation
+
+December 26, 2026. [Test 24 guide](../dev/test24/README.md) · [Native implementation](../dev/test24/runtime.patch) · [Local compiler](../dev/test24/Bake.cs)
+
+Patrick Assets now collects complete first-group outputs after the GPU fence and validates their indices. The local compiler builds PC index buffers and retains the captured vertex records. The direct path accepts only self-contained, side-effect-free, single-group dispatches with identical outputs on separate observations and an exact matching key. A confirmed hit binds the resident record in place of two dispatches, preserving the graphics draw. Conflicting keys are blocked. A second path can use either of two frequent complete index pages after verifying live triangle words and positions. This path still runs mesh compute. The zero-hit same-batch search and four-face pattern experiment are disabled.
+
+The guide adds road, guardrail and reference view markers. A source survey separates stable, rewritten, relocated and inaccessible ranges, including descriptor tables. The general compute survey samples through the drive, associates reads with observed overlapping writes on the same recording list and distinguishes coarse image overlap from byte-range evidence. It also compares small guarded input contents and identifies indirect arguments that still require confirmation on the GPU. No general compute program is moved to the CPU on binding evidence alone.
+
+The new report separates generated records, sampled index coverage, resident dispatch bypasses and measured Clean comparisons. The menu preserves full pipeline replay, repairs missing shaders, consumes new geometry automatically and compares Clean on and off with one-to-one workload matching. The current generation stamp restores first-query validation. Retained base scans and subsequent pair additions are audited separately.
+
+This trial covers observed supported geometry. It has no catalogue of named world objects or map-wide replacement percentage. Whether enough draws qualify, whether the image stays correct on RDNA1 and how much frame time changes are gameplay questions.

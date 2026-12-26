@@ -4,7 +4,7 @@
 param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 $meta=Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -notin '17','18','19','20','21','22','23') { throw 'Expected a Test 17 through 23 recording.' }
+if ($meta.Generation -notin '17','18','19','20','21','22','23','24') { throw 'Expected a Test 17 through 24 recording.' }
 & "$PSScriptRoot\..\test16\Analyze.ps1" -Output $Output
 foreach ($kind in 'assets','decisions','impact','peaks','paths','memory','deadlines') {
     $shared=Join-Path $Output "test16-$kind.csv"
