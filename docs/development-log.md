@@ -1300,3 +1300,35 @@ The GPU measurements describe work on this route. They are not independent amoun
 **Measurement** preserves a separate count of complete archive replays. Direct vertex draws and shared nonempty direct outputs count as avoided compute commands at recording time. The GPU survey reads the original grouped indirect X alongside emitted commands and distinguishes exact, clamped, unavailable and conflicting counts. Recent overlapping compute writes identify possible producers. The older CPU survey and GPU readbacks sample different submissions.
 
 The [Test 27 guide](../dev/test27/README.md) describes the two-drive input check and matched Clean comparison. A positive count or a warm cache alone does not demonstrate a frame-time reduction.
+
+## Test 27 driving results
+
+The December 26 Diagnostic covered 1,992 frames over 179.208 seconds on the RX 5500 XT at native 1920 × 1080. No paired Test 27 Clean runs were available. The [GPU reference](../dev/test28/reference.csv) covers 1,918 timed frames in 33 windows with 96.24% timing coverage.
+
+| Measurement | Result |
+|---|---:|
+| Mean frame time and FPS | 89.98 ms and 11.11 FPS |
+| 99th percentile and slowest frame | 119.12 ms and 186.17 ms |
+| Frames at or above 100 ms | 397 |
+| GPU busy and minimum VRAM budget headroom | 98.76% and 372 MiB |
+| General compute | 41.14 ms |
+| All measured mesh work | 25.82 ms |
+| Mesh compute, raster, compaction and preparation | 8.36, 13.06, 3.30 and 1.09 ms |
+| Direct vertex candidates, translation failures, ready pipelines | 171, 171, 0 |
+| Direct vertex draws, archive replays, same-batch direct reuse | 0, 0, 0 |
+
+The 171 counts represent attempts across the session. The old report did not retain individual translation errors. All attempts stopped before interface and DXIL validation. There were 2,113 sampled local index bindings across the session. The first 17 complete 10-second intervals of the manual segment contained 998. The final interval lacked complete counters. Reusing an index buffer still leaves vertex work to do.
+
+The pre-transform store recorded 9,991 new views. Another 4,452 observations matched 2,363 distinct records in the same launch. Capacity blocked 1,362 observations and read guards blocked 17,859. One of 3,236 visible single-group samples had an exact count and a complete set of observed views. Even that sample could have additional dependencies.
+
+The shared directory grew from 100,003 to 197,016 shaders and from 38,121 to 76,242 layout files. Driver blobs stayed at 78,635. Preparation took 1,216 seconds including verification and reported 97,013 newly translated variants. Its 16,992 pipeline creations measure work during that preparation. File counts alone cannot establish which driver blobs were used.
+
+## Test 28 implementation
+
+- **Patrick Render** builds a vertex program for eligible direct, single-group draws. The translator traces the dependencies of triangle selection and live vertex output separately. It now handles additional branch joins, loops and constant-table reads. Dead lane operations and unused shared-memory declarations no longer disqualify an entire shader. Live unsupported cross-lane operations, mutable shared memory, side effects, incompatible interfaces and failed validation keep the original renderer. Individual creation attempts record the failure stage and any available translation detail.
+- **Patrick Compute** can reuse a second exact table match or an unchanged portion of a two-table upload within the same active allocation and binding scope. It compares the live values and retains execution of the compute programs. Program `39f0e9aeb156a61c` alone averaged 7.46 ms in Test 27. Upload savings cannot be equated to eliminating that program.
+- **Patrick Assets** increases the private pre-transform store limit from 64 to 128 MiB. It compares matching sets of observed inputs across eligible drives and records cases with changing geometry. Input observations never authorize archive replay by themselves.
+- **Cache** preserves the Test 27 source identity for ordinary translations and layouts under explicit build-time source checks. The vertex compiler uses a separate identity. A matching inventory can skip preparation, a changed inventory can request targeted validation, and up to 64 newly observed pairs can take the existing incremental refresh path. Cleanup requires a known predecessor, a verified replacement and equal payloads. It publishes the new index before removing the predecessor. Unidentified files stay in place.
+- **Measurement** separates session-level creation failures, recorded draws, completed GPU timing spans and complete geometry replay. A flagged partial last interval preserves the first 170 seconds of valid counters. Interior gaps and reordered samples remain invalid. The package retains the Test 27 sizing message. Its exact build and executable hash, marker order and native dimensions are checked before accepting that label.
+
+See the [Test 28 instructions](../dev/test28/README.md) for the first drive and comparison protocol. The native build and synthetic checks cannot establish an in-game bypass count or frame-time improvement.
