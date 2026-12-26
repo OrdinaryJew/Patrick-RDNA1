@@ -50,9 +50,12 @@ public class Replay28Fixture {
     static int Main(string[] a) {
         string cache=Environment.GetEnvironmentVariable("LARP_CACHE_DIR");
         if(a.Length!=6 || a[0]!="prepare-shaders" || a[1]!="--console" || a[2]!="series-s" ||
-            a[3]!="--prepare-mode" || a[4]!="fast" || a[5]!=Path.Combine(cache,"pipelines","created-shaders.bin") ||
-            String.IsNullOrEmpty(Environment.GetEnvironmentVariable("PATRICK_VARIANTS")) ||
-            Environment.GetEnvironmentVariable("PATRICK_ASSET_CACHE")!=null) return 2;
+            a[3]!="--prepare-mode" || a[4]!="fast") return 2;
+        // Windows runner TEMP can contain an 8.3 alias. Compare normalized paths.
+        string expected=Path.GetFullPath(Path.Combine(cache,"pipelines","created-shaders.bin"));
+        if(!String.Equals(Path.GetFullPath(a[5]), expected, StringComparison.OrdinalIgnoreCase)) return 4;
+        if(String.IsNullOrEmpty(Environment.GetEnvironmentVariable("PATRICK_VARIANTS"))) return 5;
+        if(!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("PATRICK_ASSET_CACHE"))) return 6;
         if(File.Exists(Path.Combine(cache,"stop"))) return 3;
         Console.WriteLine("Patrick local containers=1 mesh_variants=0 mesh_skipped=0");
         Console.WriteLine("timing       wall_ms=1 workers=1 mode=Fast history_ms=0");

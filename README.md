@@ -6,7 +6,7 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 **[Test 28 guide](dev/test28/README.md)** · [Windows menu](Patrick-Test28.cmd) · [Test 27 measurements](docs/development-log.md#test-27-driving-results) · [Implementation](docs/development-log.md#test-28-implementation)
 
-Run `Patrick-Test28.cmd` on `prerelease-1.0.2` with Patrick 1.0.1 installed. Keep the shared Test 24 through Test 27 cache folders. Choose **1** once to check the inventory. Choose **2** for a Diagnostic drive. Press **Ctrl+Shift+1** at the checkpoint, drive the familiar route for three minutes and let the five-minute sensor window finish. Exit normally and wait for the Desktop ZIP.
+Run `Patrick-Test28.cmd` on `prerelease-1.0.2` with Patrick 1.0.1 installed. Keep your existing shader and pipeline caches. Choose **1** once to check the inventory and prepare recorded shaders. Choose **2** for a Diagnostic drive. Press **Ctrl+Shift+1** at the checkpoint, drive the familiar route for three minutes and let the five-minute sensor window finish. Exit normally and wait for the Desktop ZIP.
 
 Test 27 averaged **89.98 ms (11.11 FPS)** in the native 1920 × 1080 Diagnostic drive. All 171 attempts to build the direct vertex pipeline failed during translation. Test 28 expands the translator and records which shaders reach real draws. Check the first ZIP before doing paired Clean runs. A direct vertex draw can skip mesh compute while still calculating the current positions. Full replay of stored geometry has a separate counter.
 
