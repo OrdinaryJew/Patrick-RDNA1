@@ -18,7 +18,7 @@ try {
     $env:PATRICK_STATIC24='0'
     $env:PATRICK_LIBRARY24='previous'
     $root="$base\repo"
-    foreach ($file in 'dev\test28\Start.ps1','dev\test28\Catalog.ps1','dev\test28\Bake.ps1','dev\test28\Index.cs',
+    foreach ($file in 'dev\test28\Start.ps1','dev\test28\Replay.ps1','dev\test28\Catalog.ps1','dev\test28\Bake.ps1','dev\test28\Index.cs',
         'dev\test24\Bake.cs','dev\test24\Bake.ps1','dev\test20\Cache.ps1','dev\test20\CacheCleanup.cs','dev\test19\Seed.cs','dev\test19\Cache.ps1','dev\test18\Cache.ps1',
         'dev\test28\build.json','dev\test17\Cache.ps1','dev\test17\CacheIndex.cs',
         'dev\test1\Start.ps1','dev\test1\Storage.ps1','dev\test8\Cache.ps1','dev\test16\Assets.ps1') {

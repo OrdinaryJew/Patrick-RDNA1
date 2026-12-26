@@ -202,11 +202,80 @@ function Get-PatrickLastInventory([int]$Previous,[string]$Prefix) {
     }
 }
 
+# The in-game replay consumes both creation histories. A single driver
+# blob is insufficient. Read only a bounded header here. The native
+# loader owns parsing the records and handling an interrupted tail.
+function Get-PatrickReplay28([string]$Cache) {
+    $flags=@{}
+    $version=''
+    foreach ($item in 'shaders','pipelines') {
+        $path=Join-Path $Cache "pipelines\created-$item.bin"
+        Assert-PlainPath $path
+        $flags[$item]=$false
+        if (![IO.File]::Exists($path)) { continue }
+        $reader=[IO.BinaryReader]::new([IO.File]::OpenRead($path))
+        try {
+            $size=$reader.BaseStream.Length
+            if ($size -lt 13) { continue }
+            $magic=if ($item -eq 'shaders') { 'VICPSHD1' } else { 'VICPSOS1' }
+            $tag=[Text.Encoding]::ASCII.GetString($reader.ReadBytes(8))
+            $first=[long]$reader.ReadUInt32()
+            if ($tag -cne $magic -or $first -lt 1 -or $first -gt $size-12) { continue }
+            $flags[$item]=$true
+            if ($item -eq 'shaders' -and $size -le 2GB) {
+                $version="$size-$([IO.File]::GetLastWriteTimeUtc($path).Ticks)"
+            }
+        } finally { $reader.Dispose() }
+    }
+    [pscustomobject]@{Shaders=$flags.shaders; Pipelines=$flags.pipelines
+        Complete=($flags.shaders -and $flags.pipelines); Version=$version}
+}
+
+function Find-PatrickReplay28([int]$Generation,[string]$Prefix,$Inputs,[switch]$Hint) {
+    # The most recent completed drive can point to a shared store. Keep it
+    # ahead of unrelated, partially warmed folders from earlier builds.
+    $choices=@()
+    foreach ($n in @($Generation,($Generation-1))) {
+        try { $prior=Get-PatrickLastInventory $n $Prefix } catch { $prior=$null }
+        if ($prior) { $choices+=[pscustomobject]@{Owner=$prior.Owner; Source=$n; Leaf=$prior.Leaf} }
+        $choices+=[pscustomobject]@{Owner=$n; Source=$n; Leaf=''}
+    }
+    foreach ($n in ($Generation-2)..24) {
+        $choices+=[pscustomobject]@{Owner=$n; Source=$n; Leaf=''}
+    }
+    $seen=@{}
+    $fallback=$null
+    $best=-1
+    foreach ($entry in $choices) {
+        $owner=$entry.Owner
+        if ($seen[$owner]) { continue }
+        try {
+            if (!(Test-PatrickSharedOwner $owner $Inputs -Hint:$Hint -ExpectedLeaf $entry.Leaf)) { continue }
+            $seen[$owner]=$true
+            $root=Join-Path (Get-TestCacheRoot $owner) "$Prefix-PatrickUnified"
+            $leaf=[IO.File]::ReadAllText("$root\active.txt")
+            $dir=Join-Path $root $leaf
+            $pre=Join-Path $dir 'patrick-preload.txt'
+            if ([IO.FileInfo]::new($pre).Length -gt 8MB -or !(Select-String -LiteralPath $pre -Pattern '^ExitCode=0$' -Quiet)) { continue }
+            $history=Get-PatrickReplay28 $dir
+            $blobs=Test-PatrickSharedOwner $owner $Inputs -Pipelines -Hint -ExpectedLeaf $leaf
+            $score=4*[int]$history.Complete+2*[int]$blobs+[int]$history.Shaders
+            if ($score -le $best) { continue }
+            $label=if ($score -eq 7) { 'Shader cache and pipeline history' } else { 'Shader inventory' }
+            $best=$score
+            $fallback=[pscustomobject]@{Owner=$owner; Source=$entry.Source; Label=$label; Leaf=$leaf; Replay=$history}
+            if ($score -eq 7) { break }
+        } catch { Write-Warning 'Skipped an unreadable shader cache.' }
+    }
+    return $fallback
+}
+
 # Menu and launch share one order. Derive the previous test from the
 # current manifest. The menu is a hint, never authorization to reuse.
 function Find-PatrickPipelineCache([ValidateRange(25,999)][int]$Generation,
     [string]$Prefix,$Inputs,[switch]$Hint) {
     if ($Prefix -cne '3edca40b7952') { return }
+    if ($Generation -ge 28) { return Find-PatrickReplay28 $Generation $Prefix $Inputs -Hint:$Hint }
     $previous=$Generation-1
     $prior=$null
     $candidates=@($previous,0,$Generation)

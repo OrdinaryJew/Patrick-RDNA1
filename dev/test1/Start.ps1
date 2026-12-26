@@ -180,9 +180,11 @@ try {
     # translator, driver blob format, profile or game/driver validation.
     $shaderABI=$pin.commit
     $cacheOwner=$generation
+    $needsReplay28=$false
+    if ($Test28) { . "$repo\dev\test28\Replay.ps1" }
     if ($automatic -and $pin.cachePrefix -cne '3edca40b7952') { throw "Missing compatible Test $generation cache identity." }
     if ($generation -in 24,25,26,27,28 -and $pin.PSObject.Properties['cachePrefix']) {
-        if ($pin.cachePrefix -cne '3edca40b7952') { throw 'Invalid Test 24 cache prefix' }
+        if ($pin.cachePrefix -cne '3edca40b7952') { throw 'Invalid shared cache identity' }
         $cachePrefix=$pin.cachePrefix
         $shaderABI='3edca40b79520bf31ab093f16f0272a186d168f9'
     }
@@ -242,7 +244,8 @@ try {
                 !$health17.Covers($index17,$null))
         }
         if ($Preload -or $repairBeforeDrive) {
-            Write-Host "Checking Test $generation game inputs and local cache folders in $cache"
+            if ($Test28) { Write-Host 'Checking game inputs, recorded shaders and the selected pipeline cache.' }
+            else { Write-Host "Checking Test $generation game inputs and local cache folders in $cache" }
             if ($generation -ge 18) {
                 . "$repo\dev\test18\Cache.ps1"
             } else { Import-PatrickHistory17 $cache $generation }
@@ -260,9 +263,25 @@ try {
             $plan17 = Resolve-PatrickCache17 $cache $inputs17 $cacheOwner -Incremental28:($generation -ge 28)
         }
     }
+    if ($Test28 -and $Preload -and $plan17.Active) {
+        Show-PatrickReplay28 $plan17.Path
+        $identity28=Get-PatrickProof28 $plan17.Path $pin $inputs17
+        $needsReplay28=$identity28 -and !(Test-PatrickReplayProof28 $plan17.Path $identity28)
+        if ($plan17.Ready) {
+            # Covers() tolerates extra keys from gameplay. Include them in
+            # the targeted content check before publishing the next index.
+            $reader28=[IO.File]::OpenText("$($plan17.Path)\patrick-index17.txt")
+            try { [void]$reader28.ReadLine(); $expected28=[int]$reader28.ReadLine() }
+            finally { $reader28.Dispose() }
+            if ($expected28 -ne ($plan17.Files+$plan17.Inventory.Warm)) {
+                $plan17.Ready=$false
+                Write-Host 'Checking additional keys recorded during gameplay.'
+            }
+        }
+    }
     # A matched inventory already accounts for game inputs, driver, keys
     # and receipts. Do not stage the executable for a no-op preparation.
-    if ($generation -ge 20 -and $Preload -and $plan17.Active -and $plan17.Ready -and
+    if ($generation -ge 20 -and $Preload -and !$needsReplay28 -and $plan17.Active -and $plan17.Ready -and
         ($generation -lt 28 -or ![IO.File]::Exists("$($plan17.Path)\patrick-retire28.txt")) -and
         ![IO.File]::Exists("$cache\transfer$($cacheOwner-1).txt") -and !$CandidateZip) {
         if ($generation -in 24,25,26,27,28) { Initialize-PatrickGeometry24 $plan17.Path }
@@ -323,6 +342,9 @@ try {
             if ($reuse18.Ready) {
                 if (!$plan17.Active) { Set-PatrickGeneration $generationRoot $cache }
                 Complete-PatrickReuse18 $reuse18 $cache
+                if ($Test28 -and $Preload) {
+                    Invoke-PatrickReplay28 $cache $runtime $repo $GameExe $data $pin $inputs17
+                }
                 if ($generation -ge 28) {
                     $fresh28=Invoke-PatrickRetire28 $cache $runtime $inputs17 $cacheOwner -RefreshInventory:(!$Preload)
                     if ($fresh28) { $reuse18.Inventory=$fresh28 }
@@ -331,7 +353,7 @@ try {
                 if ($generation -eq 23) { & "$repo\dev\test23\Catalog.ps1" -Cache $cache }
                 $prepared17=$true
                 if ($Preload) {
-                    Write-Host "Test $generation cache verified. No shader compilation required. Ready to drive." -ForegroundColor Green
+                    Write-Host "Test $generation disk cache check finished. Live pipelines load at game startup." -ForegroundColor Green
                     return
                 }
                 $repairBeforeDrive=$false
@@ -342,7 +364,7 @@ try {
             if ($plan17 -and $plan17.Path -and ($Preload -or $repairBeforeDrive)) {
                 # Keep the active shader, layout and PSO directories. Native audit
                 # uses create_new, so stage only metadata in this fresh run.
-                Write-Host "Reusing $cache and checking for missing or changed entries."
+                Write-Host 'Reusing the selected cache and checking for missing or changed entries.'
                 $stage17 = Join-Path $runtime 'Preload17'
                 [void][IO.Directory]::CreateDirectory($stage17)
                 Copy-PatrickPairs16 $generationRoot $stage17 $generation
@@ -396,6 +418,9 @@ try {
         if ($generation -ge 17) {
             if ($generation -eq 17) { Move-PatrickPipelines17 $cache $runtime $generation -GameExe $GameExe }
             if ($generation -ge 18) { Complete-PatrickReuse18 $reuse18 $cache }
+            if ($Test28 -and $Preload -and $reuse18.Mode -eq 'Refresh' -and !$reuse18.DeltaFallback) {
+                Invoke-PatrickReplay28 $cache $runtime $repo $GameExe $data $pin $inputs17
+            }
             if ($generation -ge 28) {
                 $fresh28=Invoke-PatrickRetire28 $cache $runtime $inputs17 $cacheOwner -RefreshInventory:(!$Preload)
                 if ($fresh28) { $reuse18.Inventory=$fresh28 }
@@ -409,6 +434,10 @@ try {
         if ($Preload) { return }
     }
     if ($generation -in 24,25,26,27,28 -and !$prepared17) { Initialize-PatrickGeometry24 $cache }
+    if ($Test28) {
+        Show-PatrickReplay28 $cache
+        Write-Host 'Game startup replays pipeline descriptions. Actual shader hits and misses will appear after the drive.'
+    }
     if ($automatic) { $geometryReceipt25=@(Get-PatrickGeometryReceipt25 $cache) }
     $pm = & "$repo\Get-Patrick-Test16.ps1" -Package PresentMon -PackageDirectory $packages
     $global:LASTEXITCODE = 0
@@ -653,6 +682,10 @@ try {
             & "$PSScriptRoot\Report.ps1" -Run $run -Output $output -CacheRoot $cache
             if (!$StartupCheck -and $generation -ge 5 -and (Test-Path "$output\shader-summary.csv")) {
                 $row = Import-Csv "$output\shader-summary.csv"
+                if ($Test28) {
+                    try { Show-PatrickStartup28 $row $cache $pin $inputs17 }
+                    catch { Write-Warning "Could not save startup evidence. $($_.Exception.Message)" }
+                }
                 if ($row.DriverCheckpoint -eq 'Startup' -and $row.Startup_shader_misses -match '^\d+$') {
                     Assert-PlainPath $prior
                     @("Misses=$($row.Startup_shader_misses)","WithoutBlob=$($row.Startup_made_without)","WaitMs=$($row.WorldWaitMs)","WorldMisses=$($row.World_shader_misses)") | Set-Content -LiteralPath $prior

@@ -6,7 +6,7 @@ Can Patrick replace a mesh compute dispatch with a live vertex draw on the RX 55
 
 ## Update and check the cache
 
-Close Patrick, the game and older test menus. Keep Patrick 1.0.1 installed. Leave the Test 24 through Test 27 folders intact. The launcher uses an isolated copy of the Patrick save.
+Close Patrick, the game and older test menus. Keep Patrick 1.0.1 installed. Leave the existing cache folders intact. The launcher uses an isolated copy of the Patrick save.
 
 ```powershell
 Set-Location "$env:USERPROFILE\Documents\GitHub\Patrick-102"
@@ -17,9 +17,10 @@ git pull --ff-only origin prerelease-1.0.2
 
 Confirm **TEST 28** and **0901c62c272c**. Choose **1** once. Keep the console summary for the first report.
 
-- A message about Test 27 pipelines in Test 24 storage is expected when the tests shared a folder. The menu shows a hint. The launcher checks the game, driver and selected inventory on use.
-- A matching inventory can return directly to the menu. The first drive may still download the Test 28 package and compile new vertex variants. A missing or incompatible index, changed game or driver, or an incomplete repair can require a longer scan. A scan can reuse existing translations.
+- The launcher prefers a compatible cache with both replay files and driver data, including shared storage. It checks the game and driver at launch. The menu shows a hint.
+- Option 1 checks recorded shader containers with the current runtime and reuses matching keys. This pass reads only the local shader history. An unchanged, previously checked inventory can return directly to the menu. The first drive may still download the Test 28 package and compile new vertex variants. A missing or incompatible index, changed game or driver, or an incomplete repair can require a longer scan. A scan can reuse existing translations.
 - Live shader history alone should no longer force a full rebuild. Patrick checks changed keys when the prior inventory is trustworthy. Its cache report and preload totals describe the last preparation of that shared store. A later drive can inherit those numbers.
+- After a drive, check **Game startup** for real shader hits and misses. A pipeline progress bar also appears when loading cached data into the game.
 - During preparation and Diagnostic runs, Patrick identifies old Test 26 shader and layout keys as it encounters their replacements. After verification it removes only superseded entries with the same payload and prints the space recovered. Untouched keys and unconfirmed replacements remain. Never delete the entire shared folder to reclaim old versions.
 
 ## First drive

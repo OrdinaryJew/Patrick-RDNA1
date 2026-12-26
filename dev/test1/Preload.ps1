@@ -1,14 +1,34 @@
 # The runtime writes its exact denominator only after discovery. Report
 # elapsed time even when scanning or waiting inside an AMD driver call.
 function Invoke-ShaderWarmup {
-    param([string]$Exe,[string]$GameFolder,[string]$Runtime,[string]$Cache,[string]$Name,[string]$ConsoleMode)
-    $stdout = Join-Path $Runtime 'prepare-output.txt'
-    $stderr = Join-Path $Runtime 'prepare-errors.txt'
-    $record = Join-Path $Cache 'patrick-preload.txt'
+    param([string]$Exe,[string]$GameFolder,[string]$Runtime,[string]$Cache,[string]$Name,[string]$ConsoleMode,
+        [string]$ReplayFile28)
+    $replayOnly=$PSBoundParameters.ContainsKey('ReplayFile28')
+    if ($replayOnly) {
+        $stdout=Join-Path $Runtime 'replay28-stdout.txt'
+        $stderr=Join-Path $Runtime 'replay28-stderr.txt'
+        $record=Join-Path $Runtime 'replay28-output.txt'
+        foreach ($path in $record,$stdout,$stderr) { Assert-PlainPath $path }
+        if ([IO.File]::Exists($record)) { [IO.File]::Delete($record) }
+        $expected=[IO.Path]::GetFullPath((Join-Path $env:LARP_CACHE_DIR 'pipelines\created-shaders.bin'))
+        if ($Name -ne 'PatrickUnified' -or $ReplayFile28 -ne $expected -or $ReplayFile28 -match '["\r\n]') {
+            throw 'Invalid Test 28 shader replay source.'
+        }
+        Assert-PlainPath $ReplayFile28
+        if (![IO.File]::Exists($ReplayFile28) -or [IO.FileInfo]::new($ReplayFile28).Length -le 0) {
+            throw 'No recorded shader stream is available in the selected cache.'
+        }
+    } else {
+        $stdout = Join-Path $Runtime 'prepare-output.txt'
+        $stderr = Join-Path $Runtime 'prepare-errors.txt'
+        $record = Join-Path $Cache 'patrick-preload.txt'
+    }
     Assert-PlainPath $record
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $activity = "Preparing $Name shaders and driver pipelines"
-    if ($env:PATRICK_REFRESH22) {
+    if ($replayOnly) {
+        Write-Host 'Checking shader containers from local pipeline history.' -ForegroundColor Cyan
+    } elseif ($env:PATRICK_REFRESH22) {
         Write-Host "Preparing newly observed shader pairs from the verified local replay." -ForegroundColor Cyan
     } else { Write-Host "$activity. Scanning game files..." -ForegroundColor Cyan }
     $folder = $GameFolder.TrimEnd('\') + '\.'
@@ -16,7 +36,11 @@ function Invoke-ShaderWarmup {
     # Own the handle and drain both pipes concurrently while polling.
     $proc = [Diagnostics.Process]::new()
     $proc.StartInfo.FileName = $Exe
-    $proc.StartInfo.Arguments = 'prepare-shaders --console ' + $ConsoleMode + ' --prepare-mode full "' + $folder + '"'
+    $proc.StartInfo.Arguments = if ($replayOnly) {
+        'prepare-shaders --console ' + $ConsoleMode + ' --prepare-mode fast "' + $ReplayFile28 + '"'
+    } else {
+        'prepare-shaders --console ' + $ConsoleMode + ' --prepare-mode full "' + $folder + '"'
+    }
     $proc.StartInfo.UseShellExecute = $false
     $proc.StartInfo.CreateNoWindow = $true
     $proc.StartInfo.RedirectStandardOutput = $true
@@ -33,7 +57,7 @@ function Invoke-ShaderWarmup {
     $lastPrint = -10
     $lastSize = -1
     $lastChange = 0
-    $label = if ($env:PATRICK_REFRESH22) { 'Checking local replay for new pairs' } else { 'Scanning files or waiting for driver' }
+    $label = if ($replayOnly) { 'Checking recorded shaders' } elseif ($env:PATRICK_REFRESH22) { 'Checking local replay for new pairs' } else { 'Scanning files or waiting for driver' }
     $pct = -1
     try {
         $outFile = [IO.FileStream]::new($stdout,'Create','Write','ReadWrite',1)
@@ -91,6 +115,28 @@ function Invoke-ShaderWarmup {
     $lines = @(Get-Content -LiteralPath $stdout,$stderr | Where-Object {
         $_ -match '^(prepared\s+|skipped\s+|pipelines\s+|Patrick pair22|Patrick local|Patrick assets16|Patrick compute17|Patrick render17|Patrick variants|Patrick coverage|timing\s+|Shader preparation:|canaries\s+)'
     })
+    if ($replayOnly) {
+        # Only a successful native Fast pass can produce a replay receipt.
+        # Never publish this as a full scan or overwrite the layout audit.
+        if ($code -ne 0) { throw "Shader replay exited with code $code. See $stderr" }
+        $summary=@($lines -cmatch '^prepared\s+')
+        $local=@($lines -cmatch '^Patrick local ')
+        if ($summary.Count -ne 1 -or $local.Count -ne 1 -or
+            @($lines -cmatch '^timing\s+.* mode=Fast ').Count -ne 1 -or
+            $local[0] -cnotmatch '^Patrick local containers=([1-9][0-9]{0,9}) mesh_variants=[0-9]{1,10} mesh_skipped=[0-9]{1,10}$') {
+            throw "Missing or invalid native replay totals. See $stdout"
+        }
+        $containers=[long]$Matches[1]
+        if ($summary[0] -cnotmatch '^prepared\s+([1-9][0-9]{0,9})/([1-9][0-9]{0,9}) shaders \(([0-9]{1,12}) cached, ([0-9]{1,12}) newly translated, 0 pipelines, ([0-9]{1,10}) skipped\)$' -or
+            [long]$Matches[2] -ne $containers -or ([long]$Matches[1]+[long]$Matches[5]) -ne $containers -or
+            ([long]$Matches[3]+[long]$Matches[4]) -eq 0) {
+            throw "No consistent shader replay summary. See $stdout"
+        }
+        @("Trial=$Name","FinishedUTC=$([DateTime]::UtcNow.ToString('o'))","ExitCode=$code") + $lines |
+            Set-Content -LiteralPath $record -Encoding ASCII
+        Write-Host "Recorded shaders    $($summary[0])" -ForegroundColor Green
+        return
+    }
     @("Trial=$Name","FinishedUTC=$([DateTime]::UtcNow.ToString('o'))","ExitCode=$code") + $lines | Set-Content -LiteralPath $record
     if ($Name -in 'Foundation','Compute','Combined','Continuity','Geometry','Performance','NativeControl','PatrickMesh','PatrickRender') {
         $seed = Join-Path $Cache 'patrick-seed.txt'

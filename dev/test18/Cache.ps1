@@ -201,10 +201,10 @@ function Invoke-PatrickPreload18($Launch,[string]$Repo,[string]$Cache,[string]$R
             $Reuse.Blobs=$inventory.Blobs
             $Reuse.Inventory=$inventory
             $Reuse.Ready=$true
-            Write-Host "Verified Test $Version    Shaders $($inventory.Shaders)    Layouts $($inventory.Assets)    Driver blobs $($inventory.Blobs)" -ForegroundColor Green
+            Write-Host "Verified cache    Shaders $($inventory.Shaders)    Layouts $($inventory.Assets)    Driver blobs $($inventory.Blobs)" -ForegroundColor Green
             return
         }
-        if ($attempt -eq 2) { throw "Test $Version repair incomplete ($issue). Old cache cleanup skipped. Keep the logs in $Runtime." }
+        if ($attempt -eq 2) { throw "Shader cache repair incomplete ($issue). Old cache cleanup skipped. Keep the logs in $Runtime." }
         Write-Warning "Automatic repair for $issue. Reusing verified files."
         # Native asset reports use create_new. Keep the first report separate
         # and present the same frozen pair IDs for the one bounded retry.

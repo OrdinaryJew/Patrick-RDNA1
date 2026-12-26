@@ -18,6 +18,7 @@ param(
     [switch]$GpuTiming,
     [switch]$PrepareShaders,
     [switch]$Repair17,
+    [switch]$Replay28,
     [string]$ReleaseUserDataRoot,
     [ValidateSet('borderless','windowed')][string]$DisplayMode
 )
@@ -25,6 +26,9 @@ $ErrorActionPreference = 'Stop'
 $nine = $Trial -in 'PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified'
 $eight = $Trial -in 'PatrickCore','PatrickLean','PatrickTune','PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified'
 Set-StrictMode -Version Latest
+if ($Replay28 -and (!$PrepareShaders -or !$Repair17 -or $Trial -ne 'PatrickUnified')) {
+    throw 'Test 28 replay requires PatrickUnified preparation in repair mode.'
+}
 
 $exe = Join-Path $RuntimeRoot 'vodka.exe'
 $launcher = Join-Path $RuntimeRoot 'Launch-LARP-NoMesh.ps1'
@@ -150,6 +154,7 @@ if ($Trial) {
         Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt"
     }
     $test28 = $runtimeVersion -eq 'patrick-1.0.2-test28'
+    if ($Replay28 -and !$test28) { throw 'Replay preparation requires the Test 28 runtime.' }
     $test27 = $test28 -or $runtimeVersion -eq 'patrick-1.0.2-test27'
     $test26 = $test27 -or $runtimeVersion -eq 'patrick-1.0.2-test26'
     $test25 = $test26 -or $runtimeVersion -eq 'patrick-1.0.2-test25'
@@ -192,7 +197,16 @@ if ($Trial) {
         $values.LARP_NO_HOLD='0'
         $values.LARP_WAIT_PIPELINES='1'
     }
-    if ($test16 -or $test17) {
+    if ($Replay28) {
+        # The only scan input is the captured shader stream. The title
+        # folder is used to locate settings, never as a search fallback.
+        if (!$GameExe -or ![IO.File]::Exists($GameExe)) { throw 'Select a valid game executable first.' }
+        $values.LARP_GAME_DIR=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($GameExe))
+        foreach ($key in 'PATRICK_ASSET_CACHE','PATRICK_ASSET_REPORT','PATRICK_PAIRS16','PATRICK_REFRESH22',
+            'PATRICK_CHECK_DELTA28','PATRICK_RETIRE_VERIFY28','PATRICK_RETIRE_ROOT28') {
+            $values[$key]=$null
+        }
+    } elseif ($test16 -or $test17) {
         . "$PSScriptRoot\dev\test1\Storage.ps1"
         $assets=Join-Path $cacheRoot 'PatrickLayouts16'
         Assert-PlainPath $assets
@@ -358,7 +372,12 @@ try {
         if ($Trial) {
             . "$PSScriptRoot\dev\test1\Storage.ps1"
             . "$PSScriptRoot\dev\test1\Preload.ps1"
-            Invoke-ShaderWarmup $exe (Split-Path -Parent $GameExe) $RuntimeRoot $preparationRoot $Trial $Console
+            if ($Replay28) {
+                $replayFile=[IO.Path]::GetFullPath((Join-Path $cacheRoot 'pipelines\created-shaders.bin'))
+                Invoke-ShaderWarmup $exe (Split-Path -Parent $GameExe) $RuntimeRoot $preparationRoot $Trial $Console -ReplayFile28 $replayFile
+            } else {
+                Invoke-ShaderWarmup $exe (Split-Path -Parent $GameExe) $RuntimeRoot $preparationRoot $Trial $Console
+            }
             return
         }
         & $exe prepare-shaders --console $Console (Split-Path -Parent $GameExe)

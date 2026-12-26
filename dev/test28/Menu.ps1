@@ -19,7 +19,7 @@ while ($true) {
     Write-Host '  Patrick Unified    1920 x 1080 native    Direct vertex translation    Incremental cache'
     Write-Host "  $(Get-PatrickMenuState28)"
     Write-Host ''
-    Write-Host '  1   Check cache and prepare missing shaders'
+    Write-Host '  1   Check cache and prepare recorded shaders'
     Write-Host '  2   Diagnostic drive    Automatic discovery, GPU timing and optional AMD sensors'
     Write-Host '  3   Clean drive         Direct vertex path and local geometry on'
     Write-Host '  4   Clean drive         Direct vertex path, local bank and gates off'

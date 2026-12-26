@@ -74,5 +74,6 @@ function Show-PatrickAssets16([string]$Cache) {
     $rows | Where-Object { $_.status -notin 'created','reused' } | Group-Object status |
         Sort-Object Count -Descending | Select-Object -First 5 | ForEach-Object { Write-Host "  $($_.Name)    $($_.Count)" }
     if (!$compact -and !$stores) { Write-Warning 'No reduced color layouts. Use Diagnostic to collect fallback details.' }
-    Write-Host "Patrick Assets report    $path"
+    if ($Test28) { Write-Host 'Patrick Assets report    patrick-assets16.csv' }
+    else { Write-Host "Patrick Assets report    $path" }
 }

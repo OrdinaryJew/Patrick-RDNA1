@@ -26,12 +26,13 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
-          foreach ($file in 'dev/test1/Start.ps1','dev/test1/Storage.ps1','dev/test27/Menu.ps1','dev/test27/Verify-Cache.ps1') {
+          foreach ($file in 'dev/test1/Start.ps1','dev/test1/Storage.ps1','dev/test27/Menu.ps1','dev/test27/Verify-Cache.ps1','dev/test28/Menu.ps1','dev/test28/Replay.ps1','dev/test28/Verify-Cache.ps1','dev/test1/Preload.ps1','Run-Patrick-Test16.ps1','dev/test16/Assets.ps1','dev/test18/Cache.ps1','dev/test20/Cache.ps1') {
               $errors=$null
               [void][Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path,[ref]$null,[ref]$errors)
               if ($errors.Count) { throw "$file $errors" }
           }
           & .\dev\test27\Verify-Owner.ps1
+          & .\dev\test28\Verify-Replay.ps1
   fixtures28:
     if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[fixtures28]')
     runs-on: windows-latest

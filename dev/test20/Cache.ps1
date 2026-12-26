@@ -173,7 +173,7 @@ function Initialize-PatrickReuse20($Plan,[string]$Cache,[string]$Runtime,$Inputs
         $result.Blobs=$Plan.Blobs
         if (!$move) {
             $result.Complete=$true
-            Write-Host "Unchanged Test $toTest inventory. Skipping transfer, payload reread and game scan."
+            Write-Host "Unchanged shader inventory. Skipping transfer, payload reread and game scan."
         }
         return $result
     }
@@ -441,11 +441,11 @@ function Complete-PatrickReuse20($Result,[string]$Cache) {
         "TransferredEntries=$reused","FinalEntries=$total","FinalLayouts=$($inventory.Assets)") | Set-Content -LiteralPath $audit -Encoding Ascii
     $Result.Complete=$true
     if ($Result.Incremental28) {
-        Write-Host ("Shared cache in Test $toTest    Shaders {0}    Layouts {1}    Pipeline files {2}    Already present {3}    {4}s" -f
+        Write-Host ("Shader cache    Shaders {0}    Layouts {1}    Pipeline files {2}    Already present {3}    {4}s" -f
             $inventory.Shaders,$inventory.Assets,$inventory.Blobs,$Result.Existing,$elapsed) -ForegroundColor Green
         return
     }
-    Write-Host ("Test $toTest    Shaders {0}    Layouts {1}    Pipelines {2}    Transferred {3}%    {4}s" -f
+    Write-Host ("Shader cache    Shaders {0}    Layouts {1}    Pipelines {2}    Transferred {3}%    {4}s" -f
         $inventory.Shaders,$inventory.Assets,$inventory.Blobs,$percent,$elapsed) -ForegroundColor Green
 }
 
