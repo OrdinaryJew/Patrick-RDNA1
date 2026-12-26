@@ -39,17 +39,35 @@ $joined="$folder\test24-sources.csv"
     "$prefix,Table,2,8,1,10,1,4,3,0,1,2,2,0,0,1,9,2,0,1,0,1,0123456789abcde4,4096,2,1",
     "$prefix,Root,1,0,0,10,1,2,0,2,0,1,0,1,0,0,0,1,0,0,2,1,0123456789abcde3,99999999999999999999,2,1",
     'torn') | Set-Content $source -Encoding Ascii
+# 10.2s cuts the first bucket. A different segment and an expired
+# marker must not supply manual evidence even when they share the pair.
+[void][IO.Directory]::CreateDirectory("$folder\Manual01-1")
+@('Segment,ManualComplete,BenchmarkEligible,Status','Manual01-1,True,True,Complete') | Set-Content "$folder\test24-capture.csv"
+@('Scene=Manual01','Marked=True','RequestedSeconds=180','CaptureStartUTC=1970-01-01T00:00:10.200Z',
+    'CaptureEndUTC=1970-01-01T00:03:10.200Z') | Set-Content "$folder\Manual01-1\capture-clock.txt"
 Remove-Item -LiteralPath $path
 & $script -Output $folder
 $rows=@(Import-Csv -LiteralPath $joined)
 $top=$rows[0]
-if ((Test-Path $out) -or $rows.Count -ne 3 -or $top.Source -ne 'Table' -or $top.Layout -ne 'Ready' -or
+if ((Test-Path $out) -or $rows.Count -ne 3 -or $top.DriveSeen -ne '5' -or $top.DriveBuckets -ne '2' -or
+    $top.DriveSameFull -ne '3' -or $top.DriveSegment -ne 'Manual01-1' -or $rows[2].DriveSeen -ne '0' -or
+    $top.Source -ne 'Table' -or $top.Layout -ne 'Ready' -or
     [double]$top.ManualPairComputeMs -ne 0.40247 -or $top.SameFull -ne '5' -or $top.StableWithBindingChange -ne '1' -or
     $top.RoadSeen -ne '4' -or $top.RoadSameFull -ne '2' -or $top.GuardrailSeen -ne '0' -or $top.ConflictingViews -ne '3' -or
     $top.ReferenceSameFull -ne '1' -or $top.DeclaredBytes -ne '4096' -or $top.RepresentativeToken -ne '0123456789abcdef' -or
     $top.ObservedVersion -ne '2' -or $top.HistoryResets -ne '1' -or $top.RejectedRows -ne '3' -or $top.DroppedSamples -ne '2' -or
     $rows[1].Status -ne 'Partial match only' -or $rows[2].Status -ne 'Dispatch X only' -or
     @($rows | Where-Object AuthorizesReplay -ne 'False').Count) { throw 'Invalid source version, control, marker window or timing join' }
+@("$prefix,Root,1,0,0,12,2,2,0,2,0,1,0,1,0,0,0,1,0,0,2,1,0123456789abcde3,0,2,1",
+  "$prefix,Root,1,0,0,190,1,2,0,2,0,1,0,1,0,0,0,1,0,0,2,1,0123456789abcde3,0,2,1") |
+    Set-Content $source -Encoding Ascii
+# Restore native header for this independent test.
+$h='Mesh,Pixel,Source,Slot,TableDword,Indirect,Second,Segment,Seen,Full,Partial,Unavailable,Compared,SameFull,SamePartial,Changed,RelocatedFull,StableWithBindingChange,SameArguments,ChangedArguments,UnknownArguments,DynamicOrWindowed,Version,BestOwner,BestBytes,Dropped,Resets'
+$lines=@($h)+@(Get-Content $source)
+$lines | Set-Content $source -Encoding Ascii
+& $script -Output $folder
+$expired=Import-Csv -LiteralPath $joined
+if ($expired.Seen -ne '4' -or $expired.DriveSeen -ne '0') { throw 'Expired marker was treated as live.' }
 @('Generation=24','ProfileGpu=False','CaptureMode=Clean') | Set-Content "$folder\active-profile.txt"
 & $script -Output $folder
 if ((Test-Path $out) -or (Test-Path $joined)) { throw 'Clean drive retained previous object evidence' }

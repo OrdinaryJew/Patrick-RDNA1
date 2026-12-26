@@ -1181,3 +1181,32 @@ The guide adds road, guardrail and reference view markers. A source survey separ
 The new report separates generated records, sampled index coverage, resident dispatch bypasses and measured Clean comparisons. The menu preserves full pipeline replay, repairs missing shaders, consumes new geometry automatically and compares Clean on and off with one-to-one workload matching. The current generation stamp restores first-query validation. Retained base scans and subsequent pair additions are audited separately.
 
 This trial covers observed supported geometry. It has no catalogue of named world objects or map-wide replacement percentage. Whether enough draws qualify, whether the image stays correct on RDNA1 and how much frame time changes are gameplay questions.
+
+## Test 24 driving results
+
+December 26, 2026. First Test 24 runtime, native 1920×1080, RX 5500 XT 8 GB. Each row uses a complete three-minute manual capture. The diagnostic drive ran without the optional view labels because AMD Adrenalin held the guide shortcut.
+
+| Drive | Mean frame time | FPS | 99th percentile | Minimum local budget headroom |
+|---|---:|---:|---:|---:|
+| Diagnostic | 87.06 ms | 11.49 | 106.42 ms | 472 MiB |
+| AMD Profile | 85.99 ms | 11.63 | 108.81 ms | 533 MiB |
+| Clean | 86.32 ms | 11.58 | 108.63 ms | 522 MiB |
+| Clean Local Off | 85.92 ms | 11.64 | 107.44 ms | 503 MiB |
+
+Fourteen of eighteen ten-second sections met the workload tolerances. Local enabled averaged 86.7762 ms against 85.7819 ms disabled and won four of those sections. The difference of about 1 ms favors the control. Traffic and camera movement were uncontrolled. A performance benefit is unproven.
+
+- The AMD manual capture used generated components on 70.97% of recorded commands. The Clean manual windows reported 11,515,275 ordered draws. Of these, 9,425,225 were indirect, 1,075,958 direct multi-group and 1,014,092 had external dependencies. Zero whole mesh dispatches qualified for replay.
+- In the AMD manual time interval 356 of 6,081 visible first groups matched a complete index page, covering 17,856 of 431,700 sampled faces. All matches belonged to one indirect shader pair. No sampled index mismatches occurred. The native counter windows contained 6,071 verified first groups because the boundaries differ.
+- Across the two profiled drives, 3,281 AMD samples repeated a triangle pattern and 2,722 also matched the group count. Only three repeated the full first-group fingerprint and count. Those were indirect calls with 30, 15 and 8 groups. Matching a first group leaves the rest of the draw unresolved. No object class or map coverage can be inferred.
+- The original Clean archive held 4,984 topology-only records and no resident full keys. The AMD benchmark hit the collection limit on 5,902 of 6,071 verified groups. Both source logs also hit their 65,536-row cap, the AMD log before the manual drive.
+- The AMD timing windows measured 40.60 ms general compute, 7.62 ms mesh compute, 12.05 ms mesh raster and 2.81 ms compaction. General compute sampling covered all six 30-second periods. No stable input evidence supported moving a whole program offline. The hottest measured program cost 7.12 ms and changed bindings on all 65 comparisons.
+
+## Test 24 automatic discovery update
+
+[Discovery patch](../dev/test24/discovery.patch) · [Cache compiler](../dev/test24/Bake.cs) · [Driving instructions](../dev/test24/README.md)
+
+The source sampler now reserves capacity for the manual drive and rotates input ranges. Automatic discovery requires no scene labels. The optional guide moved to Ctrl+Shift+F9 with an F8 fallback using the same modifiers. Individual marker conflicts leave the remaining markers usable.
+
+Patrick stores unkeyed topology in 448-byte records, enough for 32,768 samples in 14 MiB. The original 4,984 records would need at most 2.13 MiB in this form before merging duplicates. These sizes follow from the format. In-game speed and new hit rates still require measurements. Complete candidate geometry remains separately verified. A repeated pattern alone never authorizes vertex replay.
+
+After a profiled drive the launcher applies new observations locally under the launch lock. Option 9 can retry this without a shader scan. Separate receipts distinguish the loaded archive from new discoveries. The next complete profiled drive compares fingerprints across drives. The next investigation is to identify reusable source ranges before view transforms, track updates and indirect arguments, and test equivalent output before enabling substitution. Profile the high-cost screen-dependent compute programs independently.

@@ -84,9 +84,9 @@ try {
     [IO.File]::SetLastWriteTimeUtc("$src\$shader",$when)
     $hash=(Get-FileHash "$src\patrick-index17.txt").Hash
     $pin.generation=24
-    $pin.commit='a'*40
+    $pin.commit='3edca40b79520bf31ab093f16f0272a186d168f9'
     $pin | ConvertTo-Json | Set-Content "$root\dev\test24\build.json"
-    $target=New-TestCache 'aaaaaaaaaaaa-PatrickUnified' -Generation 24
+    $target=New-TestCache '3edca40b7952-PatrickUnified' -Generation 24
     $oldHome=Split-Path (Get-TestCacheRoot 23) -Parent
     $packages=New-TestCache 'Packages' -Generation 23
     'obsolete' | Set-Content "$packages\old.zip"
@@ -216,9 +216,18 @@ function Invoke-ShaderWarmup($Exe,$GameFolder,$Runtime,$Cache,$Name,$ConsoleMode
         !(Test-Path "$target\observed16.csv") -or (Test-Path "$env:LOCALAPPDATA\work.txt")) {
         throw 'Transfer, history, isolation or delayed cleanup failed'
     }
+    # Switch the binary while preserving the previous, compatible shader ABI.
+    # A changed stamp here would unnecessarily repeat native preparation.
+    $pin.commit='a'*40
+    $pin | Add-Member -NotePropertyName cachePrefix -NotePropertyValue '3edca40b7952'
+    $pin | ConvertTo-Json | Set-Content "$root\dev\test24\build.json"
+    $beforeStamp=(Get-FileHash -LiteralPath "$dest\patrick-index17.txt").Hash
     [IO.File]::Delete("$dest\patrick-catalog24.csv")
     & $prepare -GameExe $game -Preload
     if (@(Import-Csv -LiteralPath "$dest\patrick-catalog24.csv").Count -ne 5) { throw 'Missing catalog not rebuilt on warm load' }
+    if ((Get-PatrickGeneration $target) -ne $dest -or (Get-FileHash -LiteralPath "$dest\patrick-index17.txt").Hash -ne $beforeStamp) {
+        throw 'Discovery update replaced the warm Test 24 generation or shader inventory.'
+    }
     if (@(Get-Content "$env:LOCALAPPDATA\staged.txt").Count -ne 2) { throw 'Warm cache unnecessarily staged another runtime' }
     '5511223344556677,8899aabbccddeeff' | Add-Content "$target\observed16.csv" -Encoding Ascii
     & $prepare -GameExe $game -Preload

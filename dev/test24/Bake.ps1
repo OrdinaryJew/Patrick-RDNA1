@@ -28,9 +28,9 @@ function Get-PatrickBakeStamp24 {
     $m=[IO.FileInfo]::new($metadata)
     if ($a.Length -gt 64MB -or $m.Length -gt (16MB+80) -or [IO.FileInfo]::new($report).Length -gt 1024) { return }
     $lines=[IO.File]::ReadAllLines($report)
-    if ($lines.Length -ne 2 -or $lines[0] -cne 'Schema,Spools,Observed,Interrupted,Rejected,Previous,Conflicts,StableKeys,TopologyOnly,Records,LiveFaces,ArchiveBytes,Evicted,ElapsedMs,PendingKeys,BlockedKeys,BlockAll,SkippedEmpty' -or
-        $lines[1] -cnotmatch '\A1(,[0-9]{1,10}){17}\z') { return }
-    return "1/$($a.Length)/$($a.LastWriteTimeUtc.Ticks)/$($m.Length)/$($m.LastWriteTimeUtc.Ticks)/$((Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash)"
+    if ($lines.Length -ne 2 -or $lines[0] -cne 'Schema,Spools,Observed,Interrupted,Rejected,Previous,Conflicts,StableKeys,TopologyOnly,Records,LiveFaces,ArchiveBytes,Evicted,ElapsedMs,PendingKeys,BlockedKeys,BlockAll,SkippedEmpty,DistinctPages,NewPages,NewPagesKept,MergedObservations,ReobservedPages,AgedPages,CompactPages,ConvertedRecords' -or
+        $lines[1] -cnotmatch '\A2(,[0-9]{1,10}){25}\z') { return }
+    return "2/$($a.Length)/$($a.LastWriteTimeUtc.Ticks)/$($m.Length)/$($m.LastWriteTimeUtc.Ticks)/$((Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash)"
 }
 $warm=$false
 if (!$studies.Length -and [IO.File]::Exists($stamp) -and [IO.FileInfo]::new($stamp).Length -le 256) {
@@ -55,13 +55,17 @@ if (!$warm) {
     }
 }
 $summary=Import-Csv -LiteralPath $report
-if ($summary.Schema -ne '1' -or $summary.Records -notmatch '^\d+$' -or
+if ($summary.Schema -ne '2' -or $summary.Records -notmatch '^\d+$' -or
     [long]$summary.Records -ne ([long]$summary.StableKeys+[long]$summary.TopologyOnly)) { throw 'Invalid geometry receipt.' }
-Write-Host "Patrick Assets    Keyed candidates $($summary.StableKeys)    Topology only $($summary.TopologyOnly)    Pending $($summary.PendingKeys)"
+Write-Host "Patrick Assets    Stable keys $($summary.StableKeys)    Pending $($summary.PendingKeys)    Compact pages $($summary.CompactPages)"
+if (!$warm) {
+    Write-Host "  Distinct pages $($summary.DistinctPages)    New admitted $($summary.NewPagesKept) of $($summary.NewPages)    Seen again $($summary.ReobservedPages)"
+    Write-Host "  Duplicates merged $($summary.MergedObservations)    Older records converted $($summary.ConvertedRecords)    Archive $($summary.ArchiveBytes) bytes"
+}
 if (!$warm -and ([long]$summary.Interrupted -or [long]$summary.Rejected)) {
     Write-Warning "Recovered valid geometry prefixes. Interrupted files $($summary.Interrupted), rejected records $($summary.Rejected)."
 }
 if ($summary.BlockAll -eq '1') { Write-Warning 'Geometry evidence unavailable or full. Direct reuse disabled.' }
 if (!$summary.Records -or $summary.Records -eq '0') {
-    Write-Host 'No captured geometry yet. Choose 2 or 7, then prepare or start a drive to compile the new samples.'
+    Write-Host 'No captured geometry yet. Choose 2 or 4. New samples are applied when you exit the game.'
 }

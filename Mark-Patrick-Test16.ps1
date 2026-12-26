@@ -97,14 +97,14 @@ public static class PatrickSceneKeys {
     }
     // Additional scene labels are optional. A single shortcut conflict
     // must never interrupt the recorder or disable the other labels.
-    public static bool RegisterObject(int key) {
-        return key>=7 && key<=9 && RegisterHotKey(IntPtr.Zero,1400+key,0x4006,(uint)(0x30+key));
+    public static bool RegisterMarker(int key) {
+        return key>=2 && key<=9 && RegisterHotKey(IntPtr.Zero,1400+key,0x4006,(uint)(0x30+key));
     }
-    public static void CloseObject(int key) {
-        if (key>=7 && key<=9) UnregisterHotKey(IntPtr.Zero,1400+key);
+    public static void CloseMarker(int key) {
+        if (key>=2 && key<=9) UnregisterHotKey(IntPtr.Zero,1400+key);
     }
-    public static bool RegisterGuide() {
-        return RegisterHotKey(IntPtr.Zero,1410,0x4006,0x47); // Ctrl+Shift+G
+    public static bool RegisterGuide(uint vk) {
+        return (vk==0x78 || vk==0x77) && RegisterHotKey(IntPtr.Zero,1410,0x4006,vk);
     }
     public static void CloseGuide() {
         UnregisterHotKey(IntPtr.Zero,1410);
@@ -130,7 +130,9 @@ if ($Guided) {
     if (!$ObjectKeys -or !$EventKeys -or $AmdWindow) { throw 'Guided mode requires diagnostic object markers.' }
     . "$PSScriptRoot\dev\test24\Guide.ps1"
 }
-$lastKey = if ($EventKeys -and $MeshKeys) { 6 } elseif ($EventKeys) { 4 } else { 1 }
+# Only the timer controls are required on builds with optional view markers.
+# A conflict with any marker must not prevent automatic discovery.
+$lastKey = if ($ObjectKeys) { 1 } elseif ($EventKeys -and $MeshKeys) { 6 } elseif ($EventKeys) { 4 } else { 1 }
 $conflict = [PatrickSceneKeys]::Register($lastKey)
 if ($lastKey -eq 6 -and $conflict -ge 5) {
     Write-Warning 'Optional mesh or hitch shortcut is in use. Continuing with Ctrl+Shift+0 through 4.'
@@ -147,20 +149,23 @@ $tailTicks = if ($WaitForTail) { 3L*$freq } else { 0L }
 $profileTrigger = 0L
 $profileManual = $null
 $trace = 'Patrick16-' + [guid]::NewGuid().ToString('N')
-$objectKeysInUse=@()
+$markerKeys=@()
 $guideKey=$false
 $guide=$null
 $eventLabels=@('Focus','Lighting','Shadow','Geometry','Stutter','Road','Guardrail','Reference')
 try {
     if ($ObjectKeys -and $EventKeys) {
-        foreach ($key in 7,8,9) {
-            if ([PatrickSceneKeys]::RegisterObject($key)) { $objectKeysInUse+=$key }
+        foreach ($key in 2..9) {
+            if (!$MeshKeys -and $key -in 5,6) { continue }
+            if ([PatrickSceneKeys]::RegisterMarker($key)) { $markerKeys+=$key }
             else { Write-Warning "Ctrl+Shift+$key is unavailable. Skipping the $($eventLabels[$key-2]) marker." }
         }
     }
     if ($Guided) {
-        $guideKey=[PatrickSceneKeys]::RegisterGuide()
-        if (!$guideKey) { Write-Warning 'Ctrl+Shift+G is already in use. Use the available manual object markers instead.' }
+        $guideKey=Register-PatrickGuide24 { param($vk) [PatrickSceneKeys]::RegisterGuide($vk) }
+        if (!$guideKey) {
+            Write-Warning 'Guide shortcuts are busy. Automatic discovery continues. Use any available view markers below.'
+        }
     }
     New-Item -Path $Session -ItemType Directory -ErrorAction Stop | Out-Null
     'Event,Scene,StartQPC,Frequency,Seconds,StartUTC' | Set-Content $marks -Encoding ASCII
@@ -193,8 +198,11 @@ try {
     if ($EventKeys) {
         'Event,QPC,UTC' | Set-Content (Join-Path $Session 'events.csv') -Encoding ASCII
         if ($lastKey -eq 6) { Write-Host 'Ctrl+Shift+5 Geometry / 6 Stutter. Mark as soon as you notice it.' }
-        Write-Host 'Ctrl+Shift+2 Focus / 3 Lighting / 4 Shadow. Press once per glitch.'
-        foreach ($key in $objectKeysInUse) { Write-Host "Ctrl+Shift+$key marks $($eventLabels[$key-2]) in view." }
+        if ($lastKey -ge 4) { Write-Host 'Ctrl+Shift+2 Focus / 3 Lighting / 4 Shadow. Press once per glitch.' }
+        if ($markerKeys.Count) {
+            $keys=foreach ($k in $markerKeys) { "$k $($eventLabels[$k-2])" }
+            Write-Host "Optional markers    Ctrl+Shift plus $($keys -join ' / ')"
+        }
     }
     $record = $null
     $serial = 0
@@ -202,7 +210,7 @@ try {
     Write-Host "Ctrl+Shift+1 starts a $Seconds-second manual segment. Ctrl+Shift+0 cancels only the active manual segment."
     Write-Host 'Repeat the start shortcut for additional segments. Exit the game to save.'
     if ($guideKey) {
-        Write-Host 'Park with the road in view. Ctrl+Shift+G starts the 18-second guide. Ctrl+Shift+0 stops the guide.' -ForegroundColor Cyan
+        Write-Host "Park with the road in view. $guideKey starts the 18-second guide. Ctrl+Shift+0 stops the guide." -ForegroundColor Cyan
         Write-Host 'High tones cue each view for 6 seconds. 1 road, 2 guardrail, 3 reference looking away. Stay still after each low marker tone.'
     }
     $nextRam = 0L
@@ -301,7 +309,7 @@ try {
         if ($guide) {
             if ($key -eq 0) {
                 $guide=$null
-                Write-Host 'Guide cancelled. Recorded markers are retained. Ctrl+Shift+G starts a fresh sequence.'
+                Write-Host "Guide cancelled. Recorded markers are retained. $guideKey starts a fresh sequence."
                 Play-PatrickTone 350
                 continue
             }
@@ -309,10 +317,10 @@ try {
             if ($cue -is [string]) {
                 $guide=$null
                 if ($cue -eq 'Missed') {
-                    Write-Warning 'Cue timing interrupted. Earlier markers retained. Press Ctrl+Shift+G to repeat.'
+                    Write-Warning "Cue timing interrupted. Earlier markers retained. Press $guideKey to repeat."
                     Play-PatrickTone 350
                 } else {
-                    Write-Host 'Recorded Road, Guardrail and Reference. Ctrl+Shift+G repeats at another location.' -ForegroundColor Green
+                    Write-Host "Recorded Road, Guardrail and Reference. $guideKey repeats at another location." -ForegroundColor Green
                     Play-PatrickTone 900
                     Play-PatrickTone 1200
                 }
@@ -332,7 +340,7 @@ try {
             # Never mix the guided hold into a manual performance score.
             if ($key -eq 1) { Write-Warning 'Finish the guide before starting a manual drive.'; continue }
         }
-        if ($EventKeys -and $key -ge 2 -and ($key -le $lastKey -or $key -in $objectKeysInUse)) {
+        if ($EventKeys -and $key -ge 2 -and ($key -le $lastKey -or $key -in $markerKeys)) {
             $label=$eventLabels[$key-2]
             Write-PatrickMarker $label
             if ($key -ge 7) { Write-Host "$label marked." -ForegroundColor Green }
@@ -387,7 +395,7 @@ try {
     if ($profileWindow) { $profileWindow.Dispose() }
     if ($guideKey) { [PatrickSceneKeys]::CloseGuide() }
     [PatrickSceneKeys]::Close($lastKey)
-    foreach ($key in $objectKeysInUse) { [PatrickSceneKeys]::CloseObject($key) }
+    foreach ($key in $markerKeys) { [PatrickSceneKeys]::CloseMarker($key) }
     if ($pm) {
         $forced=$false
         if (!$pm.WaitForExit(3000)) {

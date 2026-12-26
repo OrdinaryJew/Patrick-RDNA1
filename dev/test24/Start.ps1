@@ -50,6 +50,10 @@ try {
     $env:PATRICK_TOPOLOGY17=[string][int]$Topology.IsPresent
     if ($RgpCli) { $env:LARP_D3D12_DRED='hw' }
     $env:PATRICK_ASSET16_DISABLE=[string][int]$NoLayouts.IsPresent
+    if (!$Clean -and !$Preload -and !$PreloadAll -and !$NoLayouts -and !$CoarseGpu) {
+        Write-Host 'Patrick Assets scans while you drive. No guide or view markers required.' -ForegroundColor Cyan
+        Write-Host 'Press Ctrl+Shift+1 at the checkpoint for a timed benchmark.'
+    }
     & "$PSScriptRoot\..\test1\Start.ps1" @PSBoundParameters
 } finally {
     [Environment]::SetEnvironmentVariable('PATRICK_REFRESH22',$beforeRefresh,'Process')

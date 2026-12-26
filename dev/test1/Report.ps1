@@ -20,7 +20,7 @@ try {
     if (Test-Path "$runtime\patrick-assets16.csv") { Copy-Item "$runtime\patrick-assets16.csv" -Destination $Output }
     if (Test-Path "$runtime\logs") {
         Get-ChildItem -LiteralPath "$runtime\logs" -File | Where-Object {
-            $_.Name -match '^(shader-misses\.csv|native(\.cpu|\.bindings|\.phases|\.assets)?\.csv|larp-.*\.log|patrick-catalog23\.csv|patrick-(catalog|bake)24\.csv|patrick-.*\.txt)$'
+            $_.Name -match '^(shader-misses\.csv|native(\.cpu|\.bindings|\.phases|\.assets)?\.csv|larp-.*\.log|patrick-catalog23\.csv|patrick-(catalog|bake|discoveries)24\.csv|patrick-.*\.txt)$'
         } | Copy-Item -Destination $Output
     }
     if ((Get-Content "$Output\active-profile.txt") -match '^Generation=(?:1[123456789]|20|21|22|23|24)$' -and (Test-Path "$Output\native.csv")) {
@@ -147,6 +147,10 @@ try {
             & "$repo\dev\test$($metadata.Generation)\Compare-Route.ps1" -Output $Output
             Write-PatrickStage17 $PatrickReport17 'Trace and comparison'
         } catch { Add-Content $status "Comparison unavailable. $($_.Exception.Message)" }
+    }
+    if ($CacheRoot -and $flags -contains 'Generation=24' -and $flags -contains 'ProfileGpu=True') {
+        try { & "$repo\dev\test24\Discovery.ps1" -Cache $CacheRoot -Output $Output }
+        catch { Add-Content $status "Cross-drive comparison unavailable. $($_.Exception.Message)" }
     }
     # Publish one complete archive, including both raw counters and segments.
     Add-Type -AssemblyName System.IO.Compression.FileSystem

@@ -41,6 +41,7 @@ if ($generation -ge 2 -and $metadata.PatrickTest2Patch -ne (Get-FileHash "$PSScr
 }
 if ($generation -ge 3) {
     if ($generation -eq 24 -and $metadata.PatrickTest24Patch -ne (Get-FileHash "$PSScriptRoot\..\test24\runtime.patch").Hash) { throw 'Test 24 patch mismatch' }
+    if ($generation -eq 24 -and $metadata.PatrickDiscovery24Patch -ne (Get-FileHash "$PSScriptRoot\..\test24\discovery.patch").Hash) { throw 'Test 24 discovery patch mismatch' }
     if ($generation -ge 23 -and $metadata.PatrickTest23Patch -ne (Get-FileHash "$PSScriptRoot\..\test23\runtime.patch").Hash) { throw 'Test 23 patch mismatch' }
     if ($generation -ge 22 -and $metadata.PatrickTest22Patch -ne (Get-FileHash "$PSScriptRoot\..\test22\runtime.patch").Hash) { throw 'Test 22 patch mismatch' }
     if ($generation -ge 21 -and $metadata.PatrickTest21Patch -ne (Get-FileHash "$PSScriptRoot\..\test21\runtime.patch").Hash) { throw 'Test 21 patch mismatch' }

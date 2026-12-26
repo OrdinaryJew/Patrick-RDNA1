@@ -125,6 +125,33 @@ if ([IO.File]::Exists($events) -and [IO.FileInfo]::new($events).Length -le 512KB
     }
 }
 
+# A marker remains set after the timed drive. Require BOTH the QPC ID
+# and a complete one-second bucket within the eligible capture clock.
+# SameFull is the native comparison reported here. Its older observation
+# can precede this interval and cannot authorize a substitution.
+function Get-SourceDrive24 {
+    $record=Join-Path $Output 'test24-capture.csv'
+    if (![IO.File]::Exists($record) -or [IO.FileInfo]::new($record).Length -gt 1MB) { return }
+    $capture=@(Import-Csv -LiteralPath $record)
+    if ($capture.Count -ne 1 -or $capture[0].ManualComplete -ne 'True' -or
+        $capture[0].BenchmarkEligible -ne 'True' -or $capture[0].Status -ne 'Complete' -or
+        $capture[0].Segment -cnotmatch '\A(Manual[0-9]{1,6})-([1-9][0-9]{0,19})\z') { return }
+    $name=$Matches[1]; $id=$Matches[2]
+    $note=Join-Path $Output "$($capture[0].Segment)\capture-clock.txt"
+    if (![IO.File]::Exists($note) -or [IO.FileInfo]::new($note).Length -gt 4096) { return }
+    try {
+        $clock=Get-Content -LiteralPath $note -Raw | ConvertFrom-StringData
+        if ($clock.Scene -cne $name -or $clock.Marked -ne 'True' -or $clock.RequestedSeconds -ne '180' -or
+            $clock.CaptureStartUTC -cnotmatch '(Z|\+00:00)\z' -or $clock.CaptureEndUTC -cnotmatch '(Z|\+00:00)\z') { return }
+        $begin=[DateTimeOffset]::Parse($clock.CaptureStartUTC,[Globalization.CultureInfo]::InvariantCulture)
+        $end=[DateTimeOffset]::Parse($clock.CaptureEndUTC,[Globalization.CultureInfo]::InvariantCulture)
+        if (($end-$begin).Ticks -ne [timespan]::FromSeconds(180).Ticks) { return }
+        $first=$begin.ToUnixTimeSeconds()
+        if ($begin.Ticks % [timespan]::TicksPerSecond) { $first++ }
+        return @{Id=$id; First=$first; End=$end.ToUnixTimeSeconds(); Name=$capture[0].Segment}
+    } catch { return }
+}
+$drive24=Get-SourceDrive24
 $metrics='Seen','Full','Partial','Unavailable','Compared','SameFull','SamePartial','Changed','RelocatedFull',
     'StableWithBindingChange','SameArguments','ChangedArguments','UnknownArguments','DynamicOrWindowed'
 $header='Mesh,Pixel,Source,Slot,TableDword,Indirect,Second,Segment,'+($metrics -join ',')+',Version,BestOwner,BestBytes,Dropped,Resets'
@@ -148,12 +175,16 @@ foreach ($line in [IO.File]::ReadLines($sourcePath)) {
     if (!$sites.ContainsKey($key)) {
         if ($sites.Count -ge 8192) { $bad++; continue }
         $sites[$key]=@{Mesh=$f[0];Pixel=$f[1];Source=$f[2];Slot=$f[3];Offset=$f[4];Indirect=($f[5] -eq '1')
-            N=[long[]]::new(14); Road=0L;Guardrail=0L;Reference=0L;Conflict=0L
+            Drive=[long[]]::new(14); Seconds=0; N=[long[]]::new(14); Road=0L;Guardrail=0L;Reference=0L;Conflict=0L
             RoadFull=0L;GuardrailFull=0L;ReferenceFull=0L;ConflictFull=0L;Strength=0;Owner='';Size=$null;Version=$null}
     }
     $g=$sites[$key]
     $lost=[Math]::Max($lost,[long]$f[25]); $resets=[Math]::Max($resets,[long]$f[26])
     for ($i=0; $i -lt 14; $i++) { $g.N[$i]+=$n[$i] }
+    if ($drive24 -and $f[7] -ceq $drive24.Id -and [long]$f[6] -ge $drive24.First -and [long]$f[6] -lt $drive24.End) {
+        $g.Seconds++
+        for ($i=0; $i -lt 14; $i++) { $g.Drive[$i]+=$n[$i] }
+    }
     $marker=$markers[[long]$f[6]]
     if ($marker) {
         $g[$marker]+=$n[0]
@@ -170,6 +201,7 @@ $result=foreach ($g in $sites.Values) {
     $key=$g.Mesh+'-'+$g.Pixel
     $a=$g.N
     $row=[ordered]@{
+        DriveSegment=$drive24.Name; DriveBuckets=$(if ($drive24) { $g.Seconds })
         Scope='Session input samples'; Mesh=$g.Mesh; Pixel=$g.Pixel; Source=$g.Source
         Slot=$g.Slot; TableDword=$g.Offset; Indirect=$g.Indirect; Layout=$layout[$key]
         ManualPairComputeMs=$timing[$key]
@@ -187,6 +219,9 @@ $result=foreach ($g in $sites.Values) {
         AuthorizesReplay=$false; RejectedRows=$bad; DroppedSamples=$lost; HistoryResets=$resets; AtRowLimit=($total -ge 65537)
     }
     for ($i=0; $i -lt 14; $i++) { $row[$metrics[$i]]=$a[$i] }
+    foreach ($i in 0,1,2,3,5,7,9,10,11,12) {
+        $row['Drive'+$metrics[$i]]=if ($drive24) { $g.Drive[$i] }
+    }
     [pscustomobject]$row
 }
 $result | Sort-Object @{Expression={ $_.Source -eq 'Dispatch' };Descending=$false},

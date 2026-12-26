@@ -41,6 +41,13 @@ if ($RgpCli) {
         if (!$blocked) { throw "Guided capture accepted -$conflict" }
     }
     . "$PSScriptRoot\Guide.ps1"
+    $tried=[Collections.Generic.List[int]]::new()
+    $primary=Register-PatrickGuide24 { param($vk) $tried.Add($vk); $true }
+    if ($primary -cne 'Ctrl+Shift+F9' -or ($tried -join ',') -ne '120') { throw 'Unexpected primary guide key' }
+    $tried.Clear()
+    $alternate=Register-PatrickGuide24 { param($vk) $tried.Add($vk); $vk -eq 0x77 }
+    if ($alternate -cne 'Ctrl+Shift+F8' -or ($tried -join ',') -ne '120,119') { throw 'Guide key fallback failed' }
+    if (Register-PatrickGuide24 { param($vk) $false }) { throw 'Busy guide key reported as available' }
     $guide=New-PatrickGuide24 500
     $cues=@()
     $markers=@()
@@ -62,7 +69,34 @@ if ($RgpCli) {
     if ($env:LARP_D3D12_DRED -ne $dred) { throw 'DRED state leaked' }
     $options=& "$PSScriptRoot\..\test11\Trace.ps1" -Cli unused -Session $traceRoot -Frame $trigger -Preview
     if ($options -notcontains 'frame:6400') { throw 'Unexpected Test 24 AMD trace frame' }
-    Write-Host 'Test 24 modes, guided countdown, delayed tick rejection and optional RGP frame verified.'
+    # The normal menu must be able to apply discoveries without a game launch.
+    Copy-Item -LiteralPath "$PSScriptRoot\Menu.ps1" -Destination "$traceRoot\test24"
+    [void][IO.Directory]::CreateDirectory("$traceRoot\test8")
+    [void][IO.Directory]::CreateDirectory("$traceRoot\test17")
+    '# stub' | Set-Content "$traceRoot\test1\Storage.ps1","$traceRoot\test8\Cache.ps1"
+    'function Get-PatrickGeneration($Path) { $Path | Set-Content "$traceRoot\observed-cache.txt" }' |
+        Set-Content "$traceRoot\test17\Cache.ps1"
+    'if ($args.Count) { throw "Unexpected arguments" }; "Applied" | Add-Content "$PSScriptRoot\called.txt"' |
+        Set-Content "$traceRoot\test24\Apply.ps1"
+    '"Launched" | Add-Content "$PSScriptRoot\called.txt"' | Set-Content $start
+    foreach ($expected in 'aaaaaaaaaaaa','bbbbbbbbbbbb') {
+        $pin=@{commit=('a'*40)}
+        if ($expected -eq 'bbbbbbbbbbbb') { $pin.cachePrefix=$expected }
+        $pin | ConvertTo-Json | Set-Content "$traceRoot\test24\build.json"
+        & {
+            $choices=[Collections.Generic.Queue[string]]::new()
+            $choices.Enqueue('9')
+            $choices.Enqueue('8')
+            function Read-Host([string]$Prompt) { $choices.Dequeue() }
+            & "$traceRoot\test24\Menu.ps1"
+            if ($choices.Count) { throw 'Apply did not return to the menu' }
+        }
+        if ((Get-Content "$traceRoot\observed-cache.txt") -cne "$env:LOCALAPPDATA\Patrick\Prerelease-1.0.2\Test24\Caches\$expected-PatrickUnified") {
+            throw 'Menu looked up the wrong cache generation'
+        }
+    }
+    if (((Get-Content "$traceRoot\test24\called.txt") -join ',') -cne 'Applied,Applied') { throw 'Unexpected menu routing for option 9' }
+    Write-Host 'Test 24 modes, guide keys, countdown, delayed ticks, optional RGP frame, cache paths and apply option verified.'
 } finally {
     Remove-Item -LiteralPath $traceRoot -Recurse -Force
 }

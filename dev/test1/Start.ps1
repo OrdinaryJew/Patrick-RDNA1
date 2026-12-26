@@ -161,6 +161,14 @@ try {
     }
     Assert-PlainPath $run
     $cachePrefix = $pin.commit.Substring(0,12)
+    # This discovery update changes the observation archive, not the shader
+    # translator, driver blob format, profile or game/driver validation.
+    $shaderABI=$pin.commit
+    if ($generation -eq 24 -and $pin.PSObject.Properties['cachePrefix']) {
+        if ($pin.cachePrefix -cne '3edca40b7952') { throw 'Invalid Test 24 cache prefix' }
+        $cachePrefix=$pin.cachePrefix
+        $shaderABI='3edca40b79520bf31ab093f16f0272a186d168f9'
+    }
     # The first-query sizing fix leaves shaders, driver ABI and profile keys unchanged.
     if ($generation -eq 7 -and $pin.PSObject.Properties['cachePrefix']) {
         if ($pin.cachePrefix -cnotmatch '^[a-f0-9]{12}$') { throw 'Invalid Test 7 cache prefix' }
@@ -198,7 +206,7 @@ try {
                 . "$repo\dev\test18\Cache.ps1"
             } else { Import-PatrickHistory17 $cache $generation }
             $inputs17 = if ($generation -eq 24) {
-                Get-PatrickInputs17 $GameExe $pin.commit '8c29af91fb7a9802f5cc14e2d6e93ca981233f75'
+                Get-PatrickInputs17 $GameExe $shaderABI '8c29af91fb7a9802f5cc14e2d6e93ca981233f75'
             } elseif ($generation -eq 23) {
                 Get-PatrickInputs17 $GameExe $pin.commit '1dcabc99b4f4bcef7214c974e9d66bd0f46ab510'
             } elseif ($generation -eq 22) {
@@ -564,6 +572,10 @@ try {
             if ($generation -ge 16 -and $ProfileGpu) {
                 try { Save-PatrickPairs16 $generationRoot "$runtime\logs\native.assets.csv" $generation }
                 catch { Write-Warning "New pair history unavailable. $_" }
+            }
+            if ($generation -eq 24 -and $ProfileGpu -and !$Preload) {
+                try { & "$repo\dev\test24\Apply.ps1" -Cache $cache -RunLogs "$runtime\logs" }
+                catch { Write-Warning "Geometry update incomplete. Finish collecting this report, then choose 9 to retry. $_" }
             }
             & "$PSScriptRoot\Report.ps1" -Run $run -Output $output -CacheRoot $cache
             if (!$StartupCheck -and $generation -ge 5 -and (Test-Path "$output\shader-summary.csv")) {

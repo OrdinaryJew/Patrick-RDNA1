@@ -91,7 +91,7 @@ try {
             $logs = 'native.csv','native.cpu.csv','native.phases.csv','native.assets.csv','native.bindings.csv','shader-misses.csv','patrick-previous.txt'
         }
         if ($Generation -eq 24) {
-            $sources[$logs] += 'patrick-catalog24.csv','patrick-catalog24.txt','patrick-bake24.csv','patrick-static24.txt',
+            $sources[$logs] += 'patrick-catalog24.csv','patrick-catalog24.txt','patrick-bake24.csv','patrick-discoveries24.csv','patrick-static24.txt',
                 'patrick-objects23.txt','patrick-sources24.txt','patrick-compute24.txt','patrick-pairs23.txt','patrick-tiles23.txt'
         }
         if ($Generation -eq 23) {

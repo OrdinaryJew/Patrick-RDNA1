@@ -1,6 +1,7 @@
 // Runs under Windows PowerShell 5.1. Only aggregate counts leave this cache.
-// study-*.bin and active24.bin are consecutive little-endian P24G records.
-// The archive stores CPU-produced R16 indices after each complete mesh group.
+// Both streams hold little-endian P24G and P24T records. Only a P24G
+// archive row has a trailing CPU-built R16 buffer. P24T carries no
+// vertices or keys and can only specialize live-validated indexing.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -16,7 +17,8 @@ namespace Patrick.Test24
     {
         const int MaxBytes = 64 * 1024 * 1024, MaxRows = 65536, MaxWeight = 32768;
         const int Header = 64, Indices = 768, MaxKey = 2048, MaxPending = 8 * 1024 * 1024;
-        const int MaxBlocked = 262144;
+        const int MaxBlocked = 262144, PageBytes = 384;
+        const uint Topology = 0x54343250; // P24T
         const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
         const uint Record = 0x47343250, Metadata = 0x4D343250; // P24G, P24M
         static readonly byte[] Empty = new byte[0];
@@ -92,27 +94,49 @@ namespace Patrick.Test24
             return live;
         }
 
+        // One byte per one-based local index. Reject partially culled
+        // triangles. No compact page can establish a vertex identity.
+        static int CheckPage(byte[] h, byte[] page)
+        {
+            uint vertices = U32(h, 8);
+            if (page.Length != PageBytes || vertices < 1 || vertices > 128 ||
+                U32(h, 12) > 32768 || U32(h, 16) > 32768 || U32(h, 20) != 0) return -1;
+            int live = 0;
+            for (int k = 0; k < page.Length; k += 3)
+            {
+                int a = page[k], b = page[k+1], c = page[k+2];
+                if ((a | b | c) == 0) continue;
+                if (a == 0 || b == 0 || c == 0 || a > vertices || b > vertices || c > vertices) return -1;
+                ++live;
+            }
+            return live;
+        }
+
         sealed class Row : IEquatable<Row>
         {
             public byte[] H, Key, Raw;
             public int Weight, Live, Order;
             public ulong First;
-            public bool Repeated, Direct, Pending;
+            public bool Repeated, Direct, Pending, Compact, Reserved;
+            public int PreviousWeight, NewWeight;
             public string Fingerprint;
-            // A hash accelerates lookup only. A hit requires identical keys,
-            // descriptors, shader IDs, dispatch shape and every geometry byte.
+            // Full groups require byte-for-byte agreement. Compact pages
+            // match exactly the native layout + all 384 local indices.
+            // Dispatch size, shader pair and camera-dependent body are
+            // irrelevant only to the latter. Never join the two kinds.
             public override int GetHashCode()
             {
                 ulong h = Hash(Offset, H, 0, 20);
-                h = Hash(h, H, 24, 48);
+                if (!Compact) h = Hash(h, H, 24, 48);
                 h = Hash(h, Key, 0, Key.Length);
                 return unchecked((int)Hash(h, Raw, 0, Raw.Length));
             }
             public override bool Equals(object other) { return Equals(other as Row); }
             public bool Equals(Row other)
             {
-                if (other == null || !Same(Key, other.Key)) return false;
-                for (int i = 0; i < 48; ++i)
+                if (other == null || Compact != other.Compact || !Same(Key, other.Key)) return false;
+                int end = Compact ? 20 : 48;
+                for (int i = 0; i < end; ++i)
                     if ((i < 20 || i >= 24) && H[i] != other.H[i]) return false;
                 return Same(Raw, other.Raw);
             }
@@ -130,6 +154,7 @@ namespace Patrick.Test24
             bool blockAll;
             int observed, interrupted, rejected, prior, conflicts, culled;
             int records, stable, faces, evicted, pending, length;
+            int distinct, discovered, admitted, merged, reobserved, aged, compact, converted;
             readonly SHA256 fingerprint = SHA256.Create();
             public void Dispose() { fingerprint.Dispose(); }
             string Fingerprint(byte[] key)
@@ -154,6 +179,7 @@ namespace Patrick.Test24
             {
                 ulong epoch = BitConverter.ToUInt64(h, 48);
                 int weight = 1;
+                bool topology = U32(h, 0) == Topology;
                 bool carried = false;
                 if (priorFile)
                 {
@@ -162,14 +188,16 @@ namespace Patrick.Test24
                     Pending saved;
                     if (key.Length == 0 && previous.TryGetValue(index, out saved))
                     {
+                        if (topology) { blockAll = true; ++rejected; return; }
                         key = saved.Key;
                         epoch = saved.Epoch;
                         carried = true;
                     }
                 }
                 string id = key.Length == 0 ? null : Fingerprint(key);
-                int live = BuildIndices(raw, (int)U32(h, 8), (int)U32(h, 12), (int)U32(h, 16), ib);
-                if (live <= 0 || U32(h, 44) == 0 || (priorFile && !Same(indices, ib)))
+                int live = topology ? CheckPage(h, raw) :
+                    BuildIndices(raw, (int)U32(h, 8), (int)U32(h, 12), (int)U32(h, 16), ib);
+                if (live <= 0 || U32(h, 44) == 0 || (!topology && priorFile && !Same(indices, ib)))
                 {
                     if (id != null) Block(id);
                     if (live == 0) ++culled;
@@ -178,6 +206,18 @@ namespace Patrick.Test24
                 }
                 if (priorFile) ++prior;
                 else ++observed;
+                if (!topology && key.Length == 0)
+                {
+                    // Upgrade legacy topology after validating its complete
+                    // vertex record and stored R16 indices. Recovered pending
+                    // keys have already been restored from private evidence.
+                    raw = new byte[PageBytes];
+                    for (int i = 0; i < raw.Length; ++i) raw[i] = ib[2*i];
+                    Put(h, 0, Topology, 4);
+                    Put(h, 4, PageBytes, 4);
+                    topology = true;
+                    ++converted;
+                }
                 if (id != null && (!ValidKey(h, key) || U32(h, 40) != 1 || U32(h, 44) != 1 ||
                     (priorFile && !carried && weight < 2)))
                 {
@@ -186,7 +226,8 @@ namespace Patrick.Test24
                     id = null;
                 }
                 var row = new Row { H = h, Raw = raw, Key = key, Live = live, First = epoch,
-                    Weight = weight, Fingerprint = id, Order = rows.Count,
+                    Weight = weight, Fingerprint = id, Order = rows.Count, Compact = topology,
+                    PreviousWeight = priorFile ? weight : 0, NewWeight = priorFile ? 0 : weight,
                     Repeated = priorFile && !carried && id != null };
                 Row found;
                 if (id != null)
@@ -203,8 +244,17 @@ namespace Patrick.Test24
                 }
                 if (rows.TryGetValue(row, out found))
                 {
-                    found.Weight = Math.Min(MaxWeight, found.Weight + weight);
-                    found.Repeated |= row.Repeated || found.First != epoch;
+                    if (topology)
+                    {
+                        found.PreviousWeight = Math.Min(MaxWeight, found.PreviousWeight + row.PreviousWeight);
+                        found.NewWeight = Math.Min(MaxWeight, found.NewWeight + row.NewWeight);
+                        ++merged;
+                    }
+                    else
+                    {
+                        found.Weight = Math.Min(MaxWeight, found.Weight + weight);
+                        found.Repeated |= row.Repeated || found.First != epoch;
+                    }
                 }
                 else rows.Add(row, row);
             }
@@ -221,14 +271,18 @@ namespace Patrick.Test24
                         if (index >= (active ? MaxRows : 32768))
                             throw new IOException("Geometry record limit exceeded.");
                         byte[] h = reader.ReadBytes(Header);
-                        if (h.Length != Header || U32(h, 0) != Record ||
-                            U32(h, 4) < 512 || U32(h, 4) > 32768 || U32(h, 20) > MaxKey)
+                        if (h.Length != Header) { ++interrupted; break; }
+                        uint kind = U32(h, 0), size = U32(h, 4), keySize = U32(h, 20);
+                        bool topology = kind == Topology;
+                        if (topology ? (size != PageBytes || keySize != 0) :
+                            (kind != Record || size < 512 || size > 32768 || keySize > MaxKey))
                         { ++interrupted; break; }
-                        int k = (int)U32(h, 20), n = (int)U32(h, 4);
-                        if (stream.Length - stream.Position < k + n + (active ? Indices : 0))
+                        int k = (int)keySize, n = (int)size;
+                        bool hasIndices = active && !topology;
+                        if (stream.Length - stream.Position < k + n + (hasIndices ? Indices : 0))
                         { ++interrupted; break; }
                         byte[] key = reader.ReadBytes(k), raw = reader.ReadBytes(n);
-                        byte[] indices = active ? reader.ReadBytes(Indices) : Empty;
+                        byte[] indices = hasIndices ? reader.ReadBytes(Indices) : Empty;
                         if (Checksum(h, key, raw, indices) != BitConverter.ToUInt64(h, 56))
                         { ++rejected; ++interrupted; break; }
                         Accept(h, key, raw, indices, index++, active);
@@ -290,6 +344,16 @@ namespace Patrick.Test24
                 }
             }
 
+            static int Rank(Row a, Row b)
+            {
+                int c = b.Direct.CompareTo(a.Direct);
+                if (c == 0) c = b.Pending.CompareTo(a.Pending);
+                if (c == 0) c = b.Reserved.CompareTo(a.Reserved);
+                if (c == 0) c = b.Weight.CompareTo(a.Weight);
+                if (c == 0) c = b.NewWeight.CompareTo(a.NewWeight);
+                return c == 0 ? a.Order.CompareTo(b.Order) : c;
+            }
+
             public void Compile(string archive, string evidence)
             {
                 var all = new List<Row>(rows.Values);
@@ -298,12 +362,42 @@ namespace Patrick.Test24
                     bool eligible = !blockAll && r.Fingerprint != null && !blocked.Contains(r.Fingerprint);
                     r.Direct = eligible && r.Repeated;
                     r.Pending = eligible && !r.Repeated;
+                    if (!r.Compact) continue;
+                    ++distinct;
+                    if (r.PreviousWeight == 0) ++discovered;
+                    else if (r.NewWeight > 0) ++reobserved;
+                    // Age only on new, valid study data. Never change
+                    // evidence weights for pending or keyed P24G records.
+                    int history = r.PreviousWeight;
+                    if (observed > 0 && history > 1)
+                    {
+                        history = (history + 1) / 2;
+                        ++aged;
+                    }
+                    r.Weight = Math.Min(MaxWeight, history + r.NewWeight);
                 }
-                all.Sort(delegate(Row a, Row b) {
-                    int c = b.Weight.CompareTo(a.Weight);
-                    if (c == 0) c = b.Direct.CompareTo(a.Direct);
-                    return c == 0 ? a.Order.CompareTo(b.Order) : c;
-                });
+                all.Sort(Rank);
+                // Direct and pending keys come first. Give new pages up
+                // to one quarter of the remaining space, then fill by
+                // frequency, breaking ties with current observations.
+                int room = MaxBytes, slots = MaxRows;
+                foreach (Row r in all)
+                {
+                    if (!r.Direct && !r.Pending) break;
+                    int bytes = Header + (r.Direct ? r.Key.Length : 0) + r.Raw.Length + Indices;
+                    if (bytes <= room && slots > 0) { room -= bytes; --slots; }
+                }
+                int reserved = Math.Min(slots, room / (Header + PageBytes)) / 4;
+                if (reserved > 0 && discovered != 0)
+                {
+                    foreach (Row r in all)
+                    {
+                        if (!r.Compact || r.PreviousWeight != 0) continue;
+                        r.Reserved = true;
+                        if (--reserved == 0) break;
+                    }
+                    all.Sort(Rank);
+                }
                 // Every live key has survived conflict detection across the
                 // entire input set, including rows evicted from the output.
                 using (var pendingData = new MemoryStream())
@@ -315,7 +409,8 @@ namespace Patrick.Test24
                         foreach (Row r in all)
                         {
                             byte[] key = r.Direct ? r.Key : Empty;
-                            int bytes = Header + key.Length + r.Raw.Length + Indices;
+                            byte[] indices = r.Compact ? Empty : ib;
+                            int bytes = Header + key.Length + r.Raw.Length + indices.Length;
                             if (records >= MaxRows || length + bytes > MaxBytes) { ++evicted; continue; }
                             if (r.Pending && pendingData.Length + 16 + r.Key.Length <= MaxPending)
                             {
@@ -323,15 +418,22 @@ namespace Patrick.Test24
                                 ++pending;
                             }
                             byte[] h = r.H;
-                            if (BuildIndices(r.Raw, (int)U32(h, 8), (int)U32(h, 12), (int)U32(h, 16), ib) != r.Live)
+                            if (r.Compact)
+                            {
+                                if (key.Length != 0 || CheckPage(h, r.Raw) != r.Live)
+                                    throw new InvalidDataException("Topology changed during compilation.");
+                                ++compact;
+                                if (r.PreviousWeight == 0) ++admitted;
+                            }
+                            else if (BuildIndices(r.Raw, (int)U32(h, 8), (int)U32(h, 12), (int)U32(h, 16), ib) != r.Live)
                                 throw new InvalidDataException("Geometry changed during compilation.");
                             Put(h, 20, (ulong)key.Length, 4);
                             Put(h, 48, (ulong)r.Weight, 8);
-                            Put(h, 56, Checksum(h, key, r.Raw, ib), 8);
+                            Put(h, 56, Checksum(h, key, r.Raw, indices), 8);
                             output.Write(h, 0, Header);
                             output.Write(key, 0, key.Length);
                             output.Write(r.Raw, 0, r.Raw.Length);
-                            output.Write(ib, 0, Indices);
+                            output.Write(indices, 0, indices.Length);
                             ++records;
                             if (r.Direct) ++stable;
                             faces += r.Live;
@@ -358,13 +460,14 @@ namespace Patrick.Test24
 
             public void Report(string output, int spools, long elapsed)
             {
-                int[] counts = { 1, spools, observed, interrupted, rejected, prior, conflicts, stable,
+                int[] counts = { 2, spools, observed, interrupted, rejected, prior, conflicts, stable,
                     records - stable, records, faces, length, evicted, (int)Math.Min(int.MaxValue, elapsed),
-                    pending, blocked.Count, blockAll ? 1 : 0, culled };
+                    pending, blocked.Count, blockAll ? 1 : 0, culled,
+                    distinct, discovered, admitted, merged, reobserved, aged, compact, converted };
                 using (var file = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 using (var writer = new StreamWriter(file, Encoding.ASCII))
                 {
-                    writer.WriteLine("Schema,Spools,Observed,Interrupted,Rejected,Previous,Conflicts,StableKeys,TopologyOnly,Records,LiveFaces,ArchiveBytes,Evicted,ElapsedMs,PendingKeys,BlockedKeys,BlockAll,SkippedEmpty");
+                    writer.WriteLine("Schema,Spools,Observed,Interrupted,Rejected,Previous,Conflicts,StableKeys,TopologyOnly,Records,LiveFaces,ArchiveBytes,Evicted,ElapsedMs,PendingKeys,BlockedKeys,BlockAll,SkippedEmpty,DistinctPages,NewPages,NewPagesKept,MergedObservations,ReobservedPages,AgedPages,CompactPages,ConvertedRecords");
                     writer.WriteLine(String.Join(",", Array.ConvertAll(counts, delegate(int n) { return n.ToString(CultureInfo.InvariantCulture); })));
                 }
             }

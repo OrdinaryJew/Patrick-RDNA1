@@ -1,3 +1,9 @@
+# The guide is optional. Prefer F9 and only try F8 if the OS reports a conflict.
+function Register-PatrickGuide24([scriptblock]$TryKey) {
+    if (& $TryKey 0x78) { return 'Ctrl+Shift+F9' }
+    if (& $TryKey 0x77) { return 'Ctrl+Shift+F8' }
+}
+
 # Stopwatch ticks keep the capture and cue clocks aligned. No sleeps here.
 # Give each view four seconds to settle and two seconds after the marker.
 # Never invent a timestamp for a view if the recorder slept through a cue.

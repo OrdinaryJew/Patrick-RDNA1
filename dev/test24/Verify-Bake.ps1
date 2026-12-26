@@ -99,4 +99,81 @@ try {
 if (!$blocked -or !(Test-Path -LiteralPath $study)) { throw 'Input retired after a read failure.' }
 & $run -Cache $cache
 if (Test-Path -LiteralPath $study) { throw 'Retry failed to retire a committed input.' }
-Write-Host 'Test 24 geometry compiler verified CPU indices, warm skip, cross-run evidence, vetoes, bounded prefix recovery and retry.'
+
+# An existing P24G archive can describe the same local triangle pattern
+# with different positions and shader pairs. Only keyless rows can fold.
+function New-LegacyPage24([long]$Weight,[string]$Digest,[int]$Mesh,[switch]$Changed) {
+    $source=New-Study24 1 '0' -Direct 0 -Changed:$Changed
+    $legacy=[byte[]]::new(1408)
+    [Array]::Copy($source,0,$legacy,0,64)
+    [Array]::Copy($source,88,$legacy,64,576)
+    [BitConverter]::GetBytes([int]0).CopyTo($legacy,20)
+    [BitConverter]::GetBytes($Mesh).CopyTo($legacy,24)
+    [BitConverter]::GetBytes($Weight).CopyTo($legacy,48)
+    [BitConverter]::GetBytes([Convert]::ToUInt64($Digest,16)).CopyTo($legacy,56)
+    ([byte[]]@(1,0,2,0,3,0,3,0,2,0,1,0)).CopyTo($legacy,640)
+    return ,$legacy
+}
+function New-Page24([long]$Epoch,[string]$Digest,[int]$Mesh=71,[int]$Stride=16,[int]$First=1) {
+    $bytes=[byte[]]::new(448)
+    [Text.Encoding]::ASCII.GetBytes('P24T').CopyTo($bytes,0)
+    $offset=4
+    foreach ($n in 384,4,$Stride,512,0,$Mesh,0,72,0,0,1) {
+        [BitConverter]::GetBytes([int]$n).CopyTo($bytes,$offset)
+        $offset+=4
+    }
+    [BitConverter]::GetBytes($Epoch).CopyTo($bytes,48)
+    [BitConverter]::GetBytes([Convert]::ToUInt64($Digest,16)).CopyTo($bytes,56)
+    ([byte[]]@($First,2,3,3,2,1)).CopyTo($bytes,64)
+    return ,$bytes
+}
+$cache=Join-Path $Root 'bake\local-feddcba98765'
+$dir=Join-Path $cache 'PatrickGeometry24'
+[void][IO.Directory]::CreateDirectory($dir)
+$archive=Join-Path $dir 'active24.bin'
+$study=Join-Path $dir 'study-101-1798310800000.bin'
+$report=Join-Path $cache 'patrick-bake24.csv'
+$old1=New-LegacyPage24 3 '2f60523a69306dc4' 71
+$old2=New-LegacyPage24 2 'eb297fffe84c2fc4' 99 -Changed
+[IO.File]::WriteAllBytes($archive,[byte[]]($old1+$old2))
+& $run -Cache $cache
+$stats=Import-Csv -LiteralPath $report
+if ($stats.Schema -ne '2' -or $stats.ConvertedRecords -ne '2' -or $stats.Previous -ne '2' -or
+    $stats.CompactPages -ne '1' -or $stats.MergedObservations -ne '1' -or $stats.ArchiveBytes -ne '448' -or
+    (Get-FileHash -LiteralPath $archive).Hash -ne '7c945acbaa27358e2d584cea8b98d4ce7dbba00a5c83e18b414a4bc8cb2437bf') {
+    throw 'Legacy archive did not fold into the canonical one-byte page.'
+}
+& $run -Cache $cache
+if ((Import-Csv -LiteralPath $report).ConvertedRecords -ne '2') { throw 'Legacy archive was upgraded twice.' }
+
+# Mix full groups and captured pages. Indices alone must neither promote
+# a direct key nor merge layouts with a different stride. Page checksums
+# are valid even for the out-of-range and partially dropped triangles.
+$first=New-Page24 41 'c873ae275ab23319'
+$similar=New-Page24 42 '0bb89572bd2a76d3' -Mesh 78
+$wide=New-Page24 43 '84e46d98e6558a93' -Stride 24
+$invalid=New-Page24 44 '4183ee99fdab5cd8' -First 5
+$partial=New-Page24 45 '013ee68bb9357efc' -First 0
+[IO.File]::WriteAllBytes($study,[byte[]]($one+$first+$similar+$wide+$two+$invalid+$partial))
+& $run -Cache $cache
+$stats=Import-Csv -LiteralPath $report
+$bytes=[IO.File]::ReadAllBytes($archive)
+if ($stats.Observed -ne '5' -or $stats.Rejected -ne '2' -or $stats.Interrupted -ne '0' -or
+    $stats.ReobservedPages -ne '1' -or $stats.MergedObservations -ne '2' -or
+    $stats.NewPages -ne '1' -or $stats.NewPagesKept -ne '1' -or $stats.AgedPages -ne '1' -or
+    $stats.DistinctPages -ne '2' -or $stats.CompactPages -ne '2' -or $stats.StableKeys -ne '1' -or
+    $bytes.Length -ne 2328 -or [Text.Encoding]::ASCII.GetString($bytes,0,4) -ne 'P24G' -or
+    [Text.Encoding]::ASCII.GetString($bytes,1432,4) -ne 'P24T' -or [BitConverter]::ToUInt32($bytes,1444) -ne 24 -or
+    [BitConverter]::ToUInt64($bytes,1928) -ne 5) {
+    throw 'Mixed archive failed topology validation, aging, new-page admission or key isolation.'
+}
+$forged=[byte[]]$first.Clone()
+$forged[20]=24
+[IO.File]::WriteAllBytes($study,[byte[]]($change+$forged))
+& $run -Cache $cache
+$stats=Import-Csv -LiteralPath $report
+if ($stats.Interrupted -ne '1' -or $stats.Previous -ne '3' -or $stats.StableKeys -ne '0' -or
+    $stats.Conflicts -ne '1' -or $stats.CompactPages -ne '2') {
+    throw 'Compact pages changed direct-key safety or accepted an illegal key length.'
+}
+Write-Host 'Test 24 verified P24G migration, compact discovery, warm skip, cross-run evidence, vetoes, prefix recovery and retry.'
