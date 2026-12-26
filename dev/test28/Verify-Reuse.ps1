@@ -35,7 +35,7 @@ try {
     $pair | Set-Content "$cache\patrick-pairs16.csv" -Encoding Ascii
     "$pair,0,compact,reused" | Set-Content "$cache\patrick-assets16.csv" -Encoding Ascii
     @('Trial=PatrickUnified','ExitCode=0','Patrick local containers=1 mesh_variants=1 mesh_skipped=0',
-        'Patrick assets16 pairs=1 matched=1 indexed_ready=1 input_limit=0 bytes_written=0 report_failed=false standard_ready=1',
+        'Patrick assets16 pairs=1 matched=1 indexed_ready=1 input_limit=0 bytes_written=192 report_failed=false standard_ready=1',
         'prepared     1/1 shaders (1 cached, 0 newly translated, 0 pipelines, 0 skipped)') |
         Set-Content "$cache\patrick-preload.txt" -Encoding Ascii
     Set-PatrickGeneration $parent $cache

@@ -34,6 +34,16 @@ if ($log) {
         $pinned = $markers.Count -eq 1 -and $markers[0].Groups[1].Value -eq '24' -and $markers[0].Index -lt $sizes[0].Index
         if ($pinned) { $res | Add-Member NoteProperty SizingLabel 'Test 24 (verified Test 25 package)' -Force }
     }
+    # This specific T28 package retained the T27 sizing log label. Accept it
+    # only before the first render and only for a single native size throughout.
+    if (!$pinned -and $generation -eq 28 -and $native -and
+        $profile.Native -eq '0901c62c272ceaee2e71164bd8f62a645374da04' -and
+        $profile.RuntimeHash -eq '8c593e3633c8264bff10f7f1cf4b171a3ef636290bf5eb07cfdb83e99211f2c4' -and
+        $pairs.Count -eq 1 -and $pairs[0] -eq '1920x1080 -> 1920x1080') {
+        $markers = [regex]::Matches($body,'Patrick\s+Test\s+(\d+)\s+native\s+sizing\s+from\s+first\s+query')
+        $pinned = $markers.Count -eq 1 -and $markers[0].Groups[1].Value -eq '27' -and $markers[0].Index -lt $sizes[0].Index
+        if ($pinned) { $res | Add-Member NoteProperty SizingLabel 'Test 27 (verified Test 28 package)' -Force }
+    }
     $res | Add-Member NoteProperty FirstQueryPin $pinned -Force
     $res | Add-Member NoteProperty FirstInternal $(if ($sizes.Count) { $sizes[0].Groups[1].Value } else { 'unknown' }) -Force
     $res | Export-Csv "$Output\resolution.csv" -NoTypeInformation

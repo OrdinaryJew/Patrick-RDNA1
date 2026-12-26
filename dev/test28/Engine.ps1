@@ -29,33 +29,19 @@ if ($profiled) {
     $programs=@(Read-Engine28 "$Output\test28-compute.csv" 16MB)
     $inputs=@(Read-Engine28 "$Output\test28-compute-inputs.csv" 16MB)
 }
+. "$PSScriptRoot\Render.ps1" -Output $Output -WindowFunctionsOnly
 $results=foreach ($item in $drives) {
     $id=$item.Segment
     if ($id -cnotmatch '^Manual\d{1,6}-[1-9]\d{0,19}$' -or $item.BenchmarkEligible -ne 'True' -or
         $item.ManualComplete -ne 'True' -or $item.Status -ne 'Complete' -or $item.Mode -ne $meta.CaptureMode -or
         @($drives | Where-Object Segment -CEQ $id).Count -ne 1) { continue }
-    $windows=@(Read-Engine28 "$Output\$id\bottleneck-windows.csv" 16MB)
+    $columns=@($names | ForEach-Object { 'compute27_'+$_ })
+    $window=Read-PatrickWindows28 $Output $id ($columns+@('indirect_compute_parts'))
+    if (!$window) { Write-Warning "Missing or inconsistent Patrick Compute windows for $id."; continue }
     $v=@{}
-    foreach ($key in $names) { $v[$key]=0L }
-    $parts=0L
-    $second=0
-    foreach ($w in $windows) {
-        if ($w.Complete -ne 'True' -or $w.StartSecond -cne "$second" -or
-            $w.native_present_ok_delta -notmatch '^[1-9]\d{0,9}$' -or
-            $w.indirect_compute_parts_delta -notmatch '^\d{1,12}$') { break }
-        $parts+=[long]$w.indirect_compute_parts_delta
-        foreach ($key in $names) {
-            $n=$w.('compute27_'+$key+'_delta')
-            if ($n -notmatch '^\d{1,12}$') { break }
-            $v[$key]+=[long]$n
-        }
-        if ($n -notmatch '^\d{1,12}$') { break }
-        $second+=10
-    }
-    if ($windows.Count -ne 18 -or $second -ne 180) {
-        Write-Warning "Missing or incomplete Patrick Compute windows for $id."
-        continue
-    }
+    foreach ($key in $names) { $v[$key]=$window.Counts['compute27_'+$key] }
+    $parts=$window.Counts.indirect_compute_parts
+    $partial=$window.Used -lt 18
     $gates=$v.single_gates+$v.split_gates
     $records=$gates+$v.regular_records
     $attempts=$v.table_hits+$v.table_misses
@@ -65,7 +51,7 @@ $results=foreach ($item in $drives) {
         $v.hot_guarded+$v.hot_blocked -eq $v.hot_buffers -and
         ($enabled -or !($gates+$attempts+$v.mask_plans))
     $timing=$null
-    if ($profiled) {
+    if ($profiled -and !$partial) {
         $s=@($summaries | Where-Object Segment -CEQ $id)
         if ($s.Count -eq 1 -and $s[0].Mode -eq 'Diagnostic' -and $s[0].RejectedRows -eq '0' -and
             $s[0].Frames -match '^[1-9]\d{0,6}$' -and $s[0].TimingCoveragePct -match '^\d{1,3}(?:\.\d+)?$' -and
@@ -103,7 +89,7 @@ $results=foreach ($item in $drives) {
         }
     }
     $status=if (!$consistent) { 'Counter conflict' } elseif (!$enabled) { 'Control' }
-        elseif (!$profiled) { 'Clean counters' } elseif (!$timing) { 'Missing GPU timing' }
+        elseif ($partial) { 'Partial 170/180 s' } elseif (!$profiled) { 'Clean counters' } elseif (!$timing) { 'Missing GPU timing' }
         elseif ($records -ne $parts) { 'Check indirect coverage' } else { 'Diagnostic counters' }
     Write-Host "Patrick Compute    $id    $status"
     if ($consistent -and $enabled) {
@@ -111,7 +97,8 @@ $results=foreach ($item in $drives) {
         if ($profiled -and $records) { Write-Host "  GPU count gates recorded    $gates/$records    Empty commands unknown" }
     }
     [pscustomobject][ordered]@{
-        Segment=$id; Mode=$meta.CaptureMode; Status=$status; Enabled=$enabled; Windows=$windows.Count
+        Segment=$id; Mode=$meta.CaptureMode; Status=$status; Enabled=$enabled; Windows=$window.Used
+        Coverage=$window.Coverage; CoveredSeconds=$window.Seconds
         TimingCoveragePct=$timing.TimingCoveragePct; TimedFrames=$timing.Frames; ComputeMs=$timing.ComputeMs
         Sampled30sPeriods=$timing.Sampled30sPeriods; AtRowLimit=$timing.AtRowLimit; DroppedEventsThroughLastSample=$timing.DroppedEventsThroughLastSample
         IndirectParts=$(if ($profiled) { $parts }); SingleGates=$(if ($profiled) { $v.single_gates })

@@ -54,6 +54,14 @@ if ($r.Status -ne 'Diagnostic counters' -or $r.GateCoveragePct -ne '70' -or $r.U
     $p.Program -ne $shader -or $p.InputEvidence -ne 'True' -or $p.SlotUnmappedPiece -ne '3' -or $p.SlotSamples -ne '12') {
     throw 'Engine evidence did not match the native schema or hot program'
 }
+$partialRows=@(Import-Csv "$segment\bottleneck-windows.csv")
+$partialRows[17].Complete='False'
+$partialRows[17].compute27_table_hits_delta='9000000'
+$partialRows | Export-Csv "$segment\bottleneck-windows.csv" -NoTypeInformation
+& $run -Output $dir
+$r=Import-Csv $engine
+if ($r.Windows -ne 17 -or $r.CoveredSeconds -ne 170 -or $r.UploadHits -ne 136 -or $r.ComputeMs -or
+    (Test-Path $hot)) { throw 'Partial interval contaminated GPU survey or lost compute counters' }
 $w.compute27_multi_hits_delta=9
 Test-Drive28
 $r=Import-Csv $engine

@@ -61,7 +61,10 @@ function Get-PatrickCacheIssue17([string]$Cache,$Inventory,$Inputs,[string[]]$Ob
         $raw -notmatch '(?m)^Patrick assets16 pairs=\d+ matched=[1-9]\d* .*bytes_written=(\d+) report_failed=false') {
         return 'missing layouts or incomplete layout report'
     }
-    if ($Inventory.AssetBytes -lt [long]$Matches[1]) { return 'missing layout data' }
+    # A shared layout can be emitted twice to one key. Its cumulative writes
+    # can exceed disk usage. Shared caches require the indexed keys or the
+    # native verification below the preparation boundary, not a byte estimate.
+    if ($Version -lt 24 -and $Inventory.AssetBytes -lt [long]$Matches[1]) { return 'missing layout data' }
     $known = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($id in (Read-PatrickPairs16 "$metadata\patrick-pairs16.csv" $Version)) { [void]$known.Add($id) }
     if ($Version -ge 20 -and $Observed.Count -gt 0 -and !$known.IsSupersetOf([string[]]$Observed)) {
@@ -468,7 +471,7 @@ function Invoke-PatrickDelta28([string]$Runtime,[string]$Cache,$Delta) {
     } finally { [IO.File]::Delete($request) }
 }
 
-function Invoke-PatrickRetire28([string]$Cache,[string]$Runtime,$Inputs,[int]$Owner) {
+function Invoke-PatrickRetire28([string]$Cache,[string]$Runtime,$Inputs,[int]$Owner,[switch]$RefreshInventory) {
     try {
         $journal=Join-Path $Cache 'patrick-retire28.txt'
         if (![IO.File]::Exists($journal)) { return }
@@ -496,5 +499,6 @@ function Invoke-PatrickRetire28([string]$Cache,[string]$Runtime,$Inputs,[int]$Ow
         [IO.File]::Delete($journal)
         Write-Host ('Patrick cache    Removed {0} superseded files ({1:N1} MiB)    Unconfirmed {2}' -f
             $report.Moved,($report.Bytes/1MB),$report.Skipped) -ForegroundColor Green
+        if ($RefreshInventory -and $report.Moved) { return [Patrick.Test17.CacheIndex]::Scan($Cache,$false) }
     } catch { Write-Warning "Cache cleanup deferred. $($_.Exception.Message)" }
 }

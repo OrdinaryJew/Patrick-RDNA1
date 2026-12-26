@@ -263,6 +263,7 @@ try {
     # A matched inventory already accounts for game inputs, driver, keys
     # and receipts. Do not stage the executable for a no-op preparation.
     if ($generation -ge 20 -and $Preload -and $plan17.Active -and $plan17.Ready -and
+        ($generation -lt 28 -or ![IO.File]::Exists("$($plan17.Path)\patrick-retire28.txt")) -and
         ![IO.File]::Exists("$cache\transfer$($cacheOwner-1).txt") -and !$CandidateZip) {
         if ($generation -in 24,25,26,27,28) { Initialize-PatrickGeometry24 $plan17.Path }
         if ($generation -eq 23) { & "$repo\dev\test23\Catalog.ps1" -Cache $plan17.Path }
@@ -301,6 +302,10 @@ try {
             if ($generation -ge 28 -and ($Preload -or $ProfileGpu)) {
                 # The retirement writer stays off in both timed Clean modes.
                 Assert-PlainPath "$cache\patrick-retire28.txt"
+                if (!$plan17 -and $health17 -and [IO.File]::Exists("$cache\patrick-retire28.txt")) {
+                    $fresh28=Invoke-PatrickRetire28 $cache $runtime $inputs17 $cacheOwner -RefreshInventory
+                    if ($fresh28) { $health17=$fresh28 }
+                }
                 $env:PATRICK_RETIRE_ROOT28=$cache
             }
         } elseif ($generation -eq 23) {
@@ -318,6 +323,10 @@ try {
             if ($reuse18.Ready) {
                 if (!$plan17.Active) { Set-PatrickGeneration $generationRoot $cache }
                 Complete-PatrickReuse18 $reuse18 $cache
+                if ($generation -ge 28) {
+                    $fresh28=Invoke-PatrickRetire28 $cache $runtime $inputs17 $cacheOwner -RefreshInventory:(!$Preload)
+                    if ($fresh28) { $reuse18.Inventory=$fresh28 }
+                }
                 if ($generation -in 24,25,26,27,28) { Initialize-PatrickGeometry24 $cache }
                 if ($generation -eq 23) { & "$repo\dev\test23\Catalog.ps1" -Cache $cache }
                 $prepared17=$true
@@ -387,7 +396,10 @@ try {
         if ($generation -ge 17) {
             if ($generation -eq 17) { Move-PatrickPipelines17 $cache $runtime $generation -GameExe $GameExe }
             if ($generation -ge 18) { Complete-PatrickReuse18 $reuse18 $cache }
-            if ($generation -ge 28) { Invoke-PatrickRetire28 $cache $runtime $inputs17 $cacheOwner }
+            if ($generation -ge 28) {
+                $fresh28=Invoke-PatrickRetire28 $cache $runtime $inputs17 $cacheOwner -RefreshInventory:(!$Preload)
+                if ($fresh28) { $reuse18.Inventory=$fresh28 }
+            }
             if ($generation -in 24,25,26,27,28) { Initialize-PatrickGeometry24 $cache }
             if ($generation -eq 23) { & "$repo\dev\test23\Catalog.ps1" -Cache $cache }
             $prepared17=$true
@@ -481,6 +493,7 @@ try {
         $note += @('RenderedTargetFPS=60' ,'FrameGeneration=Off','DeadlineCapture=PresentIntervals')
     }
     if ($generation -ge 17) {
+        if ($generation -ge 28) { $note += 'CacheReceiptScope=LastPreparationInSharedStore' }
         $migration=Join-Path $cache 'patrick-cache17.txt'
         Assert-PlainPath $migration
         if ([IO.File]::Exists($migration)) {
