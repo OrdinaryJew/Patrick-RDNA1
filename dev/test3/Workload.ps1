@@ -48,7 +48,7 @@ foreach ($key in $first.PSObject.Properties.Name) {
     if ($d -lt 0) { $issues.Add("Counter reset $key") }
     $delta[$key.Replace('_total','')] = $d
 }
-if ((Test-Path -LiteralPath "$parent\active-profile.txt") -and (Get-Content -LiteralPath "$parent\active-profile.txt") -match '^Generation=(?:1[6789]|20|21|22|23|24|25|26|27|28|29)$') {
+if ((Test-Path -LiteralPath "$parent\active-profile.txt") -and (Get-Content -LiteralPath "$parent\active-profile.txt") -match '^Generation=(?:1[6789]|20|21|22|23|24|25|26|27|28|29|30)$') {
     foreach ($field in 'generated_present_ok','present_nonzero') {
         $wire=$field+'_total'
         $property=if ($field -eq 'generated_present_ok') { 'GeneratedPresents' } else { 'NonzeroPresents' }

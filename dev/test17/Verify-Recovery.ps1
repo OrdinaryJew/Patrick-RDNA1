@@ -1,4 +1,4 @@
-param([ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28,29)][int]$Generation=17)
+param([ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28,29,30)][int]$Generation=17)
 # Exercise the menu action against synthetic runs without touching a real Desktop or runtime.
 $ErrorActionPreference = 'Stop'
 $original = $env:LOCALAPPDATA
@@ -25,9 +25,9 @@ try {
     $session = Join-Path $run 'Capture'
     if ($Generation -ge 23) {
         Set-Content "$run\Runtime\logs\patrick-tiles23.txt" 'test'
-        if ($Generation -in 24,25,26,27,28,29) {
-            if ($Generation -in 25,26,27,28,29) {
-                if ($Generation -in 26,27,28,29) {
+        if ($Generation -in 24,25,26,27,28,29,30) {
+            if ($Generation -in 25,26,27,28,29,30) {
+                if ($Generation -in 26,27,28,29,30) {
                     if ($Generation -ge 27) {
                         Set-Content "$run\Runtime\logs\patrick-input27.txt" 'input'
                         Set-Content "$run\Runtime\logs\patrick-indirect27.txt" 'dispatch'
@@ -84,10 +84,10 @@ try {
         $names = @($zip.Entries | Select-Object -ExpandProperty FullName)
         $expected=8
         if ($Generation -ge 23) {
-            $expected=if ($Generation -in 24,25,26,27,28,29) { 10 } else { 9 }
-            if ($Generation -in 25,26,27,28,29) {
+            $expected=if ($Generation -in 24,25,26,27,28,29,30) { 10 } else { 9 }
+            if ($Generation -in 25,26,27,28,29,30) {
                 $expected+=2
-                if ($Generation -in 26,27,28,29) {
+                if ($Generation -in 26,27,28,29,30) {
                     $expected+=2
                     if ($Generation -ge 27) {
                         $expected+=3
@@ -104,7 +104,7 @@ try {
                     throw 'Test 25 recovery must isolate private fingerprints.'
                 }
             }
-            if ($Generation -in 24,25,26,27,28,29 -and ($names -notcontains 'patrick-static24.txt' -or $names -contains 'active24.bin' -or $names -contains 'study-100-101.bin')) { throw 'Test 24 recovery selection' }
+            if ($Generation -in 24,25,26,27,28,29,30 -and ($names -notcontains 'patrick-static24.txt' -or $names -contains 'active24.bin' -or $names -contains 'study-100-101.bin')) { throw 'Test 24 recovery selection' }
             if ($names -notcontains 'patrick-tiles23.txt'  -or $names -contains 'patrick-patterns23.bin') { throw 'Incorrect geometry recovery selection' }
         }
         if ($names.Count -ne $expected -or $names -notcontains 'native.assets.csv' -or

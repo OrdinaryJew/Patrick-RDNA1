@@ -3,6 +3,7 @@
 # The caller holds Local\Patrick102Test1 through selection and cleanup.
 function Get-PatrickFrom20([string]$Root) {
     $parent=Split-Path $Root -Parent
+    if ($parent -eq (Get-TestCacheRoot 30)) { return 29 }
     # Use only the canonical project directory. New shared generations
     # automatically opt out of the older migration and cleanup protocol.
     $test=Split-Path (Split-Path $parent -Parent) -Leaf
@@ -36,7 +37,7 @@ function Get-PatrickOwner19([int]$FromTest) {
 # A preceding test verified these payloads before writing
 # its receipt. All required keys, sizes and modification ticks must match
 # again. Driver blobs are checked by the driver path during full replay.
-function Test-PatrickReceipt21([string]$Cache,$Inventory,[string]$Stamp,[ValidateSet(20,21,22,23,24,25,26,27,28,29)][int]$Version=20) {
+function Test-PatrickReceipt21([string]$Cache,$Inventory,[string]$Stamp,[ValidateSet(20,21,22,23,24,25,26,27,28,29,30)][int]$Version=20) {
     $audit="$Cache\patrick-cache17.txt"
     Assert-PlainPath $audit
     if (![IO.File]::Exists($audit) -or [IO.FileInfo]::new($audit).Length -gt 4096) { return $false }
@@ -47,7 +48,10 @@ function Test-PatrickReceipt21([string]$Cache,$Inventory,[string]$Stamp,[Validat
             $values[$Matches[1]]=$Matches[2]
         }
     }
-    if ($values.Policy -cne "Transfer$Version" -or $values.Migration -cne 'Checked') { return $false }
+    # The permanent root can inherit an already checked physical inventory.
+    # Keep all the same key, manifest, timestamp and driver checks below.
+    $compatible=$Version -eq 30 -and $values.Policy -cmatch '^Transfer2[4-9]$'
+    if ((!$compatible -and $values.Policy -cne "Transfer$Version") -or $values.Migration -cne 'Checked') { return $false }
     foreach ($key in 'VerifiedBlobs','FinalLayouts','FinalEntries') {
         if ($values[$key] -notmatch '^[1-9][0-9]{0,9}$') { return $false }
     }
@@ -230,7 +234,7 @@ function Initialize-PatrickReuse20($Plan,[string]$Cache,[string]$Runtime,$Inputs
         }
         Write-Host 'No trustworthy incremental index. Checking the full cache.'
     }
-    if ($toTest -in 22,23,24,25,26,27,28,29 -and $Plan.Path -and $Plan.Active -and !$move) {
+    if ($toTest -in 22,23,24,25,26,27,28,29,30 -and $Plan.Path -and $Plan.Active -and !$move) {
         $stamp=Get-PatrickStamp17 $Cache $Inputs
         $observed=@(Read-PatrickPairs16 "$root\observed16.csv" $toTest)
         if ($observed.Count -and (Test-PatrickReceipt21 $Cache $Plan.Inventory $stamp $toTest)) {
@@ -451,7 +455,7 @@ function Complete-PatrickReuse20($Result,[string]$Cache) {
 
 # Called under the launcher mutex, after a receipt matches the base inventory.
 # The submitted catalogue must retain every previously frozen explicit pair.
-function Get-PatrickPairQueue22([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(22,23,24,25,26,27,28,29)][int]$Version=22) {
+function Get-PatrickPairQueue22([string]$Cache,$Inventory,$Inputs,[string[]]$Observed,[ValidateSet(22,23,24,25,26,27,28,29,30)][int]$Version=22) {
     foreach ($name in 'created-shaders.bin','created-pipelines.bin') {
         $file="$Cache\pipelines\$name"
         Assert-PlainPath $file

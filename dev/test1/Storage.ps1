@@ -52,11 +52,12 @@ function Copy-TestSave([string]$Source,[string]$Destination) {
 
 function Get-TestCacheRoot([ValidateRange(1,999)][int]$Generation=1) {
     $root = Join-Path $env:LOCALAPPDATA "Patrick\Prerelease-1.0.2\Test$Generation\Caches"
+    if ($Generation -eq 30) { $root=Join-Path $env:LOCALAPPDATA 'Patrick\Prerelease-1.0.2\SharedCache' }
     Assert-PlainPath $root
     return $root
 }
 
-function Get-TestCaches([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29)][int]$Generation=1) {
+function Get-TestCaches([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30)][int]$Generation=1) {
     $root = Get-TestCacheRoot $Generation
     if (!(Test-Path -LiteralPath $root)) { return }
     foreach ($dir in (Get-ChildItem -LiteralPath $root -Directory -Force)) {
@@ -74,7 +75,9 @@ function Get-TestCaches([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,1
 }
 
 function New-TestCache([string]$Name,[ValidateRange(1,999)][int]$Generation=1) {
-    $dir = Join-Path (Get-TestCacheRoot $Generation) $Name
+    $dir = if ($Generation -eq 30 -and $Name -eq 'Packages') {
+        Join-Path $env:LOCALAPPDATA 'Patrick\Prerelease-1.0.2\Test30\Caches\Packages'
+    } else { Join-Path (Get-TestCacheRoot $Generation) $Name }
     Assert-PlainPath $dir
     $stamp = Join-Path $dir '.patrick-cache'
     Assert-PlainPath $stamp
@@ -171,7 +174,7 @@ function Get-PatrickCacheOwner26($Inputs) {
 # inventory. Only recognize a completed run and its still-active leaf.
 # Never consume a filesystem path from a previous profile.
 function Get-PatrickLastInventory([int]$Previous,[string]$Prefix) {
-    $runs=Join-Path (Split-Path (Get-TestCacheRoot $Previous) -Parent) 'Runs'
+    $runs=Join-Path $env:LOCALAPPDATA "Patrick\Prerelease-1.0.2\Test$Previous\Runs"
     Assert-PlainPath $runs
     if (![IO.Directory]::Exists($runs)) { return }
     $recent=@(Get-ChildItem -LiteralPath $runs -Directory |

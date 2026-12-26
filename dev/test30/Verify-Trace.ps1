@@ -1,0 +1,55 @@
+# Route the actual menu through the launch wrapper and capture its arguments
+# without starting the game, requesting a trace or touching a user's cache.
+param([Parameter(Mandatory)][string]$Root)
+$ErrorActionPreference='Stop'
+$traceRoot=Join-Path $Root ('trace-preview-'+[guid]::NewGuid().ToString('N'))
+[void](New-Item -ItemType Directory -Path $traceRoot)
+$old=@{}
+foreach ($key in 'PATRICK_REFRESH22','PATRICK_TOPOLOGY17','PATRICK_ASSET16_DISABLE','LARP_D3D12_DRED') {
+    $old[$key]=[Environment]::GetEnvironmentVariable($key,'Process')
+}
+try {
+    foreach ($name in 'test1','test8','test30') { [void][IO.Directory]::CreateDirectory("$traceRoot\$name") }
+    Copy-Item -LiteralPath "$PSScriptRoot\Start.ps1","$PSScriptRoot\Menu.ps1","$PSScriptRoot\build.json" -Destination "$traceRoot\test30"
+    'function Find-PatrickPipelineCache { return }; function Get-TestCacheRoot($Version) { Join-Path $traceRoot "cache$Version" }' | Set-Content "$traceRoot\test1\Storage.ps1"
+    'function Get-PatrickGeneration($Root) { return }' | Set-Content "$traceRoot\test8\Cache.ps1"
+    '"recover" | Add-Content "$PSScriptRoot\..\calls.txt"' | Set-Content "$traceRoot\test30\Recover.ps1"
+    @'
+[CmdletBinding()]
+param([switch]$Test30,[string]$Trial,[switch]$ProfileGpu,[switch]$NoLocalReuse,[switch]$Preload,[switch]$BrowserFallback)
+if (!$Test30 -or $Trial -cne 'PatrickUnified' -or !$BrowserFallback -or $env:PATRICK_TOPOLOGY17 -ne '0' -or
+    $env:PATRICK_ASSET16_DISABLE -ne '0' -or $env:PATRICK_REFRESH22 -or $env:LARP_D3D12_DRED) {
+    throw 'Unexpected launch settings'
+}
+if ($NoLocalReuse -and ($Preload -or $ProfileGpu)) { throw 'Unpaired control settings' }
+"$Preload/$ProfileGpu/$NoLocalReuse" | Add-Content "$PSScriptRoot\..\calls.txt"
+'@ | Set-Content "$traceRoot\test1\Start.ps1"
+    $env:PATRICK_ASSET16_DISABLE='1'
+    $env:PATRICK_TOPOLOGY17='1'
+    $env:PATRICK_REFRESH22='previous'
+    $env:LARP_D3D12_DRED='hw'
+    $choices=[Collections.Generic.Queue[string]]::new()
+    foreach ($action in '1','2','3','4','5','6') { $choices.Enqueue($action) }
+    function Read-Host([string]$Prompt) { $choices.Dequeue() }
+    & "$traceRoot\test30\Menu.ps1"
+    if ($choices.Count -or ((Get-Content "$traceRoot\calls.txt") -join ',') -cne
+        'True/True/False,False/True/False,False/False/False,False/False/True,recover') {
+        throw 'Test 30 menu did not select exactly three drive modes.'
+    }
+    foreach ($arg in 'Guided','AmdProfile','RgpCli','NoLayouts','Topology','NoLocalReuse') {
+        $bad=@{}
+        $bad[$arg]=$true
+        $rejected=$false
+        try { & "$traceRoot\test30\Start.ps1" @bad -BrowserFallback }
+        catch { $rejected=$true }
+        if (!$rejected) { throw "Unexpected mode accepted with -$arg" }
+    }
+    if ($env:PATRICK_ASSET16_DISABLE -ne '1' -or $env:PATRICK_TOPOLOGY17 -ne '1' -or
+        $env:PATRICK_REFRESH22 -ne 'previous' -or $env:LARP_D3D12_DRED -ne 'hw') {
+        throw 'Menu launch leaked environment settings.'
+    }
+    Write-Host 'Test 30 menu, automatic discovery and paired Clean switches verified.'
+} finally {
+    foreach ($key in $old.Keys) { [Environment]::SetEnvironmentVariable($key,$old[$key],'Process') }
+    Remove-Item -LiteralPath $traceRoot -Recurse -Force
+}
