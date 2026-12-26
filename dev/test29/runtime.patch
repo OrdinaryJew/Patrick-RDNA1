@@ -1,0 +1,1410 @@
+diff --git a/crates/larp-gpu/src/benchmark.rs b/crates/larp-gpu/src/benchmark.rs
+index 871b8bd..09aed74 100644
+--- a/crates/larp-gpu/src/benchmark.rs
++++ b/crates/larp-gpu/src/benchmark.rs
+@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
+ // Cumulative, cross-thread diagnostics. No GPU readback or locks on draw paths.
+ // Share the CPU timer's thread-to-lane mapping. Modulo collisions use
+ // atomic adds. Sampling reads each lane once and never resets a producer.
+-const PROBE_COUNT: usize = 663;
++const PROBE_COUNT: usize = 676;
+ #[repr(align(64))]
+ struct ProbeBank([AtomicU64; PROBE_COUNT]);
+ impl ProbeBank {
+@@ -55,7 +55,7 @@ fn patrick22_probe_totals_survive_thread_collisions_and_sampling() {
+ 
+ fn enabled(mode: &str, name: &str) -> bool {
+     if mode == "PatrickUnified" {
+-        return name == mode || name == "Test28" || name == "Test27" || name == "Test26" || name == "Test25" || name == "Test24" || name == "Test23" || name == "Test22" || name == "Test21" || name == "Test20" || name == "Test19" || name == "Test18" || name == "Test17" || name == "Test16" || name == "Test15" || name == "Test14" || name == "Test13" || name == "Test12" || name == "Test11" || name == "Test10" || enabled("PatrickFlow",name);
++        return name == mode || name == "Test29" || name == "Test28" || name == "Test27" || name == "Test26" || name == "Test25" || name == "Test24" || name == "Test23" || name == "Test22" || name == "Test21" || name == "Test20" || name == "Test19" || name == "Test18" || name == "Test17" || name == "Test16" || name == "Test15" || name == "Test14" || name == "Test13" || name == "Test12" || name == "Test11" || name == "Test10" || enabled("PatrickFlow",name);
+     }
+     if matches!(mode, "PatrickFlow" | "PatrickTile" | "PatrickBoost") {
+         return name == mode || name == "Test9" || enabled("PatrickCore", name);
+@@ -368,7 +368,7 @@ fn capture() -> Option<&'static Mutex<Capture>> {
+                 return None;
+             }
+         });
+-        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,direct_draw_bypass_total,direct_indices_total,paired_direct_total,paired_indirect_total,mesh_faces128_total,mesh_faces256_total,mesh_otherfaces_total,mesh_short_vertex_total,mesh_long_vertex_total,compact_direct_total,compact_indirect_total,priority_hint_total,priority_ready_total,priority_cold_total,queue_depth_samples_total,queue_depth_sum_total,queue_over64_total,dispatch_tiny_total,dispatch_medium_total,dispatch_large_total,dispatch_volume39_total,dispatch_volume8b_total,reserve_saturated_total,reserve_negative_total,reserve_safe_total,reserve_growth_total,reserve_return_total,indirect_compute_calls_total,indirect_compute_records_cap_total,indirect_compute_counted_total,indirect_compute_parts_total,indirect_8bbc_total,indirect_8bbc_parts_total,indirect_2dc3_total,indirect_2dc3_parts_total,indirect_df11_total,indirect_39f0_total,indirect_split_calls_total,indirect_split_full_total,indirect_post_clamp_total,tile128_direct_total,tile128_indirect_total,priority_enqueued_total,priority_promoted_total,priority_first_ready_total,priority_first_cold_total,small_dispatches_total,empty_dispatches_total,large_dispatches_total,gather_layout_checks_total,gather_layout_matches_total,gather_layout_padded_total,reserve_held_total,reserve_released_mb_total,shape_cache_hits_total,shape_cache_misses_total,mesh_aux_reuse_total,mesh_direct_candidates_total,mesh_indirect_candidates_total,mesh_direct_output_bytes_total,arena_batches_total,arena_output_total,arena_index_total,arena_transitions_saved_total,heap_candidates_total,heap_written_total,arg_arenas_total,arg_transitions_saved_total,narrow_direct_total,narrow_indirect_total,narrow_direct_bytes_saved_total,wide_ordered_total,pass39_groups_total,pass8b_groups_total,pass2d_groups_total,passdf_groups_total,other_compute_groups_total,broad_dispatches_total,mesh_pair128_direct_draws_total,mesh_pair128_indirect_draws_total,mesh_pair128_narrow_draws_total,mesh_pair128_fallback_draws_total,gather_output_missing_total,gather_flags_missing_total,gather_flags_mismatch_total,gather_mask_missing_total,gather_list_missing_total,gather_grid_mismatch_total,gather_extent_mismatch_total,single_dispatch_clamps_total,multi_dispatch_clamps_total,pass19_groups_total,pass91_groups_total,pass19_indirect_calls_total,pass91_indirect_calls_total,render_tile_ready_total,render_tile_fallback_total,prep_lists_us_total,prep_copy_us_total,prep_upload_us_total,prep_objects_us_total,prep_card_us_total,prep_close_us_total,prep_settle_us_total,prep_submissions_total,prep_list_count_total,flags_undeclared_total,flags_unbound_total,flags_view_rejected_total,mip_send_us_total,texture_drain_us_total,texture_flip_us_total,mip_burst_us_total,mip_ops_total,compute_words_saved_total,raster_words_saved_total,mesh_direct_keys_total,mesh_prior_frame_keys_total,mesh_same_frame_keys_total,mesh_key_conflicts_total,mesh_direct_key_bytes_total,mesh_prior_key_bytes_total,mesh_indirect_unresolved_total,mip_targets_total,mip_uploads_total,mip_gpu_uploads_total,mip_copy_regions_total,mip_footprint_bytes_total,mip_gpu_footprint_bytes_total,mip_waves_total,mip_barriers_total,compute_thread_dispatches_total,compute_requested_threads_total,compute_padded_threads_total,compute_unknown_shape_total,compute_clamped_total,pso_shared_hits_total,pso_shared_inserts_total,pso_trimmed_total,ram_shader_hits_total,ram_shader_misses_total,ram_shader_admit_bytes_total,ram_shader_release_bytes_total,ram_shader_hit_bytes_total,ram_pressure_samples_total,ram_budget_samples_total,ram_budget_mib_total,ram_shader_live_bytes_total,ram_shader_read_us_total,ram_shader_hit_us_total,mip_repeat_targets_total,mesh_arg_prior_total,mesh_arg_same_total,mesh_arg_conflicts_total,copy_queue_bytes_total,copy_queue_regions_total,copy_queue_lists_total,copy_tile_dependencies_total,readback_declared_bytes_total,helper_texture_barriers_total,helper_buffer_barriers_total,mesh_survey_ns_total,hybrid_samples_total,hybrid_tight_total,hybrid_enabled_total,hybrid_free_mib_total,hybrid_commit_mib_total,hybrid_ws_mib_total,hybrid_live_bytes_total,hybrid_reserved_bytes_total,hybrid_small_heaps_total,hybrid_growth_denied_total,hybrid_heap_failed_total,hybrid_placement_failed_total,hybrid_hold_failed_total,hybrid_bad_class_total,hybrid_budget_denied_total,hybrid_pressure_denied_total,hybrid_ram_denied_total,hybrid_placed_total,hybrid_bytes_total,hybrid_large_bytes_total,hybrid_large_candidates_total,hybrid_large_candidate_bytes_total,peer_reuse_count_total,peer_new_count_total,peer_reuse_bytes_total,peer_pool_trim_bytes_total,peer_hybrid_ticks_total,flags_placed_buffer_total,flags_placed_texture_total,flags_srv_buffer_total,flags_srv_mip_total,flags_srv_array_total,flags_srv_other_total,flags_wrong_type_total,flags_copy_absent_total,flags_extent_invalid_total,mesh16_batches_total,mesh16_prep_records_total,mesh16_prep_dispatches_total,mesh16_prep_saved_total,mesh16_fences_saved_total,mesh16_fallback_batches_total,mesh16_pipeline_ready_total,mesh16_pipeline_failed_total,flags_nonzero_mip_total,flags_empty_mips_total,flags_nonzero_plane_total,flags_lod_clamp_total,flags_valid_stencil_total,flags_valid_mip_total,resolve_shared_ready_total,resolve_shared_fallback_total,asset16_requests_total,asset16_hits_total,asset16_misses_total,asset16_lookup_us_total,asset16_accepted_total,asset16_original_bytes_total,asset16_packed_bytes_total,mem16_page_requests_total,mem16_micro_requests_total,mem16_growth_bytes_total,mem16_early_fallback_total,geo16_direct_total,geo16_direct_bytes_total,geo16_indirect_total,geo16_no_srv_total,geo16_table_total,geo16_direct_samples_total,geo16_indirect_samples_total,geo16_sample_bytes_total,geo16_same_total,geo16_next_total,geo16_short_total,geo16_long_total,geo16_prior_changed_total,geo16_prior_bytes_total,geo16_indirect_prior_total,geo16_conflicts_total,geo16_unknown_version_total,geo16_cpu_ns_total,geo16_bound_views_total,geo16_range_bytes_total,geo16_unresolved_total,geo16_pending_total,geo16_deferred_total,geo16_in_flight_total,geo16_write_samples_total,asset16_index_hits_total,asset16_index_ready_total,asset16_store_pipelines_total,asset16_compact_direct_total,asset16_compact_indirect_total,asset16_direct_groups_total,asset16_direct_saved_bytes_total,asset16_store_direct_total,asset16_store_indirect_total,asset16_color_candidates_total,asset16_unknown_pairs_total,asset16_compact_pipelines_total,asset16_standard_hits_total,asset16_standard_misses_total,asset16_standard_us_total,asset16_standard_ready_total,topo17_draws_total,topo17_groups_total,topo17_empty_built_total,topo17_empty_hit_total,topo17_live_built_total,topo17_live_hit_total,assets18_lists_total,assets18_tables_total,assets18_memory_total,assets18_structures_total,assets18_promoted_total,assets18_root_cbv_total,assets18_root_srv_total,assets18_stable_direct_total,assets18_stable_indirect_total,assets18_repeat_bytes_total,assets18_write_busy_total,assets18_range_unknown_total,assets18_table_only_total,assets18_quiet_sample_total,assets18_reader_reuse_total,assets18_reader_checks_total,mesh19_grouped_batches_total,mesh19_index_records_total,mesh19_index_dispatches_total,mesh19_dispatches_saved_total,mesh19_fallback_batches_total,mesh19_group_ready_total,pipeline19_candidates_total,pipeline19_ready_total,pipeline19_cold_total,asset19_ram_hits_total,asset19_disk_reads_total,asset19_disk_us_total,asset19_no_layout_total,assets20_draws_total,assets20_any_total,assets20_compact_total,assets20_stores_total,assets20_indexed_reader_total,assets20_standard_reader_total,assets20_compact_reader_total,assets20_triangle_total,assets20_paired_total,assets20_direct_groups_total,assets20_direct_saved_bytes_total,assets20_stable_direct_total,assets20_stable_indirect_total,assets20_stable_table_total,assets20_stable_busy_total,assets20_stable_unknown_total,gather20_checked_total,gather20_extent_ok_total,gather20_plane_rejected_total,gather20_fast_total,gather20_saved_total,render20_ready_total,render20_fallback_total,render20_dispatches_total,pipeline20_hits_total,pipeline20_misses_total,pipeline20_cached_total,pipeline20_skipped_total,assets20_stable_constants_total,assets20_stable_arguments_total,assets20_stable_joint_total,assets20_gpu_compute_total,assets20_gpu_reader_total,assets21_direct_total,assets21_indirect_total,assets21_prior_direct_total,assets21_prior_indirect_total,assets21_changed_constants_total,assets21_changed_arguments_total,assets21_table_churn_total,assets21_recent_table_total,assets21_repeat_direct_total,assets21_repeat_indirect_total,assets21_repeat_bytes_total,assets21_busy_total,assets21_incomplete_total,assets21_conflicts_total,assets21_published_total,mesh21_prep_packs_total,render21_ready_total,render21_fallback_total,render21_dispatches_total,render21_halo_saved_total,render21_probe_saved_total,gather21_absent_total,gather21_rejected_total,gather21_mip_total,pipeline21_shadow_ready_total,pipeline21_shadow_miss_total,pipeline21_other_ready_total,pipeline21_other_miss_total,pipeline21_history_ready_total,pipeline21_history_miss_total,memory21_samples_total,memory21_denied_total,compute22_activate_binds_total,compute22_image_binds_total,compute22_dual_promotions_total,compute22_dual_hits_total,compute22_read_plans_total,compute22_read_elided_total,compute22_table_binds_total,compute22_host_overflow_total,compute22_selected_overflow_total,compute22_list_overflow_total,compute22_heap_inputs_total,compute22_heap_resorts_saved_total,mesh22_arena_indirect_total,mesh22_arena_direct_total,mesh22_private_indexed_total,mesh22_index_binds_total,mesh22_index_elided_total,assets22_table_missing_total,assets22_constants_missing_total,assets22_root_unresolved_total,assets22_ranges_partial_total,assets22_inputs_stable_total,assets22_hot_direct_total,assets22_hot_indirect_total,pipeline22_shadow_deferred_total,pipeline22_other_deferred_total,pipeline22_compute_ready_total,pipeline22_compute_miss_total,memory22_exact_fit_total,memory22_probes_saved_total,memory22_shared_reduced_total,memory22_capacity_delta_total,hybrid23_attempted_total,hybrid23_eligible_total,hybrid23_shared_direct_total,hybrid23_shared_indirect_total,hybrid23_direct_groups_total,hybrid23_local_draws_total,hybrid23_samples_queued_total,hybrid23_samples_retired_total,hybrid23_empty_total,hybrid23_live_faces_total,hybrid23_template_hits_total,hybrid23_mismatches_total,hybrid23_sample_dropped_total,hybrid23_labelled_total,hybrid23_compiled_total,hybrid23_fallback_total,static24_draws_total,static24_indirect_total,static24_direct_multi_total,static24_external_total,static24_eligible_total,static24_misses_total,static24_replay_total,static24_avoided_bytes_total,static24_captured_total,static24_single_total,static24_keyed_total,static24_limited_total,static24_capture_errors_total,static24_page_matches_total,static24_page_faces_total,static24_verified_total,width25_ready_total,width25_commands_total,width25_sampled_total,width25_new_short_total,width25_saved_bytes_total,width25_wide_total,width25_invalid_total,width25_zero_total,compute25_hits_total,compute25_misses_total,compute25_saved_bytes_total,render25_loaded_total,render25_bound_total,render25_invalid_total,render25_no_direct_total,render25_wide_total,render25_external_total,render25_bad_key_total,bypass26_predicated_total,bypass26_direct_total,bypass26_indirect_total,bypass26_draw_predicated_total,bypass26_zero_total,bypass26_nonzero_total,bypass26_invalid_total,local26_extended_total,local26_deep_total,local26_enabled_total,local26_rows_total,local26_bytes_total,local26_table_hits_total,local26_table_misses_total,local26_table_bytes_total,bypass26_groups_total,compute27_single_gates_total,compute27_split_gates_total,compute27_regular_records_total,compute27_table_hits_total,compute27_table_misses_total,compute27_table_bytes_total,compute27_multi_hits_total,compute27_focus_tables_total,compute27_focus_hits_total,compute27_mask_plans_total,compute27_mask_skips_total,compute27_hot_buffers_total,compute27_hot_guarded_total,compute27_hot_blocked_total,indirect27_verified_total,indirect27_clamped_total,indirect27_conflict_total,indirect27_writer_total,render27_candidates_total,render27_translate_fail_total,render27_interface_fail_total,render27_validation_fail_total,render27_ready_total,render27_offers_total,render27_limit_total,render27_bind_fail_total,render27_draws_total,render27_corners_total,render28_reported_total,compute28_secondary_hits_total,compute28_partial_tables_total,compute28_partial_words_total,compute28_partial_batches_total,compute28_focus_partial_total,compute28_scope_misses_total,compute28_changed_words_total,compute28_compared_words_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
++        if writeln!(file, "elapsed_us,window,frame_us,local_used_bytes,local_budget_bytes,shared_used_bytes,fast_draws_total,dropped_draws_total,mesh_scoped_barriers_total,mesh_pruned_draws_total,mesh_indexed_draws_total,mesh_fused_draws_total,native_present_ok_total,generated_present_ok_total,present_nonzero_total,submission_prepare_us,submission_pre_prepare_us,submission_wait_us,present_call_us,framegen_call_us,thin_wait_us,reflex_wait_us,pacer_wait_us,heapfeed_us,pso_wait_us,utc_ms,ambient_ok_total,resolve_miss_total,radiance_miss_total,air_miss_total,alpha_miss_total,reflection_miss_total,depth_mesh_total,view_refused_total,mesh_batches_total,mesh_items_total,camera_missing_total,mesh_root_reuse_total,camera_not_requested_total,camera_absent_total,camera_rejected_total,camera_valid_total,mesh_singletons_total,mesh_args_global_total,mesh_args_resources_total,mesh_compute_reuse_total,depth_boundaries_total,srv_refused_total,uav_refused_total,slot_conflicts_total,slot_remaps_total,cross_pso_skips_total,depth_flushes_total,surface_targets_total,surface_bytes_total,surface_denied_total,camera_unhooked_total,camera_empty_total,camera_recovered_total,groups_39f0_total,groups_22f4_total,split_parts_avoided_total,trace_overflow_total,ring_full_conflict_total,limit_conflict_total,spare_conflict_total,limit_only_flush_total,external_flush_total,tail_only_flush_total,batch_1_total,batch_2_4_total,batch_5_8_total,batch_9_16_total,batch_17_plus_total,batch_full_slots_total,queued_direct_total,queued_indirect_total,direct_groups_total,indirect_cap_groups_total,direct_output_bytes_total,indirect_cap_bytes_total,compact_too_large_total,ordered_no_guard_total,nonindexed_items_total,fused_items_total,pre_om_changes_total,duplicate_slots_total,direct_failed_total,indirect_failed_total,indirect_records_clipped_total,resolve_cs_failed_total,resolve_gfx_failed_total,shadow_skips_total,missing_mesh_pso_total,immediate_direct_total,immediate_indirect_total,fast_direct_total,fast_indirect_total,gpu_marks_lost_total,gpu_stamp_alloc_failed_total,cs_changes_total,gfx_changes_total,direct_chunks_total,cs_pipeline_missing_total,cs_bind_failed_total,cs_policy_skips_total,cs_builder_skips_total,gfx_partial_total,gfx_views_saved_total,gfx_constants_saved_total,gfx_layout_reject_total,mesh_transition_calls_total,mesh_transitions_total,mesh_scoped_uavs_total,mesh_global_barriers_total,mesh_pow2_total,mesh_special_total,mesh_other_total,descriptor_draw_oob_total,descriptor_write_oob_total,descriptor_wrong_heap_total,base_misses_total,quad_misses_total,lean_misses_total,lean_quad_misses_total,shader_errors_total,shader_audit_errors_total,mesh_host_absent_total,mesh_without_emulation_total,mesh_quad_fallback_total,calls_39f0_total,calls_22f4_total,calls_776d_total,groups_776d_total,calls_fd46_total,groups_fd46_total,calls_87df_total,groups_87df_total,mesh_shared_layout_total,mesh_scalar_layout_total,mesh_shared_unavailable_total,mesh_unbound_total,mesh_pending_total,mesh_terminal_total,mesh_amd_policy_total,mesh_late_ready_total,mesh_recovered_total,mesh_poll_us_total,mesh_missed_groups_total,mesh_missed_depth_total,mesh_missed_color_total,mesh_prewarm_total,mesh_queued_total,mesh_building_total,mesh_idle_total,pso_builds_total,pso_build_us_total,pso_graphics_kept_total,pso_compute_kept_total,pso_released_total,pso_unavailable_total,pso_preload_kept_total,pso_admission_denied_total,pso_blob_skip_total,pso_mesh_kept_total,pso_queued_bind_total,pso_quad_kept_total,pso_first_ready_total,pso_first_cold_total,dispatch_direct_total,dispatch_groups_total,calls_8bbc_total,groups_8bbc_total,calls_2dc3_total,groups_2dc3_total,calls_df11_total,groups_df11_total,mesh_index_cap_bytes_total,mesh_index_above_3m_total,mesh_index_above_6m_total,mesh_tiled_faces_total,mesh_scalar_faces_total,pressure_ticks_total,pressure_low_total,pressure_paging_total,pressure_protected_total,pressure_refused_total,pressure_peer_wait_us_total,direct_draw_bypass_total,direct_indices_total,paired_direct_total,paired_indirect_total,mesh_faces128_total,mesh_faces256_total,mesh_otherfaces_total,mesh_short_vertex_total,mesh_long_vertex_total,compact_direct_total,compact_indirect_total,priority_hint_total,priority_ready_total,priority_cold_total,queue_depth_samples_total,queue_depth_sum_total,queue_over64_total,dispatch_tiny_total,dispatch_medium_total,dispatch_large_total,dispatch_volume39_total,dispatch_volume8b_total,reserve_saturated_total,reserve_negative_total,reserve_safe_total,reserve_growth_total,reserve_return_total,indirect_compute_calls_total,indirect_compute_records_cap_total,indirect_compute_counted_total,indirect_compute_parts_total,indirect_8bbc_total,indirect_8bbc_parts_total,indirect_2dc3_total,indirect_2dc3_parts_total,indirect_df11_total,indirect_39f0_total,indirect_split_calls_total,indirect_split_full_total,indirect_post_clamp_total,tile128_direct_total,tile128_indirect_total,priority_enqueued_total,priority_promoted_total,priority_first_ready_total,priority_first_cold_total,small_dispatches_total,empty_dispatches_total,large_dispatches_total,gather_layout_checks_total,gather_layout_matches_total,gather_layout_padded_total,reserve_held_total,reserve_released_mb_total,shape_cache_hits_total,shape_cache_misses_total,mesh_aux_reuse_total,mesh_direct_candidates_total,mesh_indirect_candidates_total,mesh_direct_output_bytes_total,arena_batches_total,arena_output_total,arena_index_total,arena_transitions_saved_total,heap_candidates_total,heap_written_total,arg_arenas_total,arg_transitions_saved_total,narrow_direct_total,narrow_indirect_total,narrow_direct_bytes_saved_total,wide_ordered_total,pass39_groups_total,pass8b_groups_total,pass2d_groups_total,passdf_groups_total,other_compute_groups_total,broad_dispatches_total,mesh_pair128_direct_draws_total,mesh_pair128_indirect_draws_total,mesh_pair128_narrow_draws_total,mesh_pair128_fallback_draws_total,gather_output_missing_total,gather_flags_missing_total,gather_flags_mismatch_total,gather_mask_missing_total,gather_list_missing_total,gather_grid_mismatch_total,gather_extent_mismatch_total,single_dispatch_clamps_total,multi_dispatch_clamps_total,pass19_groups_total,pass91_groups_total,pass19_indirect_calls_total,pass91_indirect_calls_total,render_tile_ready_total,render_tile_fallback_total,prep_lists_us_total,prep_copy_us_total,prep_upload_us_total,prep_objects_us_total,prep_card_us_total,prep_close_us_total,prep_settle_us_total,prep_submissions_total,prep_list_count_total,flags_undeclared_total,flags_unbound_total,flags_view_rejected_total,mip_send_us_total,texture_drain_us_total,texture_flip_us_total,mip_burst_us_total,mip_ops_total,compute_words_saved_total,raster_words_saved_total,mesh_direct_keys_total,mesh_prior_frame_keys_total,mesh_same_frame_keys_total,mesh_key_conflicts_total,mesh_direct_key_bytes_total,mesh_prior_key_bytes_total,mesh_indirect_unresolved_total,mip_targets_total,mip_uploads_total,mip_gpu_uploads_total,mip_copy_regions_total,mip_footprint_bytes_total,mip_gpu_footprint_bytes_total,mip_waves_total,mip_barriers_total,compute_thread_dispatches_total,compute_requested_threads_total,compute_padded_threads_total,compute_unknown_shape_total,compute_clamped_total,pso_shared_hits_total,pso_shared_inserts_total,pso_trimmed_total,ram_shader_hits_total,ram_shader_misses_total,ram_shader_admit_bytes_total,ram_shader_release_bytes_total,ram_shader_hit_bytes_total,ram_pressure_samples_total,ram_budget_samples_total,ram_budget_mib_total,ram_shader_live_bytes_total,ram_shader_read_us_total,ram_shader_hit_us_total,mip_repeat_targets_total,mesh_arg_prior_total,mesh_arg_same_total,mesh_arg_conflicts_total,copy_queue_bytes_total,copy_queue_regions_total,copy_queue_lists_total,copy_tile_dependencies_total,readback_declared_bytes_total,helper_texture_barriers_total,helper_buffer_barriers_total,mesh_survey_ns_total,hybrid_samples_total,hybrid_tight_total,hybrid_enabled_total,hybrid_free_mib_total,hybrid_commit_mib_total,hybrid_ws_mib_total,hybrid_live_bytes_total,hybrid_reserved_bytes_total,hybrid_small_heaps_total,hybrid_growth_denied_total,hybrid_heap_failed_total,hybrid_placement_failed_total,hybrid_hold_failed_total,hybrid_bad_class_total,hybrid_budget_denied_total,hybrid_pressure_denied_total,hybrid_ram_denied_total,hybrid_placed_total,hybrid_bytes_total,hybrid_large_bytes_total,hybrid_large_candidates_total,hybrid_large_candidate_bytes_total,peer_reuse_count_total,peer_new_count_total,peer_reuse_bytes_total,peer_pool_trim_bytes_total,peer_hybrid_ticks_total,flags_placed_buffer_total,flags_placed_texture_total,flags_srv_buffer_total,flags_srv_mip_total,flags_srv_array_total,flags_srv_other_total,flags_wrong_type_total,flags_copy_absent_total,flags_extent_invalid_total,mesh16_batches_total,mesh16_prep_records_total,mesh16_prep_dispatches_total,mesh16_prep_saved_total,mesh16_fences_saved_total,mesh16_fallback_batches_total,mesh16_pipeline_ready_total,mesh16_pipeline_failed_total,flags_nonzero_mip_total,flags_empty_mips_total,flags_nonzero_plane_total,flags_lod_clamp_total,flags_valid_stencil_total,flags_valid_mip_total,resolve_shared_ready_total,resolve_shared_fallback_total,asset16_requests_total,asset16_hits_total,asset16_misses_total,asset16_lookup_us_total,asset16_accepted_total,asset16_original_bytes_total,asset16_packed_bytes_total,mem16_page_requests_total,mem16_micro_requests_total,mem16_growth_bytes_total,mem16_early_fallback_total,geo16_direct_total,geo16_direct_bytes_total,geo16_indirect_total,geo16_no_srv_total,geo16_table_total,geo16_direct_samples_total,geo16_indirect_samples_total,geo16_sample_bytes_total,geo16_same_total,geo16_next_total,geo16_short_total,geo16_long_total,geo16_prior_changed_total,geo16_prior_bytes_total,geo16_indirect_prior_total,geo16_conflicts_total,geo16_unknown_version_total,geo16_cpu_ns_total,geo16_bound_views_total,geo16_range_bytes_total,geo16_unresolved_total,geo16_pending_total,geo16_deferred_total,geo16_in_flight_total,geo16_write_samples_total,asset16_index_hits_total,asset16_index_ready_total,asset16_store_pipelines_total,asset16_compact_direct_total,asset16_compact_indirect_total,asset16_direct_groups_total,asset16_direct_saved_bytes_total,asset16_store_direct_total,asset16_store_indirect_total,asset16_color_candidates_total,asset16_unknown_pairs_total,asset16_compact_pipelines_total,asset16_standard_hits_total,asset16_standard_misses_total,asset16_standard_us_total,asset16_standard_ready_total,topo17_draws_total,topo17_groups_total,topo17_empty_built_total,topo17_empty_hit_total,topo17_live_built_total,topo17_live_hit_total,assets18_lists_total,assets18_tables_total,assets18_memory_total,assets18_structures_total,assets18_promoted_total,assets18_root_cbv_total,assets18_root_srv_total,assets18_stable_direct_total,assets18_stable_indirect_total,assets18_repeat_bytes_total,assets18_write_busy_total,assets18_range_unknown_total,assets18_table_only_total,assets18_quiet_sample_total,assets18_reader_reuse_total,assets18_reader_checks_total,mesh19_grouped_batches_total,mesh19_index_records_total,mesh19_index_dispatches_total,mesh19_dispatches_saved_total,mesh19_fallback_batches_total,mesh19_group_ready_total,pipeline19_candidates_total,pipeline19_ready_total,pipeline19_cold_total,asset19_ram_hits_total,asset19_disk_reads_total,asset19_disk_us_total,asset19_no_layout_total,assets20_draws_total,assets20_any_total,assets20_compact_total,assets20_stores_total,assets20_indexed_reader_total,assets20_standard_reader_total,assets20_compact_reader_total,assets20_triangle_total,assets20_paired_total,assets20_direct_groups_total,assets20_direct_saved_bytes_total,assets20_stable_direct_total,assets20_stable_indirect_total,assets20_stable_table_total,assets20_stable_busy_total,assets20_stable_unknown_total,gather20_checked_total,gather20_extent_ok_total,gather20_plane_rejected_total,gather20_fast_total,gather20_saved_total,render20_ready_total,render20_fallback_total,render20_dispatches_total,pipeline20_hits_total,pipeline20_misses_total,pipeline20_cached_total,pipeline20_skipped_total,assets20_stable_constants_total,assets20_stable_arguments_total,assets20_stable_joint_total,assets20_gpu_compute_total,assets20_gpu_reader_total,assets21_direct_total,assets21_indirect_total,assets21_prior_direct_total,assets21_prior_indirect_total,assets21_changed_constants_total,assets21_changed_arguments_total,assets21_table_churn_total,assets21_recent_table_total,assets21_repeat_direct_total,assets21_repeat_indirect_total,assets21_repeat_bytes_total,assets21_busy_total,assets21_incomplete_total,assets21_conflicts_total,assets21_published_total,mesh21_prep_packs_total,render21_ready_total,render21_fallback_total,render21_dispatches_total,render21_halo_saved_total,render21_probe_saved_total,gather21_absent_total,gather21_rejected_total,gather21_mip_total,pipeline21_shadow_ready_total,pipeline21_shadow_miss_total,pipeline21_other_ready_total,pipeline21_other_miss_total,pipeline21_history_ready_total,pipeline21_history_miss_total,memory21_samples_total,memory21_denied_total,compute22_activate_binds_total,compute22_image_binds_total,compute22_dual_promotions_total,compute22_dual_hits_total,compute22_read_plans_total,compute22_read_elided_total,compute22_table_binds_total,compute22_host_overflow_total,compute22_selected_overflow_total,compute22_list_overflow_total,compute22_heap_inputs_total,compute22_heap_resorts_saved_total,mesh22_arena_indirect_total,mesh22_arena_direct_total,mesh22_private_indexed_total,mesh22_index_binds_total,mesh22_index_elided_total,assets22_table_missing_total,assets22_constants_missing_total,assets22_root_unresolved_total,assets22_ranges_partial_total,assets22_inputs_stable_total,assets22_hot_direct_total,assets22_hot_indirect_total,pipeline22_shadow_deferred_total,pipeline22_other_deferred_total,pipeline22_compute_ready_total,pipeline22_compute_miss_total,memory22_exact_fit_total,memory22_probes_saved_total,memory22_shared_reduced_total,memory22_capacity_delta_total,hybrid23_attempted_total,hybrid23_eligible_total,hybrid23_shared_direct_total,hybrid23_shared_indirect_total,hybrid23_direct_groups_total,hybrid23_local_draws_total,hybrid23_samples_queued_total,hybrid23_samples_retired_total,hybrid23_empty_total,hybrid23_live_faces_total,hybrid23_template_hits_total,hybrid23_mismatches_total,hybrid23_sample_dropped_total,hybrid23_labelled_total,hybrid23_compiled_total,hybrid23_fallback_total,static24_draws_total,static24_indirect_total,static24_direct_multi_total,static24_external_total,static24_eligible_total,static24_misses_total,static24_replay_total,static24_avoided_bytes_total,static24_captured_total,static24_single_total,static24_keyed_total,static24_limited_total,static24_capture_errors_total,static24_page_matches_total,static24_page_faces_total,static24_verified_total,width25_ready_total,width25_commands_total,width25_sampled_total,width25_new_short_total,width25_saved_bytes_total,width25_wide_total,width25_invalid_total,width25_zero_total,compute25_hits_total,compute25_misses_total,compute25_saved_bytes_total,render25_loaded_total,render25_bound_total,render25_invalid_total,render25_no_direct_total,render25_wide_total,render25_external_total,render25_bad_key_total,bypass26_predicated_total,bypass26_direct_total,bypass26_indirect_total,bypass26_draw_predicated_total,bypass26_zero_total,bypass26_nonzero_total,bypass26_invalid_total,local26_extended_total,local26_deep_total,local26_enabled_total,local26_rows_total,local26_bytes_total,local26_table_hits_total,local26_table_misses_total,local26_table_bytes_total,bypass26_groups_total,compute27_single_gates_total,compute27_split_gates_total,compute27_regular_records_total,compute27_table_hits_total,compute27_table_misses_total,compute27_table_bytes_total,compute27_multi_hits_total,compute27_focus_tables_total,compute27_focus_hits_total,compute27_mask_plans_total,compute27_mask_skips_total,compute27_hot_buffers_total,compute27_hot_guarded_total,compute27_hot_blocked_total,indirect27_verified_total,indirect27_clamped_total,indirect27_conflict_total,indirect27_writer_total,render27_candidates_total,render27_translate_fail_total,render27_interface_fail_total,render27_validation_fail_total,render27_ready_total,render27_offers_total,render27_limit_total,render27_bind_fail_total,render27_draws_total,render27_corners_total,render28_reported_total,compute28_secondary_hits_total,compute28_partial_tables_total,compute28_partial_words_total,compute28_partial_batches_total,compute28_focus_partial_total,compute28_scope_misses_total,compute28_changed_words_total,compute28_compared_words_total,compute29_composed_batches_total,compute29_composed_words_total,input29_pending_total,input29_piece_total,input29_shadow_total,input29_region_total,input29_other_total,asset29_repaired_standard_total,asset29_repaired_compact_total,asset29_repaired_reader_total,asset29_repaired_indexed_total,asset29_repair_failed_total,asset29_existing_exact_total,shader_hits_total,shader_misses_total,shader_store_errors_total,ring_slots,slot_output_bytes,slot_compact_bytes,batch_limit,residency_us,reserve_bytes,pressure_level,shared_pressure").and_then(|_| file.flush()).is_err() {
+             tracing::warn!(?path, "benchmark CSV header could not be written");
+             return None;
+         }
+@@ -665,10 +665,10 @@ fn patrick_nine_keeps_the_core_visual_path() {
+ 
+ #[test]
+ fn patrick_ten_native_contract() {
+-    for f in ["Test28","Test27","Test26","Test25","Test24","Test23","Test22","Test21","Test20","Test19","Test18","Test17","Test16","Test15","Test14","Test13","Test12","Test11","Test10","Test9","Mesh7","PatrickRender","Combined","Atlas","Fusion"] {
++    for f in ["Test29","Test28","Test27","Test26","Test25","Test24","Test23","Test22","Test21","Test20","Test19","Test18","Test17","Test16","Test15","Test14","Test13","Test12","Test11","Test10","Test9","Mesh7","PatrickRender","Combined","Atlas","Fusion"] {
+         assert!(enabled("PatrickUnified",f));
+     }
+     assert!(!enabled("PatrickUnified","PatrickBoost"));
+     assert!(!enabled("PatrickFlow","Test10"));
+-    assert_eq!(PROBES[0].0.len(),663);
++    assert_eq!(PROBES[0].0.len(),676);
+ }
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+index 027afd8..f0e180c 100644
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -487,7 +487,7 @@ fn patrick_native_start() -> bool {
+             &setting("LARP_RENDER_SCALE"), &setting("LARP_RESOLUTION"),
+         );
+         if pin {
+-            tracing::info!("Patrick Test 27 native sizing from first query");
++            tracing::info!("Patrick Test 29 native sizing from first query");
+         }
+         pin
+     })
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 6b0941d..ec4ce28 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -10814,7 +10814,10 @@ impl State {
+             // GPU sample. It is never a cache key or a binding identity.
+             static NEXT27: AtomicU64 = AtomicU64::new(0);
+             let ordinal = NEXT27.fetch_add(1, Ordering::Relaxed);
+-            if ordinal % 1801 == 0 && crate::static24::enabled() && crate::cardzones::can_sample23(list) {
++            // Spend more of the bounded input bank on directly submitted
++            // single groups. Do not change actual mesh submission or retirements.
++            let interval29 = if pipeline24.is_some() { 607 } else { 2801 };
++            if ordinal % interval29 == 0 && crate::static24::enabled() && crate::cardzones::can_sample23(list) {
+                 input27 = ordinal.wrapping_add(1);
+                 let observe = |slot, address: u64, size: u64, site| {
+                     if address == 0 || size == 0 || size > 65536 || address.checked_add(size).is_none() {
+@@ -10841,7 +10844,7 @@ impl State {
+                 let srvs = t.used.iter().take(128)
+                     .filter(|u| u.root == RootType::Table && u.kind == ResourceType::Srv);
+                 let len = srvs.clone().count();
+-                let start = (ordinal / 1801) as usize % len.max(1);
++                let start = (ordinal / interval29) as usize % len.max(1);
+                 'tables: for priority in [true, false] {
+                     for u in srvs.clone().cycle().skip(start).take(len) {
+                         let site = (u.slot, u.table_offset_dwords);
+@@ -14057,6 +14060,15 @@ impl State {
+                     if starts.len()>1 {crate::benchmark::probe(632,1);}
+                     if focus.is_some() {crate::benchmark::probe(634,1);}
+                     place
++                } else if viewed && let Some((left,right)) = uploads25.compose29(scope,active,words,starts) {
++                    separate28 = Some((1,active,right));
++                    crate::benchmark::probe(629,1);
++                    crate::benchmark::probe(631,words.len() as u64*4);
++                    crate::benchmark::probe(632,1);
++                    if focus.is_some() { crate::benchmark::probe(634,1); }
++                    crate::benchmark::probe(663,1);
++                    crate::benchmark::probe(664,words.len() as u64);
++                    (active,left)
+                 } else if viewed && let Some(hit) = uploads25.partial28(scope,active,remaining,words,starts) {
+                     let fresh = 1-hit.keep;
+                     let start = if fresh == 0 {0} else {starts[0].len};
+@@ -15820,6 +15832,7 @@ mod compute24 {
+     struct Dense28 {
+         sets: [[Upload; 2]; 16],
+         recent: [usize; 16],
++        previous29: [usize; 16],
+     }
+ 
+     #[derive(Debug, PartialEq)]
+@@ -15838,9 +15851,44 @@ mod compute24 {
+ 
+         fn hint(n: usize) -> usize { (n ^ (n >> 4)) & 15 }
+ 
++        fn remember29(&mut self, len: usize, bucket: usize) {
++            let h = Self::hint(len);
++            if self.recent[h] != bucket {
++                self.previous29[h] = self.recent[h];
++                self.recent[h] = bucket;
++            }
++        }
++
++        // Match the two live tables independently against immutable spans in
++        // up to four prior uploads. No new placement, pointer lifetime extension,
++        // or copy is needed. Never reuse a GPU resource or dispatch output.
++        fn compose29(&self, scope: Scope, active: usize, words: &[u32],
++                     starts: &[Placed]) -> Option<(u64,u64)> {
++            let [a,b] = starts else { return None };
++            if active == 0 || a.len == 0 || b.len == 0 || a.len.checked_add(b.len)? != words.len()
++                || !matches!(a.source, Source::Own(0))
++                || !matches!(b.source, Source::Own(k) if k == a.len) { return None; }
++            let h = Self::hint(words.len());
++            let mut left = None;
++            let mut right = None;
++            for idx in [self.recent[h],self.previous29[h]] {
++                for e in &self.sets[idx] {
++                    if e.scope != scope || e.place.0 != active || e.words.len() != words.len() { continue; }
++                    if left.is_none() && e.words[..a.len] == words[..a.len] {
++                        left = Some(e.place.1);
++                    }
++                    if right.is_none() && e.words[a.len..] == words[a.len..] {
++                        right = e.place.1.checked_add(a.len as u64 * 4);
++                    }
++                    if let (Some(l),Some(r)) = (left,right) { return Some((l,r)); }
++                }
++            }
++            None
++        }
++
+         fn store(&mut self, scope: Scope, place: (usize,u64), words: &mut Vec<u32>) {
+             let i = Self::bucket(words);
+-            self.recent[Self::hint(words.len())] = i;
++            self.remember29(words.len(), i);
+             let set = &mut self.sets[i];
+             set.swap(0,1);
+             set[0].store_dense(scope,place,words);
+@@ -15852,7 +15900,7 @@ mod compute24 {
+             for way in 0..2 {
+                 if let Some(place) = set[way].find(scope,active,words) {
+                     if way != 0 { set.swap(0,way); }
+-                    self.recent[Self::hint(words.len())] = i;
++                    self.remember29(words.len(), i);
+                     return Some((place,way != 0));
+                 }
+             }
+@@ -15899,6 +15947,7 @@ mod compute24 {
+             if let Some(slots) = self.1.as_mut() {
+                 for e in slots.sets.iter_mut().flatten() { e.words.clear(); e.place = (0,0); }
+                 slots.recent.fill(0);
++                slots.previous29.fill(0);
+             }
+         }
+         // A multi-table stage can resolve several private table spans into
+@@ -15915,6 +15964,11 @@ mod compute24 {
+             self.1.as_mut()?.exact(scope,active,words)
+         }
+ 
++        pub(super) fn compose29(&self, scope:Scope, active:usize, words:&[u32],
++                                  starts:&[Placed]) -> Option<(u64,u64)> {
++            self.1.as_ref()?.compose29(scope,active,words,starts)
++        }
++
+         pub(super) fn partial28(&self, scope:Scope, active:usize, remaining:usize,
+                                   words:&[u32], starts:&[Placed]) -> Option<Partial28> {
+             self.1.as_ref()?.partial(scope,active,remaining,words,starts)
+@@ -16029,6 +16083,31 @@ mod compute24 {
+         assert_eq!(pool.dense(&candidate).find(scope,48,&candidate),None);
+     }
+ 
++    #[test]
++    fn patrick29_immutable_tables_recombine_only_with_exact_scope_and_bytes() {
++        let own = |at,len| Placed {slot:0,source:Source::Own(at),len,chunk:0,offset:0};
++        let parts = [own(0,4),own(4,4)];
++        let mut pool = Uploads::default();
++        let scope = (2,3,4);
++        let a = vec![1,2,3,4,5,6,7,8];
++        let b = vec![9,9,9,9,11,12,13,14];
++        let mut w = vec![1,2,3,4,11,12,13,14];
++        pool.store28(scope,(5,64),&mut a.clone());
++        pool.store28(scope,(5,128),&mut b.clone());
++        assert_eq!(pool.exact28(scope,5,&w),None);
++        assert_eq!(pool.compose29(scope,5,&w,&parts),Some((64,144)));
++        for bad in [(1,3,4),(2,4,4),(2,3,5)] {
++            assert_eq!(pool.compose29(bad,5,&w,&parts),None);
++        }
++        assert_eq!(pool.compose29(scope,6,&w,&parts),None);
++        assert_eq!(pool.compose29(scope,5,&w,&[own(0,4),own(3,4)]),None);
++        w[1] ^= 1;
++        assert_eq!(pool.compose29(scope,5,&w,&parts),None);
++        pool.clear();
++        w[1] ^= 1;
++        assert_eq!(pool.compose29(scope,5,&w,&parts),None);
++    }
++
+     #[test]
+     fn patrick28_collision_promotion_and_fragment_scope() {
+         let own = |at,len| Placed {slot:0,source:Source::Own(at),len,chunk:0,offset:0};
+diff --git a/crates/larp-gpu/src/input27.rs b/crates/larp-gpu/src/input27.rs
+index 01b36a7..ef1cbf1 100644
+--- a/crates/larp-gpu/src/input27.rs
++++ b/crates/larp-gpu/src/input27.rs
+@@ -13,9 +13,9 @@ use std::sync::{Arc, OnceLock, mpsc};
+ use std::time::Duration;
+ 
+ const VIEW: usize = 64 << 10;
+-// T27 saturated its 64 MiB bank before the end of the route. Preserve
+-// record IDs and allow a further 64 MiB of whole pre-transform inputs.
+-const LIMIT: u64 = 128 << 20;
++// The previous drive ended at 118,375,800 bytes. Grow only on
++// distinct whole records and leave old IDs and bank format intact.
++const LIMIT: u64 = 192 << 20;
+ const KEYS: usize = 262144;
+ const ROWS: usize = 196608;
+ const HEADER: &str = "InputId,Kind,Slot,Dword,Bytes,Status,RecordId,Piece,Dropped";
+@@ -44,8 +44,11 @@ fn snapshot(list: &HostList, shadow: &Arc<Shadow>, address: u64, size: u64, piec
+     -> Result<Vec<u8>, &'static str>
+ {
+     let n = length(address, size, shadow.left(address))?;
+-    let resolve = || crate::objects23::guarded(list, shadow, address, size);
+-    let source = resolve().ok_or("Guarded")?;
++    let resolve = || crate::objects23::view29(list, shadow, address, size);
++    let source = resolve().map_err(|why| {
++        crate::benchmark::probe(why, 1);
++        "Guarded"
++    })?;
+     *piece = source.1;
+     let mut bytes = vec![0; n];
+     if !crate::host::read_title(source.0 as *const u8, &mut bytes) {
+@@ -53,12 +56,12 @@ fn snapshot(list: &HostList, shadow: &Arc<Shadow>, address: u64, size: u64, piec
+     }
+     // Reject a concurrent ownership transition or unstable read. Even a
+     // double read cannot prove the descriptor stays valid until execution.
+-    if resolve() != Some(source) { return Err("Changed"); }
++    if resolve() != Ok(source) { return Err("Changed"); }
+     let mut check = vec![0; n];
+     if !crate::host::read_title(source.0 as *const u8, &mut check) {
+         return Err("ReadFailed");
+     }
+-    if check != bytes || resolve() != Some(source) { return Err("Changed"); }
++    if check != bytes || resolve() != Ok(source) { return Err("Changed"); }
+     Ok(bytes)
+ }
+ 
+diff --git a/crates/larp-gpu/src/objects23.rs b/crates/larp-gpu/src/objects23.rs
+index a01ade7..33a05e2 100644
+--- a/crates/larp-gpu/src/objects23.rs
++++ b/crates/larp-gpu/src/objects23.rs
+@@ -102,21 +102,28 @@ struct Sample {
+ }
+ 
+ pub(crate) fn guarded(list: &HostList, shadow: &Arc<Shadow>, address: u64, len: u64) -> Option<(u64,bool)> {
+-    if len == 0 || len > shadow.left(address) || crate::shadow::in_null_page(address) { return None; }
+-    let start = usize::try_from(address).ok()?;
+-    let n = usize::try_from(len).ok()?;
+-    let end = start.checked_add(n)?;
++    view29(list, shadow, address, len).ok()
++}
++
++// The same authoritative read test as the object survey. A diagnostic can
++// attribute a refusal without attempting another read or retaining an address.
++pub(crate) fn view29(list: &HostList, shadow: &Arc<Shadow>, address: u64, len: u64)
++    -> Result<(u64,bool), usize>
++{
++    if len == 0 || len > shadow.left(address) || crate::shadow::in_null_page(address) { return Err(669); }
++    let start = usize::try_from(address).map_err(|_| 669usize)?;
++    let n = usize::try_from(len).map_err(|_| 669usize)?;
++    let end = start.checked_add(n).ok_or(669usize)?;
+     if shadow.writes_pending() || list.defers_gpu_write(start,n)
+-        || (crate::host::late() && crate::host::flights_write(start,end)) { return None; }
+-    // Only the existing unwritten-piece resolver may map a placed buffer
+-    // back to an authoritative system copy.
++        || (crate::host::late() && crate::host::flights_write(start,end)) { return Err(665); }
+     if shadow.pieces_buffer() || crate::pieces::holds(address,len) {
+-        let from = crate::pieces::readable_unwritten(address,len,crate::pieces::Reader::Constants)?;
+-        return Some((from as u64,true));
++        let from = crate::pieces::readable_unwritten(address,len,crate::pieces::Reader::Constants)
++            .ok_or(666usize)?;
++        return Ok((from as u64,true));
+     }
+-    if shadow.owned() || shadow.only_held() || crate::regions::owned(start,n)
+-        || crate::heapfeed::holds(address,len) { return None; }
+-    Some((address,false))
++    if shadow.owned() || shadow.only_held() { return Err(667); }
++    if crate::regions::owned(start,n) || crate::heapfeed::holds(address,len) { return Err(668); }
++    Ok((address,false))
+ }
+ 
+ fn fingerprint(size: u64, available: u64, mut read: impl FnMut(u64,&mut [u8]) -> bool) -> Option<(u64,bool)> {
+diff --git a/crates/larp-gpu/src/pipeline/host.rs b/crates/larp-gpu/src/pipeline/host.rs
+index 3015cbf..8fec01d 100644
+--- a/crates/larp-gpu/src/pipeline/host.rs
++++ b/crates/larp-gpu/src/pipeline/host.rs
+@@ -2126,7 +2126,7 @@ impl HostPipeline {
+                     if !known16 || stages.len() != 2 || quad { return Err("stage_mismatch"); }
+                     if ms_translated.stores || ms_translated.stores_by_address || ms_translated.stores_images ||
+                         !ms_translated.host.root_uavs.is_empty() { return Err("mesh_side_effects"); }
+-                    crate::shader_cache::color_asset16(&ms_shader.container, &emu_meta, ps).ok_or("layout_unavailable")?
++                    crate::shader_cache::color_asset16(&ms_shader.container, &emu_meta, ps, cs_stage.lean).ok_or("layout_unavailable")?
+                 } else {
+                     if stages.len()!=1 || g.targets.NumRenderTargets!=0 { return Err("depth_mode"); }
+                     crate::shader_cache::mesh_depth_packed_shader(&ms_shader.container,&emu_meta).map_err(|_|"depth_unavailable")?
+@@ -2142,7 +2142,7 @@ impl HostPipeline {
+                     // The same record offsets mean the existing raster interface is valid.
+                     (gfx_pso.clone(),unpack_vs.clone())
+                 } else {
+-                    let reader = ps_dxil.and_then(|ps| crate::shader_cache::reader17(&ms_shader.container, &layout, ps))
++                    let reader = ps_dxil.and_then(|ps| crate::shader_cache::reader17(&ms_shader.container, &emu_meta, &layout, ps))
+                         .and_then(|mut vs| validate20(&mut vs).ok().map(|_| vs));
+                     let vs = if let Some(vs) = reader {
+                         compact_reader20 = true;
+@@ -2186,7 +2186,7 @@ impl HostPipeline {
+                     return None;
+                 }
+                 let cached = ps_dxil.filter(|_| known16 && !quad && !ms_translated.replaced)
+-                    .and_then(|ps| crate::shader_cache::indexed16(&ms_shader.container,&emu_meta,ps))
++                    .and_then(|ps| crate::shader_cache::indexed16(&ms_shader.container,prior17.as_ref().unwrap_or(&emu_meta),&emu_meta,ps))
+                     .and_then(|mut code| validate20(&mut code).ok().map(|_|code));
+                 let prebuilt = cached.is_some();
+                 let vs = if let Some(code) = cached {
+@@ -2391,7 +2391,7 @@ impl HostPipeline {
+                 })
+             })();
+             let batch_safe = cs_stage.mesh_batch_safe() && gfx_bound.iter().all(Stage::mesh_batch_safe);
+-            // Direct single-group shader families seen in Test 25 or 26.
++            // Direct single-group shader families seen through Test 28.
+             // This shortlist bounds translation cost. Every live stage must
+             // still pass independent effect, signature and DXIL checks.
+             let corner27 = (|| -> Option<Corner27> {
+@@ -2419,7 +2419,9 @@ impl HostPipeline {
+                     | "58803df78a439db0" | "649aa1b64998a5f2" | "66701e220d8b3132" | "7395d878fd0f7d58"
+                     | "752a918f9bcc58be" | "a5a65da1ad3cd81a" | "c2b963cd8c154f0a" | "c881e543ae1cb529"
+                     | "04b9be3756e8f41c" | "18bbb989c875c8fb" | "92ce4a775f0cd0d9" | "9c6c7fb345f39611"
+-                    | "a56a584996afb040")
++                    | "a56a584996afb040"
++                    | "5ee16a18f3bde6b6" | "0f73a9ae763e96e2" | "1c0f661c9c0eea75" | "244ca58c13650317"
++                    | "29f44ab96dc95ab7" | "5f25faf66b641443" | "965bad7164375eb4" | "f5257487f2945fdb")
+                 { return None; }
+                 let original = ms_translated.host.mesh_emu.as_ref()?;
+                 if original.max_primitives != emu_meta.max_primitives ||
+diff --git a/crates/larp-gpu/src/shader_cache.rs b/crates/larp-gpu/src/shader_cache.rs
+index cd9e142..6fe1d49 100644
+--- a/crates/larp-gpu/src/shader_cache.rs
++++ b/crates/larp-gpu/src/shader_cache.rs
+@@ -1923,6 +1923,125 @@ fn save16(cache: &Cache, lookup: &Lookup, bytes: &[u8]) -> Result<(),&'static st
+     Ok(())
+ }
+ 
++// A catalog entry says a pair was seen at preload, not that a file exists
++// for the exact shader and layout requested by this PSO. Repair only that
++// exact entry. Never take a different shader, layout or historical digest.
++#[derive(Clone, Copy)]
++enum Asset29 { Standard, Compact, Reader, Indexed }
++
++impl Asset29 {
++    fn label(self) -> &'static str {
++        match self {
++            Self::Standard => "standard", Self::Compact => "compact",
++            Self::Reader => "reader", Self::Indexed => "indexed",
++        }
++    }
++
++    fn slot(self) -> usize {
++        match self {
++            Self::Standard => 670, Self::Compact => 671,
++            Self::Reader => 672, Self::Indexed => 673,
++        }
++    }
++}
++
++// Keep these diagnostics separate from the pair report. The pixel input
++// here is host DXIL, not the original container used to discover pairs.
++fn report_asset29(kind: Asset29, why: &str, status: &str, key: &CacheKey, size: usize) {
++    use std::io::Write;
++    static OUT: OnceLock<Option<Mutex<std::fs::File>>> = OnceLock::new();
++    static LINES: AtomicU64 = AtomicU64::new(0);
++    if !crate::cardzones::times() || LINES.fetch_add(1,Ordering::Relaxed) >= 16384 { return; }
++    if let Some(out) = OUT.get_or_init(|| {
++        let report = PathBuf::from(std::env::var_os("PATRICK_ASSET_REPORT")?);
++        if !report.is_absolute() || report.file_name()?.to_str()? != "native.assets.csv" { return None; }
++        let mut file = std::fs::File::create_new(report.with_file_name("patrick-assets29.txt")).ok()?;
++        writeln!(file, "Kind,Reason,Result,Key,Bytes").ok()?;
++        Some(Mutex::new(file))
++    }) {
++        let mut file = out.lock().unwrap_or_else(|e| e.into_inner());
++        let prefix = blake3::Hash::from_bytes(*key.as_bytes()).to_hex();
++        let _ = writeln!(file, "{},{why},{status},{},{size}",kind.label(),&prefix[..16]);
++    }
++}
++
++// Warm hits never acquire a compilation lock. Several startup workers can
++// request the same program concurrently. Only one emits it, and the rest
++// reread its atomic publication. Protect the ordinary shader cache and
++// avoid rebuilding an entire catalog when a single derived key changes.
++fn live_asset29<T>(
++    cache: &Cache, lookup: &Lookup, kind: Asset29,
++    decode: impl Fn(Vec<u8>) -> Option<T>,
++    generate: impl FnOnce() -> Result<Vec<u8>, &'static str>,
++) -> Option<T> {
++    static BUILD: [Mutex<()>; 128] = [const { Mutex::new(()) }; 128];
++    if !lookup.allowed() { return None; }
++    if let Some(value) = asset_body19(cache,lookup).and_then(&decode) {
++        crate::benchmark::probe(675,1);
++        return lookup.allowed().then_some(value);
++    }
++    let shard = usize::from(lookup.key.as_bytes()[0]) % BUILD.len();
++    let _writer = BUILD[shard].lock().unwrap_or_else(|e| e.into_inner());
++    if !lookup.allowed() { return None; }
++    // Recheck disk, bypassing any stale RAM entry.
++    if let Some(value) = body16(cache,lookup).and_then(&decode) {
++        crate::benchmark::probe(675,1);
++        return lookup.allowed().then_some(value);
++    }
++    let target = cache.path_for(&lookup.key);
++    let why = match std::fs::symlink_metadata(&target) {
++        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "missing_key",
++        Ok(meta) if meta.is_file() => "rejected_payload",
++        _ => {
++            crate::benchmark::probe(674,1);
++            report_asset29(kind,"path","unavailable",&lookup.key,0);
++            return None;
++        }
++    };
++    let attempt = (|| {
++        let body = generate()?;
++        let bytes = bind_body(&lookup.key,body);
++        // Decode with the normal reader before publication. If this fails,
++        // do not replace an existing file. Verify actual disk bytes as well.
++        let generated = decode(bytes.clone()).ok_or("invalid_generated_entry")?;
++        save16(cache,lookup,&bytes)?;
++        if body16(cache,lookup).as_deref() != Some(bytes.as_slice()) {
++            return Err("readback_failed");
++        }
++        if !lookup.allowed() { return Err("settings_changed"); }
++        Ok((generated,bytes.len()))
++    })();
++    match attempt {
++        Ok((value,size)) => {
++            crate::benchmark::probe(kind.slot(),1);
++            report_asset29(kind,why,"repaired",&lookup.key,size);
++            Some(value)
++        }
++        Err(reason) => {
++            crate::benchmark::probe(674,1);
++            report_asset29(kind,why,reason,&lookup.key,0);
++            None
++        }
++    }
++}
++
++fn live_reader29(
++    cache: &Cache, lookup: &Lookup, kind: Asset29,
++    generate: impl FnOnce() -> Option<Vec<u8>>,
++) -> Option<Vec<u8>> {
++    live_asset29(cache, lookup, kind, |bytes| {
++        let code = unpack_body16(&lookup.key,bytes)?;
++        // Standard readers are supplied directly to the graphics PSO.
++        // The two other readers also undergo signed validation in host.rs.
++        if matches!(kind, Asset29::Standard) { check_reader18(&code)?; }
++        Some(code)
++    }, || {
++        let code = generate().ok_or("reader_ineligible")?;
++        check_reader18(&code).ok_or("invalid_reader")?;
++        Ok(code)
++    })
++}
++
+ // Cache the exact indexed unpack program independently. This saves host
+ // generation at PSO creation even when the original record is already tight.
+ // It never contributes to packed geometry counts. Runtime still validates DXIL.
+@@ -1950,9 +2069,10 @@ fn generate_reader17(cache: &Cache, ms: &[u8], original: &MeshEmu, chosen: &Mesh
+     let code = emit::patrick_unpack17(original,chosen,Some(ps),false).map_err(|_|"reader_failed")?;
+     save16(cache,&key,&bind_body(&key.key,code))
+ }
+-pub(crate) fn reader17(ms: &[u8], chosen: &MeshEmu, ps: &[u8]) -> Option<Vec<u8>> {
++pub(crate) fn reader17(ms: &[u8], original: &MeshEmu, chosen: &MeshEmu, ps: &[u8]) -> Option<Vec<u8>> {
+     let key = reader_key17(ms,chosen,ps)?;
+-    unpack_body16(&key.key,asset_body19(assets16()?,&key)?)
++    live_reader29(assets16()?, &key, Asset29::Reader, ||
++        emit::patrick_unpack17(original,chosen,Some(ps),false).ok())
+ }
+ 
+ fn generate_unpack16(cache: &Cache, ms: &[u8], original: &MeshEmu, layout: &MeshEmu, ps: &[u8]) -> Result<&'static str,&'static str> {
+@@ -1963,10 +2083,11 @@ fn generate_unpack16(cache: &Cache, ms: &[u8], original: &MeshEmu, layout: &Mesh
+     save16(cache,&lookup,&bytes)?;
+     Ok("created")
+ }
+-pub(crate) fn indexed16(ms: &[u8], layout: &MeshEmu, ps: &[u8]) -> Option<Vec<u8>> {
++pub(crate) fn indexed16(ms: &[u8], original: &MeshEmu, layout: &MeshEmu, ps: &[u8]) -> Option<Vec<u8>> {
+     let cache=assets16()?;
+     let key=indexed_key16(ms,layout,ps)?;
+-    unpack_body16(&key.key,asset_body19(cache,&key)?)
++    live_reader29(cache, &key, Asset29::Indexed, ||
++        emit::patrick_unpack17(original,layout,Some(ps),true).ok())
+ }
+ 
+ // The ordinary raster path is also required by indexed pipelines as
+@@ -2035,10 +2156,9 @@ pub(crate) fn standard16(ms: &[u8], layout: &MeshEmu, ps: &[u8]) -> Option<Vec<u
+     let start = std::time::Instant::now();
+     let result = (|| {
+         let key=standard_key16(ms,layout,ps)?;
+-        let code=unpack_body16(&key.key,asset_body19(cache,&key)?)?;
+-        // Keep the exact output of unpack_vertex_shader for stable PSO keys.
+-        check_reader18(&code)?;
+-        Some(code)
++        // Keep the unsigned bytes for stable driver PSO identities.
++        live_reader29(cache, &key, Asset29::Standard, ||
++            emit::unpack_vertex_shader(layout,Some(ps)).ok())
+     })();
+     crate::benchmark::probe(if result.is_some() {424} else {425},1);
+     crate::benchmark::probe(426,start.elapsed().as_micros() as u64);
+@@ -2217,7 +2337,7 @@ fn observe16(hash: &str, container: &[u8], base: &HostShader) {
+     }
+ }
+ 
+-pub(crate) fn color_asset16(ms: &[u8], layout: &MeshEmu, ps: &[u8]) -> Option<HostShader> {
++pub(crate) fn color_asset16(ms: &[u8], layout: &MeshEmu, ps: &[u8], lean: bool) -> Option<HostShader> {
+     let cache = assets16()?;
+     let start = std::time::Instant::now();
+     crate::benchmark::probe(376,1);
+@@ -2232,8 +2352,24 @@ pub(crate) fn color_asset16(ms: &[u8], layout: &MeshEmu, ps: &[u8]) -> Option<Ho
+             }
+         };
+         let lookup = lookup16(ms,layout,ps,COLOR16_KEY)?;
+-        let shader = checked15(&asset_body19(cache,&lookup)?,&lookup)?;
+-        (lookup.current() && shader.mesh_emu.as_ref()==Some(&expected)).then_some(shader)
++        live_asset29(cache, &lookup, Asset29::Compact, |bytes| {
++            let shader = checked15(&bytes,&lookup)?;
++            (shader.mesh_emu.as_ref()==Some(&expected) && (!lean || !shader.has_promotions())).then_some(shader)
++        }, || {
++            // Match the actual promotion scope selected by this pipeline, and
++            // recompute only the exact reduced layout, never an approximate one.
++            let generated = emit::with_postfx_strips(postfx_strips(ms), || {
++                let make = || if &expected == layout {
++                    emit::patrick_pruned16_checked(ms,layout,ps)
++                } else {
++                    emit::patrick_color16_checked(ms,layout,ps)
++                };
++                if lean { emit::with_promote_cbvs_disabled(make) } else { make() }
++            })?;
++            if generated.mesh_emu.as_ref()!=Some(&expected) { return Err("layout_mismatch"); }
++            check_reader18(&generated.dxil).ok_or("invalid_compute")?;
++            Ok(encode_body(&generated))
++        })
+     })();
+     crate::benchmark::probe(if shader.is_some() {377} else {378},1);
+     crate::benchmark::probe(379,start.elapsed().as_micros() as u64);
+@@ -3657,6 +3793,45 @@ mod tests {
+         assert_eq!(cache.store_failures.load(Ordering::Relaxed), 1);
+     }
+ 
++    #[test]
++    fn patrick29_repair_writes_once_per_key_and_rejects_wrong_payloads() {
++        let f = Fixture::new("asset29-repair");
++        let cache = &f.cache.disk.get().unwrap().cache;
++        let lookup = source_lookup(Fixture::key());
++        let mut dxil = vec![7;64];
++        dxil[..4].copy_from_slice(b"DXBC");
++        let read = |bytes| unpack_body16(&lookup.key,bytes);
++        let writes = AtomicU64::new(0);
++        let repair = || live_asset29(cache,&lookup,Asset29::Reader,read,|| {
++            writes.fetch_add(1,Ordering::Relaxed);
++            Ok(dxil.clone())
++        });
++        // Concurrent misses must only generate one file.
++        std::thread::scope(|scope| {
++            let jobs: Vec<_> = (0..8).map(|_| scope.spawn(&repair)).collect();
++            for job in jobs { assert_eq!(job.join().unwrap().as_ref(),Some(&dxil)); }
++        });
++        assert_eq!(writes.load(Ordering::Relaxed),1);
++        assert_eq!(repair().as_ref(),Some(&dxil));
++        let wrong_key = CacheKey::for_version("unrelated-reader", 1, b"other");
++        let foreign = bind_body(&wrong_key,dxil.clone());
++        cache.store(&lookup.key,&foreign).unwrap();
++        assert!(live_asset29(cache,&lookup,Asset29::Reader,read,|| Err("ineligible")).is_none());
++        assert_eq!(std::fs::read(&f.path).unwrap(),foreign);
++        assert_eq!(repair().as_ref(),Some(&dxil));
++        assert_eq!(writes.load(Ordering::Relaxed),2);
++        // New process view, same directory. No generation callback is permitted.
++        let reopened = Cache::open(f.root.clone()).unwrap();
++        assert_eq!(live_asset29(&reopened,&lookup,Asset29::Reader,read,||panic!()),Some(dxil.clone()));
++        let other = source_lookup(wrong_key);
++        let check = |bytes| unpack_body16(&other.key,bytes);
++        assert!(live_asset29(cache,&other,Asset29::Reader,check,||Ok(vec![1;64])).is_none());
++        assert!(!cache.path_for(&other.key).exists());
++        let mut outdated = lookup.clone();
++        outdated.generation = outdated.generation.wrapping_add(1);
++        assert!(live_asset29(cache,&outdated,Asset29::Reader,read,||panic!()).is_none());
++    }
++
+     #[test]
+     fn disk_probe_reads_only_the_persisted_variant_without_changing_stats() {
+         let fixture = Fixture::new("probe");
+diff --git a/crates/larp-shader/src/emit/bitcode.rs b/crates/larp-shader/src/emit/bitcode.rs
+index bbf7955..aed9e6b 100644
+--- a/crates/larp-shader/src/emit/bitcode.rs
++++ b/crates/larp-shader/src/emit/bitcode.rs
+@@ -3052,11 +3052,322 @@ mod tests {
+     }
+ }
+ 
++// A raster wave contains unrelated corners. Never use its active mask, lane
++// numbers or neighbors to answer a mesh-wave question. The two evaluations
++// below will each specialize 'flat' to their own logical mesh thread.
++struct LogicalWave29 {
++    flat: V,
++    width: u32,
++    uniform: Vec<bool>,
++    // Reuse only inside one basic block, where each source dominates its use.
++    copies: HashMap<(V, V), V>,
++    targets: HashMap<(u32, V), V>,
++    reads: usize,
++    budget: usize,
++}
++
++impl LogicalWave29 {
++    fn same(&self, v: V) -> bool {
++        match v {
++            V::Inst(i) => self.uniform.get(i as usize).copied().unwrap_or(false),
++            _ => true,
++        }
++    }
++
++    // Pure dataflow is wave-uniform only if its *entire* input is. Never
++    // infer this from a join of two different constants on divergent paths.
++    fn same_op(&self, m: &Module, op: &Op) -> bool {
++        match op {
++            Op::Phi(edges) => return edges.first().is_some_and(|&(v, _)|
++                self.same(v) && edges.iter().all(|&(x, _)| x == v)),
++            Op::Call(f, _) => {
++                let name = m.funcs[*f as usize].name.as_str();
++                if name.starts_with("dx.op.loadInput.") || name.starts_with("dx.op.wave")
++                    || name.starts_with("dx.op.quad") || name.starts_with("dx.op.storeOutput.")
++                    || name.starts_with("dx.op.isHelperLane") { return false; }
++            }
++            _ => {}
++        }
++        let mut same = true;
++        for_each_operand(op, |v| same &= self.same(v));
++        same
++    }
++
++    fn target(&mut self, m: &mut Module, b: usize, count: u32, selector: V) -> V {
++        if let Some(&result) = self.targets.get(&(count, selector)) { return result; }
++        let mask = m.i32(count - 1);
++        let high = m.i32(!(count - 1));
++        let group = m.bin(b, Bin::And, self.flat, high);
++        let lane = m.bin(b, Bin::And, selector, mask);
++        let result = m.bin(b, Bin::Or, group, lane);
++        self.targets.insert((count, selector), result);
++        result
++    }
++
++    // Re-evaluate a pure expression for another participating logical lane.
++    // Operand recursion is bounded independently of the instruction cap.
++    // Reads are allowed only with the original descriptor and a proof of
++    // convergence. A collective vote never fans a load out to 32/64 lanes.
++    fn at(&mut self, m: &mut Module, b: usize, x: V, thread: V, vote: bool, depth: u32) -> Result<V, &'static str> {
++        if x == self.flat { return Ok(thread); }
++        if self.same(x) { return Ok(x); }
++        if let Some(&copy) = self.copies.get(&(x, thread)) { return Ok(copy); }
++        if depth > 64 { return Err("direct29: lane source nesting limit"); }
++        if m.insts.len() >= self.budget { return Err("direct29: lane specialization size limit"); }
++        let V::Inst(i) = x else { return Ok(x) };
++        let mut inst = m.insts[i as usize].clone();
++        match &inst.op {
++            Op::Bin(..) | Op::Cast(..) | Op::Cmp(..) | Op::Select(..) | Op::Extract(..) | Op::Gep(..) => {}
++            Op::Load(..) if !vote => { self.reads += 1; }
++            Op::Call(f, args) => {
++                let name = m.funcs[*f as usize].name.as_str();
++                if name.starts_with("dx.op.rawBufferLoad.") || name.starts_with("dx.op.bufferLoad.")
++                    || name.starts_with("dx.op.cbufferLoadLegacy.") || name.starts_with("dx.op.cbufferLoad.") {
++                    if vote { return Err("direct29: vote needs replicated memory reads"); }
++                    if !args.get(1).is_some_and(|&v| self.same(v)) {
++                        return Err("direct29: varying lane source descriptor");
++                    }
++                    self.reads += 1;
++                } else if !["dx.op.unary.", "dx.op.unaryBits.", "dx.op.binary.", "dx.op.tertiary.",
++                    "dx.op.quaternary.", "dx.op.dot2.", "dx.op.dot3.", "dx.op.dot4.", "dx.op.legacyF32ToF16",
++                    "dx.op.legacyF16ToF32", "dx.op.isSpecialFloat.", "dx.op.bitcast"].iter().any(|&p| name.starts_with(p)) {
++                    return Err("direct29: non-replayable lane source call");
++                }
++            }
++            Op::Phi(..) => return Err("direct29: lane source crosses a control-flow join"),
++            _ => return Err("direct29: lane source requires memory or a side effect"),
++        }
++        if self.reads > 16 { return Err("direct29: lane source read limit"); }
++        let mut status = Ok(());
++        map_operands(&mut inst.op, |v| {
++            if status.is_ok() {
++                match self.at(m, b, *v, thread, vote, depth + 1) {
++                    Ok(value) => *v = value,
++                    Err(why) => status = Err(why),
++                }
++            }
++        });
++        status?;
++        let result = m.push(b, inst.ty, inst.op);
++        self.copies.insert((x, thread), result);
++        Ok(result)
++    }
++
++    // For a whole logical wave, exactly one bit per original thread.
++    // Only requested words are built. On wave32 the high word is zero.
++    fn ballot(&mut self, m: &mut Module, b: usize, bit: V, word: u32) -> Result<V, &'static str> {
++        let zero = m.i32(0);
++        if word >= self.width / 32 { return Ok(zero); }
++        if self.same(bit) {
++            let ones = m.i32(u32::MAX);
++            return Ok(m.select(b, bit, ones, zero));
++        }
++        let mut result = zero;
++        let ty = m.int(32);
++        for k in 0..32 {
++            let lane = m.i32(32 * word + k);
++            let thread = self.target(m, b, self.width, lane);
++            let enabled = self.at(m, b, bit, thread, true, 0)?;
++            let one = m.cast(b, Cast::ZExt, enabled, ty);
++            let shift = m.i32(k);
++            let value = m.bin(b, Bin::Shl, one, shift);
++            result = m.bin(b, Bin::Or, result, value);
++        }
++        Ok(result)
++    }
++}
++
++impl Module {
++    // Called only by the single-group direct trial. 'flat' is the original
++    // zero-based mesh thread. The source group is rounded to whole waves
++    // before emulation. No raster-stage wave size is assumed here.
++    fn specialize29(&mut self, order: &[usize], preds: &[Vec<usize>], live: &[bool],
++        flat: V, width: u32) -> Result<(), &'static str> {
++        if !matches!(width, 32 | 64) { return Err("direct29: unknown logical wave width"); }
++        let mut wave = LogicalWave29 {
++            flat, width, uniform: vec![false; self.insts.len()], copies: HashMap::new(),
++            targets: HashMap::new(), reads: 0, budget: (self.insts.len() + 2048).min(16384),
++        };
++        let mut extracts: HashMap<u32, Vec<(u32, u32)>> = HashMap::new();
++        for (id, inst) in self.insts.iter().enumerate() {
++            if live[id] && let Op::Extract(V::Inst(parent), word) = inst.op {
++                extracts.entry(parent).or_default().push((id as u32, word));
++            }
++        }
++        // Also recognize a reconvergence after a diamond. Only consider
++        // acyclic regions, since different loop trips can change participation.
++        let mut rank = vec![0; self.blocks.len()];
++        for (i, &b) in order.iter().enumerate() { rank[b] = i; }
++        let acyclic = order.iter().all(|&b| preds[b].iter().all(|&p| rank[p] < rank[b]));
++        let mut must = vec![vec![false; self.blocks.len()]; self.blocks.len()];
++        for &b in order.iter().rev() {
++            must[b][b] = true;
++            let next = successors(self.blocks[b].term);
++            if !next.is_empty() {
++                for &target in order {
++                    if next.iter().all(|&p| must[p][target]) { must[b][target] = true; }
++                }
++            }
++        }
++        let mut together = vec![false; self.blocks.len()];
++        let mut joined = vec![false; self.blocks.len()];
++        let mut flat_seen = false;
++        let yes = self.bool(true);
++        let zero = self.i32(0);
++        let i32t = self.int(32);
++        let i1t = self.int(1);
++        for &b in order {
++            wave.copies.clear();
++            wave.targets.clear();
++            // Every predecessor must deliver an entire wave when it takes
++            // this edge. An unseen loop predecessor fails this proof.
++            let full = b == 0 || joined[b] || (!preds[b].is_empty() && preds[b].iter().all(|&p| together[p]));
++            if full && acyclic {
++                for &target in order {
++                    if must[b][target] {
++                        joined[target] = true;
++                    }
++                }
++            }
++            for &id in &self.blocks[b].phis {
++                let same = wave.same_op(self, &self.insts[id as usize].op);
++                wave.uniform[id as usize] = same;
++            }
++            let body = std::mem::take(&mut self.blocks[b].body);
++            for id in body {
++                let i = id as usize;
++                if V::Inst(id) == flat { flat_seen = true; }
++                if !live[i] { self.blocks[b].body.push(id); continue; }
++                let inst = &self.insts[i];
++                let call = match &inst.op {
++                    Op::Call(f, args) => {
++                        let name = self.funcs[*f as usize].name.as_str();
++                        (name.starts_with("dx.op.wave") || name.starts_with("dx.op.quad"))
++                            .then(|| (name.to_owned(), args.clone()))
++                    }
++                    _ => None,
++                };
++                let Some((name, args)) = call else {
++                    let same = wave.same_op(self, &inst.op);
++                    wave.uniform[i] |= same;
++                    // Mesh-wave-uniform values can differ between raster
++                    // invocations. Mark dynamically indexed handles accordingly.
++                    if let Op::Call(f, args) = &mut self.insts[i].op {
++                        let name = self.funcs[*f as usize].name.as_str();
++                        let pair = match name {
++                            "dx.op.createHandleFromHeap" => Some((1, 3)),
++                            "dx.op.createHandleFromBinding" => Some((2, 3)),
++                            "dx.op.createHandle" => Some((3, 4)),
++                            _ => None,
++                        };
++                        if let Some((sel, flag)) = pair && args.len() > flag && matches!(args[sel], V::Inst(_)) {
++                            args[flag] = yes;
++                        }
++                    }
++                    self.blocks[b].body.push(id);
++                    continue;
++                };
++                let ty = inst.ty;
++                if !flat_seen { return Err("direct29: subgroup operation before logical thread"); }
++                let (result, same) = match (name.as_str(), args.as_slice()) {
++                    ("dx.op.waveGetLaneIndex", [_]) => {
++                        let mask = self.i32(width - 1);
++                        (self.bin(b, Bin::And, flat, mask), false)
++                    }
++                    ("dx.op.waveGetLaneCount", [_]) => (self.i32(width), true),
++                    ("dx.op.waveIsFirstLane", [_]) if full => {
++                        let mask = self.i32(width - 1);
++                        let lane = self.bin(b, Bin::And, flat, mask);
++                        (self.cmp(b, pred::EQ, lane, zero), false)
++                    }
++                    ("dx.op.waveReadLaneFirst.i32", [_, x]) | ("dx.op.waveReadLaneAt.i32", [_, x, _])
++                    | ("dx.op.quadReadLaneAt.i32", [_, x, _]) | ("dx.op.quadOp.i32", [_, x, _])
++                        if wave.same(*x) => (*x, true),
++                    ("dx.op.waveReadLaneFirst.i32", [_, x]) if full => {
++                        let thread = wave.target(self, b, width, zero);
++                        (wave.at(self, b, *x, thread, false, 0)?, true)
++                    }
++                    ("dx.op.waveReadLaneAt.i32", [_, x, lane]) if full => {
++                        let thread = wave.target(self, b, width, *lane);
++                        (wave.at(self, b, *x, thread, false, 0)?, wave.same(*lane))
++                    }
++                    ("dx.op.quadReadLaneAt.i32", [_, x, lane]) if full => {
++                        let thread = wave.target(self, b, 4, *lane);
++                        (wave.at(self, b, *x, thread, false, 0)?, false)
++                    }
++                    ("dx.op.quadOp.i32", [_, x, op]) if full => {
++                        let bit = match self.int_value(*op) {
++                            Some(0) => 1, Some(1) => 2, Some(2) => 3,
++                            _ => return Err("direct29: unknown quad permutation"),
++                        };
++                        let xor = self.i32(bit);
++                        let thread = self.bin(b, Bin::Xor, flat, xor);
++                        (wave.at(self, b, *x, thread, false, 0)?, false)
++                    }
++                    ("dx.op.waveAnyTrue" | "dx.op.waveAllTrue", [_, bit]) if wave.same(*bit) => (*bit, true),
++                    ("dx.op.waveAnyTrue" | "dx.op.waveAllTrue", [_, bit]) if full => {
++                        let any = name == "dx.op.waveAnyTrue";
++                        let lo = wave.ballot(self, b, *bit, 0)?;
++                        let bits = if width == 32 { lo } else {
++                            let hi = wave.ballot(self, b, *bit, 1)?;
++                            self.bin(b, if any { Bin::Or } else { Bin::And }, lo, hi)
++                        };
++                        let all = self.i32(u32::MAX);
++                        let vote = if any { self.cmp(b, pred::NE, bits, zero) } else { self.cmp(b, pred::EQ, bits, all) };
++                        (vote, true)
++                    }
++                    ("dx.op.waveActiveBallot", [_, bit]) if full => {
++                        let mut words = [None; 4];
++                        for &(extract, word) in extracts.get(&id).into_iter().flatten() {
++                            let slot = words.get_mut(word as usize).ok_or("direct29: invalid ballot word")?;
++                            let v = if let Some(v) = *slot { v } else {
++                                let bits = wave.ballot(self, b, *bit, word)?;
++                                *slot = Some(bits);
++                                bits
++                            };
++                            self.insts[extract as usize].op = Op::Select(yes, v, v);
++                            wave.uniform[extract as usize] = true;
++                        }
++                        // The final live-cone audit rejects any unsplit use.
++                        if self.insts.len() > wave.budget { return Err("direct29: ballot specialization size limit"); }
++                        self.blocks[b].body.push(id);
++                        continue;
++                    }
++                    ("dx.op.waveReadLaneFirst.i32" | "dx.op.waveIsFirstLane", _) =>
++                        return Err("direct29: first lane in divergent control"),
++                    ("dx.op.waveReadLaneAt.i32", _) => return Err("direct29: lane read in divergent control"),
++                    ("dx.op.quadReadLaneAt.i32" | "dx.op.quadOp.i32", _) =>
++                        return Err("direct29: quad read in divergent control"),
++                    ("dx.op.waveAnyTrue" | "dx.op.waveAllTrue", _) => return Err("direct29: divergent wave vote"),
++                    ("dx.op.waveActiveBallot", _) => return Err("direct29: divergent ballot"),
++                    (s, _) if s.starts_with("dx.op.wavePrefix") => return Err("direct29: prefix reduction"),
++                    (s, _) if s.starts_with("dx.op.waveActive") => return Err("direct29: active wave reduction"),
++                    (s, _) if s.starts_with("dx.op.quad") => return Err("direct29: unknown quad operation"),
++                    _ => return Err("direct29: unknown wave operation"),
++                };
++                if self.type_of(result) != ty || (ty != i32t && ty != i1t) {
++                    return Err("direct29: subgroup result type");
++                }
++                if self.insts.len() > wave.budget { return Err("direct29: lane specialization size limit"); }
++                // Preserve SSA identities in every branch, phi edge and export.
++                self.insts[i].op = Op::Select(yes, result, result);
++                wave.uniform[i] = same;
++                self.blocks[b].body.push(id);
++            }
++            together[b] = full && match self.blocks[b].term {
++                Some(Term::CondBr(x, _, _)) => wave.same(x),
++                _ => true,
++            };
++        }
++        Ok(())
++    }
++}
++
+ // The direct vertex program runs the primitive lane and then the selected
+ // vertex lane. This lowering only accepts independent lanes. The live branch
+ // predicates of *both* evaluations are observable, even for a culled face.
+ impl Module {
+-    pub(super) fn direct28(&mut self, vid: V, exports: &[(usize, V)], mask: u32) -> Result<(), &'static str> {
++    pub(super) fn direct28(&mut self, vid: V, exports: &[(usize, V)], mask: u32, logical: Option<(V, u32)>) -> Result<(), &'static str> {
+         let n = self.blocks.len();
+         let old = self.insts.len();
+         let V::Inst(input) = vid else { return Err("direct28: invalid vertex ID") };
+@@ -3168,8 +3479,28 @@ impl Module {
+         self.backward_cone(&export.iter().flatten().copied().collect::<Vec<_>>(), &mut index_live);
+         self.backward_cone(&outputs, &mut vertex_live);
+         if cross_lane.iter().any(|&id| index_live[id as usize] || vertex_live[id as usize]) {
+-            return Err("direct28: live wave or quad dependency");
++            let (flat, width) = logical.ok_or("direct28: live wave or quad dependency")?;
++            let live: Vec<_> = index_live.iter().zip(&vertex_live).map(|(&i, &v)| i || v).collect();
++            self.specialize29(&order, &preds, &live, flat, width)?;
++            // Rebuild the two slices after rewriting. A ballot may have had
++            // a non-extract user. No remaining live hardware subgroup call
++            // is ever allowed to reach the final vertex shader.
++            index_live = vec![false; self.insts.len()];
++            vertex_live = vec![false; self.insts.len()];
++            self.backward_cone(&control, &mut index_live);
++            self.backward_cone(&control, &mut vertex_live);
++            self.backward_cone(&export.iter().flatten().copied().collect::<Vec<_>>(), &mut index_live);
++            self.backward_cone(&outputs, &mut vertex_live);
++            for (i, inst) in self.insts.iter().enumerate() {
++                if (index_live[i] || vertex_live[i]) && let Op::Call(f, _) = inst.op {
++                    let name = &self.funcs[f as usize].name;
++                    if name.starts_with("dx.op.wave") || name.starts_with("dx.op.quad") {
++                        return Err("direct29: residual subgroup operation");
++                    }
++                }
++            }
+         }
++        let old = self.insts.len();
+         // The pass that reads the hardware vertex ID must retain it even
+         // for position-only draws with a compile-time constant index word.
+         index_live[input as usize] = true;
+@@ -3303,7 +3634,7 @@ mod direct28_tests {
+         m.terminate(3, Term::Ret);
+         let word = m.i32(0x0020_0400);
+         let cull = m.i32(0x8000_0000);
+-        m.direct28(vid, &[(2, word)], 511).unwrap();
++        m.direct28(vid, &[(2, word)], 511, None).unwrap();
+         let header = m.blocks[1].phis[0];
+         let Op::Phi(edges) = &m.insts[header as usize].op else { panic!() };
+         assert_eq!(edges, &[(cull, 0), (word, 2)]);
+@@ -3324,7 +3655,7 @@ mod direct28_tests {
+         let table = m.constant_global("code", init);
+         let ptr = m.element(0, table, zero);
+         let index = m.load(0, ptr);
+-        m.direct28(vid, &[(0, index)], 511).unwrap();
++        m.direct28(vid, &[(0, index)], 511, None).unwrap();
+         for private in [false, true] {
+             let (mut m, vid) = fixture();
+             let ty = m.int(32);
+@@ -3333,7 +3664,7 @@ mod direct28_tests {
+             let table = if private { m.private_global("bytes", arr) } else { m.global("lds", arr, 3) };
+             let ptr = m.element(0, table, zero);
+             let index = m.load(0, ptr);
+-            assert_eq!(m.direct28(vid, &[(0, index)], 511), Err("direct28: mutable global or shared storage"));
++            assert_eq!(m.direct28(vid, &[(0, index)], 511, None), Err("direct28: mutable global or shared storage"));
+         }
+     }
+ 
+@@ -3346,7 +3677,7 @@ mod direct28_tests {
+             let wave = m.function("dx.op.waveGetLaneIndex", ty, Some(Attr::ReadOnly), false);
+             let lane = m.call(0, wave, vec![]);
+             let index = if live { lane } else { m.i32(0) };
+-            let result = m.direct28(vid, &[(0, index)], 511);
++            let result = m.direct28(vid, &[(0, index)], 511, None);
+             if live {
+                 assert_eq!(result, Err("direct28: live wave or quad dependency"));
+             } else {
+@@ -3356,4 +3687,121 @@ mod direct28_tests {
+             }
+         }
+     }
++
++    fn intrinsic29(m: &mut Module, b: usize, name: &str, ret: Ty, opcode: u32, args: &[V]) -> V {
++        let mut args = args.to_vec();
++        args.insert(0, m.i32(opcode));
++        let types = args.iter().map(|&v| m.type_of(v)).collect();
++        let ty = m.func_ty(ret, types);
++        let f = m.function(name, ty, Some(Attr::NoUnwind), false);
++        m.call(b, f, args)
++    }
++
++    // Tiny independent interpreter for the integer nodes used in these
++    // fixtures. Any surviving hardware-wave intrinsic is a test failure.
++    fn eval29(m: &Module, flat: V, lane: u32, x: V) -> u32 {
++        if x == flat { return lane; }
++        if let Some(k) = m.int_value(x) { return k as u32; }
++        let V::Inst(id) = x else { panic!("unexpected operand {x:?}") };
++        let ev = |v| eval29(m, flat, lane, v);
++        match m.insts[id as usize].op {
++            Op::Select(c, t, f) => if ev(c) != 0 { ev(t) } else { ev(f) },
++            Op::Bin(Bin::And, a, b) => ev(a) & ev(b),
++            Op::Bin(Bin::Or, a, b) => ev(a) | ev(b),
++            Op::Bin(Bin::Xor, a, b) => ev(a) ^ ev(b),
++            Op::Bin(Bin::Shl, a, b) => ev(a) << ev(b),
++            Op::Bin(Bin::Add, a, b) => ev(a).wrapping_add(ev(b)),
++            Op::Cmp(pred::EQ, a, b) => u32::from(ev(a) == ev(b)),
++            Op::Cmp(pred::NE, a, b) => u32::from(ev(a) != ev(b)),
++            Op::Cast(Cast::ZExt, x) => ev(x),
++            ref op => panic!("unexpected operation {op:?}"),
++        }
++    }
++
++    #[test]
++    fn patrick29_virtual_lane_and_quad_reads_match_each_mesh_thread() {
++        for width in [32u32, 64] {
++            let (mut m, flat) = fixture();
++            let ty = m.int(32);
++            let lane = intrinsic29(&mut m, 0, "dx.op.waveGetLaneIndex", ty, 111, &[]);
++            let k = m.i32(7);
++            let x = m.bin(0, Bin::Add, flat, k);
++            let first = intrinsic29(&mut m, 0, "dx.op.waveReadLaneFirst.i32", ty, 118, &[x]);
++            let reader = intrinsic29(&mut m, 0, "dx.op.waveReadLaneAt.i32", ty, 117, &[x, k]);
++            let q = m.i32(2);
++            let quad = intrinsic29(&mut m, 0, "dx.op.quadReadLaneAt.i32", ty, 122, &[x, q]);
++            let swaps = [0, 1, 2].map(|n| {
++                let which = m.i8(n);
++                intrinsic29(&mut m, 0, "dx.op.quadOp.i32", ty, 123, &[x, which])
++            });
++            let (order, preds) = m.reachable_graph();
++            m.specialize29(&order, &preds, &vec![true; m.insts.len()], flat, width).unwrap();
++            for j in 0..128 {
++                let ev = |v| eval29(&m, flat, j, v);
++                assert_eq!(ev(lane), j % width);
++                assert_eq!(ev(first), j / width * width + 7);
++                assert_eq!(ev(reader), j / width * width + 14);
++                assert_eq!(ev(quad), j / 4 * 4 + 9);
++                for (n, &swap) in swaps.iter().enumerate() {
++                    assert_eq!(ev(swap), (j ^ (n as u32 + 1)) + 7);
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn patrick29_ballots_use_logical_width_and_dynamic_predicates() {
++        for width in [32u32, 64] {
++            let (mut m, flat) = fixture();
++            let ty = m.int(32);
++            let four = m.named_struct("dx.types.fouri32", vec![ty; 4]);
++            let yes = m.int(1);
++            let target = m.i32(39);
++            let bit = m.cmp(0, pred::EQ, flat, target);
++            let vote = intrinsic29(&mut m, 0, "dx.op.waveActiveBallot", four, 116, &[bit]);
++            let lo = m.extract(0, vote, 0);
++            let hi = m.extract(0, vote, 1);
++            let any = intrinsic29(&mut m, 0, "dx.op.waveAnyTrue", yes, 113, &[bit]);
++            let all = intrinsic29(&mut m, 0, "dx.op.waveAllTrue", yes, 114, &[bit]);
++            let (order, preds) = m.reachable_graph();
++            m.specialize29(&order, &preds, &vec![true; m.insts.len()], flat, width).unwrap();
++            for j in [0u32, 31, 32, 39, 63, 64, 95] {
++                let ev = |v| eval29(&m, flat, j, v);
++                let sees = u32::from(j / width == 39 / width);
++                assert_eq!(ev(lo), if width == 32 { sees << 7 } else { 0 });
++                assert_eq!(ev(hi), if width == 64 { sees << 7 } else { 0 });
++                assert_eq!(ev(any), sees);
++                assert_eq!(ev(all), 0);
++            }
++        }
++    }
++
++    #[test]
++    fn patrick29_full_direct_pass_reslices_and_keeps_divergence_guard() {
++        for divergent in [false, true] {
++            let (mut m, vid) = fixture();
++            let ty = m.int(32);
++            let one = m.i32(1);
++            let flat = m.bin(0, Bin::Sub, vid, one);
++            let lane = intrinsic29(&mut m, 0, "dx.op.waveGetLaneIndex", ty, 111, &[]);
++            let which = m.cmp(0, pred::EQ, lane, one);
++            m.new_block();
++            m.new_block();
++            m.new_block();
++            m.terminate(0, Term::CondBr(which, 1, 2));
++            m.terminate(1, Term::Br(3));
++            m.terminate(2, Term::Br(3));
++            m.terminate(3, Term::Ret);
++            let b = if divergent { 1 } else { 3 };
++            let index = intrinsic29(&mut m, b, "dx.op.waveReadLaneFirst.i32", ty, 118, &[lane]);
++            let result = m.direct28(vid, &[(b, index)], 511, Some((flat, 32)));
++            if divergent {
++                assert_eq!(result, Err("direct29: first lane in divergent control"));
++            } else {
++                result.unwrap();
++                assert!(m.blocks.iter().flat_map(|b| &b.body).all(|&i|
++                    !matches!(m.insts[i as usize].op, Op::Call(f, _) if m.funcs[f as usize].name.starts_with("dx.op.wave"))));
++            }
++        }
++    }
+ }
+diff --git a/crates/larp-shader/src/emit/lower.rs b/crates/larp-shader/src/emit/lower.rs
+index 96f556f..cc41202 100644
+--- a/crates/larp-shader/src/emit/lower.rs
++++ b/crates/larp-shader/src/emit/lower.rs
+@@ -5909,7 +5909,8 @@ impl<'a> Lower<'a> {
+             if let Some(why) = self.s.refused {
+                 // The combined pass audits all operations, including later
+                 // stores, and traces both result slices and every branch.
+-                // Only a dead, side-effect-free lane read can disappear.
++                // Subgroup calls must be dead or replaced by logical
++                // mesh-lane expressions before entering the vertex stage.
+                 let check_live = vs.direct27.is_some() && matches!(why,
+                     "mesh vertex mode: a wave operation" | "mesh vertex mode: a quad operation");
+                 if !check_live { return Err(unsupported(0, why)); }
+@@ -5925,8 +5926,12 @@ impl<'a> Lower<'a> {
+             self.s.lds_dwords = 0;
+             self.s.outputs = vs.plan.iter().map(|o| o.sig.clone()).collect();
+             if let Some(vid) = vs.direct27 {
+-                self.s.m.direct28(vid, &vs.exports27, super::corner_index_mask())
++                let flat = self.flat.ok_or_else(|| unsupported(0, "direct29: missing mesh thread"))?;
++                let width = if self.x.native.wave64 { 64 } else { 32 };
++                self.s.m.direct28(vid, &vs.exports27, super::corner_index_mask(), Some((flat, width)))
+                     .map_err(|why| unsupported(0, why))?;
++                self.s.flags &= !flags::WAVE_OPS;
++                self.s.m.preserve_heap_workarounds(false, true);
+             }
+         }
+         let wave_size = self.s.wave_size;
+diff --git a/apps/larp/src/patrick_cache.rs b/apps/larp/src/patrick_cache.rs
+index cbfb481..f37b364 100644
+--- a/apps/larp/src/patrick_cache.rs
++++ b/apps/larp/src/patrick_cache.rs
+@@ -100,6 +100,9 @@ fn verify20(entry: &Entry, scratch: &mut Vec<u8>) -> Result<bool> {
+ }
+ 
+ pub(super) fn run(root: &Path) -> Result<()> {
++    if let Ok(request) = std::env::var("PATRICK_REPLAY29_PLAN") {
++        return replay29::run(root, &request);
++    }
+     if let Some(list) = std::env::var_os("PATRICK_RETIRE_VERIFY28") {
+         return replacements28(root, &PathBuf::from(list));
+     }
+@@ -309,3 +312,243 @@ fn cache20_checks_every_record_once_across_chunk_boundaries() -> Result<()> {
+     fs::remove_dir_all(root)?;
+     result
+ }
++
++// The hot path never launches this planner. A changed stream is indexed by
++// complete BLAKE3 container IDs, separately from the mutable variant CSV.
++// Keep just IDs, lengths and four variant bits on disk, never shader bodies.
++// The launcher publishes the new index only after checking the delta output.
++mod replay29 {
++    use super::{fs, hex, plain, Path, Result};
++    use anyhow::ensure;
++    use std::collections::{HashMap, HashSet};
++    use std::io::{BufReader, Read, Seek, SeekFrom, Write};
++
++    type Key = [u8; 32];
++    const RECORDS: usize = 500_000;
++    const MAX: u64 = 2 << 30;
++    const HEADER: &[u8; 8] = b"P29IDX01";
++
++    #[derive(Default)]
++    struct Index {
++        rows: Vec<(Key, u32, u8)>,
++        digest: Key,
++    }
++
++    impl Index {
++        fn size(&self) -> u64 {
++            8 + self.rows.iter().map(|(_, n, _)| 4 + u64::from(*n)).sum::<u64>()
++        }
++
++        fn decode(bytes: &[u8], abi: &Key) -> Result<Self> {
++            let Some((body, sum)) = bytes.split_last_chunk::<32>() else {
++                anyhow::bail!("short shader index")
++            };
++            ensure!(body.len() >= 72 && body.starts_with(HEADER)
++                && abi == &body[8..40] && blake3::hash(body).as_bytes() == sum,
++                "wrong shader index context or checksum");
++            let records = &body[72..];
++            ensure!(records.len().is_multiple_of(37) && records.len()/37 <= RECORDS, "bad shader index");
++            let mut idx = Self { rows: Vec::new(), digest: body[40..72].try_into()? };
++            for r in records.chunks_exact(37) {
++                let len = u32::from_le_bytes(r[32..36].try_into()?);
++                ensure!((1..=16 << 20).contains(&len) && r[36] < 16, "bad shader index record");
++                idx.rows.push((r[..32].try_into()?, len, r[36]));
++            }
++            ensure!(idx.size() <= MAX, "shader index too large");
++            Ok(idx)
++        }
++
++        fn encode(&self, abi: &Key) -> Vec<u8> {
++            let mut out = Vec::with_capacity(104 + 37*self.rows.len());
++            out.extend_from_slice(HEADER);
++            out.extend_from_slice(abi);
++            out.extend_from_slice(&self.digest);
++            for (id, len, bits) in &self.rows {
++                out.extend_from_slice(id);
++                out.extend_from_slice(&len.to_le_bytes());
++                out.push(*bits);
++            }
++            let sum = blake3::hash(&out);
++            out.extend_from_slice(sum.as_bytes());
++            out
++        }
++    }
++
++    fn variants(path: &Path) -> Result<HashMap<Key, u8>> {
++        let mut map = HashMap::new();
++        if !path.try_exists()? { return Ok(map); }
++        let info = plain(path)?;
++        ensure!(info.is_file() && info.len() <= 16 << 20, "invalid shader variants file");
++        for (i, line) in fs::read_to_string(path)?.lines().enumerate() {
++            ensure!(i < 200_000, "variant history exceeds translator limit");
++            let Some((key, bit)) = line.split_once(',') else { anyhow::bail!("bad shader variant") };
++            ensure!(hex(key, 64) && matches!(bit, "0"|"1"|"2"|"3"), "bad shader variant");
++            let id = *blake3::Hash::from_hex(key).map_err(|_| anyhow::anyhow!("invalid replay key"))?.as_bytes();
++            *map.entry(id).or_insert(0u8) |= 1u8 << (bit.as_bytes()[0] - b'0');
++        }
++        Ok(map)
++    }
++
++    #[derive(Default)]
++    struct Plan {
++        next: Index,
++        // Offsets refer only to validated records in this open stream.
++        queue: Vec<(u64, u32, Key)>,
++        seen: usize,
++        reused: usize,
++        adopted: usize,
++        added: usize,
++        variants: usize,
++    }
++
++    fn plan<R: Read + Seek>(
++        source: &mut R, size: u64, prior: Index, adopt: bool, bits: &HashMap<Key,u8>
++    ) -> Result<Plan> {
++        ensure!((13..=MAX).contains(&size), "invalid replay size");
++        let mut magic = [0; 8];
++        source.read_exact(&mut magic)?;
++        ensure!(&magic == b"VICPSHD1", "invalid shader stream");
++        let mut digest = blake3::Hasher::new();
++        digest.update(&magic);
++        let mut p = Plan::default();
++        let mut offset = 8u64;
++        // An append can reuse every old offset only after confirming its
++        // prefix in a single sequential read. A rewritten/shortened stream
++        // is re-indexed, still warming just changed container IDs.
++        if !prior.rows.is_empty() && prior.size() <= size {
++            let n = prior.size()-8;
++            let mut prefix = source.by_ref().take(n);
++            let mut block = vec![0u8; 256 << 10];
++            while prefix.limit() != 0 {
++                let bytes = prefix.read(&mut block)?;
++                ensure!(bytes > 0, "truncated shader prefix");
++                digest.update(&block[..bytes]);
++            }
++            if digest.finalize().as_bytes() == &prior.digest {
++                offset += n;
++                p.next.rows.clone_from(&prior.rows);
++            } else {
++                source.seek(SeekFrom::Start(8))?;
++                digest = blake3::Hasher::new();
++                digest.update(&magic);
++            }
++        }
++        let old: HashMap<Key,u8> = prior.rows.into_iter().map(|(key, _, b)| (key,b)).collect();
++        let mut payload = Vec::new();
++        while offset < size {
++            ensure!(p.next.rows.len() < RECORDS && size-offset >= 4, "truncated shader history");
++            let mut bytes = [0; 4];
++            source.read_exact(&mut bytes)?;
++            let len = u32::from_le_bytes(bytes);
++            ensure!((4..=16 << 20).contains(&len) && u64::from(len) <= size-offset-4, "invalid shader record size");
++            payload.resize(len as usize, 0);
++            source.read_exact(&mut payload)?;
++            ensure!(payload.starts_with(b"DXBC"), "invalid recorded shader");
++            digest.update(&bytes).update(&payload);
++            p.next.rows.push((*blake3::hash(&payload).as_bytes(),len,0));
++            offset += 4 + u64::from(len);
++        }
++        p.next.digest = *digest.finalize().as_bytes();
++        let mut seen = HashSet::new();
++        offset = 8;
++        for (key, len, tag) in &mut p.next.rows {
++            let previous = old.get(&*key).copied();
++            let mask = bits.get(&*key).copied().unwrap_or_default();
++            *tag = previous.unwrap_or_default() | mask;
++            if seen.insert(*key) {
++                p.seen += 1;
++                if adopt {
++                    p.adopted += 1;
++                } else if previous.is_some_and(|was| mask & !was == 0) {
++                    p.reused += 1;
++                } else {
++                    if previous.is_some() { p.variants += 1; } else { p.added += 1; }
++                    p.queue.push((offset+4,*len,*key));
++                }
++            }
++            offset += 4 + u64::from(*len);
++        }
++        Ok(p)
++    }
++
++    fn create(name: &str) -> Result<fs::File> {
++        Ok(fs::OpenOptions::new().write(true).create_new(true).open(name)?)
++    }
++
++    pub(super) fn run(root: &Path, request: &str) -> Result<()> {
++        ensure!(root.is_absolute() && plain(root)?.is_dir(), "expected absolute cache path");
++        let (mode, key) = request.split_once(':').ok_or_else(|| anyhow::anyhow!("missing replay mode"))?;
++        ensure!(hex(key, 64) && matches!(mode, "seed"|"delta"|"cold"), "invalid replay request");
++        let abi = *blake3::Hash::from_hex(key).map_err(|_| anyhow::anyhow!("invalid replay key"))?.as_bytes();
++        let old = if mode == "delta" {
++            let file = root.join("patrick-replay29.bin");
++            let meta = plain(&file)?;
++            ensure!(meta.is_file() && meta.len() <= 104 + 37 * RECORDS as u64, "invalid shader index");
++            Index::decode(&fs::read(file)?, &abi)?
++        } else { Index::default() };
++        let bits = variants(&root.join("patrick-variants.csv"))?;
++        let parent = root.join("pipelines");
++        ensure!(plain(&parent)?.is_dir(), "missing replay directory");
++        let file = parent.join("created-shaders.bin");
++        let meta = plain(&file)?;
++        ensure!(meta.is_file(), "missing shader stream");
++        let mut source = BufReader::new(fs::File::open(&file)?);
++        let p = plan(&mut source, meta.len(), old, mode=="seed", &bits)?;
++        if !p.queue.is_empty() {
++            let mut delta = std::io::BufWriter::new(create("replay29-input.bin")?);
++            delta.write_all(b"VICPSHD1")?;
++            let mut buf = Vec::new();
++            for (offset,len,id) in &p.queue {
++                source.seek(SeekFrom::Start(*offset))?;
++                buf.resize(*len as usize, 0);
++                source.read_exact(&mut buf)?;
++                ensure!(blake3::hash(&buf).as_bytes() == id, "shader history changed during selection");
++                delta.write_all(&len.to_le_bytes())?;
++                delta.write_all(&buf)?;
++            }
++            delta.flush()?;
++        }
++        ensure!(meta.len() == plain(&file)?.len() && meta.modified()? == plain(&file)?.modified()?,
++            "shader history changed during selection");
++        create("replay29-ledger.bin")?.write_all(&p.next.encode(&abi))?;
++        println!("PATRICK_REPLAY29 {} {} {} {} {} {}",p.seen,p.adopted,p.reused,p.added,p.variants,p.queue.len());
++        Ok(())
++    }
++
++    #[test]
++    fn patrick29_replays_new_ids_and_variants_only() -> Result<()> {
++        let abi = [9;32];
++        let make = |keys:&[u8]| {
++            let mut stream = b"VICPSHD1".to_vec();
++            for value in keys {
++                stream.extend_from_slice(b"\x05\x00\x00\x00DXBC");
++                stream.push(*value);
++            }
++            stream
++        };
++        let run = |b:&[u8], previous, seed, bits:&HashMap<Key, u8>| {
++            plan(&mut std::io::Cursor::new(b), b.len() as u64, previous, seed, bits)
++        };
++        let mut variants = HashMap::new();
++        let baseline = run(&make(&[1,2]), Index::default(), true, &variants)?;
++        assert_eq!((baseline.adopted,baseline.queue.len()),(2,0));
++        let mut bytes = baseline.next.encode(&abi);
++        assert!(Index::decode(&bytes, &[8;32]).is_err());
++        let tail = run(&make(&[1,2,3,3]), Index::decode(&bytes, &abi)?, false, &variants)?;
++        assert_eq!((tail.seen,tail.reused,tail.added,tail.queue.len()),(3,2,1,1));
++        assert_eq!(tail.queue[0].0, 30);
++        variants.insert(*blake3::hash(b"DXBC\x01").as_bytes(), 2);
++        let changed = run(&make(&[1,2,3]), tail.next, false, &variants)?;
++        assert_eq!((changed.added,changed.variants,changed.queue.len()),(0,1,1));
++        let changed = run(&make(&[1,4,3]), changed.next, false, &variants)?;
++        assert_eq!((changed.added,changed.variants,changed.queue.len()),(1,0,1));
++        let same = run(&make(&[1,4,3]), changed.next, false, &variants)?;
++        assert_eq!((same.reused,same.queue.len()),(3,0));
++        let mut torn = make(&[1,4,3,5]);
++        torn.pop();
++        assert!(run(&torn,same.next,false,&variants).is_err());
++        bytes[72] ^= 1;
++        assert!(Index::decode(&bytes,&abi).is_err());
++        Ok(())
++    }
++}

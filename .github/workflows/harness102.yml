@@ -2,7 +2,7 @@ name: Patrick 1.0.2 Windows harness
 on:
   push:
     branches: [prerelease-1.0.2]
-    paths: ['Patrick-Test28.cmd', 'dev/test28/**', 'Patrick-Test27.cmd', 'dev/test27/**', 'Patrick-Test26.cmd', 'dev/test26/**', 'Patrick-Test25.cmd', 'dev/test25/**', 'Patrick-Test24.cmd', 'dev/test24/**', 'Patrick-Test23.cmd', 'dev/test23/**', 'Patrick-Test22.cmd', 'dev/test22/**', 'Patrick-Test21.cmd', 'dev/test21/**', 'Patrick-Test20.cmd', 'dev/test20/**', 'Patrick-Test19.cmd', 'dev/test19/**', 'dev/test18/**', 'Patrick-Test18.cmd', 'dev/test17/**', 'Patrick-Test17.cmd', 'dev/test16/**', 'Patrick-Test16.cmd', 'dev/test15/**', 'Patrick-Test15.cmd', 'dev/test14/**', 'Patrick-Test14.cmd', 'dev/test13/**', 'Patrick-Test13.cmd', 'dev/test12/**', 'Patrick-Test12.cmd', 'dev/test11/**', 'Patrick-Test11.cmd', 'dev/test10/runtime.patch', 'dev/test10/build.json', 'Patrick-Test10.cmd', 'dev/test9/runtime.patch', 'dev/test9/build.json', 'Patrick-Test9.cmd', 'dev/test8/runtime.patch', 'dev/test8/build.json', 'Patrick-Test8.cmd', 'dev/test7/startup.patch', 'dev/test7/build.json', 'dev/test7/runtime.patch', 'dev/test6/build.json', 'dev/test6/runtime.patch', 'dev/test5/build.json', 'dev/test5/runtime.patch', 'dev/test4/build.json', 'dev/test4/runtime.patch', 'dev/test3/profile.json', 'dev/test3/diagnostics.patch', 'dev/test3/build.json', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test2/build.json', 'dev/test1/runtime.patch', '**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
+    paths: ['Patrick-Test29.cmd', 'dev/test29/**', 'Patrick-Test28.cmd', 'dev/test28/**', 'Patrick-Test27.cmd', 'dev/test27/**', 'Patrick-Test26.cmd', 'dev/test26/**', 'Patrick-Test25.cmd', 'dev/test25/**', 'Patrick-Test24.cmd', 'dev/test24/**', 'Patrick-Test23.cmd', 'dev/test23/**', 'Patrick-Test22.cmd', 'dev/test22/**', 'Patrick-Test21.cmd', 'dev/test21/**', 'Patrick-Test20.cmd', 'dev/test20/**', 'Patrick-Test19.cmd', 'dev/test19/**', 'dev/test18/**', 'Patrick-Test18.cmd', 'dev/test17/**', 'Patrick-Test17.cmd', 'dev/test16/**', 'Patrick-Test16.cmd', 'dev/test15/**', 'Patrick-Test15.cmd', 'dev/test14/**', 'Patrick-Test14.cmd', 'dev/test13/**', 'Patrick-Test13.cmd', 'dev/test12/**', 'Patrick-Test12.cmd', 'dev/test11/**', 'Patrick-Test11.cmd', 'dev/test10/runtime.patch', 'dev/test10/build.json', 'Patrick-Test10.cmd', 'dev/test9/runtime.patch', 'dev/test9/build.json', 'Patrick-Test9.cmd', 'dev/test8/runtime.patch', 'dev/test8/build.json', 'Patrick-Test8.cmd', 'dev/test7/startup.patch', 'dev/test7/build.json', 'dev/test7/runtime.patch', 'dev/test6/build.json', 'dev/test6/runtime.patch', 'dev/test5/build.json', 'dev/test5/runtime.patch', 'dev/test4/build.json', 'dev/test4/runtime.patch', 'dev/test3/profile.json', 'dev/test3/diagnostics.patch', 'dev/test3/build.json', 'dev/test3/runtime.patch', 'dev/test2/runtime.patch', 'dev/test2/build.json', 'dev/test1/runtime.patch', '**.ps1', 'dev/test1/build.json', '.github/workflows/harness102.yml']
   workflow_dispatch:
 permissions:
   actions: read
@@ -33,15 +33,15 @@ jobs:
           }
           & .\dev\test27\Verify-Owner.ps1
           & .\dev\test28\Verify-Replay.ps1
-  fixtures28:
-    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[fixtures28]')
+  fixtures29:
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[fixtures29]')
     runs-on: windows-latest
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Test 28 isolated script fixtures without a game or runtime
+      - name: Test 29 isolated script fixtures without a game or runtime
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
@@ -54,11 +54,12 @@ jobs:
           [void][IO.Directory]::CreateDirectory($sandbox)
           Copy-Item dev $sandbox -Recurse
           Copy-Item *-Patrick-Test16.ps1 $sandbox
-          @{generation=28;commit=$env:GITHUB_SHA;cachePrefix='3edca40b7952'} |
-              ConvertTo-Json | Set-Content "$sandbox\dev\test28\build.json"
-          & "$sandbox\dev\test4\Verify.ps1" -Generation 28
+          @{generation=29;commit=$env:GITHUB_SHA;cachePrefix='3edca40b7952'} |
+              ConvertTo-Json | Set-Content "$sandbox\dev\test29\build.json"
+          & .\dev\test29\Verify-Replay.ps1
+          & "$sandbox\dev\test4\Verify.ps1" -Generation 29
   smoke:
-    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[fixtures28]') && !startsWith(github.event.head_commit.message, '[cache-owner]') && !startsWith(github.event.head_commit.message, '[cache-check]') && (!startsWith(github.event.head_commit.message, '[native19]') && !startsWith(github.event.head_commit.message, '[native20]') && !startsWith(github.event.head_commit.message, '[native21]') && !startsWith(github.event.head_commit.message, '[native22]') && !startsWith(github.event.head_commit.message, '[native23]') && !startsWith(github.event.head_commit.message, '[native24]') && !startsWith(github.event.head_commit.message, '[native25]') && !startsWith(github.event.head_commit.message, '[native26]') && !startsWith(github.event.head_commit.message, '[native27]') && !startsWith(github.event.head_commit.message, '[native28]')) && !startsWith(github.event.head_commit.message, '[test19]') && !startsWith(github.event.head_commit.message, '[test20]') && !startsWith(github.event.head_commit.message, '[test21]') && !startsWith(github.event.head_commit.message, '[test22]') && !startsWith(github.event.head_commit.message, '[test23]') && !startsWith(github.event.head_commit.message, '[test24]') && !startsWith(github.event.head_commit.message, '[test25]') && !startsWith(github.event.head_commit.message, '[test26]') && !startsWith(github.event.head_commit.message, '[test27]') && !startsWith(github.event.head_commit.message, '[test28]'))
+    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[fixtures29]') && !startsWith(github.event.head_commit.message, '[cache-owner]') && !startsWith(github.event.head_commit.message, '[cache-check]') && (!startsWith(github.event.head_commit.message, '[native19]') && !startsWith(github.event.head_commit.message, '[native20]') && !startsWith(github.event.head_commit.message, '[native21]') && !startsWith(github.event.head_commit.message, '[native22]') && !startsWith(github.event.head_commit.message, '[native23]') && !startsWith(github.event.head_commit.message, '[native24]') && !startsWith(github.event.head_commit.message, '[native25]') && !startsWith(github.event.head_commit.message, '[native26]') && !startsWith(github.event.head_commit.message, '[native27]') && !startsWith(github.event.head_commit.message, '[native28]') && !startsWith(github.event.head_commit.message, '[native29]')) && !startsWith(github.event.head_commit.message, '[test19]') && !startsWith(github.event.head_commit.message, '[test20]') && !startsWith(github.event.head_commit.message, '[test21]') && !startsWith(github.event.head_commit.message, '[test22]') && !startsWith(github.event.head_commit.message, '[test23]') && !startsWith(github.event.head_commit.message, '[test24]') && !startsWith(github.event.head_commit.message, '[test25]') && !startsWith(github.event.head_commit.message, '[test26]') && !startsWith(github.event.head_commit.message, '[test27]') && !startsWith(github.event.head_commit.message, '[test28]') && !startsWith(github.event.head_commit.message, '[test29]'))
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -116,7 +117,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Launcher build failed' }
           dotnet run --project launcher/validation/ShaderWorkerSmoke.csproj -c Release
   shaders:
-    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[fixtures28]') && !startsWith(github.event.head_commit.message, '[cache-owner]') && !startsWith(github.event.head_commit.message, '[cache-check]') && !startsWith(github.event.head_commit.message, '[test19]') && !startsWith(github.event.head_commit.message, '[test20]') && !startsWith(github.event.head_commit.message, '[test21]') && !startsWith(github.event.head_commit.message, '[test22]') && !startsWith(github.event.head_commit.message, '[test23]') && !startsWith(github.event.head_commit.message, '[test24]') && !startsWith(github.event.head_commit.message, '[test25]') && !startsWith(github.event.head_commit.message, '[test26]') && !startsWith(github.event.head_commit.message, '[test27]') && !startsWith(github.event.head_commit.message, '[test28]'))
+    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[fixtures29]') && !startsWith(github.event.head_commit.message, '[cache-owner]') && !startsWith(github.event.head_commit.message, '[cache-check]') && !startsWith(github.event.head_commit.message, '[test19]') && !startsWith(github.event.head_commit.message, '[test20]') && !startsWith(github.event.head_commit.message, '[test21]') && !startsWith(github.event.head_commit.message, '[test22]') && !startsWith(github.event.head_commit.message, '[test23]') && !startsWith(github.event.head_commit.message, '[test24]') && !startsWith(github.event.head_commit.message, '[test25]') && !startsWith(github.event.head_commit.message, '[test26]') && !startsWith(github.event.head_commit.message, '[test27]') && !startsWith(github.event.head_commit.message, '[test28]') && !startsWith(github.event.head_commit.message, '[test29]'))
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -138,12 +139,14 @@ jobs:
         shell: pwsh
         run: ./dev/test1/CheckShaders.ps1 -Recipe "$PWD/recipe" -Legacy "$PWD/legacy"
   stage:
-    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[fixtures28]') && !startsWith(github.event.head_commit.message, '[cache-owner]') && !startsWith(github.event.head_commit.message, '[native19]') && !startsWith(github.event.head_commit.message, '[native20]') && !startsWith(github.event.head_commit.message, '[native21]') && !startsWith(github.event.head_commit.message, '[native22]') && !startsWith(github.event.head_commit.message, '[native23]') && !startsWith(github.event.head_commit.message, '[native24]') && !startsWith(github.event.head_commit.message, '[native25]') && !startsWith(github.event.head_commit.message, '[native26]') && !startsWith(github.event.head_commit.message, '[native27]') && !startsWith(github.event.head_commit.message, '[native28]'))
+    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[fixtures29]') && !startsWith(github.event.head_commit.message, '[cache-owner]') && !startsWith(github.event.head_commit.message, '[native19]') && !startsWith(github.event.head_commit.message, '[native20]') && !startsWith(github.event.head_commit.message, '[native21]') && !startsWith(github.event.head_commit.message, '[native22]') && !startsWith(github.event.head_commit.message, '[native23]') && !startsWith(github.event.head_commit.message, '[native24]') && !startsWith(github.event.head_commit.message, '[native25]') && !startsWith(github.event.head_commit.message, '[native26]') && !startsWith(github.event.head_commit.message, '[native27]') && !startsWith(github.event.head_commit.message, '[native28]') && !startsWith(github.event.head_commit.message, '[native29]'))
     strategy:
       fail-fast: false
       matrix:
         variant: >-
-          ${{ fromJSON(github.event_name == 'push' && startsWith(github.event.head_commit.message, '[test28]')
+          ${{ fromJSON(github.event_name == 'push' && startsWith(github.event.head_commit.message, '[test29]')
+          && '["test29"]'
+          || github.event_name == 'push' && startsWith(github.event.head_commit.message, '[test28]')
           && '["test28"]'
           || github.event_name == 'push' && startsWith(github.event.head_commit.message, '[test27]')
           && '["test27"]'
@@ -165,7 +168,7 @@ jobs:
           && '["test19"]'
           || github.event_name == 'push' && startsWith(github.event.head_commit.message, '[cache-check]')
           && '["test18"]'
-          || '["build","profile","test4","test5","test6","test7","test8","test9","test10","test11","test12","test13","test14","test15","test16","test17","test18","test19","test20","test21","test22","test23","test24","test25","test26","test27","test28"]') }}
+          || '["build","profile","test4","test5","test6","test7","test8","test9","test10","test11","test12","test13","test14","test15","test16","test17","test18","test19","test20","test21","test22","test23","test24","test25","test26","test27","test28","test29"]') }}
     env:
       VARIANT: ${{ matrix.variant }}
     runs-on: windows-latest
@@ -193,7 +196,7 @@ jobs:
           $p = Start-Process $exe -ArgumentList '--verify-runtime' -PassThru
           if (!$p.WaitForExit(120000) -or $p.ExitCode) { throw 'Release installation check failed' }
       - name: Verify direct download with Windows PowerShell 5.1
-        if: matrix.variant == 'test13' || matrix.variant == 'test14' || matrix.variant == 'test15' || matrix.variant == 'test16' || matrix.variant == 'test17' || matrix.variant == 'test18' || matrix.variant == 'test19' || matrix.variant == 'test20' || matrix.variant == 'test21' || matrix.variant == 'test22' || matrix.variant == 'test23' || matrix.variant == 'test24' || matrix.variant == 'test25' || matrix.variant == 'test26' || matrix.variant == 'test27' || matrix.variant == 'test28'
+        if: matrix.variant == 'test13' || matrix.variant == 'test14' || matrix.variant == 'test15' || matrix.variant == 'test16' || matrix.variant == 'test17' || matrix.variant == 'test18' || matrix.variant == 'test19' || matrix.variant == 'test20' || matrix.variant == 'test21' || matrix.variant == 'test22' || matrix.variant == 'test23' || matrix.variant == 'test24' || matrix.variant == 'test25' || matrix.variant == 'test26' || matrix.variant == 'test27' || matrix.variant == 'test28' || matrix.variant == 'test29'
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
@@ -204,12 +207,12 @@ jobs:
           if (@($zip).Count -ne 1 -or (Get-FileHash -LiteralPath $zip).Hash -ne $pin.sha256) { throw 'Unverified CLI response' }
           Copy-Item -LiteralPath $zip -Destination "$env:RUNNER_TEMP\test3.zip"
       - name: Retrieve pinned test archive as binary
-        if: matrix.variant != 'test13' && matrix.variant != 'test14' && matrix.variant != 'test15' && matrix.variant != 'test16' && matrix.variant != 'test17' && matrix.variant != 'test18' && matrix.variant != 'test19' && matrix.variant != 'test20' && matrix.variant != 'test21' && matrix.variant != 'test22' && matrix.variant != 'test23' && matrix.variant != 'test24' && matrix.variant != 'test25' && matrix.variant != 'test26' && matrix.variant != 'test27' && matrix.variant != 'test28'
+        if: matrix.variant != 'test13' && matrix.variant != 'test14' && matrix.variant != 'test15' && matrix.variant != 'test16' && matrix.variant != 'test17' && matrix.variant != 'test18' && matrix.variant != 'test19' && matrix.variant != 'test20' && matrix.variant != 'test21' && matrix.variant != 'test22' && matrix.variant != 'test23' && matrix.variant != 'test24' && matrix.variant != 'test25' && matrix.variant != 'test26' && matrix.variant != 'test27' && matrix.variant != 'test28' && matrix.variant != 'test29'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $manifest = if ($env:VARIANT -in 'test4','test5','test6','test7','test8','test9','test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28') { "dev/$env:VARIANT/build.json" } else { "dev/test3/$env:VARIANT.json" }
+          $manifest = if ($env:VARIANT -in 'test4','test5','test6','test7','test8','test9','test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29') { "dev/$env:VARIANT/build.json" } else { "dev/test3/$env:VARIANT.json" }
           $pin = Get-Content $manifest -Raw | ConvertFrom-Json
           gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($pin.artifact)/zip" > "$env:RUNNER_TEMP\test3.zip"
           if ($LASTEXITCODE) { throw 'Test package unavailable' }
@@ -217,18 +220,18 @@ jobs:
         id: staged
         shell: powershell
         run: |
-          $manifest = if ($env:VARIANT -in 'test4','test5','test6','test7','test8','test9','test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28') { "dev/$env:VARIANT/build.json" } else { "dev/test3/$env:VARIANT.json" }
+          $manifest = if ($env:VARIANT -in 'test4','test5','test6','test7','test8','test9','test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29') { "dev/$env:VARIANT/build.json" } else { "dev/test3/$env:VARIANT.json" }
           $pin = Get-Content $manifest -Raw | ConvertFrom-Json
           $installed = "$env:LOCALAPPDATA\Patrick\Runtimes\Patrick-1.0.1-5806dd79"
           $target = "$env:RUNNER_TEMP\staged test\Runtime"
           New-Item -ItemType Directory -Path (Split-Path $target) | Out-Null
-          $inputZip=if ($env:VARIANT -notin 'test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28') { "$env:RUNNER_TEMP\test3.zip" }
+          $inputZip=if ($env:VARIANT -notin 'test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29') { "$env:RUNNER_TEMP\test3.zip" }
           & .\dev\test1\Stage.ps1 -Runtime $target -Installed $installed -Packages $env:RUNNER_TEMP -Pin $pin -CandidateZip $inputZip
-          if ($env:VARIANT -in 'test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28') {
+          if ($env:VARIANT -in 'test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29') {
               & "$target\PatrickAmd.exe" --self-test
               if ($LASTEXITCODE -or !(Test-Path "$target\ADLX-LICENSE.txt")) { throw 'AMD package incomplete' }
           }
-          if ($env:VARIANT -in 'test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28') {
+          if ($env:VARIANT -in 'test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29') {
               # Run the packaged Rust verifier with same-length damage, without launching a game.
               . .\dev\test1\Storage.ps1
               . .\dev\test17\Cache.ps1
@@ -246,7 +249,7 @@ jobs:
               Write-Host "Packaged $env:VARIANT verifier accepted bound content and flagged same-length damage."
           }
           if (($pin.kind -eq 'Profile') -ne ($env:VARIANT -eq 'profile')) { throw 'Incorrect pin type' }
-          if ($env:VARIANT -in 'test4','test5','test6','test7','test8','test9','test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28') {
+          if ($env:VARIANT -in 'test4','test5','test6','test7','test8','test9','test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29') {
               if ("test$($pin.generation)" -ne $env:VARIANT -or $pin.kind -ne 'Unified') { throw 'Wrong generation' }
               $usage = & "$target\vodka.exe" prepare-shaders --help | Out-String
               if ($LASTEXITCODE -or $usage -notmatch '--prepare-mode' -or $usage -notmatch '--console') { throw 'Offline preparation CLI mismatch' }
@@ -264,6 +267,23 @@ jobs:
         shell: powershell
         run: |
           & .\dev\test18\Verify-Cache.ps1 -Runtime "$env:RUNNER_TEMP\staged test\Runtime"
+      - name: Test 29 in-place cache reuse and isolated fallback
+        if: "!cancelled() && matrix.variant == 'test29' && steps.staged.outcome == 'success'"
+        shell: powershell
+        run: |
+          & .\dev\test29\Verify-Cache.ps1 -Runtime "$env:RUNNER_TEMP\staged test\Runtime"
+          & .\dev\test29\Verify-Replay.ps1 -Runtime "$env:RUNNER_TEMP\staged test\Runtime"
+      - name: Test 29 launch, draw evidence, recording and recovery
+        if: "!cancelled() && matrix.variant == 'test29' && steps.staged.outcome == 'success'"
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          Get-ChildItem -Recurse -Filter '*.ps1' -File | ForEach-Object {
+              $errors=$null
+              [void][Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$null,[ref]$errors)
+              if ($errors.Count) { throw "$($_.Name) $errors" }
+          }
+          & .\dev\test4\Verify.ps1 -Generation 29
       - name: Test 28 in-place cache reuse and isolated fallback
         if: "!cancelled() && matrix.variant == 'test28' && steps.staged.outcome == 'success'"
         shell: powershell
@@ -425,7 +445,7 @@ jobs:
         run: |
           & .\dev\test19\Verify-Cache.ps1 -Runtime "$env:RUNNER_TEMP\staged test\Runtime"
       - name: Exercise the prerelease entry point with synthetic storage and a mock game boundary
-        if: "success() || (!cancelled() && (matrix.variant == 'test19' || matrix.variant == 'test20' || matrix.variant == 'test21' || matrix.variant == 'test22' || matrix.variant == 'test23' || matrix.variant == 'test24' || matrix.variant == 'test25' || matrix.variant == 'test26' || matrix.variant == 'test27' || matrix.variant == 'test28') && steps.staged.outcome == 'success')"
+        if: "success() || (!cancelled() && (matrix.variant == 'test19' || matrix.variant == 'test20' || matrix.variant == 'test21' || matrix.variant == 'test22' || matrix.variant == 'test23' || matrix.variant == 'test24' || matrix.variant == 'test25' || matrix.variant == 'test26' || matrix.variant == 'test27' || matrix.variant == 'test28' || matrix.variant == 'test29') && steps.staged.outcome == 'success')"
         shell: powershell
         run: |
           $sandbox = Join-Path $env:RUNNER_TEMP 'Test 3 entry'
@@ -444,12 +464,12 @@ jobs:
               Set-Content "$sandbox\fixture.exe" 'mock'
               @'
           param($Trial,$GameExe,$ReleaseUserDataRoot,$TestCache,$RuntimeRoot,$ProfileGpu,$Tuning,$DisplayMode,[switch]$PrepareShaders)
-          if ($env:VARIANT -in 'test4','test5','test6','test7','test8','test9','test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28') {
-              $trials = if ($env:VARIANT -in 'test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28') { 'PatrickUnified' } elseif ($env:VARIANT -eq 'test9') { 'PatrickFlow','PatrickTile','PatrickBoost' } elseif ($env:VARIANT -eq 'test8') { 'PatrickCore','PatrickLean','PatrickTune' } elseif ($env:VARIANT -eq 'test7') { 'NativeControl','PatrickMesh','PatrickRender' } elseif ($env:VARIANT -eq 'test6') { 'Continuity','Geometry','Performance' } elseif ($env:VARIANT -eq 'test5') { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
+          if ($env:VARIANT -in 'test4','test5','test6','test7','test8','test9','test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29') {
+              $trials = if ($env:VARIANT -in 'test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29') { 'PatrickUnified' } elseif ($env:VARIANT -eq 'test9') { 'PatrickFlow','PatrickTile','PatrickBoost' } elseif ($env:VARIANT -eq 'test8') { 'PatrickCore','PatrickLean','PatrickTune' } elseif ($env:VARIANT -eq 'test7') { 'NativeControl','PatrickMesh','PatrickRender' } elseif ($env:VARIANT -eq 'test6') { 'Continuity','Geometry','Performance' } elseif ($env:VARIANT -eq 'test5') { 'Foundation','Compute','Combined' } else { 'Replay','Fusion' }
               if (!$ProfileGpu -or !$PrepareShaders -or $Trial -notin $trials) { throw 'Incorrect unified mode' }
-              if ($env:VARIANT -in 'test8','test9','test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28') {
+              if ($env:VARIANT -in 'test8','test9','test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29') {
                   if ($TestCache -notlike "*\$env:VARIANT\Caches\*-$Trial\local-*") { throw 'Expected cold generation' }
-                  if ($env:VARIANT -in 'test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28') {
+                  if ($env:VARIANT -in 'test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29') {
                       # Minimal checksum-bound synthetic records for the real verifier.
                       [void][IO.Directory]::CreateDirectory("$TestCache\shaders\11")
                       [void][IO.Directory]::CreateDirectory("$TestCache\PatrickLayouts16\22")
@@ -466,7 +486,7 @@ jobs:
               if ($env:VARIANT -eq 'test7' -and (Split-Path $TestCache -Leaf) -cne "ed31f6b162c1-$Trial") { throw 'Lost Test 7 shader cache' }
               if ((Get-Content "$RuntimeRoot\VERSION.txt") -ne "patrick-1.0.2-$env:VARIANT") { throw 'Incorrect version' }
               $slot = "$ReleaseUserDataRoot\data\7952987A\storage\slot"
-              if ($env:VARIANT -in 'test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28') {
+              if ($env:VARIANT -in 'test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29') {
                   if (Test-Path -LiteralPath $slot) { throw 'Offline preparation copied a save' }
               } else {
                   if ((Get-Content $slot) -ne 'original') { throw 'Contaminated save' }
@@ -485,13 +505,13 @@ jobs:
           Set-Content "$PSScriptRoot\launched" 'ok'
           '@ | Set-Content "$sandbox\Run-Patrick-Test16.ps1"
               $useProfile = $env:VARIANT -eq 'profile'
-              if ($env:VARIANT -in 'test4','test5','test6','test7','test8','test9','test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28') {
-                  if ($env:VARIANT -in 'test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28') {
+              if ($env:VARIANT -in 'test4','test5','test6','test7','test8','test9','test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29') {
+                  if ($env:VARIANT -in 'test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29') {
                       & ".\dev\$env:VARIANT\Verify-Download.ps1" -Sandbox $sandbox -Archive "$env:RUNNER_TEMP\test3.zip"
                   } else {
                       & "$sandbox\dev\$env:VARIANT\Start.ps1" -GameExe "$sandbox\fixture.exe" -CandidateZip "$env:RUNNER_TEMP\test3.zip" -PreloadAll
                   }
-                  $expected = if ($env:VARIANT -in 'test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28') { 'PatrickUnified' } elseif ($env:VARIANT -eq 'test9') { 'PatrickFlow,PatrickTile,PatrickBoost' } elseif ($env:VARIANT -eq 'test8') { 'PatrickCore,PatrickLean,PatrickTune' } elseif ($env:VARIANT -eq 'test7') { 'NativeControl,PatrickMesh,PatrickRender' } elseif ($env:VARIANT -eq 'test6') { 'Continuity,Geometry,Performance' } elseif ($env:VARIANT -eq 'test5') { 'Foundation,Compute,Combined' } else { 'Replay,Fusion' }
+                  $expected = if ($env:VARIANT -in 'test10','test11','test12','test13','test14','test15','test16','test17','test18','test19','test20','test21','test22','test23','test24','test25','test26','test27','test28','test29') { 'PatrickUnified' } elseif ($env:VARIANT -eq 'test9') { 'PatrickFlow,PatrickTile,PatrickBoost' } elseif ($env:VARIANT -eq 'test8') { 'PatrickCore,PatrickLean,PatrickTune' } elseif ($env:VARIANT -eq 'test7') { 'NativeControl,PatrickMesh,PatrickRender' } elseif ($env:VARIANT -eq 'test6') { 'Continuity,Geometry,Performance' } elseif ($env:VARIANT -eq 'test5') { 'Foundation,Compute,Combined' } else { 'Replay,Fusion' }
                   if (((Get-Content "$sandbox\launched") -join ',') -cne $expected) { throw 'Wrong queue order' }
               } else {
                   & "$sandbox\dev\test3\Start.ps1" -ProfileGpu:$useProfile -GameExe "$sandbox\fixture.exe" -CandidateZip "$env:RUNNER_TEMP\test3.zip" -Preload
