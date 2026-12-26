@@ -782,7 +782,7 @@ index 61d2fe5..c8f9622 100644
  }
  
 diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
-index 39677f8..bde2fca 100644
+index 39677f8..9f8eb98 100644
 --- a/crates/larp-gpu/src/mesh_emu.rs
 +++ b/crates/larp-gpu/src/mesh_emu.rs
 @@ -1079,6 +1079,13 @@ impl Buffers {
@@ -1421,7 +1421,7 @@ index 39677f8..bde2fca 100644
              list.Close().unwrap();
              let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE).unwrap();
              let cmd: ID3D12CommandList = list.cast().unwrap();
-@@ -5611,6 +5888,40 @@ mod tests {
+@@ -5611,6 +5888,44 @@ mod tests {
              }
              back19.Unmap(0, None);
              output.Unmap(0, None);
@@ -1452,7 +1452,11 @@ index 39677f8..bde2fca 100644
 +                let va=if n==0 {page_va} else {base};
 +                let size=if n==0 {768u32} else {4064};
 +                assert_eq!(&data[1008..1017],&[va as u32,(va>>32) as u32,size,57,384,1,0,0,0]);
-+                if n!=0 {
++                if n==0 {
++                    // A newly committed buffer starts zeroed. A local hit
++                    // must leave the entire 384-index region untouched.
++                    assert!(data[8..200].iter().all(|&v| v==0));
++                } else {
 +                    for (i,id) in expected.into_iter().enumerate() {
 +                        assert_eq!((data[8+i/2] >> (16*(i%2))) & 65535,id);
 +                    }
@@ -1463,7 +1467,7 @@ index 39677f8..bde2fca 100644
                  for i in 0..info.GetNumStoredMessages() {
                      let mut size = 0;
 diff --git a/crates/larp-gpu/src/static24.rs b/crates/larp-gpu/src/static24.rs
-index 11d35bb..4994496 100644
+index 11d35bb..e7075a7 100644
 --- a/crates/larp-gpu/src/static24.rs
 +++ b/crates/larp-gpu/src/static24.rs
 @@ -151,11 +151,11 @@ fn page(layout:[u32;3],raw:&[u8],ib:&[u8])->Option<Page>{
@@ -1514,7 +1518,7 @@ index 11d35bb..4994496 100644
      if bytes.is_empty(){return None;}
      let desc=D3D12_RESOURCE_DESC{
          Dimension:D3D12_RESOURCE_DIMENSION_BUFFER,Width:bytes.len() as u64,
-@@ -346,11 +349,100 @@ pub(crate) fn specialize(source:&str)->Option<String>{
+@@ -346,11 +349,102 @@ pub(crate) fn specialize(source:&str)->Option<String>{
      (enabled() && pages()!=0).then(||shader(source,&bank().pages,crate::cardzones::times()))
  }
  #[cfg(test)]
@@ -1588,7 +1592,9 @@ index 11d35bb..4994496 100644
 +    if base==0 || pages.is_empty() || !source.contains("#define PATRICK_LIVE25 1"){return None;}
 +    let s=shader(source,pages,audit);
 +    let trigger="local23=whole24!=0u && any(dropped==0u);";
-+    let store="[branch] if (whole24!=0u) {";
++    // The reduction uses the same predicate before the resident pointer
++    // exists. Only intercept the full-page stores after the audit barrier.
++    let store="[branch] if (whole24!=0u) {\n        if ((capacity&0x80000000u)!=0u) {";
 +    if !s.contains(trigger) || !s.contains(store) || !s.contains("// PATRICK_COMMAND25"){return None;}
 +    let mut pick=format!("{trigger}\n    if (patrickCount25==1u && mesh==0u) {{\n");
 +    for i in 0..pages.len(){
@@ -1617,7 +1623,7 @@ index 11d35bb..4994496 100644
  }
  
  #[cfg(test)]
-@@ -358,7 +450,7 @@ mod tests {
+@@ -358,7 +452,7 @@ mod tests {
      use super::*;
      #[test]
      fn patrick24_discovery_compact_pages_never_authorize_replay(){
