@@ -6,6 +6,8 @@ The [Windows candidate](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/run
 
 ## Run the test
 
+**Archive coverage v2** keeps the same executable and shader cache. If you already ran a Test 25 Diagnostic, update the branch, select **2** once, use **Ctrl+Shift+1** for one complete three-minute drive along the previous route and let telemetry finish. Return the single Diagnostic ZIP. There is no preparation pass for this update. An existing private drive index allows a cross-launch comparison. If the index is missing, Patrick still compares the first and last 90 seconds of this drive.
+
 Keep the Test 24 cache. Close the game and any old test menu first. From Windows PowerShell, update the prerelease checkout.
 
 ```powershell
@@ -28,7 +30,7 @@ Use the same launcher save, starting point, route, camera, and traffic condition
 
 The first eight minutes of each launch record automatically and can include shader startup. Press **Ctrl+Shift+1** at the checkpoint for a separate **180-second** driving benchmark. **Ctrl+Shift+0** cancels that segment. No object markers are needed. In Diagnostic, let the five-minute telemetry timer finish before exiting. AMD sensor availability is reported separately from the manual benchmark. This test does not require an RGP trace.
 
-Exit the game normally after each drive. Keep the launcher windows open until the Desktop ZIP finishes. Upload both Diagnostic ZIPs and the two Clean ZIPs. If time is limited, one Diagnostic plus the two Clean drives provides the first comparison. Two separate Diagnostics are needed to check cross-launch discovery on the same route.
+Exit the game normally after each drive. Keep the launcher windows open until the Desktop ZIP finishes. For a fresh installation and a full on/off study, upload both Diagnostic ZIPs and the two Clean ZIPs. If time is limited, one Diagnostic plus the two Clean drives provides the first comparison. Two separate Diagnostics are needed to check cross-launch discovery on the same route.
 
 ## What the cache contains
 
@@ -39,6 +41,16 @@ The discovery compiler runs after Diagnostic closes and catches pending studies 
 Patrick selects up to two recurring patterns by observation count, validates all 384 indices in each selected row against the archive and uploads those rows to an immutable buffer. The GPU can select a resident row for a single-group indirect draw only after checking the live layout, connectivity, culled triangles and every referenced vertex. The indirect command binds the local buffer and skips the normal index expansion stores. Mismatches use live geometry. The immutable buffer contains connectivity. Live vertex positions, transforms, visibility, lighting, shadows and pixel work still run.
 
 Complete mesh replay has a separate gate. A matching self-contained direct dispatch can use both cached vertices and indices. The previous drives had no qualifying dispatches. A recurring pattern, an unchanged address or a familiar camera angle cannot establish that an object is static.
+
+## Archive coverage v2
+
+The post-drive check compares the private study with the launch archive **before** applying discoveries. This prevents counting a new pattern as an earlier cache hit. It verifies record checksums, triangle indices, vertex layout, shader pair, dispatch type, epoch and group count against the appropriate inputs. Missing or ambiguous studies, unsupported keyed records and failed joins leave archive comparisons blank. The original compiler still runs. Neither private buffer is included in the ZIP.
+
+- In `test25-capacity.csv`, start with **IndirectSingle**. Compare **ArchiveChecked**, **InLaunchArchive**, **AtLeastTwoPriorObservations** and **WithinTop2** through **WithinTop65536**. The last columns simulate lookup by frequency, including single observations at the end. The live renderer selects up to two repeated pages. **ObservedPageMatches** measures live pattern matches. Use the separate render report to count verified PC commands.
+- `test25-reuse.csv` splits the same evidence by mesh and pixel pair and direct or indirect, single or multiple groups. **PriorSameBody** counts first-group digest matches with the previous drive at the same group count. **PriorPatternDifferentBody** requires known fingerprints on both drives. Within this drive the 90-second comparison uses the first half to predict the second, regardless of recording order. These fingerprint comparisons include the shader pair, group count, format, size and face count. The archive comparison uses exact layout and index bytes across shader pairs.
+- **UnsampledGroups** counts groups after the first in sampled nonempty commands. **UnsampledLogicalBytes** describes their logical size only. The probe cannot see their contents or determine how many survive culling. These rates describe samples. They cannot measure a share of the map, time saved, or object identity.
+- For one complete Diagnostic segment, join `test25-bindings.csv` to the per-pair report by segment, mesh and pixel. Check full, partial, changed and unavailable bindings and any gaps in geometry sampling. I/Table/1/24 means indirect, table slot 1, dword 24. `test25-writers.csv` keeps each observed compute writer and mesh shader overlap for dispatch X or data reads. These are leads across independent samples. Timing belongs to the entire pair or program. Do not sum repeated costs across slots or infer a causal dependency.
+- Complete replacement still requires verified live arguments, input contents and versions, all output groups and side effects. The measurements grant no new replay permission. Diagnostic runs may continue reporting zero complete mesh dispatches bypassed.
 
 ## Read the evidence
 

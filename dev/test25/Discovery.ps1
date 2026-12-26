@@ -1,7 +1,7 @@
 # Only complete profiled manual drives can rotate this diagnostic history.
 # The renderer and the geometry compiler do not consume it.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Cache,[Parameter(Mandatory)][string]$Output)
+param([Parameter(Mandatory)][string]$Cache,[Parameter(Mandatory)][string]$Output,[string]$RanksPath)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Off
 if (!(Get-Command Assert-PlainPath -CommandType Function -ErrorAction SilentlyContinue)) {
@@ -14,7 +14,10 @@ $index=Join-Path $dir 'patrick-discovery25.index'
 $summary=Join-Path $Output 'test25-discovery.csv'
 $pairs=Join-Path $Output 'test25-discovery-pairs.csv'
 $opportunities=Join-Path $Output 'test25-candidates.csv'
-foreach ($file in $summary,$pairs,$opportunities) {
+$reuse=Join-Path $Output 'test25-reuse.csv'
+$capacity=Join-Path $Output 'test25-capacity.csv'
+if ($RanksPath) { Assert-PlainPath $RanksPath }
+foreach ($file in $summary,$pairs,$opportunities,$reuse,$capacity) {
     Assert-PlainPath $file
     if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) }
 }
@@ -52,7 +55,7 @@ try {
 } catch { return }
 if (($end-$start).Ticks -ne [timespan]::FromSeconds(180).Ticks) { return }
 if (!('Patrick.Test25.Discovery' -as [type])) { Add-Type -Path "$PSScriptRoot\Discovery.cs" -ErrorAction Stop }
-[Patrick.Test25.Discovery]::Run($tiles,$index,$summary,$pairs,$meta.Native,$segment,$start.ToUnixTimeMilliseconds())
+[Patrick.Test25.Discovery]::Run($tiles,$index,$summary,$pairs,$meta.Native,$segment,$start.ToUnixTimeMilliseconds(),$RanksPath)
 if ([IO.File]::Exists($summary)) {
     $stats=Import-Csv -LiteralPath $summary
     Write-Host "Patrick Assets    $($stats.VisibleSamples) live first groups over $($stats.VisibleSeconds) seconds with samples."
@@ -72,6 +75,8 @@ if ([IO.File]::Exists($summary)) {
 # cannot disqualify valid adjacent segments or substitute for a control.
 $totals=@()
 $ranked=@()
+$studies=@()
+$curves=@()
 foreach ($item in $all) {
     if ($item.Segment -cnotmatch '^Manual[0-9]{1,6}-[1-9][0-9]{0,19}$' -or
         @($all | Where-Object Segment -CEQ $item.Segment).Count -ne 1) { continue }
@@ -81,12 +86,33 @@ foreach ($item in $all) {
         if ([IO.File]::Exists("$tmp.csv") -and [IO.File]::Exists("$tmp.pairs")) {
             $totals+=@(Import-Csv -LiteralPath "$tmp.csv")
             $ranked+=@(Import-Csv -LiteralPath "$tmp.pairs")
+            if ([IO.File]::Exists("$tmp.csv.reuse") -and [IO.File]::Exists("$tmp.csv.capacity")) {
+                $studies+=@(Import-Csv -LiteralPath "$tmp.csv.reuse")
+                $curves+=@(Import-Csv -LiteralPath "$tmp.csv.capacity")
+            }
         }
-    } finally { [IO.File]::Delete("$tmp.csv"); [IO.File]::Delete("$tmp.pairs") }
+    } finally {
+        foreach ($file in "$tmp.csv","$tmp.pairs","$tmp.csv.reuse","$tmp.csv.capacity") { [IO.File]::Delete($file) }
+    }
 }
 if (!$totals -or !$ranked) { return }
 $totals | Export-Csv $summary -NoTypeInformation -Encoding UTF8
 $ranked | Export-Csv $pairs -NoTypeInformation -Encoding UTF8
+if ($curves.Count) {
+    $curves | Export-Csv -LiteralPath $capacity -NoTypeInformation -Encoding UTF8
+    $studies | Export-Csv -LiteralPath $reuse -NoTypeInformation -Encoding UTF8
+    foreach ($c in $curves) {
+        if ($c.Scope -ne 'IndirectSingle') { continue }
+        Write-Host "  Single-group indirect samples    $($c.Samples)    First-half patterns seen again in second half    $($c.Last90PatternSeenFirst90)/$($c.Last90Samples)"
+        if ([int]$c.ArchiveChecked -gt 0) {
+            Write-Host "  Index patterns in launch archive    $($c.InLaunchArchive)/$($c.ArchiveChecked) checked    Top 2    $($c.WithinTop2)    Top 128    $($c.WithinTop128)"
+        } else { Write-Warning 'No exact archive comparison available. See test25-capacity.csv for pattern recurrence.' }
+        if ($c.Comparing -eq 'True') {
+            Write-Host "  Full first-group contents seen on previous drive    $($c.PriorSameBody)/$($c.CompleteFirstBodies)"
+        }
+        Write-Host '  Pattern coverage alone cannot skip vertex processing. See the actual dispatch counter below.'
+    }
+}
 # Match by shader pair AND manual segment. Whole-pair timings are context
 # only. Never multiply a first-group sample ratio by a dispatch time.
 $times=@{}
@@ -104,7 +130,7 @@ $leads=foreach ($row in $ranked) {
     $reason=if ([long]$row.PriorBodySingleIndirect) { 'Inspect argument producers and every resource version' }
         elseif ([long]$row.PriorBodySingleDirect) { 'Check direct replay key exclusions' }
         elseif ([long]$row.PriorBodySameGroups) { 'Need remaining groups and live input validation' }
-        elseif ([long]$row.PriorShapeSamples) { 'Changing body. Reuse triangle connectivity only' }
+        elseif ([long]$row.PriorShapeSamples) { 'Repeated pattern only. Inspect body and group count' }
         else { 'No repeat established' }
     [pscustomobject]@{
         Segment=$row.Segment; Mesh=$row.Mesh; Pixel=$row.Pixel; Investigation=$reason

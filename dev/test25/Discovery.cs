@@ -98,7 +98,130 @@ public static class Discovery {
         }
     }
 
-    public static void Run(string path,string index,string summary,string pairs,string native,string segment,long start) {
+    // Native Test 25 selects pages using the archive that existed at launch.
+    // The separate pre-bake pass checks every byte of the topology plus its layout.
+    // Keep the results missing if that independent join failed.
+    sealed class Page {
+        public int Rank, Weight, Stride, Offset;
+    }
+    static Dictionary<int,Page> ReadRanks(string path) {
+        if (String.IsNullOrEmpty(path) || !File.Exists(path) || new FileInfo(path).Length>2*1024*1024) return null;
+        Dictionary<int,Page> pages=new Dictionary<int,Page>();
+        using (StreamReader file=File.OpenText(path)) {
+            if (file.ReadLine()!="Line,Rank,Weight,LayoutStride,PositionOffset") return null;
+            string line;
+            while ((line=file.ReadLine())!=null) {
+                string[] v=line.Split(',');
+                int id,rank,weight,stride,offset;
+                if (v.Length!=5 || !Int32.TryParse(v[0],out id) || id<1 || id>MaxRows || pages.ContainsKey(id) ||
+                    !Int32.TryParse(v[1],out rank) || rank<0 || rank>65536 ||
+                    !Int32.TryParse(v[2],out weight) || weight<0 || (weight==0)!=(rank==0) ||
+                    !Int32.TryParse(v[3],out stride) || stride<0 || stride>32768 ||
+                    !Int32.TryParse(v[4],out offset) || offset<0 || offset>32768) return null;
+                pages.Add(id,new Page {Rank=rank,Weight=weight,Stride=stride,Offset=offset});
+            }
+        }
+        return pages;
+    }
+
+    // Full dispatch counts are separate. Each sample gives evidence for group zero only.
+    sealed class Study {
+        public int Samples, Complete, Early, Late, LateKnown, LateBody, PriorShape, PriorBody, Changed,
+            Aligned, Archive, Recurring, ObservedMatches, SourceKeys, Faces, ArchiveFaces;
+        public long UnseenGroups, FirstBytes;
+        public decimal UnseenBytes;
+        public readonly int[] Hits=new int[Budgets.Length];
+        readonly HashSet<string> shapes=new HashSet<string>(), bodies=new HashSet<string>(),
+            earlyShapes=new HashSet<string>(), earlyBodies=new HashSet<string>(),
+            lateShapes=new HashSet<string>(), lateBodies=new HashSet<string>(),
+            differing=new HashSet<string>(), layouts=new HashSet<string>();
+        readonly Dictionary<string,string> firstBody=new Dictionary<string,string>();
+
+        public void Count(string shape,string full,long groups,long bytes,int faces,bool complete,bool early,
+                          bool source,bool pageHit,bool priorShape,bool priorBody,Page page) {
+            Samples++;
+            Faces+=faces;
+            if (source) SourceKeys++;
+            if (pageHit) ObservedMatches++;
+            UnseenGroups+=groups-1;
+            FirstBytes+=bytes;
+            UnseenBytes+=(decimal)bytes*(groups-1);
+            if (page!=null) {
+                Aligned++;
+                layouts.Add(page.Stride+","+page.Offset);
+                if (page.Rank>0) {
+                    Archive++;
+                    ArchiveFaces+=faces;
+                    if (page.Weight>=2) Recurring++;
+                    for (int i=0;i<Hits.Length;i++) if (page.Rank<=Budgets[i]) Hits[i]++;
+                }
+            }
+            shapes.Add(shape);
+            if (early) { Early++; earlyShapes.Add(shape); }
+            else { Late++; lateShapes.Add(shape); }
+            if (!complete) return;
+            Complete++;
+            bodies.Add(full);
+            if (priorShape) PriorShape++;
+            if (priorBody) PriorBody++;
+            if (priorShape && !priorBody) Changed++;
+            if (early) earlyBodies.Add(full); else lateBodies.Add(full);
+            string prev;
+            if (!firstBody.TryGetValue(shape,out prev)) firstBody.Add(shape,full);
+            else if (prev!=full) differing.Add(shape);
+        }
+        // Count occurrences in the held-out half after all rows are parsed.
+        // Async GPU completion means file order need not match capture order.
+        public void Later(string shape,string full) {
+            if (earlyShapes.Contains(shape)) LateKnown++;
+            if (full!=null && earlyBodies.Contains(full)) LateBody++;
+        }
+        public void Write(StreamWriter dest,string prefix,bool comparing) {
+            bool aligned=Aligned>0;
+            List<object> fields=new List<object> {Samples,Faces,UnseenGroups,FirstBytes,UnseenBytes,
+                SourceKeys,ObservedMatches,Complete,shapes.Count,bodies.Count,differing.Count,
+                Early,Late,LateKnown,LateBody,lateShapes.Count,lateBodies.Count,
+                comparing,comparing ? PriorShape.ToString(Inv) : "",comparing ? PriorBody.ToString(Inv) : "",
+                comparing ? Changed.ToString(Inv) : "",Aligned,aligned ? layouts.Count.ToString(Inv) : "",
+                aligned ? Archive.ToString(Inv) : "",aligned ? Recurring.ToString(Inv) : "",
+                aligned ? ArchiveFaces.ToString(Inv) : ""};
+            foreach (int n in Hits) fields.Add(aligned ? n.ToString(Inv) : "");
+            dest.Write(prefix);
+            foreach (object value in fields) dest.Write(String.Format(Inv,",{0}",value));
+            dest.WriteLine(",False");
+        }
+    }
+    static readonly int[] Budgets={2,8,32,128,512,2048,8192,32768,65536};
+    const string StudyHeader="Segment,PreviousSegment,Mesh,Pixel,Scope,Samples,LiveFaces,UnsampledGroups,FirstGroupBytes,UnsampledLogicalBytes,"+
+        "SourceKeys,ObservedPageMatches,CompleteFirstBodies,DistinctPatterns,DistinctBodies,PatternsWithDifferentBodies,"+
+        "First90Samples,Last90Samples,Last90PatternSeenFirst90,Last90BodySeenFirst90,Last90Patterns,Last90Bodies,"+
+        "Comparing,PriorKnownPattern,PriorSameBody,PriorPatternDifferentBody,ArchiveChecked,StrideOffsetPairs,InLaunchArchive,AtLeastTwoPriorObservations,ArchiveFaces";
+    sealed class Follow {
+        public Study Pair, Scope;
+        public string Pattern, Body;
+    }
+    static Study GetStudy(Dictionary<string,Study> map,string id) {
+        Study row;
+        if (!map.TryGetValue(id,out row)) map.Add(id,row=new Study());
+        return row;
+    }
+    static void ExportStudy(string path,string prefix,Dictionary<string,Study> map,bool prior) {
+        using (StreamWriter w=new StreamWriter(path,false,Encoding.ASCII)) {
+            w.Write(StudyHeader);
+            foreach (int n in Budgets) w.Write(",WithinTop"+n);
+            w.WriteLine(",AuthorizesReplay");
+            List<string> names=new List<string>(map.Keys);
+            names.Sort(StringComparer.Ordinal);
+            foreach (string name in names) map[name].Write(w,prefix+name,prior);
+        }
+    }
+
+
+    public static void Run(string path,string index,string summary,string pairs,string native,string segment,long start,string ranksPath) {
+        Dictionary<int,Page> pages=ReadRanks(ranksPath);
+        Dictionary<string,Study> details=new Dictionary<string,Study>(), scopes=new Dictionary<string,Study>();
+        HashSet<string> priorComplete=new HashSet<string>();
+        List<Follow> later=new List<Follow>();
         List<Snapshot> history = Load(index,native);
         Snapshot current=new Snapshot { Start=start,Segment=segment };
         Snapshot prior=null;
@@ -117,7 +240,10 @@ public static class Discovery {
             string shape=body.Substring(0,body.LastIndexOf(','));
             shapes.Add(shape);
             shapedGroups.Add(shape+key.Substring(split));
-            if (!body.EndsWith(",-",StringComparison.Ordinal)) bodies.Add(body);
+            if (!body.EndsWith(",-",StringComparison.Ordinal)) {
+                bodies.Add(body);
+                priorComplete.Add(shape+key.Substring(split));
+            }
         }
         Dictionary<string,Counts> rows=new Dictionary<string,Counts>(StringComparer.Ordinal);
         HashSet<string> uniqueShapes=new HashSet<string>(), uniqueBodies=new HashSet<string>();
@@ -149,6 +275,16 @@ public static class Discovery {
                 string body=shape+","+r[11];
                 string full=body+","+r[5];
                 current.Keys.Add(full);
+                string scope=(direct ? "Direct" : "Indirect")+(groups==1 ? "Single" : "Multi");
+                Study detail=GetStudy(details,pair+","+scope), aggregate=GetStudy(scopes,",,"+scope);
+                string pattern=shape+","+r[5];
+                bool early=ms<start+90000;
+                Page page=null;
+                if (pages!=null && complete) pages.TryGetValue(lines,out page);
+                bool known=priorComplete.Contains(pattern), exact=complete && prior!=null && prior.Keys.Contains(full);
+                detail.Count(pattern,full,groups,bytes,faces,complete,early,r[16]=="1",r[15]=="1",known,exact,page);
+                aggregate.Count(pattern,full,groups,bytes,faces,complete,early,r[16]=="1",r[15]=="1",known,exact,page);
+                if (!early) later.Add(new Follow {Pair=detail,Scope=aggregate,Pattern=pattern,Body=complete ? full : null});
                 Counts c;
                 if (!rows.TryGetValue(pair,out c)) rows.Add(pair,c=new Counts());
                 c.Visible++;
@@ -190,6 +326,14 @@ public static class Discovery {
                 total.Add(rows[pair]);
                 writer.WriteLine(prefix+pair+","+rows[pair]+",False");
             }
+        }
+        if (rejected==0 && lines<MaxRows) {
+            foreach (Follow sample in later) {
+                sample.Pair.Later(sample.Pattern,sample.Body);
+                sample.Scope.Later(sample.Pattern,sample.Body);
+            }
+            ExportStudy(summary+".reuse",prefix,details,prior!=null);
+            ExportStudy(summary+".capacity",prefix,scopes,prior!=null);
         }
         bool publish=advance && rejected==0 && lines<MaxRows;
         if (publish) Publish(index,native,current,prior);

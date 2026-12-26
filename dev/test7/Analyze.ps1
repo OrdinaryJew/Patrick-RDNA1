@@ -24,6 +24,16 @@ if ($log) {
     $pairs = @($sizes | ForEach-Object { "$($_.Groups[1].Value) -> $($_.Groups[2].Value)" } | Select-Object -Unique)
     $generation = if ($profile.Generation -in '8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25') { [int]$profile.Generation } else { 7 }
     $pinned = $body -match "Patrick\s+Test\s+$generation\s+native\s+sizing\s+from\s+first\s+query"
+    # This specific T25 package retained the T24 sizing log label. Accept it
+    # only before the first render and only for a single native size throughout.
+    if (!$pinned -and $generation -eq 25 -and $native -and
+        $profile.Native -eq '3b1382558f8636e662f3db39364791e27c37e37e' -and
+        $profile.RuntimeHash -eq '12f52dbe6ed4194ddfacf88ed662c1ab4b154f7604f6cb80e9932229c3b7458b' -and
+        $pairs.Count -eq 1 -and $pairs[0] -eq '1920x1080 -> 1920x1080') {
+        $markers = [regex]::Matches($body,'Patrick\s+Test\s+(\d+)\s+native\s+sizing\s+from\s+first\s+query')
+        $pinned = $markers.Count -eq 1 -and $markers[0].Groups[1].Value -eq '24' -and $markers[0].Index -lt $sizes[0].Index
+        if ($pinned) { $res | Add-Member NoteProperty SizingLabel 'Test 24 (verified Test 25 package)' -Force }
+    }
     $res | Add-Member NoteProperty FirstQueryPin $pinned -Force
     $res | Add-Member NoteProperty FirstInternal $(if ($sizes.Count) { $sizes[0].Groups[1].Value } else { 'unknown' }) -Force
     $res | Export-Csv "$Output\resolution.csv" -NoTypeInformation

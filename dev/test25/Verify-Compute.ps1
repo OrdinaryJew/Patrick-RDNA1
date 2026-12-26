@@ -30,6 +30,11 @@ $header='Segment,Epoch,UtcMs,Program,Indirect,X,Y,Z,Tx,Ty,Tz,Maximum,ReadBuffers
 & $run -Output $folder
 $totals=Import-Csv -LiteralPath $summary
 $rank=@(Import-Csv -LiteralPath $out)
+$writerPath=Join-Path $folder 'test25-writers.csv'
+$writers=@(Import-Csv -LiteralPath $writerPath)
+if ($writers.Count -ne 2 -or $writers[0].Reader -ne 'DispatchX' -or $writers[1].Reader -ne 'MeshInput' -or
+    $writers[0].Epochs -ne '2' -or $writers[0].Mesh -ne $d -or $writers[0].Program -ne $b -or
+    $writers[0].AuthorizesReplay -ne 'False' -or $writers[1].LaterWrites -ne '2') { throw 'Mesh writer aliases misattributed.' }
 if ($rank.Count -ne 4 -or $rank[0].Program -ne $a -or $rank[0].Samples -ne '1' -or
     $rank[0].DirectGroupsExample -ne '240x135x1' -or $rank[0].ThreadsExample -ne '8x8x1' -or
     $rank[0].LargestOutputImage -ne '1920x1080' -or $rank[0].PixelExample -ne $d -or $rank[0].ComputeExample -ne $b -or
@@ -59,6 +64,7 @@ $rows=@($header,"123,11,1767225600000,$direct,3","123,43,1767225630000,$direct,4
 $rows | Set-Content $path -Encoding Ascii
 $slotHeader='Segment,Epoch,UtcMs,Program,Indirect,Kind,Slot,Dword,Resource,Bytes,Width,Height,FirstMip,Binding,Probe,Content,Neighbor,Links,OverlapBytes'
 $slots=@($slotHeader,
+    "123,203,1767225780000,$a,0,SRV,2,8,Buffer,128,0,0,99,1,Whole,2,$zero,0,0",
     "123,11,1767225600000,$a,0,SRV,2,8,Buffer,128,0,0,99,0,Whole,0,$zero,0,0",
     "123,43,1767225630000,$a,0,SRV,2,8,Buffer,128,0,0,99,1,Whole,1,$zero,0,0",
     "123,75,1767225660000,$a,0,SRV,2,8,Buffer,128,0,0,99,1,Whole,1,$zero,0,0",
@@ -70,6 +76,7 @@ $slots=@($slotHeader,
     "123,171,1767225779999,$b,1,UAV,1,0,Buffer,512,0,0,99,0,Output,0,$c,1,100")
 $slots | Set-Content $inputs -Encoding Ascii
 & $run -Output $folder
+if (Test-Path $writerPath) { throw 'Stale downstream mesh aliases retained.' }
 $totals=Import-Csv -LiteralPath $summary
 $rank=@(Import-Csv -LiteralPath $out)
 if ($totals.Samples -ne '6' -or $totals.Sampled30sPeriods -ne '6' -or $totals.LastSampleMs -ne '179999' -or
@@ -82,7 +89,7 @@ $evidence=@(Import-Csv -LiteralPath $details)
 $argument=$evidence | Where-Object Kind -eq 'Arguments'
 $image=$evidence | Where-Object Resources -eq 'Image'
 $write=$evidence | Where-Object Kind -eq 'UAV'
-if ($totals.InputSlots -ne '6' -or $totals.RejectedInputs -ne '0' -or $totals.VaryingInputs -ne '1' -or
+if ($totals.InputSlots -ne '6' -or $totals.RejectedInputs -ne '0' -or $totals.OutsideWindowInputs -ne '1' -or $totals.VaryingInputs -ne '1' -or
     $totals.StableReadCandidates -ne '1' -or $argument.WriteHazards -ne '1' -or
     $argument.AliasRole -ne 'Prior writer' -or $argument.NeighborExamples -ne $a -or
     $image.ScreenOrHalfMipSamples -ne '1' -or $image.ExtentExamples -ne '960x540 mip 1' -or

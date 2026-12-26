@@ -9,7 +9,8 @@ Set-StrictMode -Off
 $dest=Join-Path $Output 'test25-compute.csv'
 $summary=Join-Path $Output 'test25-compute-summary.csv'
 $slotReport=Join-Path $Output 'test25-compute-inputs.csv'
-foreach ($file in $dest,$summary,$slotReport) {
+$writerReport=Join-Path $Output 'test25-writers.csv'
+foreach ($file in $dest,$summary,$slotReport,$writerReport) {
     if ([IO.File]::Exists($file)) { Remove-Item -LiteralPath $file -Force }
 }
 $meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
@@ -113,7 +114,7 @@ function Write-PatrickCompute25([string]$segment) {
     $zero='0000000000000000'; $kinds='Compute','Mesh','Pixel','Args'
     $used=0; $epochs=@{}; $periods=@{}; $first=180000L; $last=0L; $dropped=0L; $trimmed=0L
     $hotRows=0; $hints=0; $rangeLimit=0; $repeats=0; $changes=0
-    $bad=$malformed; $observed=@{}
+    $bad=$malformed; $observed=@{}; $writers=@{}
     foreach ($line in $part.Rows) {
         $f=$line.Split(',')
         if ($f[0] -cne $qpc -or [long]$f[2] -lt $start -or [long]$f[2] -ge $end) { continue }
@@ -191,10 +192,40 @@ function Write-PatrickCompute25([string]$segment) {
             $name=$kinds[$i]
             $g[$name]++
             if (!$g.Readers.ContainsKey($name)) { $g.Readers[$name]=$link }
+            # Retain every mesh example from accepted rows, including less
+            # frequent consumers beyond the first one in the program summary.
+            if ($name -in 'Args','Mesh') {
+                $key=$id+'/'+$name+'/'+$link
+                if (!$writers.ContainsKey($key)) {
+                    $writers[$key]=@{Program=$id;Mesh=$link;Kind=$name;Epochs=@{};Periods=@{}
+                        Samples=0;Changed=0;Unresolved=0;Limited=0;Replaced=0}
+                }
+                $w=$writers[$key]
+                $w.Samples++; $w.Epochs[$epoch]=$true; $w.Periods[$period]=$true
+                if ($f[33] -eq '2') { $w.Changed++ }
+                if ($f[22] -ne '0' -or $f[23] -ne '0') { $w.Unresolved++ }
+                if ($f[32] -eq '1') { $w.Limited++ }
+                if ($f[31] -eq '1') { $w.Replaced++ }
+            }
         }
     }
     if (!$used) { return }
-    $details=Get-PatrickComputeSlots25 $part.Details $observed $segment
+    if ($writers.Count) {
+        $edges=foreach ($w in $writers.Values) {
+            [pscustomobject]@{
+                Segment=$segment; Program=$w.Program; Mesh=$w.Mesh
+                Reader=$(if ($w.Kind -eq 'Args') { 'DispatchX' } else { 'MeshInput' })
+                WholeProgramMs=$groups[$w.Program].Mean
+                Samples=$w.Samples; Epochs=$w.Epochs.Count; Sampled30sPeriods=$w.Periods.Count
+                WriterBindingChanges=$w.Changed; UnresolvedOrSpecial=$w.Unresolved
+                LaterWrites=$w.Replaced; RangeLimits=$w.Limited
+                Scope='Sampled same-list overlap by mesh shader only'; AuthorizesReplay=$false
+            }
+        }
+        $edges | Sort-Object Mesh,Reader,Program |
+            Export-Csv -LiteralPath $writerReport -NoTypeInformation -Encoding UTF8 -Append
+    }
+    $details=Get-PatrickComputeSlots25 $part.Details $observed $segment $start $end
     if ($details.Rows.Count) {
         $details.Rows | Sort-Object Program,Slot,Dword,Kind |
             Export-Csv -LiteralPath $slotReport -NoTypeInformation -Encoding UTF8 -Append
@@ -254,7 +285,7 @@ function Write-PatrickCompute25([string]$segment) {
         MeshAliasProgramsMs=[math]::Round($mesh,6); MultiEpochMeshAliasProgramsMs=[math]::Round($repeated,6)
         ScreenOutputProgramsMs=[math]::Round($screen,6); Samples=$used; Epochs=$epochs.Count; UntimedPrograms=$unmatched
         RejectedRows=$bad; AtRowLimit=($part.Rows.Count -ge 20160)
-        InputSlots=$details.Rows.Count; RejectedInputs=($slotInvalid+$details.Bad)
+        InputSlots=$details.Rows.Count; RejectedInputs=($slotInvalid+$details.Bad); OutsideWindowInputs=$details.Outside
         VaryingInputs=$details.Varying; StableReadCandidates=$details.Stable
         FirstSampleMs=$first; LastSampleMs=$last; Sampled30sPeriods=$periods.Count
         HotSamples=$hotRows; ThinnedRows=$trimmed; DroppedEventsThroughLastSample=$dropped
@@ -266,13 +297,16 @@ function Write-PatrickCompute25([string]$segment) {
 # No identities, arguments, plain input bytes or content hashes are exported.
 # Probe outcomes are comparisons within the same program, slot and segment.
 # A recording-list overlap only identifies a possible producer or consumer.
-function Get-PatrickComputeSlots25($lines,$observed,[string]$segment) {
+function Get-PatrickComputeSlots25($lines,$observed,[string]$segment,[long]$start,[long]$end) {
     $slots=@{}
     $bad=0
+    $outside=0
     $varying=0
     $stable=0
     foreach ($line in $lines) {
         $f=$line.Split(',')
+        # The end marker may trail the capture clock by several seconds.
+        if ([long]$f[2] -lt $start -or [long]$f[2] -ge $end) { $outside++; continue }
         $stamp=$f[1..4] -join ','
         if (!$observed.ContainsKey($stamp)) { $bad++; continue }
         $kind=$f[5]
@@ -377,6 +411,6 @@ function Get-PatrickComputeSlots25($lines,$observed,[string]$segment) {
                 else { 'More input evidence required' }
         }
     })
-    @{Rows=$rows; Bad=$bad; Varying=$varying; Stable=$stable}
+    @{Rows=$rows; Bad=$bad; Outside=$outside; Varying=$varying; Stable=$stable}
 }
 foreach ($entry in $valid) { Write-PatrickCompute25 $entry.Segment }

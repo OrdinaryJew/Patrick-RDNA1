@@ -45,6 +45,20 @@ try {
         $out=Join-Path $RunLogs 'patrick-discoveries24.csv'
         Assert-PlainPath $out
         if ([IO.File]::Exists($out)) { throw 'Discoveries already recorded for this run.' }
+        # Read the private study BEFORE the compiler consumes it. Only numeric
+        # rank metadata reaches the local logs. Analysis never changes admission.
+        try {
+            $tiles=Join-Path $RunLogs 'patrick-tiles23.txt'
+            $ranks=Join-Path $RunLogs 'patrick-ranks25.csv'
+            $archive=Join-Path $library 'active24.bin'
+            foreach ($file in $tiles,$ranks,$archive) { Assert-PlainPath $file }
+            if ($inputs.Count -eq 1 -and [IO.File]::Exists($tiles) -and [IO.File]::Exists($archive)) {
+                $study=$inputs[0].FullName
+                Assert-PlainPath $study
+                if (!('Patrick.Test25.Archive' -as [type])) { Add-Type -Path "$PSScriptRoot\Archive.cs" -ErrorAction Stop }
+                [Patrick.Test25.Archive]::Run($archive,$study,$tiles,$ranks)
+            }
+        } catch { Write-Warning "Optional launch archive comparison unavailable. $($_.Exception.Message)" }
     }
     & "$PSScriptRoot\Bake.ps1" -Cache $selected
     if ($afterDrive) {

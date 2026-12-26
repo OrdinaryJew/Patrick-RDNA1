@@ -155,8 +155,16 @@ try {
         } catch { Add-Content $status "Comparison unavailable. $($_.Exception.Message)" }
     }
     if ($CacheRoot -and ($flags -contains 'Generation=24' -or $flags -contains 'Generation=25') -and $flags -contains 'ProfileGpu=True') {
-        try { & "$repo\dev\test$($metadata.Generation)\Discovery.ps1" -Cache $CacheRoot -Output $Output }
+        try {
+            $studyArgs=@{}
+            if ($metadata.Generation -eq 25) { $studyArgs.RanksPath=Join-Path $runtime 'logs\patrick-ranks25.csv' }
+            & "$repo\dev\test$($metadata.Generation)\Discovery.ps1" -Cache $CacheRoot -Output $Output @studyArgs
+        }
         catch { Add-Content $status "Cross-drive comparison unavailable. $($_.Exception.Message)" }
+    }
+    if ($flags -contains 'Generation=25' -and $flags -contains 'ProfileGpu=True') {
+        try { & "$repo\dev\test25\Bindings.ps1" -Output $Output }
+        catch { Add-Content $status "Binding analysis unavailable. $($_.Exception.Message)" }
     }
     # Publish one complete archive, including both raw counters and segments.
     Add-Type -AssemblyName System.IO.Compression.FileSystem

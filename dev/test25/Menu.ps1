@@ -31,7 +31,7 @@ function Get-PatrickMenuState25 {
 while ($true) {
     Write-Host ''
     Write-Host "  PATRICK    1.0.2    /    TEST 25    /    $prefix" -ForegroundColor Cyan
-    Write-Host '  Patrick Unified    1920 x 1080 native'
+    Write-Host '  Patrick Unified    1920 x 1080 native    Archive coverage v2'
     Write-Host "  $(Get-PatrickMenuState25)"
     Write-Host ''
     Write-Host '  1   Prepare shaders and apply discoveries'

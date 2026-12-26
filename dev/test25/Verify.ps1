@@ -8,6 +8,8 @@ if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike 'Patrick T
 & "$PSScriptRoot\Verify-Bake.ps1" -Root $Root
 & "$PSScriptRoot\Verify-Apply.ps1" -Root $Root
 & "$PSScriptRoot\Verify-Discovery.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Resolution.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Bindings.ps1" -Root $Root
 & "$PSScriptRoot\Verify-Static.ps1" -Root $Root
 & "$PSScriptRoot\Verify-Profile.ps1"
 & "$PSScriptRoot\Verify-Workload.ps1" -Root $Root

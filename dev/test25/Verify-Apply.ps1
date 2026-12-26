@@ -40,6 +40,29 @@ try {
         throw 'Drive failed to isolate launch and discovery receipts.'
     }
     $bin="$dir\active24.bin"
+    # Compare an actual private study with the one-row launch archive
+    # before Bake folds another observation into its weight.
+    $compare="$logs\compare"
+    [void][IO.Directory]::CreateDirectory($compare)
+    $tiles="$compare\patrick-tiles23.txt"
+    $ranks="$compare\patrick-ranks25.csv"
+    $tile='1767225600000,41,0000000000000047,0000000000000048,0,1,1024,4,1,2,aaaaaaaaaaaaaaaa,bbbbbbbbbbbbbbbb,0,0,1,0,0'
+    @('UtcMs,Epoch,Mesh,Pixel,Direct,Groups,GroupBytes,Vertices,Short,LiveFaces,Shape,Body,HitMask,Mismatch,Local,FullPage,Source',
+        $tile) | Set-Content -LiteralPath $tiles -Encoding Ascii
+    $driveStudy="$dir\study-112-1767225600000.bin"
+    [IO.File]::WriteAllBytes($driveStudy,$sample)
+    & $apply -Cache $active -RunLogs $compare
+    $rank=Import-Csv -LiteralPath $ranks
+    if ($rank.Line -ne '1' -or $rank.Rank -ne '1' -or $rank.Weight -ne '1' -or $rank.LayoutStride -ne '16' -or
+        $rank.PositionOffset -ne '512' -or [IO.File]::Exists($driveStudy)) { throw "Bad pre-merge rank $rank" }
+    [IO.File]::WriteAllBytes($driveStudy,$sample)
+    $unexpected="$compare\unexpected.csv"
+    try {
+        $tile | Add-Content -LiteralPath $tiles -Encoding Ascii
+        $rejected=$false
+        try { [Patrick.Test25.Archive]::Run($bin,$driveStudy,$tiles,$unexpected) } catch { $rejected=$true }
+        if (!$rejected -or [IO.File]::Exists($unexpected)) { throw 'Misaligned private study was scored.' }
+    } finally { [IO.File]::Delete($driveStudy) }
     $stamp=[IO.File]::GetLastWriteTimeUtc($bin)
     & $apply -Cache $active
     if ([IO.File]::GetLastWriteTimeUtc($bin) -ne $stamp) { throw 'Warm apply rewrote active geometry.' }

@@ -38,16 +38,32 @@ $next=New-DiscoveryDrive24 2
 $seed=Import-Csv "$first\test25-discovery.csv"
 if ($seed.Comparing -ne 'False' -or $seed.VisibleSamples -ne '2' -or $seed.DistinctBodies -ne '1' -or
     ![IO.File]::Exists($index)) { throw 'Drive history seeding or UTC exclusion failed.' }
-@($header,"1767311999999,1,$hit","1767312000000,2,$hit","1767312000001,3,$hit",
+@($header,"1767311999999,1,$hit","1767312000000,2,$hit","1767312090000,3,$hit",
     "1767312000002,4,$a,1,7,4096,64,1,18,$shape,$body,0,0,1,0,0",
-    "1767312000003,5,$a,1,1,4096,64,1,18,$shape,0000000000000022,0,0,1,0,0",
+    "1767312179999,5,$a,1,1,4096,64,1,18,$shape,0000000000000022,0,0,1,0,0",
     "1767312000004,6,$a,0,1,4096,64,1,18,$shape,$body,0,0,1,0,0",
     "1767312000005,7,$a,1,1,4096,64,0,18,$shape,$body,0,0,1,0,0",
     "1767312000006,8,$a,1,1,4096,64,1,18,$shape,$body,0,1,1,0,0",
     "1767312000007,9,$b,1,1,4096,64,1,18,$shape,$body,0,0,1,0,0",
     "1767312000008,10,$a,1,1,65536,64,1,18,$shape,-,0,0,1,0,0") |
     Set-Content "$next\patrick-tiles23.txt" -Encoding Ascii
-& $run -Cache $cache -Output $next
+$ranks="$folder\ranks.csv"
+@('Line,Rank,Weight,LayoutStride,PositionOffset','2,1,3,16,512','3,1,3,16,512','5,1,3,16,512',
+    '6,9,1,16,512','7,0,0,32,512') | Set-Content $ranks -Encoding ASCII
+& $run -Cache $cache -Output $next -RanksPath $ranks
+$detail="$next\test25-reuse.csv"
+$capacity="$next\test25-capacity.csv"
+$single=Import-Csv $detail | Where-Object { $_.Mesh -eq '1122334455667788' -and $_.Scope -eq 'DirectSingle' }
+$multi=Import-Csv $capacity | Where-Object Scope -eq 'DirectMulti'
+$indirect=Import-Csv $capacity | Where-Object Scope -eq 'IndirectSingle'
+if ($single.First90Samples -ne '3' -or $single.Last90Samples -ne '2' -or $single.Last90PatternSeenFirst90 -ne '2' -or
+    $single.Last90BodySeenFirst90 -ne '1' -or $single.PriorPatternDifferentBody -ne '1' -or
+    $single.PriorSameBody -ne '2' -or $single.PatternsWithDifferentBodies -ne '1' -or
+    $multi.UnsampledGroups -ne '6' -or $multi.UnsampledLogicalBytes -ne '24576' -or $multi.InLaunchArchive -or
+    $indirect.ArchiveChecked -ne '1' -or $indirect.WithinTop8 -ne '0' -or $indirect.WithinTop32 -ne '1' -or
+    $indirect.AtLeastTwoPriorObservations -ne '0' -or $indirect.AuthorizesReplay -ne 'False' -or
+    $single.ArchiveChecked -ne '4' -or $single.WithinTop2 -ne '3' -or
+    (Select-String -LiteralPath $detail,$capacity -Pattern $shape,$body -Quiet)) { throw "Rank, body or sample leakage $single $multi $indirect" }
 $summary="$next\test25-discovery.csv"
 $ranking="$next\test25-discovery-pairs.csv"
 $r=Import-Csv $summary
@@ -64,11 +80,12 @@ if ($r.PreviousSegment -ne 'Manual01-1' -or $r.VisibleSamples -ne '8' -or $r.Mis
 $hash=(Get-FileHash -LiteralPath $index).Hash
 $result=(Get-FileHash -LiteralPath $summary).Hash
 & $run -Cache $cache -Output $next
+if ((Import-Csv $capacity | Where-Object Scope -eq 'IndirectSingle').WithinTop32) { throw 'Missing ranks became observations.' }
 if ((Get-FileHash -LiteralPath $summary).Hash -ne $result) { throw 'Repeated discovery shifted baseline.' }
 & $run -Cache $cache -Output $first
 'Marked=False' | Add-Content "$next\Manual01-2\capture-clock.txt"
 & $run -Cache $cache -Output $next
-if ([IO.File]::Exists($summary) -or [IO.File]::Exists($ranking) -or (Get-FileHash -LiteralPath $index).Hash -ne $hash) {
+if ([IO.File]::Exists($capacity) -or [IO.File]::Exists($detail) -or [IO.File]::Exists($summary) -or [IO.File]::Exists($ranking) -or (Get-FileHash -LiteralPath $index).Hash -ne $hash) {
     throw 'Stale or invalid capture changed history or left reports.'
 }
 Write-Host 'Test 25 discovery history, identity, time bounds, repetition and private fingerprints verified.'
