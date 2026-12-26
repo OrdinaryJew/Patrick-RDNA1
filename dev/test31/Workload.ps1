@@ -6,8 +6,8 @@ $ErrorActionPreference='Stop'
 Set-StrictMode -Off
 $report=Join-Path $Output 'test31-workload.csv'
 $detail=Join-Path $Output 'test31-workload-pairs.csv'
-$comparison=Join-Path $Output 'test31-local-comparison.csv'
-$pairing=Join-Path $Output 'test31-local-pairs.csv'
+$comparison=Join-Path $Output 'test31-direct-comparison.csv'
+$pairing=Join-Path $Output 'test31-direct-pairs.csv'
 foreach ($old in $report,$detail,$comparison,$pairing) {
     if ([IO.File]::Exists($old)) { Remove-Item -LiteralPath $old -Force }
 }
@@ -21,7 +21,7 @@ $meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-S
 if ($meta.Generation -ne '31' -or $meta.Trial -ne 'PatrickUnified' -or $meta.Scene -ne 'Driving' -or
     $meta.CaptureMode -ne 'Clean' -or $meta.ProfileGpu -ne 'False' -or $meta.CoarseGpu -ne 'False' -or
     $meta.ManualSeconds -ne '180' -or $meta.FrameGeneration -ne 'Off' -or $meta.Rgp -ne 'False' -or
-    $meta.LocalReuseRequested -notin 'True','False' -or $meta.PipelineReplay -ne 'Full' -or $meta.LayoutsEnabled -ne 'True' -or $meta.TopologyRequested -ne 'False') {
+    $meta.LocalReuseRequested -ne 'True' -or $meta.DirectVertexRequested -notin 'True','False' -or $meta.PipelineReplay -ne 'Full' -or $meta.LayoutsEnabled -ne 'True' -or $meta.TopologyRequested -ne 'False') {
     return
 }
 $size=@(Read-Workload24 "$Output\resolution.csv")
@@ -73,12 +73,25 @@ if ($totalFrames -ne [int]$drive.Rows) { return }
 
 # Store exactly 18 derived windows per arm. Never retain logs, scene data,
 # file paths, addresses or user identifiers in the rolling comparison.
-$arm=if ($meta.LocalReuseRequested -eq 'True') { 'Clean' } else { 'LocalOff' }
+# Direct draws bypass the mesh batch. Add them back for a demand estimate.
+# Never select pairs on the number of batches the treatment is trying to reduce.
+$nativeRows=@(Read-Workload24 "$segment\bottleneck-windows.csv")
+if ($nativeRows.Count -ne 18) { return }
+$directAt=@{}
+foreach ($sample in $nativeRows) {
+    $k=$sample.StartSecond
+    if ($k -notmatch $grid -or $directAt.ContainsKey($k) -or $sample.Complete -ne 'True' -or
+        $sample.render27_draws_delta -notmatch '^\d{1,9}$' -or
+        ($meta.DirectVertexRequested -eq 'False' -and [long]$sample.render27_draws_delta)) { return }
+    $directAt[$k]=[long]$sample.render27_draws_delta
+}
+$arm=if ($meta.DirectVertexRequested -eq 'True') { 'Clean' } else { 'DirectOff' }
 $latest=@(foreach ($w in $windows) {
     $r=$at[$w.Window]
     [pscustomobject][ordered]@{
         Native=$meta.Native; RuntimeHash=$meta.RuntimeHash; CacheGeneration=$meta.CacheGeneration
         GeometryHash=$meta.GeometryHash; PCIndexHash=$meta.PCIndexHash; PCIndexRows=$meta.PCIndexRows
+        Demand=[math]::Round(([double]$w.mesh_items_per_frame + $directAt[$w.Window]/[double]$w.Presents),4)
         Arm=$arm; Segment=$drive.Segment; Rows=$drive.Rows; Window=$w.Window
         mesh_items_per_frame=$w.mesh_items_per_frame; mesh_batches_per_frame=$w.mesh_batches_per_frame
         mesh_indexed_draws_per_frame=$w.mesh_indexed_draws_per_frame
@@ -86,20 +99,25 @@ $latest=@(foreach ($w in $windows) {
     }
 })
 
-# In both comparisons, normalize by the fixed control (T25 or Local Off),
+# In both comparisons, normalize by the fixed control (T25 or Direct Off),
 # regardless of run order. Never use timing or frame counts to select pairs.
 function Write-Matched24($Control,$Treatment,[switch]$WithinBuild) {
-    $a=if ($WithinBuild) { 'LocalOff' } else { 'T25' }
+    $a=if ($WithinBuild) { 'DirectOff' } else { 'T25' }
     $b=if ($WithinBuild) { 'Clean' } else { 'T31' }
     $summary=if ($WithinBuild) { $comparison } else { $report }
     $path=if ($WithinBuild) { $pairing } else { $detail }
     $candidates=foreach ($w in $Treatment) {
         foreach ($ref in $Control) {
+            if ($WithinBuild) {
+                if ($w.Window -ne $ref.Window) { continue }
+                $demandChange=([double]$w.Demand-[double]$ref.Demand)/[double]$ref.Demand
+                if ([Math]::Abs($demandChange) -gt 0.1) { continue }
+            }
             $distance=0.0; $valid=$true
             $difference=foreach ($i in 0..2) {
                 $key=$metrics[$i]
                 $relative=([double]$w.$key-[double]$ref.$key)/[double]$ref.$key
-                if ([math]::Abs($relative) -gt ($limits[$i]+1e-12)) { $valid=$false; break }
+                if (!$WithinBuild -and [math]::Abs($relative) -gt ($limits[$i]+1e-12)) { $valid=$false; break }
                 $scaled=$relative/$limits[$i]
                 $distance+=$scaled*$scaled
                 [math]::Round(100.0*$relative,4)
@@ -107,6 +125,7 @@ function Write-Matched24($Control,$Treatment,[switch]$WithinBuild) {
             if (!$valid) { continue }
             [pscustomobject][ordered]@{
                 Segment=$drive.Segment; "${b}Second"=[int]$w.Window; "${a}Second"=[int]$ref.Window
+                DemandDeltaPct=$(if ($WithinBuild) { [Math]::Round(100*$demandChange,4) })
                 Distance=$distance; ItemsDeltaPct=$difference[0]; BatchesDeltaPct=$difference[1]
                 IndexedDeltaPct=$difference[2]
                 "${a}MeanMs"=[double]$ref.MeanFrameMs; "${b}MeanMs"=[double]$w.MeanFrameMs
@@ -129,15 +148,15 @@ function Write-Matched24($Control,$Treatment,[switch]$WithinBuild) {
         "${a}AtLeast100msPct"=$null; "${b}AtLeast100msPct"=$null
     }
     if ($WithinBuild) {
-        $aggregate.CleanSegment=$Treatment[0].Segment; $aggregate.LocalOffSegment=$Control[0].Segment
+        $aggregate.CleanSegment=$Treatment[0].Segment; $aggregate.DirectOffSegment=$Control[0].Segment
         $aggregate.EstimatedSavedMs=$null; $aggregate.FasterCleanWindows=$null
-        $aggregate.Scope='Local Off minus Clean, same archive and binary. Includes all local path differences and uncontrolled traffic.'
+        $aggregate.Scope='Direct Off minus Clean, same archive and binary. Same route time and up to 10% difference in estimated mesh demand. Traffic uncontrolled.'
         $aggregate.ComparableArchive=$true
         $aggregate.MedianPairedSavedMs=$null
         $aggregate.MinPairedSavedMs=$null
         $aggregate.MaxPairedSavedMs=$null
         $aggregate.CleanFPS=$null
-        $aggregate.LocalOffFPS=$null
+        $aggregate.DirectOffFPS=$null
     } else {
         $aggregate.Scope='Test 25 Clean. Native 1080p verified from the log with the pinned Test 24 label correction. Traffic uncontrolled.'
     }
@@ -156,23 +175,23 @@ function Write-Matched24($Control,$Treatment,[switch]$WithinBuild) {
         }
         $aggregate.DeltaMs=[math]::Round($meanB-$meanA,4)
         if ($WithinBuild) {
-            $values=@($pairs | ForEach-Object { [double]$_.LocalOffMeanMs-[double]$_.CleanMeanMs } | Sort-Object)
+            $values=@($pairs | ForEach-Object { [double]$_.DirectOffMeanMs-[double]$_.CleanMeanMs } | Sort-Object)
             $mid=[int][math]::Floor($values.Count/2)
             $aggregate.MedianPairedSavedMs=[math]::Round(($values[$mid]+$values[$values.Count-1-$mid])/2.0,4)
             $aggregate.MinPairedSavedMs=[math]::Round($values[0],4)
             $aggregate.MaxPairedSavedMs=[math]::Round($values[-1],4)
             $aggregate.CleanFPS=[math]::Round(1000.0/$meanB,3)
-            $aggregate.LocalOffFPS=[math]::Round(1000.0/$meanA,3)
+            $aggregate.DirectOffFPS=[math]::Round(1000.0/$meanA,3)
             $aggregate.EstimatedSavedMs=[math]::Round($meanA-$meanB,4)
-            $aggregate.FasterCleanWindows=@($pairs | Where-Object { $_.CleanMeanMs -lt $_.LocalOffMeanMs }).Count
+            $aggregate.FasterCleanWindows=@($pairs | Where-Object { $_.CleanMeanMs -lt $_.DirectOffMeanMs }).Count
         }
         $pairs | Sort-Object "${b}Second" | Export-Csv -LiteralPath $path -NoTypeInformation -Encoding UTF8
     } else { $aggregate.Status='No workloads within tolerance' }
     if ($WithinBuild) {
-        Write-Host "Patrick Assets    Matched $($pairs.Count) of 18 driving windows"
+        Write-Host "Patrick Render    Matched $($pairs.Count) of 18 driving windows"
         if ($pairs.Count) {
-            Write-Host "  Test 31 enabled    $($aggregate.CleanMeanMs) ms    Off    $($aggregate.LocalOffMeanMs) ms"
-            Write-Host "  Estimated savings    $($aggregate.EstimatedSavedMs) ms per frame    Positive means faster with the Test 31 paths enabled"
+            Write-Host "  Direct on    $($aggregate.CleanMeanMs) ms    Off    $($aggregate.DirectOffMeanMs) ms"
+            Write-Host "  Estimated savings    $($aggregate.EstimatedSavedMs) ms per frame    Positive means faster with direct vertices on"
             if ($pairs.Count -lt 9) { Write-Warning 'Few comparable windows. Repeat the same route.' }
         } else { Write-Warning 'No matching workloads. Repeat the same route for both Clean drives.' }
     }
@@ -189,7 +208,7 @@ if (![IO.Directory]::Exists($root)) { return }
 . "$PSScriptRoot\..\test1\Storage.ps1"
 $history=Join-Path $root 'workload31.csv'
 Assert-PlainPath $history
-$other=if ($arm -eq 'Clean') { 'LocalOff' } else { 'Clean' }
+$other=if ($arm -eq 'Clean') { 'DirectOff' } else { 'Clean' }
 
 function Read-Control24 {
     if (![IO.File]::Exists($history) -or [IO.FileInfo]::new($history).Length -gt 64KB) { return }
@@ -207,7 +226,7 @@ function Read-Control24 {
             $r.Window -notmatch $grid -or $seen.ContainsKey($r.Window) -or
             $r.Frames -notmatch '^[1-9]\d{0,6}$' -or $r.AtLeast100ms -notmatch '^\d{1,7}$' -or
             [int]$r.AtLeast100ms -gt [int]$r.Frames) { return }
-        foreach ($key in $metrics+'MeanFrameMs') {
+        foreach ($key in $metrics+'MeanFrameMs'+'Demand') {
             if ($r.$key -notmatch $number -or [double]$r.$key -le 0) { return }
         }
         $seen[$r.Window]=$true

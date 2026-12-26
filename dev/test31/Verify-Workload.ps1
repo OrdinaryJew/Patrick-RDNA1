@@ -16,7 +16,7 @@ $detail="$folder\test31-workload-pairs.csv"
 $ref=@(Import-Csv -LiteralPath "$PSScriptRoot\clean-reference.csv")
 @('Generation=31','Trial=PatrickUnified','Scene=Driving','CaptureMode=Clean','ProfileGpu=False',
     'CoarseGpu=False','ManualSeconds=180','FrameGeneration=Off','Rgp=False','PipelineReplay=Full',
-     'LayoutsEnabled=True','TopologyRequested=False','LocalReuseRequested=True','CacheGeneration=local-0123456789ab',
+     'LayoutsEnabled=True','TopologyRequested=False','LocalReuseRequested=True','DirectVertexRequested=True','CacheGeneration=local-0123456789ab',
     ('GeometryHash='+('A'*64)),('PCIndexHash='+('B'*64)),'PCIndexRows=7',('Native='+('1'*40)),('RuntimeHash='+('2'*64))) | Set-Content -LiteralPath "$folder\active-profile.txt"
 @('Matched,FirstQueryPin,Internal,Output,FirstInternal','True,True,1920x1080,1920x1080,1920x1080') |
     Set-Content -LiteralPath "$folder\resolution.csv"
@@ -35,6 +35,8 @@ $ref | Sort-Object {[int]$_.Window} -Descending | ForEach-Object {
         MeanFrameMs=$_.MeanFrameMs; AtLeast100ms=$_.AtLeast100ms
     }
 } | Export-Csv -LiteralPath "$part\frame-windows.csv" -NoTypeInformation
+$windows=@('StartSecond,Complete,render27_draws_delta')+@(0..17 | ForEach-Object { "$($_*10),True,0" })
+$windows | Set-Content "$part\bottleneck-windows.csv"
 function Invoke-MatchFixture {
     $loadRows | Export-Csv -LiteralPath "$part\workload-windows.csv" -NoTypeInformation
     & $runner -Output $folder
@@ -47,21 +49,27 @@ if ($pairs.Count -ne 18 -or $full.MatchedWindows -ne 18 -or $full.CoveragePct -n
     [double]$full.DeltaMs -ne 0 -or @($pairs | Where-Object { $_.T31Second -ne $_.T25Second }).Count) {
     throw 'Clean self-comparison must recover the frame-weighted baseline in any row order'
 }
-$compare="$folder\test31-local-comparison.csv"
-$comparePairs="$folder\test31-local-pairs.csv"
+$compare="$folder\test31-direct-comparison.csv"
+$comparePairs="$folder\test31-direct-pairs.csv"
 if ((Test-Path $compare) -or @(Import-Csv $history).Count -ne 18) { throw 'First arm requires another capture' }
 $base=Get-Content "$folder\active-profile.txt"
 $receipt=Get-Content "$folder\test31-capture.csv"
 $control=Join-Path $folder 'Manual01-200'
 [void][IO.Directory]::CreateDirectory($control)
-$loadRows | Export-Csv "$control\workload-windows.csv" -NoTypeInformation
+$windows | Set-Content "$control\bottleneck-windows.csv"
+# A change in batch count is an outcome, not a reason to reject the comparison.
+$loadRows | ForEach-Object {
+    [pscustomobject]@{Window=$_.Window; Complete=$_.Complete; Presents=$_.Presents
+        mesh_items_per_frame=$_.mesh_items_per_frame; mesh_batches_per_frame=([double]$_.mesh_batches_per_frame*1.4)
+        mesh_indexed_draws_per_frame=$_.mesh_indexed_draws_per_frame}
+} | Export-Csv "$control\workload-windows.csv" -NoTypeInformation
 $ref | ForEach-Object {
     [pscustomobject]@{StartSecond=$_.Window; Complete='True'; Frames=$_.Frames;
         MeanFrameMs=([double]$_.MeanFrameMs+3).ToString([Globalization.CultureInfo]::InvariantCulture)
         AtLeast100ms=$_.AtLeast100ms}
 } | Export-Csv "$control\frame-windows.csv" -NoTypeInformation
 function Invoke-ControlFixture {
-    ($base -replace 'LocalReuseRequested=True','LocalReuseRequested=False') | Set-Content "$folder\active-profile.txt"
+    ($base -replace 'DirectVertexRequested=True','DirectVertexRequested=False') | Set-Content "$folder\active-profile.txt"
     ($receipt -replace 'Manual01-100','Manual01-200') | Set-Content "$folder\test31-capture.csv"
     & $runner -Output $folder
 }
@@ -72,19 +80,27 @@ function Invoke-CleanFixture {
 }
 function Assert-ComparisonFixture {
     $ab=Import-Csv $compare
-    if ($ab.CleanSegment -ne 'Manual01-100' -or $ab.LocalOffSegment -ne 'Manual01-200' -or
-        $ab.CleanFrames -ne '2039' -or $ab.LocalOffFrames -ne '2039' -or $ab.MatchedWindows -ne '18' -or
+    if ($ab.CleanSegment -ne 'Manual01-100' -or $ab.DirectOffSegment -ne 'Manual01-200' -or
+        $ab.CleanFrames -ne '2039' -or $ab.DirectOffFrames -ne '2039' -or $ab.MatchedWindows -ne '18' -or
         $ab.FasterCleanWindows -ne '18' -or [double]$ab.EstimatedSavedMs -ne 3 -or
         [double]$ab.MedianPairedSavedMs -ne 3 -or [double]$ab.DeltaMs -ne -3 -or @(Import-Csv $comparePairs).Count -ne 18 -or
         @(Import-Csv $history).Count -ne 36) { throw 'A/B labels, window matching or savings sign incorrect' }
 }
 Invoke-ControlFixture
 Assert-ComparisonFixture
-if (Test-Path $report) { throw 'Local Off must never be compared to historical Clean' }
+if (Test-Path $report) { throw 'Direct Off must never be compared to historical Clean' }
 Remove-Item $history
 Invoke-ControlFixture
-if ((Test-Path $compare) -or (Test-Path $comparePairs)) { throw 'Stale Local Off comparison' }
+if ((Test-Path $compare) -or (Test-Path $comparePairs)) { throw 'Stale Direct Off comparison' }
 Invoke-CleanFixture
+Assert-ComparisonFixture
+$windows[1]='0,True,1'
+$windows | Set-Content "$control\bottleneck-windows.csv"
+Invoke-ControlFixture
+if (Test-Path $compare) { throw 'Direct draw in the off arm produced a comparison' }
+$windows[1]='0,True,0'
+$windows | Set-Content "$control\bottleneck-windows.csv"
+Invoke-ControlFixture
 Assert-ComparisonFixture
 # A different binary or game cache invalidates the control.
 foreach ($change in 'Native','RuntimeHash','CacheGeneration','GeometryHash','PCIndexHash','PCIndexRows') {

@@ -21,7 +21,7 @@ $PSBoundParameters['ProfileGpu']=!$Clean
 if ($PreloadAll) { $PSBoundParameters['AllGeneration']=31 }
 
 # Both Clean modes use identical layouts, render settings and instrumentation.
-# The shared launcher changes only the static geometry flag for local off.
+# Option 4 disables live direct vertex draws and keeps the geometry bank.
 $old=@{}
 foreach ($key in 'PATRICK_REFRESH22','PATRICK_TOPOLOGY17','PATRICK_ASSET16_DISABLE','LARP_D3D12_DRED') {
     $old[$key]=[Environment]::GetEnvironmentVariable($key,'Process')

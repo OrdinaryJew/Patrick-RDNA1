@@ -1397,3 +1397,31 @@ The second drive recorded 680 sampled PC index commands and reobserved 3,423 pag
 - **Capture** preserves complete rows preceding an interrupted final write. Invalid complete rows still fail validation. Incomplete input histories cannot replace the prior baseline.
 
 See the [Test 30 guide](../dev/test30/README.md) for the two-drive verification procedure. Actual replay coverage, visual correctness and frame-time changes require measurements on RDNA1.
+
+## Test 30 driving results
+
+Recorded December 26, 2026 on build `423c06de508e`. All four manual segments covered 180 seconds at native 1920 × 1080. The last column measures the smallest observed margin to the dynamic graphics memory budget.
+
+| Drive | Mean ms | Average FPS | P99 ms | Peak ms | Frames ≥100 ms | Direct draws | Full archive replays | Min headroom |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Diagnostic 1 | 88.29 | 11.33 | 110.88 | 120.36 | 252 | 443,391 | 0 | 453 MiB |
+| Diagnostic 2 | 89.04 | 11.23 | 110.04 | 129.59 | 293 | 450,243 | 0 | 451 MiB |
+| Clean, direct and local on | 88.49 | 11.30 | 109.41 | 117.17 | 280 | 477,623 | 0 | 552 MiB |
+| Clean, direct and local off | 87.32 | 11.45 | 111.39 | 164.92 | 210 | 0 | 0 | 543 MiB |
+
+The enabled clean drive took 1.17 ms longer per frame on average. It had a lower P99 and peak. This pair changed several features together and traffic was uncontrolled. External batch flushes rose from roughly 43 to 139 per frame and single-draw batches from roughly 5 to 40. These observations motivated a scheduling experiment. They do not establish the cost of each bypass or a repeatable frame-time difference.
+
+Of 221 direct pipeline attempts in the second diagnostic session, 156 succeeded. Ambiguous first-lane participation blocked 18 attempts. A position guard could not preserve the pixel interface on another 47. During the marked drive, 98,355 offers hit the limit. The 0.90 ms per frame measured in direct raster spans describes time spent drawing. The emulation time avoided remains unknown.
+
+Across both diagnostic sessions 2,170,782 archive candidates hit the indirect-input check and none had a complete input snapshot. Of 26,144 guarded views examined, 26,093 used slot 1. Index and layout reuse alone cannot prove that a whole object can be drawn from disk. Neither session reported a hit from the newly retained partial compute uploads.
+
+## Test 31 implementation
+
+- **Patrick Render** resolves eligible read-only stages when recording commands. An open mesh batch can now carry those direct draws alongside viewport, blend, stencil, scissor and depth changes in raster order. An intervening direct draw invalidates the unpack shader's previous graphics bindings. The immediate and emulation paths remain available. The scheduler admits up to 256 direct draws per present. It charges four units when it detects an open, short queue with incompatible stages and one otherwise. These weights estimate cost at admission. A full queue or a late binding failure can still cause an immediate flush at the one-unit rate.
+- **Patrick Mesh** adds bounded first-active-lane handling for supported acyclic joins and recognizes rasterizer-supplied front-face, sample-index and coverage inputs in the direct position guard. Loops, unsafe reads and unsupported signatures still fall back. Only the direct shader cache identifier changes.
+- **Patrick Assets** separates overlapping replay blockers and samples up to 16,384 small slot-1 views per diagnostic process. Retirement compares up to 1,024 bytes per view in memory. Reports contain session-local identifiers, sizes and outcomes. They do not contain the sampled buffer contents. The comparison does not authorize geometry replay.
+- **Patrick Compute** replaces unused partial-upload retention with a third complete placement in each bucket. Five high-cost programs are sampled on adjacent presents. A changed binding or constant is evidence of change. An unchanged binding cannot prove the contents remained unchanged.
+- **Measurement** replaces fixed single-frame controls with eight consecutive control presents at a varying offset per 128 presents. The report compares the middle four frames with matched neighboring windows and records all-on comparisons where available. Clean runs hold the archive and layouts fixed and vary only the direct path. The direct comparison matches the same ten-second route positions within 10% estimated mesh demand, counting bypassed draws back into the workload. It does not select on batch count. The program comparison uses Test 30 diagnostic drive 2.
+- **Storage** keeps the permanent SharedCache owner and the existing replay ledger. Test 31 can read the verified Test 30 discovery index and writes a separate rolling index. Option 1 checks for changed work and keeps compatible pipelines, geometry and shader records.
+
+[Run Test 31](../dev/test31/README.md). Hardware results are pending.
