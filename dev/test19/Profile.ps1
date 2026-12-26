@@ -1,7 +1,7 @@
 # One five-minute view over the entire game's ADLX and PresentMon streams.
 # The RGP file is a separate single-frame trace, never a 300-second trace.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Session,[Parameter(Mandatory)][string]$Output,[ValidateSet(19,20,21,22,23,24)][int]$Generation=19)
+param([Parameter(Mandatory)][string]$Session,[Parameter(Mandatory)][string]$Output,[ValidateSet(19,20,21,22,23,24,25)][int]$Generation=19)
 $ErrorActionPreference='Stop'
 if (!('Patrick.Test19.ProfileWindow' -as [type])) { Add-Type -Path "$PSScriptRoot\ProfileWindow.cs" }
 $inv=[Globalization.CultureInfo]::InvariantCulture
@@ -79,7 +79,7 @@ $snapshotQpc=0L
 $metadata=Join-Path $Output 'active-profile.txt'
 if ([IO.File]::Exists($metadata)) {
     $profileData=Get-Content -LiteralPath $metadata -Raw | ConvertFrom-StringData
-    if ($profileData.TraceTriggerFrame -match '^\d{1,7}$') { $ordinal=[int]$profileData.TraceTriggerFrame }
+    if ($Generation -lt 25 -and $profileData.TraceTriggerFrame -match '^\d{1,7}$') { $ordinal=[int]$profileData.TraceTriggerFrame }
 }
 $presentTimes=[Collections.Generic.List[long]]::new()
 if ($hz -and [IO.File]::Exists($pm)) {
@@ -111,7 +111,7 @@ $summary=@(foreach ($adapter in $adapters) {
         EndExclusiveUtcMs=$stop
         RequestedSeconds=300
         RequestedRgpFrame=$(if ($ordinal) { $ordinal })
-        RawTracePresent=[IO.File]::Exists((Join-Path $Output "Patrick T$Generation - AMD Profile.rgp"))
+        RawTracePresent=($Generation -lt 25 -and [IO.File]::Exists((Join-Path $Output "Patrick T$Generation - AMD Profile.rgp")))
         EstimatedOrdinalSecondsFromManual=$(if ($snapshotQpc -and $manual -and $hz) {
             [math]::Round(($snapshotQpc-[long]$manual.StartQPC)/[double]$hz,3)
         })
@@ -134,10 +134,14 @@ $summary=@(foreach ($adapter in $adapters) {
     }
 })
 $summary | Export-Csv -LiteralPath "$Output\amd-profile-window.csv" -NoTypeInformation
-if ($summary.Complete -notcontains $true) {
+if ($Generation -eq 25) {
+    if ($summary.Complete -notcontains $true -or $summary.ManualCovered -notcontains $true) {
+        Add-Content -LiteralPath $status -Value 'Optional AMD window incomplete. The three-minute drive is validated independently.'
+    }
+} elseif ($summary.Complete -notcontains $true) {
     Add-Content -LiteralPath $status -Value 'AMD window incomplete. Check sensor and present coverage. Raw streams retained when available.'
 }
-if ($summary.ManualCovered -notcontains $true) {
+if ($Generation -lt 25 -and $summary.ManualCovered -notcontains $true) {
     Add-Content -LiteralPath $status -Value 'AMD window does not confirm a complete three-minute manual segment.'
 }
 Write-Host "AMD profile    $reason    $n presents    $($rows.Count) sensor samples. See amd-profile-window.csv."

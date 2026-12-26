@@ -3,7 +3,7 @@ param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 $status=Join-Path $Output 'status.txt'
 $meta=Get-Content "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -notin '16','17','18','19','20','21','22','23','24') { throw 'Expected Test 16 through 24 metadata.' }
+if ($meta.Generation -notin '16','17','18','19','20','21','22','23','24','25') { throw 'Expected Test 16 through 25 metadata.' }
 $generation=[int]$meta.Generation
 # PresentMon remains useful even after an interrupted native log.
 & "$PSScriptRoot\PeakFrames.ps1" -Output $Output

@@ -12,8 +12,34 @@ jobs:
   # packaged verifier. Manual runs and ordinary pushes retain full coverage.
   # A native-only push runs the compiler, Rust tests and shader checks.
   # The pinned package is staged separately after its digest is known.
+  # Run the new scripts with synthetic inputs while a native candidate
+  # builds. Only the package stage can verify and install a real candidate.
+  fixtures25:
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[fixtures25]')
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Test 25 isolated script fixtures without a game or runtime
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          Get-ChildItem -Recurse -Filter '*.ps1' -File | ForEach-Object {
+              $errors=$null
+              [void][Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$null,[ref]$errors)
+              if ($errors.Count) { throw "$($_.Name) $errors" }
+          }
+          $sandbox=Join-Path $env:RUNNER_TEMP 'script-preview'
+          [void][IO.Directory]::CreateDirectory($sandbox)
+          Copy-Item dev $sandbox -Recurse
+          Copy-Item Run-Patrick-Test16.ps1,Mark-Patrick-Test16.ps1,Get-Patrick-Test16.ps1 $sandbox
+          @{generation=25;commit=$env:GITHUB_SHA;cachePrefix='3edca40b7952'} |
+              ConvertTo-Json | Set-Content "$sandbox\dev\test25\build.json"
+          & "$sandbox\dev\test4\Verify.ps1" -Generation 25
   smoke:
-    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[cache-check]') && (!startsWith(github.event.head_commit.message, '[native19]') && !startsWith(github.event.head_commit.message, '[native20]') && !startsWith(github.event.head_commit.message, '[native21]') && !startsWith(github.event.head_commit.message, '[native22]') && !startsWith(github.event.head_commit.message, '[native23]') && !startsWith(github.event.head_commit.message, '[native24]') && !startsWith(github.event.head_commit.message, '[native25]')) && !startsWith(github.event.head_commit.message, '[test19]') && !startsWith(github.event.head_commit.message, '[test20]') && !startsWith(github.event.head_commit.message, '[test21]') && !startsWith(github.event.head_commit.message, '[test22]') && !startsWith(github.event.head_commit.message, '[test23]') && !startsWith(github.event.head_commit.message, '[test24]') && !startsWith(github.event.head_commit.message, '[test25]'))
+    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[fixtures25]') && !startsWith(github.event.head_commit.message, '[cache-check]') && (!startsWith(github.event.head_commit.message, '[native19]') && !startsWith(github.event.head_commit.message, '[native20]') && !startsWith(github.event.head_commit.message, '[native21]') && !startsWith(github.event.head_commit.message, '[native22]') && !startsWith(github.event.head_commit.message, '[native23]') && !startsWith(github.event.head_commit.message, '[native24]') && !startsWith(github.event.head_commit.message, '[native25]')) && !startsWith(github.event.head_commit.message, '[test19]') && !startsWith(github.event.head_commit.message, '[test20]') && !startsWith(github.event.head_commit.message, '[test21]') && !startsWith(github.event.head_commit.message, '[test22]') && !startsWith(github.event.head_commit.message, '[test23]') && !startsWith(github.event.head_commit.message, '[test24]') && !startsWith(github.event.head_commit.message, '[test25]'))
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -71,7 +97,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Launcher build failed' }
           dotnet run --project launcher/validation/ShaderWorkerSmoke.csproj -c Release
   shaders:
-    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[cache-check]') && !startsWith(github.event.head_commit.message, '[test19]') && !startsWith(github.event.head_commit.message, '[test20]') && !startsWith(github.event.head_commit.message, '[test21]') && !startsWith(github.event.head_commit.message, '[test22]') && !startsWith(github.event.head_commit.message, '[test23]') && !startsWith(github.event.head_commit.message, '[test24]') && !startsWith(github.event.head_commit.message, '[test25]'))
+    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[fixtures25]') && !startsWith(github.event.head_commit.message, '[cache-check]') && !startsWith(github.event.head_commit.message, '[test19]') && !startsWith(github.event.head_commit.message, '[test20]') && !startsWith(github.event.head_commit.message, '[test21]') && !startsWith(github.event.head_commit.message, '[test22]') && !startsWith(github.event.head_commit.message, '[test23]') && !startsWith(github.event.head_commit.message, '[test24]') && !startsWith(github.event.head_commit.message, '[test25]'))
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -93,7 +119,7 @@ jobs:
         shell: pwsh
         run: ./dev/test1/CheckShaders.ps1 -Recipe "$PWD/recipe" -Legacy "$PWD/legacy"
   stage:
-    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[native19]') && !startsWith(github.event.head_commit.message, '[native20]') && !startsWith(github.event.head_commit.message, '[native21]') && !startsWith(github.event.head_commit.message, '[native22]') && !startsWith(github.event.head_commit.message, '[native23]') && !startsWith(github.event.head_commit.message, '[native24]') && !startsWith(github.event.head_commit.message, '[native25]'))
+    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[fixtures25]') && !startsWith(github.event.head_commit.message, '[native19]') && !startsWith(github.event.head_commit.message, '[native20]') && !startsWith(github.event.head_commit.message, '[native21]') && !startsWith(github.event.head_commit.message, '[native22]') && !startsWith(github.event.head_commit.message, '[native23]') && !startsWith(github.event.head_commit.message, '[native24]') && !startsWith(github.event.head_commit.message, '[native25]'))
     strategy:
       fail-fast: false
       matrix:

@@ -4,7 +4,7 @@
 param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 $meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -notin '16','17','18','19','20','21','22','23','24' -or $meta.ProfileGpu -ne 'True') { return }
+if ($meta.Generation -notin '16','17','18','19','20','21','22','23','24','25' -or $meta.ProfileGpu -ne 'True') { return }
 $lookup=@{}
 foreach ($file in 'patrick-assets16.csv','native.assets.csv') {
     $path=Join-Path $Output $file

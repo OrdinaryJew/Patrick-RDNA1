@@ -1,6 +1,6 @@
 # One PresentMon process, exact QPC boundaries, and hotkeys scoped to this capture.
 [CmdletBinding()]
-param([switch]$MeshKeys,[switch]$MarkBindings,[switch]$SampleRam,[switch]$EventKeys,[switch]$AmdWindow,[switch]$WaitForTail,[switch]$ObjectKeys,[switch]$Guided,
+param([switch]$AutomaticDiscovery,[switch]$MeshKeys,[switch]$MarkBindings,[switch]$SampleRam,[switch]$EventKeys,[switch]$AmdWindow,[switch]$WaitForTail,[switch]$ObjectKeys,[switch]$Guided,
       [Parameter(Mandatory=$true)][string]$Session,
     [string]$PresentMon, [int]$GameId, [int]$Seconds=300, [switch]$Split, [switch]$Prearm)
 $ErrorActionPreference='Stop'
@@ -132,7 +132,7 @@ if ($Guided) {
 }
 # Only the timer controls are required on builds with optional view markers.
 # A conflict with any marker must not prevent automatic discovery.
-$lastKey = if ($ObjectKeys) { 1 } elseif ($EventKeys -and $MeshKeys) { 6 } elseif ($EventKeys) { 4 } else { 1 }
+$lastKey = if ($ObjectKeys -or $AutomaticDiscovery) { 1 } elseif ($EventKeys -and $MeshKeys) { 6 } elseif ($EventKeys) { 4 } else { 1 }
 $conflict = [PatrickSceneKeys]::Register($lastKey)
 if ($lastKey -eq 6 -and $conflict -ge 5) {
     Write-Warning 'Optional mesh or hitch shortcut is in use. Continuing with Ctrl+Shift+0 through 4.'
@@ -154,8 +154,9 @@ $guideKey=$false
 $guide=$null
 $eventLabels=@('Focus','Lighting','Shadow','Geometry','Stutter','Road','Guardrail','Reference')
 try {
-    if ($ObjectKeys -and $EventKeys) {
-        foreach ($key in 2..9) {
+    if (($ObjectKeys -or $AutomaticDiscovery) -and $EventKeys) {
+        $lastMarker=if ($AutomaticDiscovery) { 6 } else { 9 }
+        foreach ($key in 2..$lastMarker) {
             if (!$MeshKeys -and $key -in 5,6) { continue }
             if ([PatrickSceneKeys]::RegisterMarker($key)) { $markerKeys+=$key }
             else { Write-Warning "Ctrl+Shift+$key is unavailable. Skipping the $($eventLabels[$key-2]) marker." }
@@ -191,7 +192,8 @@ try {
             if (!('Patrick.Test19.ProfileWindow' -as [type])) { Add-Type -Path "$PSScriptRoot\dev\test19\ProfileWindow.cs" }
             $nativePath=Join-Path (Split-Path $Session -Parent) 'Runtime\logs\native.csv'
             $profileWindow=[Patrick.Test19.ProfileWindow]::new($nativePath)
-            Write-Host 'AMD sensors armed. The five-minute window starts on sustained world geometry.'
+            if ($AutomaticDiscovery) { Write-Host 'Five-minute diagnostic window armed. AMD readings are optional.' }
+            else { Write-Host 'AMD sensors armed. The five-minute window starts on sustained world geometry.' }
         } catch { Write-Warning "Live geometry detection unavailable. Keeping continuous data for report recovery. $_" }
     }
     if ($Prearm) { Set-Content $readyFile 'Ready' -Encoding ASCII }
@@ -208,7 +210,9 @@ try {
     $serial = 0
     if ($Prearm) { Write-Host 'Opening: first 8 minutes of presents will be scored automatically.' }
     Write-Host "Ctrl+Shift+1 starts a $Seconds-second manual segment. Ctrl+Shift+0 cancels only the active manual segment."
-    Write-Host 'Repeat the start shortcut for additional segments. Exit the game to save.'
+    if ($AutomaticDiscovery) {
+        Write-Host 'Use one manual drive per launch for the full discovery comparison. Exit the game to save.'
+    } else { Write-Host 'Repeat the start shortcut for additional segments. Exit the game to save.' }
     if ($guideKey) {
         Write-Host "Park with the road in view. $guideKey starts the 18-second guide. Ctrl+Shift+0 stops the guide." -ForegroundColor Cyan
         Write-Host 'High tones cue each view for 6 seconds. 1 road, 2 guardrail, 3 reference looking away. Stay still after each low marker tone.'
