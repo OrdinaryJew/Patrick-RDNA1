@@ -60,7 +60,7 @@ index 0ea0e4a..0be035f 100644
      m.tile23=Some(sample);
      crate::benchmark::probe(566,1);
 diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
-index 61d2fe5..c8f9622 100644
+index 61d2fe5..99f4cde 100644
 --- a/crates/larp-gpu/src/draw.rs
 +++ b/crates/larp-gpu/src/draw.rs
 @@ -1332,6 +1332,7 @@ struct Scratch {
@@ -326,8 +326,14 @@ index 61d2fe5..c8f9622 100644
          if u.kind == ResourceType::Cbv {
              return match view {
                  View::Constant(address,size) => buffer(address,u64::from(size)),
-@@ -15580,15 +15723,19 @@ mod compute24 {
-             (ResourceType::Srv, View::Shader(r, _)) | (ResourceType::Uav, View::Unordered(r, ..)) if r != 0 => r,
+@@ -15576,19 +15719,23 @@ mod compute24 {
+             return buffer(at, bytes);
+         }
+         let view = crate::descriptor::host::placed_texture(&view).unwrap_or(view);
+-        let r = match (u.kind, view) {
+-            (ResourceType::Srv, View::Shader(r, _)) | (ResourceType::Uav, View::Unordered(r, ..)) if r != 0 => r,
++        let r = match (u.kind, &view) {
++            (ResourceType::Srv, View::Shader(r, _)) | (ResourceType::Uav, View::Unordered(r, ..)) if *r != 0 => *r,
              _ => return None,
          };
 +        input.status = "NoCopy";
