@@ -125,7 +125,7 @@ $result=foreach ($id in $groups.Keys) {
             elseif ($g.Max[16]) { 'Buffer UAV' } else { 'Unresolved output' }
         Epochs=$g.Epochs.Count; Samples=$g.Samples; Direct=$g.Direct; Indirect=($g.Samples-$g.Direct)
         DirectGroupsExample=$g.Groups; DirectShapes=$g.Shapes.Count; ThreadsExample=$g.Threads
-        IndirectMaxLimit=if ($g.Samples -gt $g.Direct) { $g.Max[11] }
+        IndirectMaxLimit=$(if ($g.Samples -gt $g.Direct) { $g.Max[11] })
         MaxReadBuffers=$g.Max[12]; MaxReadBytes=$g.Max[13]; MaxReadImages=$g.Max[14]; ScreenInputs=$g.InputScreen
         MaxWriteBuffers=$g.Max[16]; MaxWriteBytes=$g.Max[17]; MaxWriteImages=$g.Max[18]; ScreenOutputs=$g.Screen
         LargestOutputImage=$g.Image; UnresolvedBindingsSamples=$g.Unknown; SpecialSamples=$g.Special
