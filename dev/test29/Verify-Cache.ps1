@@ -219,6 +219,13 @@ throw 'Clean receipt verified'
     }
     if (!$privateStage) { throw 'Changed game did not require a fresh preparation.' }
     $fresh=New-TestCache '3edca40b7952-PatrickUnified' -Generation 29
+    if ((Get-PatrickFrom20 $fresh) -ne 28 -or (Get-PatrickOwner19 28)) { throw 'Expected shared Test 28 fallback.' }
+    [IO.File]::WriteAllText("$fresh\transfer28.txt",'unexpected')
+    try {
+        Get-PatrickMove20 $fresh
+        throw 'Unexpected transfer journal accepted.'
+    } catch { if ($_.Exception.Message -ne 'Test 29 does not support transfer journals.') { throw } }
+    [IO.File]::Delete("$fresh\transfer28.txt")
     $plan=Resolve-PatrickCache17 $fresh $other 29
     $dest=New-PatrickGeneration $fresh
     $other.PreviousInputs=$inputs.Inputs
@@ -230,6 +237,13 @@ throw 'Clean receipt verified'
     try { Move-PatrickGeneration20 $src $dest $inventory $inputs }
     catch { if ($_.Exception.Message -ne 'Cannot move a shared Test 24 cache.') { throw }; $refused=$true }
     if (!$refused) { throw 'Shared inventory was movable.' }
+    foreach ($n in 27,28,29) {
+        $sampleSource=Join-Path (Get-TestCacheRoot $n) '3edca40b7952-PatrickUnified\local-333333333333'
+        try {
+            Move-PatrickGeneration20 $sampleSource $dest $inventory $inputs
+            throw 'Shared inventory was movable.'
+        } catch { if ($_.Exception.Message -ne "Cannot move a shared Test $n cache.") { throw } }
+    }
     $refused=$false
     try { Move-PatrickGeneration20 $src25 $dest $inventory $inputs }
     catch { if ($_.Exception.Message -ne 'Cannot move a shared Test 25 cache.') { throw }; $refused=$true }

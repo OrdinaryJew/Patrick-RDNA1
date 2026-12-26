@@ -3,23 +3,20 @@
 # The caller holds Local\Patrick102Test1 through selection and cleanup.
 function Get-PatrickFrom20([string]$Root) {
     $parent=Split-Path $Root -Parent
-    if ($parent -eq (Get-TestCacheRoot 29)) { return 28 }
-    if ($parent -eq (Get-TestCacheRoot 28)) { return 27 }
-    if ($parent -eq (Get-TestCacheRoot 27)) { return 26 }
-    if ($parent -eq (Get-TestCacheRoot 26)) { return 25 }
-    if ($parent -eq (Get-TestCacheRoot 25)) { return 24 }
-    if ($parent -eq (Get-TestCacheRoot 24)) { return 23 }
-    if ($parent -eq (Get-TestCacheRoot 23)) { return 22 }
-    if ($parent -eq (Get-TestCacheRoot 22)) { return 21 }
-    if ($parent -eq (Get-TestCacheRoot 21)) { return 20 }
-    if ($parent -eq (Get-TestCacheRoot 20)) { return 19 }
+    # Use only the canonical project directory. New shared generations
+    # automatically opt out of the older migration and cleanup protocol.
+    $test=Split-Path (Split-Path $parent -Parent) -Leaf
+    if ($test -cmatch '^Test([1-9][0-9]{1,2})$') {
+        $number=[int]$Matches[1]
+        if ($number -ge 20 -and $parent -eq (Get-TestCacheRoot $number)) { return ($number-1) }
+    }
     throw 'Unexpected migration target.'
 }
 
 function Get-PatrickOwner19([int]$FromTest) {
     # Shared inventories stay in place. The launcher already selected an
     # exact compatible owner, or a private cache with no transfer donor.
-    if ($FromTest -in 24,25,26,27) { return }
+    if ($FromTest -ge 24) { return }
     $leaf=switch ($FromTest) {
         19 { '9a21601ea512-PatrickUnified' }
         20 { '8523f2102581-PatrickUnified' }
@@ -65,7 +62,7 @@ function Get-PatrickMove20([string]$Root) {
     $journal="$Root\transfer$fromTest.txt"
     Assert-PlainPath $journal
     if (![IO.File]::Exists($journal)) { return }
-    if ($fromTest -in 24,25,26,27) { throw "Test $($fromTest+1) does not support transfer journals." }
+    if ($fromTest -ge 24) { throw "Test $($fromTest+1) does not support transfer journals." }
     if ([IO.File]::ReadAllText($journal) -cnotmatch '\A(local-[a-f0-9]{12}) (local-[a-f0-9]{12})\z') {
         throw 'Unrecognized migration record.'
     }
@@ -121,13 +118,15 @@ function Move-PatrickGeneration20([string]$Source,[string]$Cache,$Inventory,$Inp
     $root=Split-Path $Cache -Parent
     $fromTest=Get-PatrickFrom20 $root
     $toTest=$fromTest+1
-    # A Test 27 or 28 launch may use any compatible owner from Test 24 onward.
+    # Shared launches can use any compatible owner from Test 24 onward.
     # Check the actual source independently from the destination's version.
     $sourceRoot=Split-Path (Split-Path $Source -Parent) -Parent
-    foreach ($shared in 24,25,26,27) {
-        if ($sourceRoot -eq (Get-TestCacheRoot $shared)) { throw "Cannot move a shared Test $shared cache." }
+    $owner=Split-Path (Split-Path $sourceRoot -Parent) -Leaf
+    if ($owner -cmatch '^Test([1-9][0-9]{1,2})$') {
+        $shared=[int]$Matches[1]
+        if ($shared -ge 24 -and $sourceRoot -eq (Get-TestCacheRoot $shared)) { throw "Cannot move a shared Test $shared cache." }
     }
-    if ($fromTest -in 24,25,26,27) { throw "Test $toTest does not support cache transfers." }
+    if ($fromTest -ge 24) { throw "Test $toTest does not support cache transfers." }
     $journal="$root\transfer$fromTest.txt"
     foreach ($path in "$root\active.txt",$journal,"$Source\prior$fromTest.idx",$Cache) { Assert-PlainPath $path }
     if ([IO.File]::Exists("$root\active.txt") -or [IO.File]::Exists($journal) -or [IO.File]::Exists("$Source\prior$fromTest.idx")) {
@@ -380,7 +379,7 @@ function Complete-PatrickReuse20($Result,[string]$Cache) {
         (Get-PatrickGeneration $root) -ne $Cache) { throw "Unpublished Test $toTest cache." }
     $renamed=$Result.Mode -eq 'Rename'
     $prior=$Result.Source
-    if ($fromTest -in 24,25,26,27 -and ($renamed -or $prior)) { throw "Cannot retire a shared Test $fromTest cache." }
+    if ($fromTest -ge 24 -and ($renamed -or $prior)) { throw "Cannot retire a shared Test $fromTest cache." }
     $freed=0L
     $removed=0
     $inventory=$Result.Inventory
