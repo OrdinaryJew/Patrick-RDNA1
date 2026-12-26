@@ -34,7 +34,7 @@ jobs:
           $sandbox=Join-Path $env:RUNNER_TEMP 'script-preview'
           [void][IO.Directory]::CreateDirectory($sandbox)
           Copy-Item dev $sandbox -Recurse
-          Copy-Item Run-Patrick-Test16.ps1,Mark-Patrick-Test16.ps1,Get-Patrick-Test16.ps1 $sandbox
+          Copy-Item *-Patrick-Test16.ps1 $sandbox
           @{generation=25;commit=$env:GITHUB_SHA;cachePrefix='3edca40b7952'} |
               ConvertTo-Json | Set-Content "$sandbox\dev\test25\build.json"
           & "$sandbox\dev\test4\Verify.ps1" -Generation 25
