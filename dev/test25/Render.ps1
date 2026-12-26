@@ -55,11 +55,6 @@ $results=foreach ($row in (Table25 'test25-draws.csv')) {
         elseif ([long]$row.render25_bound) { 'Verified PC buffer and indexed draw arguments' }
         else { 'No verified local bind in sampled draws' }
     $bypass=if ($complete -and $r.Count -eq 1 -and $r[0].ReplayedDispatches -match '^\d+$') { $r[0].ReplayedDispatches }
-    if ($diagnostic) {
-        Write-Host "Patrick Render    $($row.Segment)    $status"
-        if ($verified) { Write-Host "  Sampled PC index commands $($row.render25_bound)    Sampled live-width commands $($row.width25_sampled)" }
-        if ($null -ne $bypass) { Write-Host "  Complete mesh dispatches bypassed $bypass" }
-    }
     [pscustomobject][ordered]@{
         Segment=$row.Segment; Mode=$meta.CaptureMode; Status=$status; CompleteWindows=$row.WindowsUsed
         ArchiveRows=$meta.PCIndexRows; ResidentBytes=$pc.ResidentBytes; VerifiedLocalPipeline=$loaded

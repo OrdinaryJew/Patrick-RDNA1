@@ -191,11 +191,26 @@ try {
         foreach ($draw in (Import-Csv "$Output\test$gen-draws.csv")) {
             Write-Host "Patrick Assets    $($draw.Segment)    $($draw.Status)" -ForegroundColor Cyan
             if ($draw.RecordedCommands) {
-                Write-Host "  Generated assets on $($draw.WithGenerated) of $($draw.RecordedCommands) mesh commands ($($draw.WithGeneratedPct)%)    Paired $($draw.Paired)"
+                $label=if ($gen -eq 25) { 'Generated shader layouts on' } else { 'Generated assets on' }
+                Write-Host "  $label $($draw.WithGenerated) of $($draw.RecordedCommands) mesh commands ($($draw.WithGeneratedPct)%)    Paired $($draw.Paired)"
             }
         }
     }
-    if ($gen -ge 17 -and (Test-Path "$Output\test$gen-topology.csv")) {
+    if ($gen -eq 25 -and (Test-Path "$Output\test25-render.csv")) {
+        foreach ($r in (Import-Csv "$Output\test25-render.csv")) {
+            Write-Host "Patrick Render    $($r.Segment)    $($r.Status)" -ForegroundColor Cyan
+            if ($r.SampledLocalIndexCommands -match '^\d+$') {
+                Write-Host "  Verified local index commands in GPU samples    $($r.SampledLocalIndexCommands)"
+            }
+            if ($r.FullMeshDispatchesBypassed -match '^\d+$') {
+                Write-Host "  Complete mesh dispatches bypassed    $($r.FullMeshDispatchesBypassed)"
+            }
+            if ([long]$r.SampledBindingErrors -or [long]$r.SampledWidthErrors) {
+                Write-Warning 'GPU validation error. Keep this report and stop performance comparisons.'
+            }
+        }
+    }
+    if ($gen -ge 17 -and $gen -ne 25 -and (Test-Path "$Output\test$gen-topology.csv")) {
         foreach ($sample in (Import-Csv "$Output\test$gen-topology.csv" | Where-Object Segment -like 'Manual*')) {
             if ($sample.LiveReusePct -ne '') {
                 Write-Host "Triangle reuse    $($sample.LiveMatches) of $($sample.LiveBlocks) sampled live blocks    $($sample.LiveReusePct)%"

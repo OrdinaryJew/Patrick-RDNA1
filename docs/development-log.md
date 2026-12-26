@@ -1210,3 +1210,32 @@ The source sampler now reserves capacity for the manual drive and rotates input 
 Patrick stores unkeyed topology in 448-byte records, enough for 32,768 samples in 14 MiB. The original 4,984 records would need at most 2.13 MiB in this form before merging duplicates. These sizes follow from the format. In-game speed and new hit rates still require measurements. Complete candidate geometry remains separately verified. A repeated pattern alone never authorizes vertex replay.
 
 After a profiled drive the launcher applies new observations locally under the launch lock. Option 9 can retry this without a shader scan. Separate receipts distinguish the loaded archive from new discoveries. The next complete profiled drive compares fingerprints across drives. The next investigation is to identify reusable source ranges before view transforms, track updates and indirect arguments, and test equivalent output before enabling substitution. Profile the high-cost screen-dependent compute programs independently.
+
+## Test 24 automatic discovery results
+
+The final Test 24 set used native 1920 × 1080 on the RX 5500 XT 8 GB. One recording had no valid manual start and one had incomplete workload coverage. These six manual segments passed the capture checks.
+
+| Drive | Mean frame time | Rendered FPS from mean frame time |
+|---|---:|---:|
+| Diagnostic, segment 1 | 88.4810 ms | 11.30 |
+| Diagnostic, segment 2 | 92.3443 ms | 10.83 |
+| Diagnostic, segment 3 | 94.7851 ms | 10.55 |
+| AMD profile | 86.5665 ms | 11.55 |
+| Clean | 85.2963 ms | 11.72 |
+| Final diagnostic | 87.5103 ms | 11.43 |
+
+The clean run is the performance reference. Traffic and driving differed across captures. Across the six manual segments, 57,236,493 of 70,323,427 ordered draws were indirect. There were zero eligible self-contained direct draws, zero full dispatch bypasses and zero source-key captures. The five profiled segments produced 1,245 full first-group matches among 32,225 verified live samples. The fraction measures sampled first groups. Map coverage remains unknown. The final archive held 24,825 topology records and zero complete replay keys.
+
+Among 19,292 nonempty sampled indirect draws, 19,289 fit 16-bit indices using their live count. Only 5,605 used them. Applying the width rule offline to those samples reduces the logical index payload from 252,935,424 to 144,087,552 bytes (43.03%). It excludes other traffic and gives no estimate of frame time or VRAM savings. Among the same samples, 664 single-group commands matched a full page, making them candidates for the new resident index path. This justified moving the decision onto the GPU after the actual count is available. A recurring shader pair showed matching triangle connectivity with changing full first-group data. Baking complete world-space vertices for that pair would be unsafe.
+
+In the AMD capture, general compute took about 40.46 ms per frame. Mesh compute was about 7.81 ms, mesh raster 12.21 ms and index compaction 2.84 ms. These are scoped timings and may overlap. Frame time must fall from 85.30 ms to 33.33 ms to reach 30 FPS. Removing even the entire measured mesh compute stage alone would leave a large gap.
+
+## Test 25 implementation
+
+- **Patrick Render** selects 16- or 32-bit index data on the GPU for eligible grouped indirect draws. The generated command includes the index view and indexed draw. Empty draws clear their commands. Unsupported plans fall back to the existing renderer.
+- **Patrick Assets** emits one PC R16 index row per accepted record, verifies the source archive and derived file on subsequent launches, and promotes up to two frequent patterns to resident buffers. Exact live tests guard the single-group path. Matching commands skip expanded index writes. Full mesh dispatch replay retains the stricter input proof.
+- **Patrick Compute** reuses identical resolved descriptor uploads within the same live recording scope. The two priority programs, `39f0e9aeb156a61c` and `8bbcbda6008eaa37`, get input coverage, dimensions, changed data, sampled writers and consumers. Partial observations never authorize removing a dispatch. Sampling covers up to three manual segments.
+- **Measurement** reads back the 36-byte index view and draw arguments in Diagnostic, checks the selected address, dimensions and indices against live triangles, and logs validation failures separately. Clean comparison pairs only like workloads with matching executable, game cache and geometry hashes. The reported difference includes the costs of validation and binding.
+- **Testing** reuses the compatible Test 24 inventory in place. New diagnostic studies are applied on exit. Diagnostic includes optional AMD telemetry. Clean on and Clean off keep the same shader layouts. The manual object survey has been retired for this test.
+
+See the [Test 25 guide](../dev/test25/README.md) for the measurement protocol and the [native patch](../dev/test25/runtime.patch) for the implementation. Hardware performance remains unmeasured.
