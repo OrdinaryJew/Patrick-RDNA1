@@ -50,7 +50,7 @@ function Copy-TestSave([string]$Source,[string]$Destination) {
     }
 }
 
-function Get-TestCacheRoot([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27)][int]$Generation=1) {
+function Get-TestCacheRoot([ValidateRange(1,999)][int]$Generation=1) {
     $root = Join-Path $env:LOCALAPPDATA "Patrick\Prerelease-1.0.2\Test$Generation\Caches"
     Assert-PlainPath $root
     return $root
@@ -73,7 +73,7 @@ function Get-TestCaches([ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,1
     }
 }
 
-function New-TestCache([string]$Name,[ValidateSet(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27)][int]$Generation=1) {
+function New-TestCache([string]$Name,[ValidateRange(1,999)][int]$Generation=1) {
     $dir = Join-Path (Get-TestCacheRoot $Generation) $Name
     Assert-PlainPath $dir
     $stamp = Join-Path $dir '.patrick-cache'
@@ -108,11 +108,12 @@ function Get-LegacyCaches {
     }
 }
 
-# Tests 25 through 27 retain the original Test 24 translator and layout ABI.
+# This cache family retains the Test 24 translator and layout ABI.
 # Packages and captures always belong to the current test. Reuse only the
 # selected inventory, never an arbitrary sibling or a pending transfer.
-function Test-PatrickSharedOwner([ValidateSet(24,25,26)][int]$Owner,$Inputs) {
-    if (!$Inputs.DriverKnown -or !$Inputs.Inputs) { return $false }
+function Test-PatrickSharedOwner([ValidateRange(24,999)][int]$Owner,$Inputs,
+    [switch]$Hint,[switch]$Pipelines,[string]$ExpectedLeaf) {
+    if (!$Hint -and (!$Inputs.DriverKnown -or !$Inputs.Inputs)) { return $false }
     $name='3edca40b7952-PatrickUnified'
     $root=Join-Path (Get-TestCacheRoot $Owner) $name
     if (![IO.Directory]::Exists($root)) { return $false }
@@ -124,10 +125,33 @@ function Test-PatrickSharedOwner([ValidateSet(24,25,26)][int]$Owner,$Inputs) {
         ![IO.File]::Exists("$root\active.txt") -or [IO.FileInfo]::new("$root\active.txt").Length -gt 64) { return $false }
     $leaf=[IO.File]::ReadAllText("$root\active.txt")
     if ($leaf -cnotmatch '\Alocal-[a-f0-9]{12}\z') { return $false }
+    if ($ExpectedLeaf -and $ExpectedLeaf -cne $leaf) { return $false }
     $selected=Join-Path $root $leaf
     $index=Join-Path $selected 'patrick-index17.txt'
     foreach ($path in $index,"$selected\patrick-preload.txt","$selected\PatrickGeometry24") { Assert-PlainPath $path }
     if (![IO.File]::Exists("$selected\patrick-preload.txt") -or ![IO.File]::Exists($index)) { return $false }
+    if ($Pipelines) {
+        # Skip partial staging folders. Leave the full inventory walk to launch.
+        $pre="$selected\patrick-preload.txt"
+        $blobs="$selected\pipelines\blobs"
+        Assert-PlainPath $blobs
+        if ([IO.FileInfo]::new($pre).Length -gt 8MB -or
+            !(Select-String -LiteralPath $pre -Pattern '^ExitCode=0$' -Quiet) -or
+            ![IO.Directory]::Exists($blobs)) { return $false }
+        $found=$false
+        foreach ($bucket in [IO.Directory]::EnumerateDirectories($blobs,'??')) {
+            if ([IO.Path]::GetFileName($bucket) -cnotmatch '^[a-f0-9]{2}$') { continue }
+            Assert-PlainPath $bucket
+            foreach ($file in [IO.Directory]::EnumerateFiles($bucket)) {
+                if ([IO.Path]::GetFileName($file) -cnotmatch '^[a-f0-9]{30}$') { continue }
+                Assert-PlainPath $file
+                if ([IO.FileInfo]::new($file).Length -gt 32) { $found=$true; break }
+            }
+            if ($found) { break }
+        }
+        if (!$found) { return $false }
+    }
+    if ($Hint) { return $true }
     return (Test-PatrickCacheInput25 $index $Inputs)
 }
 
@@ -143,11 +167,68 @@ function Get-PatrickCacheOwner26($Inputs) {
     return 26
 }
 
-function Get-PatrickCacheOwner27($Inputs) {
-    foreach ($owner in 24,25,26) {
-        if (Test-PatrickSharedOwner $owner $Inputs) { return $owner }
+# An earlier test may have written its pipelines into an older shared
+# inventory. Only recognize a completed run and its still-active leaf.
+# Never consume a filesystem path from a previous profile.
+function Get-PatrickLastInventory([int]$Previous,[string]$Prefix) {
+    $runs=Join-Path (Split-Path (Get-TestCacheRoot $Previous) -Parent) 'Runs'
+    Assert-PlainPath $runs
+    if (![IO.Directory]::Exists($runs)) { return }
+    $recent=@(Get-ChildItem -LiteralPath $runs -Directory |
+        Where-Object Name -CMatch '^\d{8}-\d{6}-\d{3}-[0-9a-f]{6}$' |
+        Sort-Object Name -Descending | Select-Object -First 6)
+    foreach ($run in $recent) {
+        $file=Join-Path $run.FullName 'Runtime\active-profile.txt'
+        $done=Join-Path $run.FullName 'Capture\report-complete.txt'
+        Assert-PlainPath $file
+        Assert-PlainPath $done
+        if (![IO.File]::Exists($file) -or ![IO.File]::Exists($done) -or
+            [IO.FileInfo]::new($file).Length -gt 128KB -or [IO.FileInfo]::new($done).Length -gt 64 -or
+            [IO.File]::ReadAllText($done).Trim() -cne 'Published') { continue }
+        $fields=@{}
+        foreach ($line in [IO.File]::ReadLines($file)) {
+            if ($line -cmatch '^(Generation|Trial|CachePrefix|ShaderCacheOwner|CacheGeneration)=(.*)$') {
+                if ($fields.ContainsKey($Matches[1])) { return }
+                $fields[$Matches[1]]=$Matches[2]
+            }
+        }
+        if ($fields.Generation -cne "$Previous" -or $fields.Trial -cne 'PatrickUnified' -or
+            $fields.CachePrefix -cne $Prefix -or $fields.ShaderCacheOwner -cnotmatch '^[1-9]\d{1,2}$' -or
+            $fields.CacheGeneration -cnotmatch '^local-[a-f0-9]{12}$') { continue }
+        $physical=[int]$fields.ShaderCacheOwner
+        if ($physical -ge 24 -and $physical -le $Previous) {
+            return [pscustomobject]@{Owner=$physical; Leaf=$fields.CacheGeneration}
+        }
     }
-    return 27
+}
+
+# Menu and launch share one order. Derive the previous test from the
+# current manifest. The menu is a hint, never authorization to reuse.
+function Find-PatrickPipelineCache([ValidateRange(25,999)][int]$Generation,
+    [string]$Prefix,$Inputs,[switch]$Hint) {
+    if ($Prefix -cne '3edca40b7952') { return }
+    $previous=$Generation-1
+    $prior=$null
+    $candidates=@($previous,0,$Generation)
+    if ($previous -gt 24) { $candidates+=($previous-1)..24 }
+    foreach ($number in $candidates) {
+        if ($number -lt 24 -and $number -ne 0) { continue }
+        $expected=$null
+        try {
+            if ($number -eq 0) {
+                $prior=Get-PatrickLastInventory $previous $Prefix
+                if (!$prior -or $prior.Owner -eq $previous) { continue }
+                $owner=$prior.Owner
+                $expected=$prior.Leaf
+            } else { $owner=$number }
+            if (Test-PatrickSharedOwner $owner $Inputs -Pipelines -Hint:$Hint -ExpectedLeaf $expected) {
+                $source=if ($expected) { $previous } else { $owner }
+                $label=if ($expected) { "Test $source pipelines (shared storage in Test $owner)" }
+                    else { "Test $owner pipelines" }
+                return [pscustomobject]@{Owner=$owner; Source=$source; Label=$label}
+            }
+        } catch { Write-Warning "Skipped an unreadable cache candidate. $($_.Exception.Message)" }
+    }
 }
 
 # Compare only the input identity here. The normal inventory verifier

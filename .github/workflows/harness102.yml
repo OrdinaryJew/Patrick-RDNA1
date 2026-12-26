@@ -14,6 +14,24 @@ jobs:
   # The pinned package is staged separately after its digest is known.
   # Run the new scripts with synthetic inputs while a native candidate
   # builds. Only the package stage can verify and install a real candidate.
+  cache-owner:
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[cache-owner]')
+    runs-on: windows-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check pipeline cache selection without rebuilding
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach ($file in 'dev/test1/Start.ps1','dev/test1/Storage.ps1','dev/test27/Menu.ps1','dev/test27/Verify-Cache.ps1') {
+              $errors=$null
+              [void][Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path,[ref]$null,[ref]$errors)
+              if ($errors.Count) { throw "$file $errors" }
+          }
+          & .\dev\test27\Verify-Owner.ps1
   fixtures27:
     if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[fixtures27]')
     runs-on: windows-latest
@@ -39,7 +57,7 @@ jobs:
               ConvertTo-Json | Set-Content "$sandbox\dev\test27\build.json"
           & "$sandbox\dev\test4\Verify.ps1" -Generation 27
   smoke:
-    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[fixtures27]') && !startsWith(github.event.head_commit.message, '[cache-check]') && (!startsWith(github.event.head_commit.message, '[native19]') && !startsWith(github.event.head_commit.message, '[native20]') && !startsWith(github.event.head_commit.message, '[native21]') && !startsWith(github.event.head_commit.message, '[native22]') && !startsWith(github.event.head_commit.message, '[native23]') && !startsWith(github.event.head_commit.message, '[native24]') && !startsWith(github.event.head_commit.message, '[native25]') && !startsWith(github.event.head_commit.message, '[native26]') && !startsWith(github.event.head_commit.message, '[native27]')) && !startsWith(github.event.head_commit.message, '[test19]') && !startsWith(github.event.head_commit.message, '[test20]') && !startsWith(github.event.head_commit.message, '[test21]') && !startsWith(github.event.head_commit.message, '[test22]') && !startsWith(github.event.head_commit.message, '[test23]') && !startsWith(github.event.head_commit.message, '[test24]') && !startsWith(github.event.head_commit.message, '[test25]') && !startsWith(github.event.head_commit.message, '[test26]') && !startsWith(github.event.head_commit.message, '[test27]'))
+    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[fixtures27]') && !startsWith(github.event.head_commit.message, '[cache-owner]') && !startsWith(github.event.head_commit.message, '[cache-check]') && (!startsWith(github.event.head_commit.message, '[native19]') && !startsWith(github.event.head_commit.message, '[native20]') && !startsWith(github.event.head_commit.message, '[native21]') && !startsWith(github.event.head_commit.message, '[native22]') && !startsWith(github.event.head_commit.message, '[native23]') && !startsWith(github.event.head_commit.message, '[native24]') && !startsWith(github.event.head_commit.message, '[native25]') && !startsWith(github.event.head_commit.message, '[native26]') && !startsWith(github.event.head_commit.message, '[native27]')) && !startsWith(github.event.head_commit.message, '[test19]') && !startsWith(github.event.head_commit.message, '[test20]') && !startsWith(github.event.head_commit.message, '[test21]') && !startsWith(github.event.head_commit.message, '[test22]') && !startsWith(github.event.head_commit.message, '[test23]') && !startsWith(github.event.head_commit.message, '[test24]') && !startsWith(github.event.head_commit.message, '[test25]') && !startsWith(github.event.head_commit.message, '[test26]') && !startsWith(github.event.head_commit.message, '[test27]'))
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -97,7 +115,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Launcher build failed' }
           dotnet run --project launcher/validation/ShaderWorkerSmoke.csproj -c Release
   shaders:
-    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[fixtures27]') && !startsWith(github.event.head_commit.message, '[cache-check]') && !startsWith(github.event.head_commit.message, '[test19]') && !startsWith(github.event.head_commit.message, '[test20]') && !startsWith(github.event.head_commit.message, '[test21]') && !startsWith(github.event.head_commit.message, '[test22]') && !startsWith(github.event.head_commit.message, '[test23]') && !startsWith(github.event.head_commit.message, '[test24]') && !startsWith(github.event.head_commit.message, '[test25]') && !startsWith(github.event.head_commit.message, '[test26]') && !startsWith(github.event.head_commit.message, '[test27]'))
+    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[fixtures27]') && !startsWith(github.event.head_commit.message, '[cache-owner]') && !startsWith(github.event.head_commit.message, '[cache-check]') && !startsWith(github.event.head_commit.message, '[test19]') && !startsWith(github.event.head_commit.message, '[test20]') && !startsWith(github.event.head_commit.message, '[test21]') && !startsWith(github.event.head_commit.message, '[test22]') && !startsWith(github.event.head_commit.message, '[test23]') && !startsWith(github.event.head_commit.message, '[test24]') && !startsWith(github.event.head_commit.message, '[test25]') && !startsWith(github.event.head_commit.message, '[test26]') && !startsWith(github.event.head_commit.message, '[test27]'))
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -119,7 +137,7 @@ jobs:
         shell: pwsh
         run: ./dev/test1/CheckShaders.ps1 -Recipe "$PWD/recipe" -Legacy "$PWD/legacy"
   stage:
-    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[fixtures27]') && !startsWith(github.event.head_commit.message, '[native19]') && !startsWith(github.event.head_commit.message, '[native20]') && !startsWith(github.event.head_commit.message, '[native21]') && !startsWith(github.event.head_commit.message, '[native22]') && !startsWith(github.event.head_commit.message, '[native23]') && !startsWith(github.event.head_commit.message, '[native24]') && !startsWith(github.event.head_commit.message, '[native25]') && !startsWith(github.event.head_commit.message, '[native26]') && !startsWith(github.event.head_commit.message, '[native27]'))
+    if: github.event_name != 'push' || (!startsWith(github.event.head_commit.message, '[fixtures27]') && !startsWith(github.event.head_commit.message, '[cache-owner]') && !startsWith(github.event.head_commit.message, '[native19]') && !startsWith(github.event.head_commit.message, '[native20]') && !startsWith(github.event.head_commit.message, '[native21]') && !startsWith(github.event.head_commit.message, '[native22]') && !startsWith(github.event.head_commit.message, '[native23]') && !startsWith(github.event.head_commit.message, '[native24]') && !startsWith(github.event.head_commit.message, '[native25]') && !startsWith(github.event.head_commit.message, '[native26]') && !startsWith(github.event.head_commit.message, '[native27]'))
     strategy:
       fail-fast: false
       matrix:

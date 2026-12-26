@@ -8,24 +8,9 @@ if ($pin.generation -ne 27 -or $pin.commit -cnotmatch '\A[a-f0-9]{40}\z' -or $pi
 }
 $prefix=$pin.commit.Substring(0,12)
 . "$PSScriptRoot\..\test1\Storage.ps1"
-. "$PSScriptRoot\..\test8\Cache.ps1"
 function Get-PatrickMenuState27 {
-    # An inventory hint only. The launch mutex protects the actual selection
-    # after matching the game, shader ABI, graphics adapter and driver.
-    foreach ($owner in 24,25,26,27) {
-        $root=Join-Path (Get-TestCacheRoot $owner) "$($pin.cachePrefix)-PatrickUnified"
-        try {
-            $cache=Get-PatrickGeneration $root
-            if (!$cache) { continue }
-            $index=Join-Path $cache 'patrick-index17.txt'
-            Assert-PlainPath $index
-            if (![IO.File]::Exists($index)) { continue }
-            $record=Join-Path $cache 'patrick-preload.txt'
-            if ([IO.FileInfo]::new($record).Length -gt 8MB -or
-                !(Select-String -LiteralPath $record -Pattern '^ExitCode=0$' -Quiet)) { continue }
-            return "Test $owner inventory found. Compatibility checked on launch."
-        } catch { Write-Warning $_.Exception.Message }
-    }
+    $selection=Find-PatrickPipelineCache $pin.generation $pin.cachePrefix -Hint
+    if ($selection) { return "$($selection.Label) found. Game and driver checked on launch." }
     return 'Choose 1 to prepare the cache.'
 }
 while ($true) {

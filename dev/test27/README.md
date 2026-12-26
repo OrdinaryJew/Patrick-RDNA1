@@ -6,7 +6,7 @@ Test 27 asks whether Patrick can skip a full mesh compute dispatch for a live dr
 
 ## Update
 
-Close Patrick, the game and any earlier test menus. Leave the existing Test 24 through Test 26 folders in Local AppData. The launcher checks the game, shader inventory, adapter and driver before sharing a cache in place. It continues to use an isolated copy of the Patrick launcher save.
+Close Patrick, the game and any earlier test menus. Leave the existing Test 24 through Test 26 folders in Local AppData. The launcher checks Test 26 first. If Test 26 used a shared cache, the last completed run can identify the active folder. For example, “Test 26 pipelines (shared storage in Test 24)” means those files remained in their original location. If neither matches, Patrick checks its current cache and then earlier compatible folders, newest first. The menu is a hint. Launch checks the game, shader inventory, adapter and driver. Future tests derive the previous test number from the build manifest. It continues to use an isolated copy of the Patrick launcher save.
 
 ```powershell
 Set-Location "$env:USERPROFILE\Documents\GitHub\Patrick-102"

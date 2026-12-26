@@ -191,11 +191,17 @@ try {
         # Match driver and input inventory before using an earlier cache.
         # No cross-generation transfer or deletion is authorized here.
         $inputs17=Get-PatrickInputs17 $GameExe $shaderABI -CheckDriver
-        $cacheOwner=if ($Test27) { Get-PatrickCacheOwner27 $inputs17 } elseif ($Test26) { Get-PatrickCacheOwner26 $inputs17 } else { Get-PatrickCacheOwner25 $inputs17 }
-        if ($cacheOwner -lt $generation) {
-            Write-Host "Using the compatible Test $cacheOwner shader, pipeline, layout and geometry cache in place." -ForegroundColor Cyan
+        if ($generation -ge 27) {
+            $selection=Find-PatrickPipelineCache $generation $cachePrefix $inputs17
+            if ($selection) {
+                $cacheOwner=$selection.Owner
+                Write-Host "Reusing $($selection.Label) in place. Checking the inventory." -ForegroundColor Cyan
+            } else {
+                Write-Host "No compatible previous pipeline inventory found. Using Test $generation storage." -ForegroundColor Yellow
+            }
         } else {
-            Write-Host "Using the private Test $generation cache." -ForegroundColor Cyan
+            $cacheOwner=if ($Test26) { Get-PatrickCacheOwner26 $inputs17 } else { Get-PatrickCacheOwner25 $inputs17 }
+            Write-Host "Using Test $cacheOwner shader, pipeline, layout and geometry storage." -ForegroundColor Cyan
         }
     }
     $cache = New-TestCache "$cachePrefix-$Trial" -Generation $cacheOwner
@@ -224,6 +230,9 @@ try {
                 throw "No matching Test $generation inventory for this game and driver. Choose 1 to prepare it."
             }
             $health17=[Patrick.Test17.CacheIndex]::Scan($selected17,$false)
+            if ($generation -ge 27) {
+                Write-Host "Selected $(Split-Path $selected17 -Leaf)    Driver pipeline files $($health17.Blobs)    Shaders $($health17.Shaders)"
+            }
             $repairBeforeDrive=(![IO.File]::Exists($index17) -or $health17.Invalid -or
                 !$health17.Covers($index17,$null))
         }
@@ -383,6 +392,7 @@ try {
     $note = @("Generation=$generation","Tuning=$Trial","Trial=$Trial","Scene=$reportScene","ProfileGpu=$ProfileGpu","Native=$($pin.commit)","LauncherSave=isolated-copy")
     if ($generation -ge 7) { $note += "CachePrefix=$cachePrefix" }
     if ($automatic) {
+        if ($generation -ge 27 -and $selection) { $note += "PipelineSourceTest=$($selection.Source)" }
         $note += @("ShaderCacheOwner=$cacheOwner","AutoDiscovery=$ProfileGpu",'Guide=False')
         $note += $geometryReceipt25
     }

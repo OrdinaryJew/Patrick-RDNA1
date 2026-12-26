@@ -38,6 +38,11 @@ try {
     # Virtual runners do not necessarily expose a physical display device.
     function Get-CimInstance { [pscustomobject]@{PNPDeviceID='fixture'; DriverVersion='1'} }
     Initialize-PatrickIndex17
+    function Get-PatrickCacheOwner27($InputStamp) {
+        $match=Find-PatrickPipelineCache 27 '3edca40b7952' $InputStamp
+        if ($match) { return $match.Owner }
+        return 27
+    }
     $pin=Get-Content "$root\dev\test27\build.json" -Raw | ConvertFrom-Json
     if ($pin.generation -ne 27 -or $pin.cachePrefix -cne '3edca40b7952') { throw 'Incorrect Test 27 manifest.' }
     $abi='3edca40b79520bf31ab093f16f0272a186d168f9'
@@ -160,15 +165,15 @@ throw 'Clean receipt verified'
         if (!$checked) { throw 'Clean verification did not reach the recorder.' }
     }
 
-    # The same game can also have a Test 25-owned generation. A valid
-    # shared Test 24 inventory takes priority, a broken owner cannot win.
+    # Prefer the newest compatible inventory.
     $parent25=New-TestCache '3edca40b7952-PatrickUnified' -Generation 25
     $src25=New-PatrickGeneration $parent25
     foreach ($name in 'patrick-preload.txt','patrick-index17.txt') {
         Copy-Item -LiteralPath "$src\$name" -Destination "$src25\$name"
     }
+    Copy-Item -LiteralPath "$src\pipelines" -Destination "$src25\pipelines" -Recurse
     Set-PatrickGeneration $parent25 $src25
-    if ((Get-PatrickCacheOwner27 $inputs) -ne 24) { throw 'Valid original owner lost priority.' }
+    if ((Get-PatrickCacheOwner27 $inputs) -ne 25) { throw 'Test 25 must beat Test 24.' }
     [IO.File]::WriteAllText("$parent\.patrick-cache",'unknown')
     if ((Get-PatrickCacheOwner27 $inputs) -ne 25) { throw 'Valid Test 25 owner missed.' }
     [IO.File]::WriteAllText("$parent25\.patrick-cache",'unknown')
@@ -183,10 +188,11 @@ throw 'Clean receipt verified'
     foreach ($name in 'patrick-preload.txt','patrick-index17.txt') {
         Copy-Item -LiteralPath "$src\$name" -Destination "$src26\$name"
     }
+    Copy-Item -LiteralPath "$src\pipelines" -Destination "$src26\pipelines" -Recurse
     Set-PatrickGeneration $parent26 $src26
-    if ((Get-PatrickCacheOwner27 $inputs) -ne 24) { throw 'Lost shared owner priority.' }
+    if ((Get-PatrickCacheOwner27 $inputs) -ne 26) { throw 'Test 26 must beat Test 24 and 25.' }
     [IO.File]::WriteAllText("$parent\.patrick-cache",'unknown')
-    if ((Get-PatrickCacheOwner27 $inputs) -ne 25) { throw 'Lost Test 25 priority.' }
+    if ((Get-PatrickCacheOwner27 $inputs) -ne 26) { throw 'Test 26 must beat Test 25.' }
     [IO.File]::WriteAllText("$parent25\.patrick-cache",'unknown')
     if ((Get-PatrickCacheOwner27 $inputs) -ne 26) { throw 'Valid Test 26 owner missed.' }
     [IO.File]::WriteAllText("$parent26\transfer25.txt",'pending')
