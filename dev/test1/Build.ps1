@@ -1,9 +1,10 @@
 # Run in a clean Windows build environment with the 1.0.1 recipe checked out separately.
 [CmdletBinding()]
-param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[Parameter(Mandatory)][string]$Recipe,
+param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[switch]$Test28,[Parameter(Mandatory)][string]$Recipe,
       [Parameter(Mandatory)][string]$SourceRoot,
       [ValidateSet('Tests','Release','All')][string]$Phase='All')
 $ErrorActionPreference = 'Stop'
+if ($Test28) { $Test27 = $true }
 if ($Test27) { $Test26 = $true }
 if ($Test26) { $Test25 = $true }
 if ($Test25) { $Test24 = $true }
@@ -48,11 +49,61 @@ $boundary = '# All Rust changes are checked in as unified diffs against the pinn
 if ($body.Split([string[]]@($boundary),[StringSplitOptions]::None).Count -ne 2) { throw 'Recipe boundary changed' }
 $hook = @'
 foreach ($trialPatch in ($env:PATRICK_PATCH -split [IO.Path]::PathSeparator)) {
+# Capture the precise previous compiler inputs in this disposable build
+# tree. The shipping archive contains only the calculated digests.
+$parent=Split-Path (Split-Path $trialPatch -Parent) -Leaf
+if ($parent -in 'test27','test28' -and $env:PATRICK_PATCH -match 'test28[\\/]runtime\.patch') {
+    $snapshot = if ($parent -eq 'test27') { 26 } else { 27 }
+    $snap = Join-Path $Candidate "target/patrick-key$snapshot"
+    [void][IO.Directory]::CreateDirectory($snap)
+    foreach ($part in 'Cargo.toml','build.rs','translation_format.rs','src') {
+        Copy-Item -LiteralPath "$Candidate/crates/larp-shader/$part" -Destination $snap -Recurse
+    }
+    Copy-Item -LiteralPath "$Candidate/crates/larp-gpu/src/shader_cache.rs" -Destination $snap
+    if ($snapshot -eq 27) {
+        $src=[IO.File]::ReadAllText("$snap/shader_cache.rs")
+        $begin=$src.IndexOf('fn hash_source_normalized(')
+        $end=$src.IndexOf('struct BuildState {',$begin)
+        if ($begin -lt 0 -or $end -le $begin) { throw 'Missing shader source normalizer' }
+        [IO.File]::WriteAllText("$snap/normalizer.rs",$src.Substring($begin,$end-$begin))
+    }
+}
 foreach ($args102 in @('--check','--verbose','--reverse')) {
     $options = @('-C',$SourceRoot,'apply',$destination,'--whitespace=error-all',$args102)
     if ($args102 -eq '--reverse') { $options += '--check' }
     Invoke-Checked git ($options + $trialPatch)
 }
+}
+# Permit historical identities for unchanged translation modes only for
+# the audited direct-only emitter diff. Any future general change must
+# qualify its affected modes separately before it can share a namespace.
+if ($env:PATRICK_PATCH -match 'test28[\\/]runtime\.patch') {
+    $pins28=@{
+        'src/emit/bitcode.rs'='dd054eb15a5c1cebacf02090a2cd8d1905c1d4186a802f5cf3955efda8a32d0f'
+        'src/emit/lower.rs'='f63c7ab494f114550ee20c44375e9fda296e1710599d7ec30abab8c34dff59eb'
+        'src/emit/mesh_emu.rs'='62e209f1e57cf6a246b0a6d146d0854e5a01357d48353abb543bfda07ebb2dd4'
+        'src/emit/mod.rs'='27507a03f5fd7e411338445d8f63843ab7b73ec0702746c8f0d0f7e8b67fca09'
+        'shader_cache.rs'='39e90e207c9b002db9ef05f61518e40ddadd1f4898fafdbb78f821190dfd4770'
+    }
+    $shaderRoot=Join-Path $Candidate 'crates/larp-shader'
+    $source=@(Get-ChildItem "$shaderRoot/src" -File -Recurse)
+    $prev=Join-Path $Candidate 'target/patrick-key27'
+    if ($source.Count -ne @(Get-ChildItem "$prev/src" -File -Recurse).Count) { throw 'Shader source membership changed' }
+    $alg=[Security.Cryptography.SHA256]::Create()
+    try {
+        foreach ($file in @($source.FullName)+@("$shaderRoot/Cargo.toml","$shaderRoot/translation_format.rs","$shaderRoot/build.rs","$Candidate/crates/larp-gpu/src/shader_cache.rs")) {
+            $rel=if ($file.EndsWith('shader_cache.rs')) { 'shader_cache.rs' } else {
+                [IO.Path]::GetRelativePath($shaderRoot,$file).Replace('\','/')
+            }
+            if ($pins28.ContainsKey($rel)) {
+                $bytes=[Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText($file).Replace("`r`n","`n"))
+                $hash=[BitConverter]::ToString($alg.ComputeHash($bytes)).Replace('-','')
+                if ($hash -ne $pins28[$rel]) { throw "Unreviewed translation change in $rel" }
+            } elseif ([IO.File]::ReadAllText($file) -cne [IO.File]::ReadAllText("$prev/$rel")) {
+                throw "Unexpected shader change in $rel"
+            }
+        }
+    } finally { $alg.Dispose() }
 }
 if (!(Select-String -LiteralPath (Join-Path $Candidate 'crates/larp-gpu/src/benchmark.rs') -SimpleMatch 'ambient_ok_total' -Quiet)) { throw 'Probe patch missing' }
 '@
@@ -185,6 +236,10 @@ try {
         $twentySeventh = (Resolve-Path "$PSScriptRoot/../test27/runtime.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $twentySeventh
     }
+    if ($Test28) {
+        $twentyEighth = (Resolve-Path "$PSScriptRoot/../test28/runtime.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $twentyEighth
+    }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
     if ($Phase -ne 'Tests') {
@@ -200,6 +255,7 @@ try {
         if ($Test12) { Add-Content $report "PatrickTest12Patch=$((Get-FileHash $twelfth).Hash)" }
         if ($Test13) { Add-Content $report "PatrickTest13Patch=$((Get-FileHash $thirteenth).Hash)" }
         if ($Test14) { Add-Content $report "PatrickTest14Patch=$((Get-FileHash $fourteenth).Hash)" }
+        if ($Test28) { Add-Content $report "PatrickTest28Patch=$((Get-FileHash $twentyEighth).Hash)" }
         if ($Test27) { Add-Content $report "PatrickTest27Patch=$((Get-FileHash $twentySeventh).Hash)" }
         if ($Test26) { Add-Content $report "PatrickTest26Patch=$((Get-FileHash $twentySixth).Hash)" }
         if ($Test25) { Add-Content $report "PatrickTest25Patch=$((Get-FileHash $twentyFifth).Hash)" }
