@@ -11,7 +11,7 @@ function Get-PatrickHeader18([string]$File,[string]$Fingerprint) {
 }
 
 function Initialize-PatrickReuse18($Plan,[string]$Cache,[string]$Runtime,[string]$GameExe,$Inputs,$Check,
-    [ValidateSet(18,19,20,21,22,23,24,25,26,27,28,29,30)][int]$Version=18) {
+    [ValidateSet(18,19,20,21,22,23,24,25,26,27,28,29,30,31)][int]$Version=18) {
     if ($Version -ge 20) {
         . "$PSScriptRoot\..\test20\Cache.ps1"
         return Initialize-PatrickReuse20 $Plan $Cache $Runtime $Inputs
@@ -142,11 +142,11 @@ function Read-PatrickCompute19([string]$Record) {
 }
 
 function Invoke-PatrickPreload18($Launch,[string]$Repo,[string]$Cache,[string]$Runtime,$Inputs,$Reuse,
-    [ValidateSet(18,19,20,21,22,23,24,25,26,27,28,29,30)][int]$Version=18) {
+    [ValidateSet(18,19,20,21,22,23,24,25,26,27,28,29,30,31)][int]$Version=18) {
     $index=Join-Path $Cache 'patrick-index17.txt'
     Assert-PlainPath $index
     $prior=Get-PatrickStamp17 $Cache $Inputs
-    if ($Version -in 22,23,24,25,26,27,28,29,30 -and $Reuse.Delta.Count) {
+    if ($Version -in 22,23,24,25,26,27,28,29,30,31 -and $Reuse.Delta.Count) {
         Invoke-PatrickPairRefresh22 $Launch $Repo $Cache $Runtime $Inputs $Reuse $prior $Version
         if ($Reuse.Ready) { return }
     }
@@ -268,7 +268,7 @@ function Merge-PatrickPairs22([string]$Cache,[string]$Stage,[string[]]$Queue) {
     [IO.File]::WriteAllLines($receipt,[string[]]$summary,[Text.Encoding]::ASCII)
 }
 
-function Invoke-PatrickPairRefresh22($Launch,[string]$Repo,[string]$Cache,[string]$Runtime,$Inputs,$Reuse,[string]$Stamp,[ValidateSet(22,23,24,25,26,27,28,29,30)][int]$Version=22) {
+function Invoke-PatrickPairRefresh22($Launch,[string]$Repo,[string]$Cache,[string]$Runtime,$Inputs,$Reuse,[string]$Stamp,[ValidateSet(22,23,24,25,26,27,28,29,30,31)][int]$Version=22) {
     if (!$Launch.Repair17 -or !$Reuse.Delta.Count -or $Reuse.Delta.Count -gt 64) { throw 'Invalid pair preparation context' }
     $stage="$Runtime\Preload17"
     $list="$stage\patrick-delta22.csv"

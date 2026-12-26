@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Off
 $meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -notin '19','20','21','22','23','24','25','26','27','28','29','30') { return }
+if ($meta.Generation -notin '19','20','21','22','23','24','25','26','27','28','29','30','31') { return }
 $gen=[int]$meta.Generation
 $folder="$PSScriptRoot\..\test$gen"
 $prev=$gen-1
@@ -76,7 +76,8 @@ if ($meta.ProfileGpu -ne 'True' -or $mode -notin 'Diagnostic','AMD Profile') { r
 $prior=@(Import-Csv -LiteralPath "$folder\reference.csv" | Where-Object Mode -eq $mode)
 if ($gen -ge 21 -and $mode -ne 'Diagnostic') { return } # Test 20 AMD hung before the drive ended.
 $eligibility=if ($gen -ge 21) { @(Read-Table19 "$Output\test$gen-capture.csv") }
-$note=if ($gen -eq 30) { "T29 second diagnostic drive, native 1080p. Traffic uncontrolled." }
+$note=if ($gen -eq 31) { "T30 second diagnostic drive, native 1080p. Traffic uncontrolled." }
+    elseif ($gen -eq 30) { "T29 second diagnostic drive, native 1080p. Traffic uncontrolled." }
     elseif ($gen -eq 29) { "T28 diagnostic drive, native 1080p. Traffic uncontrolled." }
     elseif ($gen -eq 28) { "T27 diagnostic drive, native 1080p. Traffic uncontrolled." }
     elseif ($gen -eq 27) { "T26 diagnostic drive, native 1080p. Traffic uncontrolled." }

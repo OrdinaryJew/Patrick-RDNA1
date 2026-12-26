@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [switch]$Test31,
     [switch]$Test30,
     [switch]$Test29,
     [switch]$Test28,
@@ -34,23 +35,23 @@ param(
     [switch]$CoarseGpu,
     [switch]$Preload,
     [switch]$PreloadAll,
-    [ValidateRange(1,30)][int]$AllGeneration=1,
+    [ValidateRange(1,31)][int]$AllGeneration=1,
     [switch]$BrowserFallback,
     [string]$CandidateZip
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Storage.ps1"
 $reportScene = $Scene
-$automatic = $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25
-if ($automatic -and (($Test30 -and ($Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test29 -and ($Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test28 -and ($Test27 -or $Test26 -or $Test25)) -or ($Test27 -and ($Test26 -or $Test25)) -or ($Test26 -and $Test25) -or $Test24 -or $Test23 -or $Guided -or $CoarseGpu -or $RgpCli -or $AmdProfile -or $Trial -ne 'PatrickUnified')) {
-    throw 'Tests 25 through 30 use Patrick Unified with automatic discovery or a clean drive.'
+$automatic = $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25
+if ($automatic -and (($Test31 -and ($Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test30 -and ($Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test29 -and ($Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test28 -and ($Test27 -or $Test26 -or $Test25)) -or ($Test27 -and ($Test26 -or $Test25)) -or ($Test26 -and $Test25) -or $Test24 -or $Test23 -or $Guided -or $CoarseGpu -or $RgpCli -or $AmdProfile -or $Trial -ne 'PatrickUnified')) {
+    throw 'Tests 25 through 31 use Patrick Unified with automatic discovery or a clean drive.'
 }
 if ($Guided -and (!$Test24 -or !$ProfileGpu -or $AmdProfile -or $RgpCli -or $CoarseGpu -or $Preload -or $PreloadAll)) {
     throw 'Guided capture requires a full Test 24 diagnostic drive.'
 }
 if ($NoLocalReuse -and ((!$Test23 -and !$Test24 -and !$automatic) -or $ProfileGpu -or $Preload -or $PreloadAll -or
     $env:PATRICK_ASSET16_DISABLE -eq '1' -or $env:PATRICK_TOPOLOGY17 -eq '1')) {
-    throw 'Use -NoLocalReuse on a Test 23 through 30 Clean drive with the standard layout and topology settings.'
+    throw 'Use -NoLocalReuse on a Test 23 through 31 Clean drive with the standard layout and topology settings.'
 }
 if ($StartupCheck) {
     if ($Trial -ne 'NativeControl' -or $Preload -or $PreloadAll) { throw 'StartupCheck requires NativeControl without preload.' }
@@ -85,6 +86,7 @@ if ($PreloadAll) {
         24 { @('PatrickUnified') }
         25 { @('PatrickUnified') }
         26 { @('PatrickUnified') }
+        31 { @('PatrickUnified') }
         30 { @('PatrickUnified') }
         29 { @('PatrickUnified') }
         28 { @('PatrickUnified') }
@@ -96,7 +98,7 @@ if ($PreloadAll) {
             $index++
             Write-Host "Test $AllGeneration | Profile $index of $($trials.Count) | $name" -ForegroundColor Cyan
             if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Status "$name ($index of $($trials.Count))" -PercentComplete (100*($index-1)/$trials.Count) }
-            & "$PSScriptRoot\Start.ps1" -Test30:($AllGeneration -eq 30) -Test29:($AllGeneration -eq 29) -Test28:($AllGeneration -eq 28) -Test27:($AllGeneration -eq 27) -Test26:($AllGeneration -eq 26) -Test25:($AllGeneration -eq 25) -Test24:($AllGeneration -eq 24) -Test23:($AllGeneration -eq 23) -Test22:($AllGeneration -eq 22) -Test21:($AllGeneration -eq 21) -Test20:($AllGeneration -eq 20) -Test19:($AllGeneration -eq 19) -Test18:($AllGeneration -eq 18) -Test17:($AllGeneration -eq 17) -Test16:($AllGeneration -eq 16) -Test15:($AllGeneration -eq 15) -Test14:($AllGeneration -eq 14) -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
+            & "$PSScriptRoot\Start.ps1" -Test31:($AllGeneration -eq 31) -Test30:($AllGeneration -eq 30) -Test29:($AllGeneration -eq 29) -Test28:($AllGeneration -eq 28) -Test27:($AllGeneration -eq 27) -Test26:($AllGeneration -eq 26) -Test25:($AllGeneration -eq 25) -Test24:($AllGeneration -eq 24) -Test23:($AllGeneration -eq 23) -Test22:($AllGeneration -eq 22) -Test21:($AllGeneration -eq 21) -Test20:($AllGeneration -eq 20) -Test19:($AllGeneration -eq 19) -Test18:($AllGeneration -eq 18) -Test17:($AllGeneration -eq 17) -Test16:($AllGeneration -eq 16) -Test15:($AllGeneration -eq 15) -Test14:($AllGeneration -eq 14) -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
         }
         Write-Host "Finished all $index profile scans." -ForegroundColor Green
     } finally { if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Completed } }
@@ -111,7 +113,7 @@ if ($Test21 -and $Trial -ne 'PatrickUnified') { throw 'Test 21 requires Patrick 
 if ($AmdProfile -and ((!$Test21 -and !$Test22 -and !$Test23 -and !$Test24) -or !$ProfileGpu -or $Preload)) { throw 'Use the AMD window on a Test 21 through 24 profiling drive.' }
 if ($Test20 -and $Trial -ne 'PatrickUnified') { throw 'Test 20 requires Patrick Unified.' }
 if ($Test19 -and $Trial -ne 'PatrickUnified') { throw 'Test 19 requires Patrick Unified.' }
-$generation = if ($Test30) { 30 } elseif ($Test29) { 29 } elseif ($Test28) { 28 } elseif ($Test27) { 27 } elseif ($Test26) { 26 } elseif ($Test25) { 25 } elseif ($Test24) { 24 } elseif ($Test23) { 23 } elseif ($Test22) { 22 } elseif ($Test21) { 21 } elseif ($Test20) { 20 } elseif ($Test19) { 19 } elseif ($Test18 -and $Trial -eq 'PatrickUnified') { 18 } elseif ($Test17 -and $Trial -eq 'PatrickUnified') { 17 } elseif ($Test16 -and $Trial -eq 'PatrickUnified') { 16 } elseif ($Test15 -and $Trial -eq 'PatrickUnified') { 15 } elseif ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
+$generation = if ($Test31) { 31 } elseif ($Test30) { 30 } elseif ($Test29) { 29 } elseif ($Test28) { 28 } elseif ($Test27) { 27 } elseif ($Test26) { 26 } elseif ($Test25) { 25 } elseif ($Test24) { 24 } elseif ($Test23) { 23 } elseif ($Test22) { 22 } elseif ($Test21) { 21 } elseif ($Test20) { 20 } elseif ($Test19) { 19 } elseif ($Test18 -and $Trial -eq 'PatrickUnified') { 18 } elseif ($Test17 -and $Trial -eq 'PatrickUnified') { 17 } elseif ($Test16 -and $Trial -eq 'PatrickUnified') { 16 } elseif ($Test15 -and $Trial -eq 'PatrickUnified') { 15 } elseif ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
 if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 24.' }
 $diagnostic = $generation -eq 3 -and $ProfileGpu
 $manifest = if ($diagnostic) { 'profile.json' } else { 'build.json' }
@@ -141,7 +143,8 @@ if ($generation -ge 12) {
         if ($env:PATRICK_TOPOLOGY17 -eq '1') { $reportName += ' - Topology On' }
     }
     elseif ($generation -ge 17 -and $env:PATRICK_TOPOLOGY17 -eq '0') { $reportName += ' - Topology Off' }
-    if ($generation -ge 23 -and $NoLocalReuse) { $reportName += ' - Local Off' }
+    if ($Test31 -and $NoLocalReuse) { $reportName += ' - Direct Off' }
+    elseif ($generation -ge 23 -and $NoLocalReuse) { $reportName += ' - Local Off' }
     if ($Guided) { $reportName += ' - Guided' }
 } else { $reportName=$reportScene }
 # Only drives write a Desktop report. Preload needs the game and local cache only.
@@ -165,14 +168,15 @@ $lock = [Threading.Mutex]::new($false,'Local\Patrick102Test1')
 try {
     try { $taken = $lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $taken = $true }
     if (!$taken) { throw 'Another Patrick operation is active.' }
-    if ($generation -in 24,25,26,27,28,29,30) {
+    if ($generation -in 24,25,26,27,28,29,30,31) {
         $restoreGeometry=@{}
-        foreach ($key in 'PATRICK_REUSE23','PATRICK_PATTERN23','PATRICK_STATIC24','PATRICK_LIBRARY24','PATRICK_RETIRE_ROOT28','PATRICK_CHECK_DELTA28','PATRICK_RETIRE_VERIFY28','PATRICK_REPLAY29_PLAN') {
+        foreach ($key in 'PATRICK_DISABLE_CORNER31','PATRICK_REUSE23','PATRICK_PATTERN23','PATRICK_STATIC24','PATRICK_LIBRARY24','PATRICK_RETIRE_ROOT28','PATRICK_CHECK_DELTA28','PATRICK_RETIRE_VERIFY28','PATRICK_REPLAY29_PLAN') {
             $restoreGeometry[$key]=[Environment]::GetEnvironmentVariable($key,'Process')
         }
         $env:PATRICK_REUSE23='0'
         $env:PATRICK_PATTERN23=$null
-        $env:PATRICK_STATIC24=if ($NoLocalReuse) { '0' } else { '1' }
+        $env:PATRICK_DISABLE_CORNER31=if ($Test31 -and $NoLocalReuse) { '1' } else { $null }
+        $env:PATRICK_STATIC24=if ($NoLocalReuse -and !$Test31) { '0' } else { '1' }
         $env:PATRICK_LIBRARY24=$null
         $env:PATRICK_RETIRE_ROOT28=$null
         $env:PATRICK_CHECK_DELTA28=$null
@@ -189,7 +193,7 @@ try {
     $replayVersion=[Math]::Min([int]$generation,29)
     if ($generation -ge 28) { . "$repo\dev\test$generation\Replay.ps1" }
     if ($automatic -and $pin.cachePrefix -cne '3edca40b7952') { throw "Missing compatible Test $generation cache identity." }
-    if ($generation -in 24,25,26,27,28,29,30 -and $pin.PSObject.Properties['cachePrefix']) {
+    if ($generation -in 24,25,26,27,28,29,30,31 -and $pin.PSObject.Properties['cachePrefix']) {
         if ($pin.cachePrefix -cne '3edca40b7952') { throw 'Invalid shared cache identity' }
         $cachePrefix=$pin.cachePrefix
         $shaderABI='3edca40b79520bf31ab093f16f0272a186d168f9'
@@ -204,7 +208,7 @@ try {
         # Match driver and input inventory before using an earlier cache.
         # The permanent owner may move the old inventory once under this mutex.
         $inputs17=Get-PatrickInputs17 $GameExe $shaderABI -CheckDriver
-        if ($Test30) {
+        if ($Test31 -or $Test30) {
             if (!$inputs17.DriverKnown) { throw 'Could not identify the graphics driver. The existing cache was left in place.' }
             . "$repo\dev\test30\Shared.ps1"
             $selection=Initialize-PatrickShared30 $cachePrefix $inputs17
@@ -245,7 +249,7 @@ try {
             if (!$selected17) { throw 'Choose 1 to prepare shaders first.' }
             $index17=Join-Path $selected17 'patrick-index17.txt'
             Assert-PlainPath $index17
-            if ($automatic -and $cacheOwner -eq $generation -and !(Test-PatrickCacheInput25 $index17 $inputs17)) {
+            if ($automatic -and ($Test31 -or $cacheOwner -eq $generation) -and !(Test-PatrickCacheInput25 $index17 $inputs17)) {
                 throw "No matching Test $generation inventory for this game and driver. Choose 1 to prepare it."
             }
             $health17=[Patrick.Test17.CacheIndex]::Scan($selected17,$false)
@@ -296,7 +300,7 @@ try {
     if ($generation -ge 20 -and $Preload -and !$needsReplay28 -and $plan17.Active -and $plan17.Ready -and
         ($generation -lt 28 -or ![IO.File]::Exists("$($plan17.Path)\patrick-retire28.txt")) -and
         ![IO.File]::Exists("$cache\transfer$($cacheOwner-1).txt") -and !$CandidateZip) {
-        if ($generation -in 24,25,26,27,28,29,30) { Initialize-PatrickGeometry24 $plan17.Path }
+        if ($generation -in 24,25,26,27,28,29,30,31) { Initialize-PatrickGeometry24 $plan17.Path }
         if ($generation -eq 23) { & "$repo\dev\test23\Catalog.ps1" -Cache $plan17.Path }
         Write-Host "Test $generation shader inventory unchanged. Skipping shader download and compilation." -ForegroundColor Green
         return
@@ -326,7 +330,7 @@ try {
             elseif ($Preload) { New-PatrickGeneration $generationRoot }
             else { Get-PatrickGeneration $generationRoot }
         if (!$cache) { throw "Prepare shaders for $Trial first using the shader preparation menu." }
-        if ($generation -in 24,25,26,27,28,29,30) {
+        if ($generation -in 24,25,26,27,28,29,30,31) {
             $library=[IO.Path]::GetFullPath((Join-Path $cache 'PatrickGeometry24'))
             Assert-PlainPath $library
             $env:PATRICK_LIBRARY24=$library
@@ -361,7 +365,7 @@ try {
                     $fresh28=Invoke-PatrickRetire28 $cache $runtime $inputs17 $cacheOwner -RefreshInventory:(!$Preload)
                     if ($fresh28) { $reuse18.Inventory=$fresh28 }
                 }
-                if ($generation -in 24,25,26,27,28,29,30) { Initialize-PatrickGeometry24 $cache }
+                if ($generation -in 24,25,26,27,28,29,30,31) { Initialize-PatrickGeometry24 $cache }
                 if ($generation -eq 23) { & "$repo\dev\test23\Catalog.ps1" -Cache $cache }
                 $prepared17=$true
                 if ($Preload) {
@@ -430,14 +434,14 @@ try {
         if ($generation -ge 17) {
             if ($generation -eq 17) { Move-PatrickPipelines17 $cache $runtime $generation -GameExe $GameExe }
             if ($generation -ge 18) { Complete-PatrickReuse18 $reuse18 $cache }
-            if ($Preload -and ($Test30 -or $Test29 -or ($Test28 -and $reuse18.Mode -eq 'Refresh' -and !$reuse18.DeltaFallback))) {
+            if ($Preload -and ($Test31 -or $Test30 -or $Test29 -or ($Test28 -and $reuse18.Mode -eq 'Refresh' -and !$reuse18.DeltaFallback))) {
                 & "Invoke-PatrickReplay$replayVersion" $cache $runtime $repo $GameExe $data $pin $inputs17
             }
             if ($generation -ge 28) {
                 $fresh28=Invoke-PatrickRetire28 $cache $runtime $inputs17 $cacheOwner -RefreshInventory:(!$Preload)
                 if ($fresh28) { $reuse18.Inventory=$fresh28 }
             }
-            if ($generation -in 24,25,26,27,28,29,30) { Initialize-PatrickGeometry24 $cache }
+            if ($generation -in 24,25,26,27,28,29,30,31) { Initialize-PatrickGeometry24 $cache }
             if ($generation -eq 23) { & "$repo\dev\test23\Catalog.ps1" -Cache $cache }
             $prepared17=$true
         }
@@ -445,7 +449,7 @@ try {
         Write-Host 'Preload finished. Review any warnings before playing.'
         if ($Preload) { return }
     }
-    if ($generation -in 24,25,26,27,28,29,30 -and !$prepared17) { Initialize-PatrickGeometry24 $cache }
+    if ($generation -in 24,25,26,27,28,29,30,31 -and !$prepared17) { Initialize-PatrickGeometry24 $cache }
     if ($generation -ge 28) {
         & "Show-PatrickReplay$replayVersion" $cache
         Write-Host 'Game startup replays pipeline descriptions. Actual shader hits and misses will appear after the drive.'
@@ -457,6 +461,7 @@ try {
     if ($generation -ge 7) { $note += "CachePrefix=$cachePrefix" }
     if ($automatic) {
         if ($generation -ge 27 -and $selection) { $note += "PipelineSourceTest=$($selection.Source)" }
+        if ($Test31) { $note += @("DirectVertexRequested=$(!$NoLocalReuse)",'DirectPolicy=Ordered31','DirectBudgetUnits=256') }
         $note += @("ShaderCacheOwner=$cacheOwner","AutoDiscovery=$ProfileGpu",'Guide=False')
         $note += $geometryReceipt25
     }
@@ -549,7 +554,7 @@ try {
             $note += @('BuiltInPairs=5732','StallKeys=295','ExtraBuildKeys=67','LocalKeyLimit=128',
                 $(if ($generation -ge 22) { 'SpeculativeShadowMax=1024' } else { 'SpeculativeShadowMax=4096' }),
                 $(if ($generation -ge 22) { 'SpeculativeOtherMax=256' } else { 'SpeculativeOtherMax=829' }),'SpeculativeFloorMiB=8192',
-                'MultistreamRequested=True',$(if ($generation -in 24,25,26,27,28,29,30) { "StaticGeometryRequested=$(!$NoLocalReuse)" } else { 'StaticGeometryReuse=False' }),
+                'MultistreamRequested=True',$(if ($generation -in 24,25,26,27,28,29,30,31) { "StaticGeometryRequested=$($Test31 -or !$NoLocalReuse)" } else { 'StaticGeometryReuse=False' }),
                 "GroupedIndexRequested=$($env:PATRICK_GROUP19 -ne '0')")
             if ($RgpCli -or $AmdProfile -or ($automatic -and $ProfileGpu)) { $note += @('AmdWindowSeconds=300','AmdTrigger=SustainedGeometry') }
         } elseif ($generation -eq 18) {
@@ -569,8 +574,8 @@ try {
         }
         $note+="LocalPriorityEntries=$count"
     }
-    if ($generation -in 24,25,26,27,28,29,30) {
-        $note += @("LocalReuseRequested=$(!$NoLocalReuse)","GuidedGeometry=$([bool]$Guided)",'BlockReuse23=False')
+    if ($generation -in 24,25,26,27,28,29,30,31) {
+        $note += @("LocalReuseRequested=$($Test31 -or !$NoLocalReuse)","GuidedGeometry=$([bool]$Guided)",'BlockReuse23=False')
         if (!$automatic) { $note += 'ObjectMarkers=Road,Guardrail,Reference' }
         [void][IO.Directory]::CreateDirectory("$runtime\logs")
         foreach ($name in 'patrick-catalog24.csv','patrick-catalog24.txt','patrick-bake24.csv') {
@@ -583,7 +588,7 @@ try {
             Copy-Item -LiteralPath $file -Destination "$runtime\logs"
         }
     } elseif ($generation -eq 23) {
-        $note += @("LocalReuseRequested=$(!$NoLocalReuse)",'ObjectMarkers=Road,Guardrail,Reference')
+        $note += @("LocalReuseRequested=$($Test31 -or !$NoLocalReuse)",'ObjectMarkers=Road,Guardrail,Reference')
         # An interrupted preparation may have activated the inventory before
         # writing its index. Rebuild only that metadata on a healthy drive.
         if (![IO.File]::Exists("$cache\patrick-catalog23.csv") -or ![IO.File]::Exists("$cache\patrick-catalog23.txt")) {
@@ -602,7 +607,7 @@ try {
     }
     if ($generation -ge 21) {
         $note += @('StaticCatalogue=RecurringSources',
-            $(if ($generation -in 24,25,26,27,28,29,30) { "GeometryReplayRequested=$(!$NoLocalReuse)" } else { 'GeometryReplay=False' }),
+            $(if ($generation -in 24,25,26,27,28,29,30,31) { "GeometryReplayRequested=$($Test31 -or !$NoLocalReuse)" } else { 'GeometryReplay=False' }),
             "RawTraceOptIn=$([bool]$RgpCli)","HardwareBreadcrumbs=$([bool]$RgpCli)")
     }
     if ($generation -ge 20) {
@@ -681,7 +686,7 @@ try {
                 try { Save-PatrickPairs16 $generationRoot "$runtime\logs\native.assets.csv" $generation }
                 catch { Write-Warning "New pair history unavailable. $_" }
             }
-            if ($generation -in 24,25,26,27,28,29,30 -and $ProfileGpu -and !$Preload) {
+            if ($generation -in 24,25,26,27,28,29,30,31 -and $ProfileGpu -and !$Preload) {
                 try { & "$repo\dev\test$generation\Apply.ps1" -Cache $cache -RunLogs "$runtime\logs" }
                 catch {
                     $retry=if ($automatic) { 1 } else { 9 }
