@@ -123,9 +123,9 @@ if ($env:PATRICK_PATCH -match 'test28[\\/]runtime\.patch') {
         $pins28['src/emit/bitcode.rs']='0672fdbabb885b404b77fc6e14d6fad9075eef6cc9794c432d42c1d1d456e01b'
         $pins28['src/emit/lower.rs']='6f8f8cb5968bc58c221a6f7c01e5ea63e4abd1074f455915ce36e0bf8ea2e48e'
         $pins28['src/emit/mesh_emu.rs']='62e209f1e57cf6a246b0a6d146d0854e5a01357d48353abb543bfda07ebb2dd4'
-        $pins28['src/emit/mod.rs']='3c50a809913ad8956d9d8ff493638b28c7c5cd268fb1e9780dd7125eff3f5da9'
+        $pins28['src/emit/mod.rs']='bafb91e9c733aadabab105016922313d6e21b4d7bde53059fba05a26dfe5125b'
         $pins28['src/emit/bary_gs.rs']='42c2bcf70a0e7f230fb01fafa450fbdab31eaf401c77f9f5c079b9add3b4656d'
-        $pins28['shader_cache.rs']='a5a34e57ffa96a2b0a17c4078ad4caa1207443d847f43c7e47b13c7fcfff977f'
+        $pins28['shader_cache.rs']='bb97d54cb1f9ef78bf0bcd7b2ba659b837d44ba97902c2d3dd73d04ec2d101a9'
     }
     $shaderRoot=Join-Path $Candidate 'crates/larp-shader'
     $source=@(Get-ChildItem "$shaderRoot/src" -File -Recurse)

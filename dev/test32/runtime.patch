@@ -43,7 +43,7 @@ index dfca603..a0ed518 100644
 +    assert_eq!(PROBES[0].0.len(),768);
  }
 diff --git a/crates/larp-gpu/src/cardzones.rs b/crates/larp-gpu/src/cardzones.rs
-index af605e5..011e7d0 100644
+index af605e5..6a557ea 100644
 --- a/crates/larp-gpu/src/cardzones.rs
 +++ b/crates/larp-gpu/src/cardzones.rs
 @@ -239,6 +239,7 @@ struct Marks {
@@ -77,7 +77,7 @@ index af605e5..011e7d0 100644
  
 +// A separate, small readback tail. Argument samples observe the unsplit
 +// source, never a claim about the number of groups actually executed.
-+const WINDOWS32: usize = 8;
++const WINDOWS32: usize = 10;
 +const BYTES32: u64 = 256;
 +fn start32(count:u32) -> u64 { start31(count) + crate::input27::GPU_BYTES31 as u64 }
 +#[derive(Clone,Copy)]
@@ -150,7 +150,7 @@ index af605e5..011e7d0 100644
 +
 +fn record32(rx:std::sync::mpsc::Receiver<(Tap32,Vec<u8>)>,path:std::path::PathBuf) -> std::io::Result<()> {
 +    use std::io::Write;
-+    let mut out = std::io::BufWriter::new(std::fs::File::create(path)?);
++    let mut out = std::io::BufWriter::new(std::fs::File::create_new(path)?);
 +    writeln!(out,"Segment,Epoch,Program,Kind,Slot,Dword,ViewBytes,Offset,SampleBytes,Adjacent,BindingChanged,BytesChanged,X,Y,Z")?;
 +    let mut last = std::collections::HashMap::<_,(u64,u64,Vec<u8>)>::new();
 +    for (t,bytes) in rx {
@@ -324,7 +324,7 @@ index 77d5dc8..4b81627 100644
          pin
      })
 diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
-index 1d30b63..7ccdbad 100644
+index 1d30b63..de8f2cf 100644
 --- a/crates/larp-gpu/src/draw.rs
 +++ b/crates/larp-gpu/src/draw.rs
 @@ -9300,6 +9300,9 @@ impl State {
@@ -337,7 +337,27 @@ index 1d30b63..7ccdbad 100644
          let tracked = flags.timed && p.stages.first().is_some_and(|stage| crate::cardzones::tracked_compute(&stage.shader.hash));
          if tracked { crate::cardzones::tracked_dispatch(list, &p.stages[0].shader.hash, Some([x, y, z]), 0); }
          if let Some(s) = p.stages.first() {
-@@ -10814,10 +10817,15 @@ impl State {
+@@ -10718,6 +10721,7 @@ impl State {
+         list_ctx: Option<ListContext<'_>>,
+         mut object23: Option<&mut crate::objects23::Survey>,
+         pipeline24: Option<&str>,
++        primary32: bool,
+     ) -> Option<crate::mesh_emu::ResolvedStage> {
+         let t = stage.translated();
+         let plan = &stage.plan;
+@@ -10795,9 +10799,9 @@ impl State {
+ 
+         // Only actual mesh root buffer views carry a resolved source range.
+         // Helper directories, descriptor tables and uploads remain unknown.
+-        let sample = crate::cardzones::times() && stage.shader.stage == "mesh"
++        let sample = primary32 && crate::cardzones::times() && stage.shader.stage == "mesh"
+             && crate::benchmark::experiment("Test16");
+-        if crate::cardzones::times() && compute24::survey31(crate::benchmark::epoch15()) { compute24::graphics(self,list,stage); }
++        if primary32 && crate::cardzones::times() && compute24::survey31(crate::benchmark::epoch15()) { compute24::graphics(self,list,stage); }
+         let mut source16 = crate::mesh_emu::GeometrySource16::default();
+         let mut input27 = 0u64;
+         if sample {
+@@ -10814,10 +10818,15 @@ impl State {
              // GPU sample. It is never a cache key or a binding identity.
              static NEXT27: AtomicU64 = AtomicU64::new(0);
              let ordinal = NEXT27.fetch_add(1, Ordering::Relaxed);
@@ -357,7 +377,7 @@ index 1d30b63..7ccdbad 100644
                  input27 = ordinal.wrapping_add(1);
                  let observe = |slot, address: u64, size: u64, site| {
                      if address == 0 || size == 0 || size > 65536 || address.checked_add(size).is_none() {
-@@ -10844,7 +10852,7 @@ impl State {
+@@ -10844,7 +10853,7 @@ impl State {
                  let srvs = t.used.iter().take(128)
                      .filter(|u| u.root == RootType::Table && u.kind == ResourceType::Srv);
                  let len = srvs.clone().count();
@@ -366,7 +386,7 @@ index 1d30b63..7ccdbad 100644
                  'tables: for priority in [true, false] {
                      for u in srvs.clone().cycle().skip(start).take(len) {
                          let site = (u.slot, u.table_offset_dwords);
-@@ -11121,7 +11129,7 @@ impl State {
+@@ -11121,7 +11130,7 @@ impl State {
          // compute command is issued on success. Fall back on any refusal.
          if total == 1 && !crate::mesh_emu::skip_draw()
              && let Some(corner) = emu.corner27.as_ref()
@@ -375,7 +395,32 @@ index 1d30b63..7ccdbad 100644
          {
              use crate::benchmark::probe;
              let epoch = crate::benchmark::epoch15();
-@@ -11266,6 +11274,7 @@ impl State {
+@@ -11153,7 +11162,7 @@ impl State {
+                     let mut bindings = crate::mesh_emu::GfxBindings::Zero;
+                     let mut ready = true;
+                     for stage in &corner.gfx_stages {
+-                        let Some(resolved) = self.resolve_stage_for_batch(list, stage, ctx, None, None) else {
++                        let Some(resolved) = self.resolve_stage_for_batch(list, stage, ctx, None, None, true) else {
+                             ready = false;
+                             break;
+                         };
+@@ -11233,13 +11242,13 @@ impl State {
+             let list_ctx = self.list_context(list, needs_lists);
+             let mut object23=crate::objects23::Survey::start(&p.name,total);
+             let identity24:Option<&str>=if total==1 && crate::static24::enabled(){Some(&p.name)}else{None};
+-            let Some(cs_binding) = self.resolve_stage_for_batch(list, &emu.cs_stage, list_ctx, object23.as_mut(), identity24) else {
++            let Some(cs_binding) = self.resolve_stage_for_batch(list, &emu.cs_stage, list_ctx, object23.as_mut(), identity24, true) else {
+                 crate::benchmark::probe(64, 1);
+                 return false;
+             };
+             let mut gfx_bindings = crate::mesh_emu::GfxBindings::Zero;
+             for stage in &p.stages {
+-                let Some(resolved) = self.resolve_stage_for_batch(list, stage, list_ctx, None, None) else {
++                let Some(resolved) = self.resolve_stage_for_batch(list, stage, list_ctx, None, None, true) else {
+                     crate::benchmark::probe(65, 1);
+                     return false;
+                 };
+@@ -11266,6 +11275,7 @@ impl State {
                  let fused = fused_for(total);
                  let slot = bufs.next_slot();
                  list.mesh_emu_push(crate::mesh_emu::PendingMeshDraw {
@@ -383,7 +428,7 @@ index 1d30b63..7ccdbad 100644
                      writer27: 0,
                      slot_index: slot.index,
                      direct_groups: total,
-@@ -11303,6 +11312,7 @@ impl State {
+@@ -11303,6 +11313,7 @@ impl State {
                      let fused = fused_for(count);
                      let slot = bufs.next_slot();
                      list.mesh_emu_push(crate::mesh_emu::PendingMeshDraw {
@@ -391,7 +436,7 @@ index 1d30b63..7ccdbad 100644
                          writer27: 0,
                          slot_index: slot.index,
                          direct_groups: count,
-@@ -11721,7 +11731,15 @@ impl State {
+@@ -11721,23 +11732,79 @@ impl State {
  
          if can_batch {
              self.ensure_mesh_emu_heaps(list);
@@ -408,7 +453,18 @@ index 1d30b63..7ccdbad 100644
              let list_ctx = self.list_context(list, needs_lists);
              let mut object23=crate::objects23::Survey::start(&p.name,0);
              if let Some(scan)=object23.as_mut() { scan.arguments(list,args,arguments); }
-@@ -11738,6 +11756,40 @@ impl State {
+-            let Some(cs_binding) = self.resolve_stage_for_batch(list, &emu.cs_stage, list_ctx, object23.as_mut(), None) else {
++            let Some(cs_binding) = self.resolve_stage_for_batch(list, &emu.cs_stage, list_ctx, object23.as_mut(), None, true) else {
+                 crate::benchmark::probe(64, 1);
+                 return false;
+             };
+             let mut gfx_bindings = crate::mesh_emu::GfxBindings::Zero;
+             for stage in &p.stages {
+-                let Some(resolved) = self.resolve_stage_for_batch(list, stage, list_ctx, None, None) else {
++                let Some(resolved) = self.resolve_stage_for_batch(list, stage, list_ctx, None, None, true) else {
+                     crate::benchmark::probe(65, 1);
+                     return false;
+                 };
                  gfx_bindings.push(resolved);
              }
              if let Some(scan)=object23 { scan.submit(); }
@@ -430,9 +486,23 @@ index 1d30b63..7ccdbad 100644
 +                    probe(734, 1);
 +                    return None;
 +                }
++                // Both root signatures start with the very same source
++                // mesh. Reuse the resolved view snapshot only on an exact
++                // stage and root match. Never sample an alternate binding.
 +                let mut bindings = crate::mesh_emu::GfxBindings::Zero;
-+                for stage in &corner.gfx_stages {
-+                    let Some(resolved) = self.resolve_stage_for_batch(list, stage, list_ctx, None, None) else {
++                let cs = &emu.cs_stage;
++                let same = corner.gfx_stages.first().is_some_and(|s|
++                    std::sync::Arc::ptr_eq(&cs.shader,&s.shader)
++                    && cs.user_data==s.user_data && cs.root_cbvs==s.root_cbvs
++                    && cs.root_srvs==s.root_srvs && cs.root_uavs==s.root_uavs
++                    && cs.quad==s.quad && cs.fallback==s.fallback && cs.lean==s.lean
++                    && cs.promoted_cbvs.is_empty() && cs.promoted_srvs.is_empty()
++                    && cs.promoted_table_srvs.is_empty() && cs.promoted_table_uavs.is_empty()
++                    && cs.promoted_bundle.is_none() && cs.promoted_uav_bundle.is_none()
++                    && cs.promoted_samplers.is_empty());
++                if same { bindings.push(cs_binding.clone()); }
++                for stage in corner.gfx_stages.iter().skip(usize::from(same)) {
++                    let Some(resolved) = self.resolve_stage_for_batch(list, stage, list_ctx, None, None, false) else {
 +                        probe(736, 1);
 +                        return None;
 +                    };
@@ -449,7 +519,7 @@ index 1d30b63..7ccdbad 100644
              self.targets_used(list);
              let kept_key = (list.id(), self.pipeline);
              if self.mesh_emu_kept != kept_key {
-@@ -11754,6 +11806,7 @@ impl State {
+@@ -11754,6 +11821,7 @@ impl State {
              }
              let slot = bufs.next_slot();
              list.mesh_emu_push(crate::mesh_emu::PendingMeshDraw {
@@ -457,10 +527,22 @@ index 1d30b63..7ccdbad 100644
                  writer27: compute24::writer27(list,arguments),
                  slot_index: slot.index,
                  direct_groups: 0,
-@@ -17241,6 +17294,31 @@ mod compute24 {
+@@ -17241,6 +17309,46 @@ mod compute24 {
          groups.iter().all(|&v| v <= 65535).then_some(groups)
      }
  
++    fn table_srv32(state:&State,u:&UsedResource) -> Option<(u64,u64)> {
++        let &Root::Table(base)=state.roots_ref(true).get(usize::from(u.slot))? else {return None;};
++        let heap=state.heap_of(base)?;
++        let handle=base.checked_add(4*u64::from(u.table_offset_dwords))?;
++        if heap.samplers() || heap.handle(heap.index(handle)?)?!=handle {return None;}
++        let view=crate::descriptor::view(handle)?;
++        if !matches!(&view,View::Shader(..)|View::Placed(false,..)) {return None;}
++        let (at,size)=crate::descriptor::host::buffer_range(&view)?;
++        if at==0 || size==0 || at.checked_add(size).is_none() {return None;}
++        Some((at,size))
++    }
++
 +    // Compare bounded windows of the five high-cost programs before the
 +    // dispatch. The input reports remain observational, including when all
 +    // sampled bytes match. Missing tables and arbitrary UAVs are never read.
@@ -470,26 +552,29 @@ index 1d30b63..7ccdbad 100644
 +        let Some(stage)=p.stages.first() else { return; };
 +        let Ok(id)=u64::from_str_radix(&stage.shader.hash,16) else {return;};
 +        let Some(k)=PROGRAMS31.iter().position(|v|*v==id) else {return;};
++        let utc=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
++            .unwrap_or_default().as_millis() as u64;
++        if !crate::static24::manual(utc) {return;}
 +        if let Some((s,addr))=args {
 +            crate::cardzones::observe32(list,s,id,0,addr,12,true);
 +        }
 +        for u in stage.translated().used.iter().take(96).filter(|u|
 +            u.root==RootType::Table && u.kind==ResourceType::Srv && u.slot==0 &&
 +            matches!((k,u.table_offset_dwords),(0,304|400)|(1|4,48)|(2,32|56))) {
-+            let Some(Resource::Buffer(at,end))=resolve(state,true,u,&mut Input::default()) else {
++            let Some((at,size))=table_srv32(state,u) else {
 +                crate::benchmark::probe(764,1); continue;
 +            };
-+            let Some(shadow)=crate::shadow::find(at,end-at) else {
++            let Some(shadow)=crate::shadow::find(at,size) else {
 +                crate::benchmark::probe(764,1); continue;
 +            };
-+            crate::cardzones::observe32(list,&shadow,id,u.table_offset_dwords,at,end-at,false);
++            crate::cardzones::observe32(list,&shadow,id,u.table_offset_dwords,at,size,false);
 +        }
 +    }
 +
      pub(super) fn dispatch(state: &State, list: &HostList, p: &HostPipeline,
          groups: Option<[u32;3]>, maximum: u32, argument: Option<u64>,
          shadow: Option<&Arc<crate::shadow::Shadow>>) {
-@@ -17934,6 +18012,10 @@ impl State {
+@@ -17934,6 +18042,10 @@ impl State {
              .filter(|_| exempt.is_none() && has_host_signature(DISPATCH, crate::indirect::PART_BYTES as u32));
          let (clamped, at, exec_kind, exec_stride) = {
              args.refresh(list, arguments, len, Ask::sized(Who::Indirect, len));
@@ -896,7 +981,7 @@ index b1933a5..bf084d5 100644
      }
  }
 diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
-index 061ab6f..09a9703 100644
+index 061ab6f..8bc1826 100644
 --- a/crates/larp-gpu/src/mesh_emu.rs
 +++ b/crates/larp-gpu/src/mesh_emu.rs
 @@ -1436,6 +1436,39 @@ pub(crate) struct CornerDraw31 {
@@ -999,6 +1084,15 @@ index 061ab6f..09a9703 100644
      let indexed_draw = |item: &PendingMeshDraw| compact & (1u64 << item.slot_index) != 0;
      let needs_prep = |item: &PendingMeshDraw| indirect & (1u64 << item.slot_index) != 0;
      let needs_compact_prep = |item: &PendingMeshDraw| (compact & indirect) & (1u64 << item.slot_index) != 0;
+@@ -2547,7 +2562,7 @@ pub(crate) fn flush_batch(
+             let pso_raw = windows::core::Interface::as_raw(&item.cs_pso) as usize;
+             if let Some(label) = item.profile_label.as_ref() {
+                 use crate::cardzones::Asset20;
+-                let tag = if item.assets20.original != 0 { Asset20::Compute } else { Asset20::None };
++                let tag = if !route32(item) && item.assets20.original != 0 { Asset20::Compute } else { Asset20::None };
+                 crate::cardzones::mark20(list, (pso_raw as u64) ^ 0x4db92d8c6400a200, tag,
+                     || std::borrow::Cow::Owned(format!("mesh compute: {label}")));
+             }
 @@ -2795,6 +2810,12 @@ pub(crate) fn flush_batch(
                  && d.indexed_guard.is_some() && narrow(d) && d.group_bytes<=32768);
              let focus27=keyed30.or_else(||items.iter().position(|d| d.cs_binding.input27!=0
@@ -1020,6 +1114,15 @@ index 061ab6f..09a9703 100644
                          input27:d.cs_binding.input27,writer27:d.writer27,
                          va25:bufs.resident25(),tail25:bufs.compact_allocation17-WIDTH_TAIL25,source24:key24(d),utc,epoch:crate::benchmark::epoch15(),
                          dynamic25:live_width25 & (1u64<<d.slot_index)!=0,
+@@ -2868,7 +2890,7 @@ pub(crate) fn flush_batch(
+             let pso_raw = windows::core::Interface::as_raw(gfx_pso) as usize;
+             if let Some(label) = item.profile_label.as_ref() {
+                 use crate::cardzones::Asset20;
+-                let tag = if !skip_draw() && item.assets20.reader(ordered(item)) {
++                let tag = if !route32(item) && !skip_draw() && item.assets20.reader(ordered(item)) {
+                     Asset20::Reader
+                 } else { Asset20::None };
+                 crate::cardzones::mark20(list, (pso_raw as u64) ^ 0xc2389c65d8a8d800, tag,
 @@ -3056,6 +3078,20 @@ pub(crate) fn flush_batch(
                      0,
                  );
@@ -1203,7 +1306,7 @@ index d263514..a5db8ab 100644
              let fast_indirect_safe = batch_safe && fast.as_ref().is_some_and(|f| f.gfx_stages.iter().all(Stage::mesh_batch_safe));
              return Some(HostPipeline {
 diff --git a/crates/larp-gpu/src/shader_cache.rs b/crates/larp-gpu/src/shader_cache.rs
-index 756069f..c7c6e22 100644
+index 756069f..4f2e741 100644
 --- a/crates/larp-gpu/src/shader_cache.rs
 +++ b/crates/larp-gpu/src/shader_cache.rs
 @@ -129,6 +129,22 @@ pub fn warm_container(container: &[u8]) -> Result<HostShader, String> {
@@ -1214,7 +1317,7 @@ index 756069f..c7c6e22 100644
 +    // Test 31 entries hit their original keys. Never run this for gameplay
 +    // cache misses or replace the candidate passed to the pipeline builder.
 +    if base.as_ref().is_ok_and(|s| s.stage == HwStage::Cs)
-+        && CACHE.disk.get().is_some() && emit::compute32_target(container)
++        && CACHE.disk.get().is_some() && target_compute32(container)
 +    {
 +        let state = build();
 +        let variant = if replaced { Variant::BaseUnpromoted } else { base_variant(container) };
@@ -1229,12 +1332,21 @@ index 756069f..c7c6e22 100644
      if !replaced && let Ok(shader) = &base {
          observe16(&hex[..16], container, shader);
      }
-@@ -675,6 +691,24 @@ pub(crate) fn host_shader_quad_unpromoted(container: &[u8]) -> Result<HostShader
+@@ -674,7 +690,33 @@ pub(crate) fn host_shader_quad_unpromoted(container: &[u8]) -> Result<HostShader
+     translation(container, Variant::QuadUnpromoted)
  }
  
++// The launcher policy is owned by cache selection. The translator only
++// sees the explicit, registered per-translation scope for the new key.
++fn target_compute32(bytes:&[u8]) -> bool {
++    static BASE: OnceLock<bool> = OnceLock::new();
++    !*BASE.get_or_init(|| std::env::var("PATRICK_BASE_COMPUTE32").as_deref()==Ok("1"))
++        && emit::compute32_target(bytes)
++}
++
  fn translate_uncached(c: &[u8], variant: Variant, strips: Strips) -> Result<HostShader, String> {
 +    let original = || translate_standard32(c, variant, strips);
-+    if !emit::compute32_target(c) { return original(); }
++    if !target_compute32(c) { return original(); }
 +    // Validate the complete candidate, including any postprocessing, before
 +    // it reaches the disk or driver. The original is a safe fallback even
 +    // when the validator cannot be loaded. Keep the same binding variant.
@@ -1254,11 +1366,11 @@ index 756069f..c7c6e22 100644
      let translate = || match variant {
          Variant::Base | Variant::BaseUnpromoted => emit::translate(c),
          Variant::Quad | Variant::QuadUnpromoted => emit::translate_quad_masked(c),
-@@ -810,10 +844,21 @@ fn output_key(
+@@ -810,10 +852,21 @@ fn output_key(
  }
  
  fn translation_key(state: &BuildState, container: &[u8], variant: Variant, strips: Strips) -> Lookup {
-+    translation_key32(state,container,variant,strips,emit::compute32_target(container))
++    translation_key32(state,container,variant,strips,target_compute32(container))
 +}
 +
 +fn translation_key32(state: &BuildState, container: &[u8], variant: Variant, strips: Strips, target: bool) -> Lookup {
@@ -1276,7 +1388,7 @@ index 756069f..c7c6e22 100644
      let source = cache_key(id, &state.source, wave32, diagnostics, &rules, container);
      retire28(state, false, &source, id, wave32, diagnostics, &rules, container);
      let mut lookup = Lookup {
-@@ -2124,6 +2169,13 @@ fn check_reader18(code: &[u8]) -> Option<()> {
+@@ -2124,6 +2177,13 @@ fn check_reader18(code: &[u8]) -> Option<()> {
          return Some(());
      }
      crate::benchmark::probe(449,1);
@@ -1290,7 +1402,7 @@ index 756069f..c7c6e22 100644
      // Never serialize driver work or share COM objects between workers.
      use emit::validator::Validator;
      std::thread_local! {
-@@ -2135,7 +2187,6 @@ fn check_reader18(code: &[u8]) -> Option<()> {
+@@ -2135,7 +2195,6 @@ fn check_reader18(code: &[u8]) -> Option<()> {
          value.as_mut()?.validate(&mut code.to_vec()).ok()?;
          Some(())
      }).ok()??;
@@ -1298,7 +1410,7 @@ index 756069f..c7c6e22 100644
      Some(())
  }
  
-@@ -2497,7 +2548,7 @@ pub(crate) fn mesh_corner27(container: &[u8], emu: &MeshEmu, ps: Option<&[u8]>,
+@@ -2497,7 +2556,7 @@ pub(crate) fn mesh_corner27(container: &[u8], emu: &MeshEmu, ps: Option<&[u8]>,
          if lean { emit::with_promote_cbvs_disabled(build) } else { build() }
      };
      if CACHE.disk.get().is_none() { return translate(container); }
@@ -1307,7 +1419,7 @@ index 756069f..c7c6e22 100644
      let scope = mesh_vertex_scope(&emit::rules_for(container), emu, ps);
      translation_scoped(container, id, &scope, translate)
  }
-@@ -2541,10 +2592,10 @@ fn translation_scoped(
+@@ -2541,10 +2600,10 @@ fn translation_scoped(
          if !state.ready || CACHE.disk.get().is_none() {
              break translated(container);
          }
@@ -1878,10 +1990,10 @@ index cc41202..39a4544 100644
              data
          };
 diff --git a/crates/larp-shader/src/emit/mod.rs b/crates/larp-shader/src/emit/mod.rs
-index f11a4c4..98685c0 100644
+index f11a4c4..bcb69c6 100644
 --- a/crates/larp-shader/src/emit/mod.rs
 +++ b/crates/larp-shader/src/emit/mod.rs
-@@ -108,6 +108,40 @@ mod partial_wave_tests;
+@@ -108,6 +108,38 @@ mod partial_wave_tests;
  mod buffer_tests;
  pub(crate) mod by_hash;
  pub use by_hash::{classifier_uint, code_key, rules_for};
@@ -1898,9 +2010,7 @@ index f11a4c4..98685c0 100644
 +
 +/// Shared by the disk lookup, the preload worker and gameplay translation.
 +pub fn compute32_target(bytes: &[u8]) -> bool {
-+    static BASE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-+    !*BASE.get_or_init(|| std::env::var("PATRICK_BASE_COMPUTE32").as_deref() == Ok("1"))
-+        && shader_opt() != 0
++    shader_opt() != 0
 +        && Container::parse(bytes).is_ok_and(|c| selected_compute32(by_hash::hash(&c)))
 +}
 +
@@ -1995,3 +2105,15 @@ index f37b364..b6d12f9 100644
          };
          let mut variants = HashMap::new();
          let baseline = run(&make(&[1,2]), Index::default(), true, &variants)?;
+diff --git a/crates/larp-shader/tests/key.rs b/crates/larp-shader/tests/key.rs
+index e913d78..4913355 100644
+--- a/crates/larp-shader/tests/key.rs
++++ b/crates/larp-shader/tests/key.rs
+@@ -743,6 +743,7 @@ const GLOBALS: &[(&str, &str, &str, Class)] = &[
+     ("emit/mod.rs", "shader_opt", "PASSES", EnvCache("LARP_SHADER_OPT")),
+     ("emit/mod.rs", "kills_go_on_read", "ASKED", EnvCache("LARP_KILLS_GO_ON")),
+     ("emit/mod.rs", "tls", "FELL_BACK", ThreadScope),
++    ("emit/mod.rs", "tls", "COMPUTE32", ThreadScope),
+     ("emit/mod.rs", "kept_text", "KEPT", Memo),
+     (
+         "emit/mod.rs",
