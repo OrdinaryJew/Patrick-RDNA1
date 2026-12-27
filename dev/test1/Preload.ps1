@@ -116,7 +116,7 @@ function Invoke-ShaderWarmup {
     }
     $checks32 = [Collections.Generic.List[string]]::new()
     $lines = @(Get-Content -LiteralPath $stdout,$stderr | Where-Object {
-        if ($_ -clike '*Patrick compute32 candidate *' -and $checks32.Count -lt 64) {
+        if ($_ -cmatch 'Patrick compute3[23] candidate ' -and $checks32.Count -lt 64) {
             $checks32.Add(($_ -replace '\x1B\[[0-9;]*m',''))
         }
         $_ -match '^(prepared\s+|skipped\s+|pipelines\s+|Patrick pair22|Patrick local|Patrick assets16|Patrick compute17|Patrick render17|Patrick variants|Patrick coverage|timing\s+|Shader preparation:|canaries\s+)'
@@ -127,7 +127,13 @@ function Invoke-ShaderWarmup {
         if ($Name -eq 'PatrickUnified' -and ($lines -cmatch '^Patrick compute17 .* mask_pass=')) {
             try {
                 $phase = if ($Delta29) { 'Delta' } elseif ($replayOnly) { 'Replay' } elseif ($env:PATRICK_REFRESH22) { 'Pairs' } else { 'Full' }
-                & "$PSScriptRoot\..\test32\Masks.ps1" -Runtime $Runtime -Cache $env:LARP_CACHE_DIR -Phase $phase -Lines $lines -Checks $checks32.ToArray()
+                # A Test 33 compiler always emits flow_pass, including
+                # when warming its Test 32 control. Keep receipts separate.
+                if ($lines -cmatch '^Patrick compute17 .* flow_pass=') {
+                    & "$PSScriptRoot\..\test33\Masks.ps1" -Runtime $Runtime -Cache $env:LARP_CACHE_DIR -Phase $phase -Lines $lines -Checks $checks32.ToArray()
+                } else {
+                    & "$PSScriptRoot\..\test32\Masks.ps1" -Runtime $Runtime -Cache $env:LARP_CACHE_DIR -Phase $phase -Lines $lines -Checks $checks32.ToArray()
+                }
             } catch { Write-Warning "Shader preparation succeeded but the compiler report could not be saved. $_" }
         }
     }
