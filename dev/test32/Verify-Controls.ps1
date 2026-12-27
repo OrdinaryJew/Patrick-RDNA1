@@ -18,6 +18,8 @@ $frames=@(foreach ($i in 0..55) {
         render30_control_delta=$(if ($off) { 150 } else { 0 })
         render27_draws_delta=$(if ($off) { 0 } else { 125 })
         render27_offers_delta=$(if ($off) { 0 } else { 150 })
+        indirect32_recorded_delta=$(if ($off) { 0 } else { 30 })
+        indirect32_conflict_delta=0
         render27_bind_fail_delta=0
         render27_limit_delta=$(if ($off) { 0 } else { 25 })
         static24_replay_delta=0
@@ -26,7 +28,8 @@ $frames=@(foreach ($i in 0..55) {
 })
 & "$PSScriptRoot\Controls.ps1" $frames $dir $true
 $result=@(Import-Csv -LiteralPath $file)
-if ($result.Count -ne 1 -or $result[0].Present -ne '25' -or $result[0].ControlMinusNeighborsMs -ne '3' -or
+if ($result[0].BeforeConditionalCommands -ne '120' -or $result[0].AfterConditionalCommands -ne '120' -or
+    $result.Count -ne 1 -or $result[0].Present -ne '25' -or $result[0].ControlMinusNeighborsMs -ne '3' -or
     $result[0].BusyDifferenceMs -ne '7' -or $result[0].ControlOffers -ne '600' -or
     $result[0].BeforeDraws -ne '500' -or $result[0].AfterDraws -ne '500' -or
     $result[0].PlaceboBeforeMs -ne '2' -or $result[0].PlaceboAfterMs -ne '0') { throw 'Block comparison or placebo incorrect.' }
@@ -42,7 +45,7 @@ $row=Import-Csv -LiteralPath $file
 if ($row.ControlMinusNeighborsMs -ne '0' -or $row.BusyDifferenceMs -or $row.PlaceboBeforeMs -or
     $row.PlaceboAfterMs) { throw 'Zero difference or missing optional field mishandled.' }
 foreach ($j in 19,28,35) {
-    foreach ($key in 'shader_misses_delta','static24_replay_delta','render27_limit_delta','render27_bind_fail_delta',
+    foreach ($key in 'indirect32_conflict_delta','shader_misses_delta','static24_replay_delta','render27_limit_delta','render27_bind_fail_delta',
         'render30_control_delta','NearTrace','NativeMatch','PresentOrdinal') {
         $old=$frames[$j].$key
         $frames[$j].$key=if ($key -eq 'NearTrace') { $true } elseif ($key -eq 'render30_control_delta') { $null } else { 1 }
@@ -51,6 +54,10 @@ foreach ($j in 19,28,35) {
         $frames[$j].$key=$old
     }
 }
+$frames[28].indirect32_recorded_delta=1
+& "$PSScriptRoot\Controls.ps1" $frames $dir $true
+if (Test-Path -LiteralPath $file) { throw 'Accepted a conditional command during the off interval.' }
+$frames[28].indirect32_recorded_delta=0
 $frames[31].render30_control_delta=0
 & "$PSScriptRoot\Controls.ps1" $frames $dir $true
 if (Test-Path -LiteralPath $file) { throw 'Truncated eight-frame control accepted.' }

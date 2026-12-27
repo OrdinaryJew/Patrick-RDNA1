@@ -4,7 +4,14 @@ if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike 'Patrick T
 $out=Join-Path $Root 'input-samples32'
 [void][IO.Directory]::CreateDirectory($out)
 @('Generation=32','ProfileGpu=True','CaptureMode=Diagnostic') | Set-Content "$out\active-profile.txt"
-@('Segment,ManualComplete,BenchmarkEligible,Mode','Manual01-234,True,True,Diagnostic') | Set-Content "$out\test32-capture.csv"
+@('Segment,ManualComplete,BenchmarkEligible,Mode,Status','Manual01-234,True,True,Diagnostic,Complete') | Set-Content "$out\test32-capture.csv"
+@('compute32_views_total,compute32_arguments_total,compute32_unavailable_total,compute32_limited_total,compute32_submitted_total,compute32_dropped_total',
+    '0,0,42,2,0,0') | Set-Content "$out\probe-totals.csv"
+& "$PSScriptRoot\Samples.ps1" -Output $out
+$health=Import-Csv "$out\test32-sample-health.csv"
+if ($health.unavailable -ne '42' -or $health.NoSubmissions -ne 'True' -or $health.Scheduled -ne '0') {
+    throw 'No GPU input coverage was mistaken for a usable sample.'
+}
 $data=@('Segment,Epoch,Program,Kind,Slot,Dword,ViewBytes,Offset,SampleBytes,Adjacent,BindingChanged,BytesChanged,X,Y,Z',
 '234,11,39f0e9aeb156a61c,SRV,0,400,655360,0,256,0,0,0,0,0,0',
 '234,12,39f0e9aeb156a61c,SRV,0,400,655360,0,256,1,1,0,0,0,0',

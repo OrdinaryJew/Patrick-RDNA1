@@ -5,15 +5,35 @@ param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 $dest=Join-Path $Output 'test32-samples.csv'
 if ([IO.File]::Exists($dest)) { Remove-Item -LiteralPath $dest -Force }
+$status=Join-Path $Output 'test32-sample-health.csv'
+if ([IO.File]::Exists($status)) { Remove-Item -LiteralPath $status -Force }
+$meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
+if ($meta.Generation -ne '32' -or $meta.ProfileGpu -ne 'True' -or $meta.CaptureMode -ne 'Diagnostic') { return }
+# If every read was declined, no sample file exists. Explain the absence
+# using the aggregate channels without fabricating any observed inputs.
+$totals=Join-Path $Output 'probe-totals.csv'
+if ([IO.File]::Exists($totals) -and [IO.FileInfo]::new($totals).Length -lt 1MB) {
+    $v=@(Import-Csv -LiteralPath $totals)
+    $values=[ordered]@{Scope='Session'}
+    foreach ($key in 'views','arguments','unavailable','limited','submitted','dropped') {
+        if ($v.Count -ne 1 -or $v[0].("compute32_"+$key+"_total") -cnotmatch '^[0-9]{1,15}$') { break }
+        $values[$key]=[long]$v[0].("compute32_"+$key+"_total")
+    }
+    if ($values.Count -eq 7) {
+        $values.Scheduled=$values.views+$values.arguments
+        $values.WorkerErrorOrDrop=($values.dropped -gt 0)
+        $values.NoSubmissions=($values.submitted -eq 0)
+        [pscustomobject]$values | Export-Csv -LiteralPath $status -NoTypeInformation -Encoding UTF8
+    }
+}
 $input32=Join-Path $Output 'patrick-compute32.txt'
 $receipt=Join-Path $Output 'test32-capture.csv'
 if (![IO.File]::Exists($input32) -or [IO.FileInfo]::new($input32).Length -gt 1MB -or ![IO.File]::Exists($receipt)) { return }
-$meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -ne '32' -or $meta.ProfileGpu -ne 'True' -or $meta.CaptureMode -ne 'Diagnostic') { return }
 $valid=@{}
 foreach ($row in (Import-Csv -LiteralPath $receipt)) {
     if ($row.ManualComplete -eq 'True' -and $row.BenchmarkEligible -eq 'True' -and
-        $row.Mode -eq 'Diagnostic' -and $row.Segment -cmatch '^Manual\d+-([0-9]{1,20})$') {
+        $row.Mode -eq 'Diagnostic' -and $row.Status -eq 'Complete' -and $row.Segment -cmatch '^Manual\d+-([0-9]{1,20})$') {
+        if ($valid.ContainsKey($Matches[1])) { return }
         $valid[$Matches[1]]=$row.Segment
     }
 }
