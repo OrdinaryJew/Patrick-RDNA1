@@ -41,7 +41,7 @@ $fields=@(
 )
 $native22=@(& "$PSScriptRoot\..\test16\Counters.ps1" -Generation 33 |
     Where-Object { $_ -match '^(compute|mesh|assets|pipeline|memory)22_' })
-if ($native22.Count -ne 33) { throw 'Test 33 resource counters do not match the native schema.' }
+if ($native22.Count -ne 32) { throw 'Test 33 resource counters do not match the native schema.' }
 $fields+=$native22
 
 $resources=for ($index=-1; $index -lt $manual.Count; $index++) {

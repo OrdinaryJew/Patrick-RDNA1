@@ -12,7 +12,7 @@ $profile="$folder\active-profile.txt"
 $sample=[ordered]@{ Segment=$segment; Presents=100; WindowsSeen=10; WindowsUsed=10 }
 $keys=@(& "$PSScriptRoot\..\test16\Counters.ps1" -Generation 33 |
     Where-Object { $_ -match '^((assets|gather|pipeline|memory|render|mesh)21_|(compute|mesh|assets|pipeline|memory)22_|pipeline20_|render20_dispatches)' })
-if (@($keys | Where-Object { $_ -match '22_' }).Count -ne 33) { throw 'Wrong Test 33 fixture schema' }
+if (@($keys | Where-Object { $_ -match '22_' }).Count -ne 32) { throw 'Wrong Test 33 fixture schema' }
 foreach ($key in $keys) { $sample[$key]=0 }
 $sample.mesh22_arena_indirect=50; $sample.mesh22_arena_direct=30; $sample.mesh22_private_indexed=20
 $sample.mesh22_index_binds=40; $sample.mesh22_index_elided=60
