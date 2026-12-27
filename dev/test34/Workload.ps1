@@ -252,6 +252,9 @@ function Read-Control24 {
         $seen[$r.Window]=$true
         $count+=[int]$r.Frames
     }
+    if ($other -eq 'Clean' -and
+        ((($old | Measure-Object DirectCommands -Sum).Sum -le 0) -or
+         (($old | Measure-Object ConditionalTrials -Sum).Sum -le 0))) { return }
     if ($count -eq [int]$old[0].Rows) { $old }
 }
 $otherRows=@(Read-Control24)

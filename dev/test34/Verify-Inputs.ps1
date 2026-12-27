@@ -376,7 +376,10 @@ if ($t.MatchedPriorKeys -ne '1' -or $t.StableShapeChangingBody -ne '1' -or $t.Bl
     throw 'Input block stability, topology prediction or private key exclusion failed.'
 }
 $old34=[IO.File]::ReadAllText($private34)
-$file34[40]=5
+# Launch 1 and the next capture both reference ordinal 1. The first
+# record is no longer selected after the rolling history advances.
+$secondPayload=16+(16+288)+16
+$file34[$secondPayload+8]=5
 [IO.File]::WriteAllBytes($gpuFile33,$file34)
 @($draws[0],"1767225607002,1,$target,$single,$body,$k34") | Set-Content $source -Encoding ASCII
 & $run -Output $folder -Cache $cache

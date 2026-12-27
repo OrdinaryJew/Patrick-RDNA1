@@ -109,6 +109,16 @@ $windows[1]='0,True,0,0,0'
 $windows | Set-Content "$control\bottleneck-windows.csv"
 Invoke-ControlFixture
 Assert-ComparisonFixture
+# Both enabled paths must still be present in the saved counterpart.
+foreach ($column in 'DirectCommands','ConditionalTrials') {
+    $edited=@(Import-Csv $history)
+    foreach ($row in $edited) { $row.$column='0' }
+    $edited | Export-Csv $history -NoTypeInformation
+    Invoke-ControlFixture
+    if (Test-Path $compare) { throw "Accepted a saved clean drive with no $column" }
+    Invoke-CleanFixture
+    Assert-ComparisonFixture
+}
 # A different binary or game cache invalidates the control.
 foreach ($change in 'Native','RuntimeHash','CacheGeneration','GeometryHash','PCIndexHash','PCIndexRows') {
     (Import-Csv $history) | ForEach-Object {
