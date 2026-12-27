@@ -4,18 +4,18 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
-**[Test 31 guide](dev/test31/README.md)** · [Windows menu](Patrick-Test31.cmd) · [Test 30 measurements](docs/development-log.md#test-30-driving-results) · [Implementation](docs/development-log.md#test-31-implementation)
+**[Test 32 guide](dev/test32/README.md)** · [Windows menu](Patrick-Test32.cmd) · [Test 31 results](docs/development-log.md#test-31-driving-results) · [Implementation](docs/development-log.md#test-32-implementation)
 
-Run `Patrick-Test31.cmd` on `prerelease-1.0.2` with Patrick 1.0.1 installed. Keep **SharedCache**. Choose **1** once, then **2** for a diagnostic drive. Start a three-minute segment with **Ctrl+Shift+1** at the usual checkpoint. Repeat **2** to compare discoveries between sessions. Run **3** and **4** on the same route to measure direct vertex rendering with the same geometry bank.
+Test 32 measures three compute programs and tests a new path for indirect mesh commands. The two Test 31 clean drives both averaged **11.18 FPS** at native 1920 × 1080. The faster-looking scenes and the number of mesh dispatches replaced are separate from measured performance.
 
-Test 30 replaced 477,623 mesh dispatches in the clean drive. That drive averaged **88.49 ms (11.30 FPS)** against **87.32 ms (11.45 FPS)** with the combined path off. No complete archived geometry replays occurred. Test 31 keeps eligible vertex draws inside the mesh batch and measures whether fewer interruptions help frame time.
+On `prerelease-1.0.2`, keep Patrick 1.0.1 installed and keep **SharedCache**. Run `Patrick-Test32.cmd`. Choose **1** once, then **2** twice on the same route for discovery and reuse. Compare **3** (optimized compute) with **4** (base compute). Both keep the same geometry features. At the same checkpoint on each drive press **Ctrl+Shift+1** for three minutes.
 
 | Branch area | Purpose |
 |---|---|
-| [Test 31](dev/test31/) and [test plan](dev/test31/README.md) | Current runtime changes, build identity, menu, cache selection, measurements and cache repair |
+| [Test 32](dev/test32/) and [test plan](dev/test32/README.md) | Current runtime changes, build identity, menu, cache selection, measurements and cache repair |
 | [Shared harness](dev/test1/) | Windows staging, save isolation, shader worker and report packaging |
 | [Development log](docs/development-log.md) | Decisions, prior measurements and known limitations |
-| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the [Test 31 renderer](dev/test31/runtime.patch) and [automatic discovery](dev/test31/Discovery.cs) |
+| [Architecture](docs/architecture.md) and [mesh translation](docs/mesh-translation.md) | Background on the original implementation. See the [Test 32 renderer](dev/test32/runtime.patch) and [automatic discovery](dev/test32/Discovery.cs) |
 | [Launcher](launcher/) and [release instructions](docs/RELEASE-1.0.1.md) | Published 1.0.1 baseline and save location |
 | [Windows validation](.github/workflows/) | Native tests, shader compilation, packaging and isolated launch checks |
 

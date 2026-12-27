@@ -1424,4 +1424,32 @@ Across both diagnostic sessions 2,170,782 archive candidates hit the indirect-in
 - **Measurement** replaces fixed single-frame controls with eight consecutive control presents at a varying offset per 128 presents. The report compares the middle four frames with matched neighboring windows and records all-on comparisons where available. Clean runs hold the archive and layouts fixed and vary only the direct path. The direct comparison matches the same ten-second route positions within 10% estimated mesh demand, counting bypassed draws back into the workload. It does not select on batch count. The program comparison uses Test 30 diagnostic drive 2.
 - **Storage** keeps the permanent SharedCache owner and the existing replay ledger. Test 31 can read the verified Test 30 discovery index and writes a separate rolling index. Option 1 checks for changed work and keeps compatible pipelines, geometry and shader records.
 
-[Run Test 31](../dev/test31/README.md). Hardware results are pending.
+[Test 31 instructions](../dev/test31/README.md).
+
+## Test 31 driving results
+
+December 27, 2026. Four 180-second manual drives on the Radeon RX 5500 XT 8 GB at native 1920 × 1080. The opening recording is excluded. Diagnostic totals include instrumentation. GPU timings use completed measured spans.
+
+| Drive | Mean frame | FPS | P99 frame | General compute | Mesh compute | Entire mesh path |
+|---|---:|---:|---:|---:|---:|---:|
+| Diagnostic 1 | 90.92 ms | 11.00 | 114.66 ms | 40.85 ms | 8.54 ms | 27.77 ms |
+| Diagnostic 2 | 88.62 ms | 11.28 | 115.71 ms | 40.48 ms | 7.68 ms | 25.58 ms |
+| Clean, direct on | 89.41 ms | 11.18 | 116.98 ms | — | — | — |
+| Clean, direct off | 89.46 ms | 11.18 | 118.83 ms | — | — | — |
+
+- Direct on replaced 497,444 live mesh dispatches. Of those, 489,117 stayed in the ordered batch. Neither clean drive replayed a complete archived mesh. Each had 24,419 resident index pages.
+- Only seven of 18 ten-second windows matched the workload guard. In these windows the direct-on drive averaged 92.85 ms and direct-off averaged 90.92 ms. The whole-run means differed by only 0.05 ms in the other direction. Traffic and scene variation preclude a speedup claim.
+- Both diagnostic sessions prepared 204 of 222 direct candidates. Eighteen hit the translation limit. Across both, the GPU survey reported 25,975 unavailable candidate views. A final partial tile record outside the second drive also interfered with discovery reporting.
+- Mesh compute is one part of geometry processing. The second diagnostic included 13.62 ms of raster work, 3.23 ms of compaction and 1.05 ms of preparation within its 25.58 ms mesh total. Replaying a static object can still require transforms, clipping, depth, shading and drawing. There is no measured basis for subtracting that entire total.
+
+## Test 32 implementation
+
+[Menu and test procedure](../dev/test32/README.md) · [Native changes](../dev/test32/runtime.patch) · [Timing reference](../dev/test32/reference.csv)
+
+1. **Patrick Compute** tests equivalent integer masks, guarded branches and select operations in `39f0e9aeb156a61c`, `8bbcbda6008eaa37` and `776d835da5ffa646`. The second diagnostic measured 7.11, 3.16 and 1.33 ms per frame respectively. Combined time of 11.59 ms describes the complete programs. The compiler changes address a subset of that time. Candidate DXIL is validated before use and can fall back to the prior lowering. A bounded first-lane analysis also handles shared mesh control-flow paths.
+2. **Patrick Render** tests nine indirect mesh shader families. The grouped preparation shader checks the original group count on the GPU. A supported single group can use a direct vertex draw, with the emulated dispatch and indexed draw suppressed. Other counts, unsafe bindings, incompatible plans and discovery samples retain the existing handling. Across both Test 31 drives, these families accounted for 1,653 of 3,033 single-group indirect samples (54.5%). This is a sample share, and the runtime may reject individual commands. The two render paths share the resolved mesh bindings when their root layouts and shader variants agree. A separate sample verifies the argument words after the fence retires. Combined raster timings cannot attribute all time to either choice.
+3. **Patrick Assets** can observe more held, uploaded and shared GPU views. A paired view and its geometry sample must share an input ID. The dedicated 32 MiB GPU input file is separate from the 192 MiB CPU input bank. Rollover replaces a full diagnostic bank only after validating the replacement. It does not replace the playable geometry archive. Repeated bytes alone never authorize replay.
+4. **Diagnostics** sample selected SRVs and original indirect arguments from five programs on adjacent manual epochs. Only comparisons and dispatch dimensions enter the compute log. Partial views rotate through beginning, middle and end across surveys. Sampling adds work, so compare performance only with clean drives. The discovery parser tolerates a timestamped partial final row after the measured interval and still rejects in-window damage.
+5. **Launch and comparison** keep the shared shader family. A versioned receipt selects the three changed compute programs from compatible recorded history once, alongside new records and changed variants. The launcher keeps the manual three-minute recording, five-minute diagnostic window and two clean options. The clean comparison requires matching runtime, archive and cache identity.
+
+[Windows build and native tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52089620353) passed for `2fbbef2af351`. [Shader checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52089620397) and [isolated Windows reporting tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52089933143) also passed. Test 32 gameplay measurements are pending. The next decision depends on matched frame times, GPU argument evidence, repeated geometry inputs and visual consistency.
