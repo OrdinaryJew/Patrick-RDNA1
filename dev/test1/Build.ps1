@@ -1,9 +1,10 @@
 # Run in a clean Windows build environment with the 1.0.1 recipe checked out separately.
 [CmdletBinding()]
-param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[switch]$Test28,[switch]$Test29,[switch]$Test30,[switch]$Test31,[switch]$Test32,[Parameter(Mandatory)][string]$Recipe,
+param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[switch]$Test28,[switch]$Test29,[switch]$Test30,[switch]$Test31,[switch]$Test32,[switch]$Test33,[Parameter(Mandatory)][string]$Recipe,
       [Parameter(Mandatory)][string]$SourceRoot,
       [ValidateSet('Tests','Release','All')][string]$Phase='All')
 $ErrorActionPreference = 'Stop'
+if ($Test33) { $Test32 = $true }
 if ($Test32) { $Test31 = $true }
 if ($Test31) { $Test30 = $true }
 if ($Test30) { $Test29 = $true }
@@ -56,8 +57,8 @@ foreach ($trialPatch in ($env:PATRICK_PATCH -split [IO.Path]::PathSeparator)) {
 # Capture the precise previous compiler inputs in this disposable build
 # tree. The shipping archive contains only the calculated digests.
 $parent=Split-Path (Split-Path $trialPatch -Parent) -Leaf
-if ($parent -in 'test27','test28' -and $env:PATRICK_PATCH -match 'test28[\\/]runtime\.patch') {
-    $snapshot = if ($parent -eq 'test27') { 26 } else { 27 }
+if ($parent -eq 'test33' -or $parent -in 'test27','test28' -and $env:PATRICK_PATCH -match 'test28[\\/]runtime\.patch') {
+    $snapshot = if ($parent -eq 'test27') { 26 } elseif ($parent -eq 'test33') { 32 } else { 27 }
     $snap = Join-Path $Candidate "target/patrick-key$snapshot"
     [void][IO.Directory]::CreateDirectory($snap)
     foreach ($part in 'Cargo.toml','build.rs','translation_format.rs','src') {
@@ -126,6 +127,16 @@ if ($env:PATRICK_PATCH -match 'test28[\\/]runtime\.patch') {
         $pins28['src/emit/mod.rs']='bafb91e9c733aadabab105016922313d6e21b4d7bde53059fba05a26dfe5125b'
         $pins28['src/emit/bary_gs.rs']='42c2bcf70a0e7f230fb01fafa450fbdab31eaf401c77f9f5c079b9add3b4656d'
         $pins28['shader_cache.rs']='bb97d54cb1f9ef78bf0bcd7b2ba659b837d44ba97902c2d3dd73d04ec2d101a9'
+    }
+    if ($env:PATRICK_PATCH -match 'test33[\\/]runtime\.patch') {
+        # The versioned compute modes and direct vertex paths have private
+        # keys. The baseline and non-target shader keys remain shared.
+        $pins28['src/emit/bitcode.rs']='197a52ee33c3a12cdc9879de410bd0b4b5692d1217888bed3c636aef0987e74a'
+        $pins28['src/emit/lower.rs']='64241cca050faabc04832c6a5fe9cf83b833f1aa0378ab495c6820022bd8ed5e'
+        $pins28['src/emit/mesh_emu.rs']='62e209f1e57cf6a246b0a6d146d0854e5a01357d48353abb543bfda07ebb2dd4'
+        $pins28['src/emit/mod.rs']='0d35ef348203c7f41e0c6836e4b4b102cb124ad8df4862ef001bee2fb5242245'
+        $pins28['src/emit/bary_gs.rs']='42c2bcf70a0e7f230fb01fafa450fbdab31eaf401c77f9f5c079b9add3b4656d'
+        $pins28['shader_cache.rs']='fd69136094a85d7c072afe37858b3a24a7a402864d601de00014124e3c986df5'
     }
     $shaderRoot=Join-Path $Candidate 'crates/larp-shader'
     $source=@(Get-ChildItem "$shaderRoot/src" -File -Recurse)
@@ -298,6 +309,10 @@ try {
         $thirtySecond = (Resolve-Path "$PSScriptRoot/../test32/runtime.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $thirtySecond
     }
+    if ($Test33) {
+        $thirtyThird = (Resolve-Path "$PSScriptRoot/../test33/runtime.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $thirtyThird
+    }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
     if ($Phase -ne 'Tests') {
@@ -313,6 +328,7 @@ try {
         if ($Test12) { Add-Content $report "PatrickTest12Patch=$((Get-FileHash $twelfth).Hash)" }
         if ($Test13) { Add-Content $report "PatrickTest13Patch=$((Get-FileHash $thirteenth).Hash)" }
         if ($Test14) { Add-Content $report "PatrickTest14Patch=$((Get-FileHash $fourteenth).Hash)" }
+        if ($Test33) { Add-Content $report "PatrickTest33Patch=$((Get-FileHash $thirtyThird).Hash)" }
         if ($Test32) { Add-Content $report "PatrickTest32Patch=$((Get-FileHash $thirtySecond).Hash)" }
         if ($Test31) { Add-Content $report "PatrickTest31Patch=$((Get-FileHash $thirtyFirst).Hash)" }
         if ($Test30) { Add-Content $report "PatrickTest30Patch=$((Get-FileHash $thirtieth).Hash)" }
