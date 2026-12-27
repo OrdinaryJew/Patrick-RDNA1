@@ -24,9 +24,12 @@ function Get-PatrickProof29([string]$Cache,$Pin,$Inputs) {
     try { $key=[BitConverter]::ToString($alg.ComputeHash([Text.Encoding]::UTF8.GetBytes($abi))).Replace('-','').ToLowerInvariant() }
     finally { $alg.Dispose() }
     $previous='8c593e3633c8264bff10f7f1cf4b171a3ef636290bf5eb07cfdb83e99211f2c4'
+    # Keep the ledger key. A versioned suffix marks completion of the
+    # three-code change independently from variant/history updates.
+    $revision=if ($Pin.generation -ge 32) { ' C32' } else { '' }
     [pscustomobject]@{
         Key=$key
-        Identity="PatrickReplay29/1 $key $($history.Version) $variantHash"
+        Identity="PatrickReplay29/1 $key $($history.Version) $variantHash$revision"
         Compatible="PatrickReplay28/1 $previous $($Inputs.Inputs) $warm $base $($history.Version)"
     }
 }
@@ -40,7 +43,7 @@ function Get-PatrickReplayMode29([string]$Cache,$Proof) {
         [IO.File]::Exists($index) -and [IO.FileInfo]::new($index).Length -ge 141 -and
         [IO.FileInfo]::new($index).Length -le 18500104) {
         $value=[IO.File]::ReadAllText($receipt)
-        if ($value -cmatch '\APatrickReplay29/1 ([a-f0-9]{64}) \d+-\d+ (?:-|[A-F0-9]{64}) ([A-F0-9]{64})\z' -and
+        if ($value -cmatch '\APatrickReplay29/1 ([a-f0-9]{64}) \d+-\d+ (?:-|[A-F0-9]{64})(?: C32)? ([A-F0-9]{64})\z' -and
             $Matches[1] -ceq $Proof.Key -and $Matches[2] -ceq (Get-FileHash -LiteralPath $index -Algorithm SHA256).Hash) {
             if ($value -ceq "$($Proof.Identity) $($Matches[2])") { return 'ready' }
             return 'delta'
@@ -65,7 +68,7 @@ function Show-PatrickReplay29([string]$Cache) {
     }
 }
 
-function New-PatrickReplayPlan29([string]$Cache,[string]$Runtime,[string]$Mode,[string]$Key) {
+function New-PatrickReplayPlan29([string]$Cache,[string]$Runtime,[string]$Mode,[string]$Key,[switch]$Refresh32) {
     $proc=[Diagnostics.Process]::new()
     $proc.StartInfo.FileName=Join-Path $Runtime 'vodka.exe'
     $proc.StartInfo.WorkingDirectory=$Runtime
@@ -74,6 +77,8 @@ function New-PatrickReplayPlan29([string]$Cache,[string]$Runtime,[string]$Mode,[
     $proc.StartInfo.CreateNoWindow=$true
     $proc.StartInfo.EnvironmentVariables.Remove('PATRICK_RETIRE_VERIFY28')
     $proc.StartInfo.EnvironmentVariables.Remove('PATRICK_CHECK_DELTA28')
+    $proc.StartInfo.EnvironmentVariables.Remove('PATRICK_REPLAY32_TARGETS')
+    if ($Refresh32) { $proc.StartInfo.EnvironmentVariables['PATRICK_REPLAY32_TARGETS']='1' }
     $proc.StartInfo.EnvironmentVariables['PATRICK_REPLAY29_PLAN']=$Mode+':'+$Key
     $proc.StartInfo.RedirectStandardOutput=$true
     $proc.StartInfo.RedirectStandardError=$true
@@ -93,7 +98,7 @@ function New-PatrickReplayPlan29([string]$Cache,[string]$Runtime,[string]$Mode,[
         $added=[int]$Matches[4]; $variants=[int]$Matches[5]; $queued=[int]$Matches[6]
         $saved=[IO.FileInfo]::new("$Runtime\replay29-ledger.bin")
         if (!$seen -or $seen -gt 500000 -or $seen -ne ($adopted+$reused+$queued) -or $queued -ne ($added+$variants) -or
-            ($Mode -eq 'seed' -and $adopted -ne $seen) -or ($Mode -ne 'seed' -and $adopted) -or
+            ($Mode -eq 'seed' -and ($adopted+$variants -ne $seen -or $added -or (!$Refresh32 -and $variants))) -or ($Mode -ne 'seed' -and $adopted) -or
             ($Mode -eq 'cold' -and $added -ne $seen) -or !$saved.Exists -or
             $saved.Length -lt (104+37*$seen) -or $saved.Length -gt 18500104 -or (($saved.Length-104)%37) -or
             [IO.File]::Exists("$Runtime\replay29-input.bin") -ne [bool]$queued) {
@@ -125,7 +130,13 @@ function Invoke-PatrickReplay29([string]$Cache,[string]$Runtime,[string]$Repo,[s
     if (!$identity) { return }
     $mode=Get-PatrickReplayMode29 $Cache $identity
     if ($mode -eq 'ready') { return }
-    if ($mode -eq 'seed') { Write-Host 'Indexing compatible shader history once. No translation required.' }
+    $refresh32=$false
+    if ($Pin.generation -ge 32 -and $mode -in 'seed','delta') {
+        # Mode delta already verified the prior receipt and ledger checksum.
+        $refresh32=$mode -eq 'seed' -or [IO.File]::ReadAllText("$Cache\patrick-replay29.txt") -cnotmatch ' C32 [A-F0-9]{64}\z'
+    }
+    if ($refresh32) { Write-Host 'Checking the three changed compute programs and new shader records.' }
+    elseif ($mode -eq 'seed') { Write-Host 'Indexing compatible shader history once. No translation required.' }
     elseif ($mode -eq 'cold') { Write-Host 'No compatible shader receipt. Preparing the recorded shader set once.' }
     else { Write-Host 'Selecting new shader records and changed variants.' }
     $stamp=Get-PatrickStamp17 $Cache $Inputs
@@ -140,7 +151,7 @@ function Invoke-PatrickReplay29([string]$Cache,[string]$Runtime,[string]$Repo,[s
         if (Test-Path -LiteralPath $path) { throw 'Expected a fresh shader selection folder.' }
     }
     try {
-        $count=New-PatrickReplayPlan29 $Cache $Runtime $mode $identity.Key
+        $count=New-PatrickReplayPlan29 $Cache $Runtime $mode $identity.Key -Refresh32:$refresh32
         if ($count) {
             [void][IO.Directory]::CreateDirectory($Data)
             [void][IO.Directory]::CreateDirectory("$Runtime\Preload17")

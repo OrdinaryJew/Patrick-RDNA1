@@ -114,9 +114,23 @@ function Invoke-ShaderWarmup {
         if ($errFile) { $errFile.Dispose() }
         $proc.Dispose()
     }
+    $checks32 = [Collections.Generic.List[string]]::new()
     $lines = @(Get-Content -LiteralPath $stdout,$stderr | Where-Object {
+        if ($_ -clike '*Patrick compute32 candidate *' -and $checks32.Count -lt 64) {
+            $checks32.Add(($_ -replace '\x1B\[[0-9;]*m',''))
+        }
         $_ -match '^(prepared\s+|skipped\s+|pipelines\s+|Patrick pair22|Patrick local|Patrick assets16|Patrick compute17|Patrick render17|Patrick variants|Patrick coverage|timing\s+|Shader preparation:|canaries\s+)'
     })
+    # Keep a small build-bound compiler receipt in the shared cache even
+    # when the normal preload report is frozen during incremental replay.
+    $saveMasks32 = {
+        if ($Name -eq 'PatrickUnified' -and ($lines -cmatch '^Patrick compute17 .* mask_pass=')) {
+            try {
+                $phase = if ($Delta29) { 'Delta' } elseif ($replayOnly) { 'Replay' } elseif ($env:PATRICK_REFRESH22) { 'Pairs' } else { 'Full' }
+                & "$PSScriptRoot\..\test32\Masks.ps1" -Runtime $Runtime -Cache $env:LARP_CACHE_DIR -Phase $phase -Lines $lines -Checks $checks32.ToArray()
+            } catch { Write-Warning "Shader preparation succeeded but the compiler report could not be saved. $_" }
+        }
+    }
     if ($replayOnly) {
         # Only a successful native Fast pass can produce a replay receipt.
         # Never publish this as a full scan or overwrite the layout audit.
@@ -136,6 +150,7 @@ function Invoke-ShaderWarmup {
         }
         @("Trial=$Name","FinishedUTC=$([DateTime]::UtcNow.ToString('o'))","ExitCode=$code") + $lines |
             Set-Content -LiteralPath $record -Encoding ASCII
+        & $saveMasks32
         Write-Host "Recorded shaders    $($summary[0])" -ForegroundColor Green
         return
     }
@@ -160,6 +175,7 @@ function Invoke-ShaderWarmup {
         if (@($lines -cmatch '^Patrick pair22 completed=[1-9][0-9]* containers=[1-9][0-9]*$').Count -ne 1) {
             throw 'No valid completion receipt from the targeted pair refresh.'
         }
+        & $saveMasks32
         return
     }
     if (($single -or $Name -in 'PatrickCore','PatrickLean','PatrickTune') -and !($lines -match '^Patrick local containers=[1-9]')) {
@@ -172,5 +188,6 @@ function Invoke-ShaderWarmup {
     if ($lines -match ' (failed|driver_failed|deferred|skipped|mesh_skipped)=[1-9]| [1-9]\d* skipped|checks failed|checks deferred') {
         Write-Warning "Partial preparation for $Name. See $record"
     }
+    & $saveMasks32
     Write-Host "$Name scan finished in $([int]$watch.Elapsed.TotalSeconds)s." -ForegroundColor Green
 }
