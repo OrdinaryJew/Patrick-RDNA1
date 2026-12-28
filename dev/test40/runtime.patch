@@ -1,0 +1,1512 @@
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+index 6cd2161..1154bcc 100644
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -487,7 +487,7 @@ fn patrick_native_start() -> bool {
+             &setting("LARP_RENDER_SCALE"), &setting("LARP_RESOLUTION"),
+         );
+         if pin {
+-            tracing::info!("Patrick Test 39 native sizing from first query");
++            tracing::info!("Patrick Test 40 native sizing from first query");
+         }
+         pin
+     })
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 5aa0620..18f6920 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -11976,6 +11976,7 @@ impl State {
+         let l = &list.list;
+         for first_group in crate::mesh_emu::indirect_chunk_bases(cap, split) {
+             let slot = bufs.next_slot();
++            crate::mesh_emu::immediate40(emu.batch_safe, has_count != 0, safe_max, split);
+             crate::mesh_emu::uav_barrier_all(l);
+             let ind_before = list.mesh_emu_take_indirect(slot.arena);
+             let out_before = list.mesh_emu_take_output(slot.arena);
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index ddf6c52..afa9f34 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -20633,6 +20633,7 @@ impl Host {
+                 if flown != 0 {
+                     present_ahead(flown, air, called.elapsed());
+                 }
++                if hr.0 == 0 { crate::mesh_emu::sample40(); }
+             }
+             p.meter.frame(p.hwnd);
+             #[cfg(feature = "diagnostics")]
+diff --git a/crates/larp-gpu/src/input27.rs b/crates/larp-gpu/src/input27.rs
+index 15eaa3b..207a400 100644
+--- a/crates/larp-gpu/src/input27.rs
++++ b/crates/larp-gpu/src/input27.rs
+@@ -1035,8 +1035,96 @@ pub(crate) mod descriptor39 {
+         }
+     }
+ 
++    // T40: compare the actual source-conditioned output across retirements.
++    // The T37 archive study used a topology-only lookup and could select a
++    // different object sharing that topology. Here the key is selected
++    // BEFORE looking at output. Keep the first reference fixed and report
++    // topology failures, even when no attribute comparison is possible.
++    struct Reference40 {
++        epoch:u64,
++        indices:[u8;384],
++        attributes:Vec<u8>,
++        views:Vec<(u32,bool,Key)>,
++    }
++    impl Reference40 {
++        fn capture(input:&Input, epoch:u64, raw:&[u8], ids:&[u8;384], stride:usize)->Option<Self> {
++            if !(20..=248).contains(&stride) || stride%4!=0 || raw.len()!=512+128*stride {
++                return None;
++            }
++            let mut used=[false;128];
++            for face in ids.chunks_exact(3) {
++                if face==[0,0,0] {continue;}
++                for &v in face {*used.get_mut(v.checked_sub(1)? as usize)?=true;}
++            }
++            let count=used.iter().filter(|&&v|v).count();
++            if count==0 {return None;}
++            let mut attributes=Vec::with_capacity(count*(stride-16));
++            for (live,vertex) in used.iter().zip(raw[512..].chunks_exact(stride)) {
++                if *live {attributes.extend_from_slice(&vertex[16..]);}
++            }
++            let views=input.captured.iter().map(|(&site,&(gpu,bytes))|(site,gpu,bytes)).collect();
++            Some(Self{epoch,indices:*ids,attributes,views})
++        }
++        // Bit i is descriptor dword 8*i. Ignore missing captures, changes
++        // of acquisition method, misaligned sites and sites outside 64 bits.
++        fn sites(&self, input:&Input)->(u64,u64) {
++            let (mut compared,mut changed)=(0u64,0u64);
++            for &(site,device,hash) in &self.views {
++                if site>=512 || site%8!=0 {continue;}
++                if let Some(&(gpu,now))=input.captured.get(&site) && gpu==device {
++                    let bit=1u64<<(site/8);
++                    compared|=bit;
++                    if hash!=now {changed|=bit;}
++                }
++            }
++            (compared,changed)
++        }
++    }
++    struct Lanes40 {
++        file:File, bytes:usize,
++        refs:HashMap<Key,std::sync::Arc<Reference40>>,
++    }
++    impl Lanes40 {
++        fn open(root:&std::path::Path)->Option<Self> {
++            let mut file=File::create_new(root.with_file_name("patrick-lanes40.txt")).ok()?;
++            writeln!(file,"UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Kind,ReferenceEpoch,Prediction,SameTopology,LiveVertices,EqualMask,VariedMask,ChangedMask,ComparedSites,ChangedSites,OtherRisk").ok()?;
++            Some(Self{file,bytes:0,refs:HashMap::new()})
++        }
++        fn compare(&mut self, s:&Sample, input:&Input, raw:&[u8], ids:&[u8;384],
++                   keys:[(Option<Key>,&str,&str);2],risk:bool)->io::Result<()> {
++            let Some(live)=Reference40::capture(input,s.epoch,raw,ids,s.stride as usize) else {return Ok(());};
++            let width=s.stride as usize-16;
++            let vertices=live.attributes.len()/width;
++            let cost=std::mem::size_of::<Reference40>()+live.attributes.capacity()
++                +live.views.capacity()*std::mem::size_of::<(u32,bool,Key)>();
++            let live=std::sync::Arc::new(live);
++            let mut stored=false;
++            for (key,kind,prediction) in keys {
++                let Some(key)=key else {continue;};
++                if prediction=="First" && self.refs.len()<8192 && self.bytes+cost<=32<<20 {
++                    self.refs.insert(key,live.clone());
++                    if !stored {self.bytes+=cost;stored=true;}
++                    continue;
++                }
++                let Some(old)=self.refs.get(&key) else {continue;};
++                if old.epoch>=s.epoch {continue;}
++                let (compared,changed)=old.sites(input);
++                let same=old.indices==live.indices;
++                let (equal,varied,different)=if same {
++                    let Some((a,v))=crate::static24::proof35::columns37(
++                        &live.attributes,&old.attributes,width) else {continue;};
++                    (a,v,((1u64<<(width/4))-1)^a)
++                } else {(0,0,0)};
++                writeln!(self.file,"{},{},{:016x},{:016x},{:016x},{},{kind},{},{prediction},{},{vertices},{equal},{varied},{different},{compared},{changed},{}",
++                    s.utc,s.epoch,input.id,s.pair.0,s.pair.1,s.stride,old.epoch,u8::from(same),u8::from(risk))?;
++            }
++            Ok(())
++        }
++    }
++
+     struct Log {
+         summary:File, sites:File,
++        lanes:Option<Lanes40>,
+         prior:HashMap<((u64,u64),u32),(u64,u64,bool,Key)>,
+         history:History, rows:usize,
+     }
+@@ -1047,9 +1135,9 @@ pub(crate) mod descriptor39 {
+             let mut sites=File::create_new(root.with_file_name("patrick-descriptor-sites39.txt")).ok()?;
+             writeln!(summary,"UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Slot1Declared,Slot1Resolved,CpuViews,GpuViews,MissingViews,OtherTables,RootViews,DynamicPicks,ConstantsKnown,OtherRisk,StaticInputs,AllInputs,StaticPrediction,FullPrediction").ok()?;
+             writeln!(sites,"InputId,Dword,Origin,Bytes,Status,SourceChange").ok()?;
+-            Some(Self {summary,sites,prior:HashMap::new(),history:HashMap::new(),rows:0})
++            Some(Self {summary,sites,lanes:Lanes40::open(&root),prior:HashMap::new(),history:HashMap::new(),rows:0})
+         }
+-        fn write(&mut self, s:&Sample, input:Input, live:Output) -> io::Result<()> {
++        fn write(&mut self, s:&Sample, input:Input, live:Output, raw:&[u8],ids:&[u8;384]) -> io::Result<()> {
+             if self.rows>=16384 {return Ok(());}
+             self.rows+=1;
+             let mut cpu=0;
+@@ -1090,6 +1178,10 @@ pub(crate) mod descriptor39 {
+             let b=verdict(&mut self.history,all,s.epoch,live);
+             let missing=input.declared-cpu-gpu;
+             let risk=input.risk || input.other!=0 || input.roots!=0 || missing!=0 || input.constants.is_none();
++            if let Some(lanes)=self.lanes.as_mut() && (partial.is_some() || all.is_some())
++                && lanes.compare(s,&input,raw,ids,[(partial,"Static",a),(all,"All",b)],risk).is_err() {
++                self.lanes=None;
++            }
+             self.sites.write_all(detail.as_bytes())?;
+             writeln!(self.summary,"{},{},{:016x},{:016x},{:016x},{},{},{mapped},{cpu},{gpu},{missing},{},{},{},{},{},{},{},{a},{b}",
+                 s.utc,s.epoch,input.id,s.pair.0,s.pair.1,s.stride,input.declared,
+@@ -1109,11 +1201,43 @@ pub(crate) mod descriptor39 {
+         let Some(live)=output(raw,ids,s.stride as usize) else {return;};
+         static LOG: OnceLock<Mutex<Option<Log>>> = OnceLock::new();
+         if let Ok(mut lock)=LOG.get_or_init(||Mutex::new(Log::open())).lock()
+-            && let Some(log)=lock.as_mut() && log.write(s,input,live).is_err() {
++            && let Some(log)=lock.as_mut() && log.write(s,input,live,raw,ids).is_err() {
+             *lock=None;
+         }
+     }
+ 
++    #[test]
++    fn patrick40_pretransform_views_and_words_exclude_uncaptured_data() {
++        let mut input=Input{id:5,sites:vec![],declared:5,other:1,roots:1,picks:0,risk:true,
++            constants:None,scheduled:0,captured:HashMap::new()};
++        for site in [16,24,32,40,504,512] {
++            input.captured.insert(site,(true,[1;32]));
++        }
++        let mut ids=[0u8;384];
++        ids[381..].copy_from_slice(&[1,2,128]);
++        let mut raw=vec![0u8;512+128*24];
++        raw[528]=9;
++        raw[532]=13;
++        let first=Reference40::capture(&input,11,&raw,&ids,24).unwrap();
++        assert_eq!(first.attributes.len(),24);
++        input.captured.remove(&24);
++        input.captured.insert(32,(true,[2;32]));
++        input.captured.insert(40,(false,[1;32]));
++        input.captured.insert(504,(true,[2;32]));
++        assert_eq!(first.sites(&input),((1u64<<63)|20,(1u64<<63)|16));
++        raw[512]^=1; // position
++        raw[512+2*24+16]^=1; // unused vertex
++        raw[512+127*24+20]^=1;
++        let now=Reference40::capture(&input,12,&raw,&ids,24).unwrap();
++        assert_eq!(crate::static24::proof35::columns37(&now.attributes,&first.attributes,8),Some((1,1)));
++        ids[383]=129;
++        assert!(Reference40::capture(&input,13,&raw,&ids,24).is_none());
++        ids[383]=0;
++        assert!(Reference40::capture(&input,13,&raw,&ids,24).is_none());
++        ids[383]=1;
++        assert!(Reference40::capture(&input,13,&raw[1..],&ids,24).is_none());
++    }
++
+     #[test]
+     fn patrick39_descriptor_predictions_do_not_promote_partial_or_changed_inputs() {
+         let mut x=Input{id:10,sites:vec![(16,"Declared",Some((640,40))),(32,"Indexed",Some((800,80))),
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 1cfff8a..5c56df1 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -27,6 +27,62 @@ pub(crate) static STAT_DIRECT_GROUPS: AtomicU64 = AtomicU64::new(0);
+ pub(crate) static STAT_DIRECT_VERTS: AtomicU64 = AtomicU64::new(0);
+ pub(crate) static STAT_FAST_DIRECT: AtomicU64 = AtomicU64::new(0);
+ pub(crate) static STAT_FAST_INDIRECT: AtomicU64 = AtomicU64::new(0);
++
++// Test 40. Count actual grouped command recording, not reservations or
++// shader compilation. Each immediate barrier is classified once, with
++// unproved shader access taking priority over the shape of the request.
++// The reasons explain why a draw missed batching. None proves that its
++// preceding UAV dependency can be narrowed to argument buffers.
++static COMPACT40: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
++fn enabled40() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("PATRICK_COMPACT40").is_some_and(|v| v == "1"))
++}
++
++fn reason40(safe: bool, counted: bool, commands: u32, split: bool) -> usize {
++    if !safe { 3 } else if counted { 4 } else if commands > 1 { 5 }
++    else if split { 6 } else { 7 }
++}
++
++pub(crate) fn immediate40(safe: bool, counted: bool, commands: u32, split: bool) {
++    if enabled40() {
++        COMPACT40[reason40(safe,counted,commands,split)].fetch_add(1, Ordering::Relaxed);
++    }
++}
++
++// Nonblocking CPU telemetry. Snapshot boundaries are approximate across
++// recording threads. Never flush a command list or wait for the GPU.
++pub(crate) fn sample40() {
++    use std::io::Write;
++    use std::sync::mpsc::{SyncSender, sync_channel};
++    type Row = [u64; 10];
++    static TX: OnceLock<Option<SyncSender<Row>>> = OnceLock::new();
++    if !enabled40() { return; }
++    let epoch = crate::benchmark::epoch15();
++    if epoch == 0 || epoch % 4 != 0 { return; }
++    let Some(tx) = TX.get_or_init(|| {
++        let path = std::path::PathBuf::from(std::env::var_os("LARP_BENCH_CSV")?)
++            .with_file_name("patrick-compact40.txt");
++        let (tx,rx) = sync_channel::<Row>(64);
++        std::thread::Builder::new().name("Patrick compact telemetry".into()).spawn(move || {
++            let Ok(mut file) = std::fs::OpenOptions::new().write(true).create_new(true).open(path)
++                else { return };
++            if writeln!(file,"UtcMs,Epoch,Grouped,UploadsSaved,HeadersOmitted,Unproven,Counted,Multi,Split,Other").is_err() { return; }
++            for [t,e,g,u,h,a,c,m,s,o] in rx.into_iter().take(32768) {
++                if writeln!(file,"{t},{e},{g},{u},{h},{a},{c},{m},{s},{o}").is_err() { break; }
++            }
++        }).ok()?;
++        Some(tx)
++    }) else { return };
++    let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) else { return };
++    let mut row = [0u64;10];
++    row[0] = now.as_millis() as u64;
++    row[1] = epoch;
++    for (value,total) in row[2..].iter_mut().zip(&COMPACT40) {
++        *value = total.load(Ordering::Relaxed);
++    }
++    let _ = tx.try_send(row);
++}
+ // Separate monotonic counters so the optional 5s report cannot reset a sample.
+ // Sample batch demand without a GPU readback. Indirect caps are bounds,
+ // not counts, and cannot justify clipping indirect work.
+@@ -2521,6 +2577,13 @@ pub(crate) fn flush_batch(
+             let (calls,elided) = plan.prepare(l, bufs, group);
+             prep_root_elided += elided;
+             let n = u64::from(plan.records.count_ones());
++            if group.compact40 {
++                COMPACT40[0].fetch_add(n,Ordering::Relaxed);
++                COMPACT40[1].fetch_add(calls * if group.road37.is_some() {4} else {1},Ordering::Relaxed);
++                if !cfg!(test) && !crate::cardzones::times() {
++                    COMPACT40[2].fetch_add(n,Ordering::Relaxed);
++                }
++            }
+             for (i,value) in [(450,1),(451,n),(452,calls),(511,calls),(453,n-calls),
+                 (360,1),(361,n),(362,calls),(363,n-calls)] { count(i,value); }
+         } else if let Some(program) = arena16 {
+@@ -3793,7 +3856,10 @@ void record21(uint4 r, inout uint n, uint original27, uint lane38) {
+     // first-group readback. Number of vertices shares the cap word.
+     bool narrow25 = n != 0u && n * ((r.x >> 16u) & 8191u) <= 65534u;
+     if (narrow25) first *= 2u; // source was encoded in R32 elements
+-#ifdef PATRICK_RASTER36
++#if defined(PATRICK_TAIL40) && defined(PATRICK_RASTER36) && !defined(PATRICK_ARGUMENT27)
++    // The count gate is at the final IBV + 16. No diagnostic header
++    // reader is installed in this permutation. Still clear empty draws.
++#elif defined(PATRICK_RASTER36)
+     headers.Store(r.w + 20u, 0x36000000u | (narrow25 ? 57u : 42u));
+ #else
+     headers.Store(r.w + 20u, 0x25000000u | (narrow25 ? 57u : 42u));
+@@ -3823,8 +3889,10 @@ void record21(uint4 r, inout uint n, uint original27, uint lane38) {
+ #endif
+     }
+ #endif
++#if !defined(PATRICK_TAIL40) || !defined(PATRICK_RASTER36) || defined(PATRICK_ARGUMENT27)
+     headers.Store4(r.w, uint4(n * 384u,1u,first,0u));
+     headers.Store(r.w + 16u, 0u);
++#endif
+ }
+ [numthreads(1,1,1)]
+ void main() {
+@@ -4001,6 +4069,7 @@ struct Group19 {
+     _local25: Option<ID3D12Resource>,
+     trim36: bool,
+     lean39: bool,
++    compact40: bool,
+ }
+ 
+ impl Group19 {
+@@ -4033,6 +4102,18 @@ impl Group19 {
+     }
+ 
+     fn assemble(device: &ID3D12Device, live: bool, trim36: bool) -> Option<Self> {
++        if live && trim36 && enabled40() {
++            if let Some(program) = Self::compile40(device, live, trim36, true) {
++                tracing::info!(legacy_header = cfg!(test) || crate::cardzones::times(),
++                    road_bank = program.road37.is_some(), "Patrick Compact 40 enabled");
++                return Some(program);
++            }
++            tracing::warn!("Patrick Compact 40 unavailable, retrying the full Test 39 program");
++        }
++        Self::compile40(device, live, trim36, false)
++    }
++
++    fn compile40(device: &ID3D12Device, live: bool, trim36: bool, compact40: bool) -> Option<Self> {
+         // Do not mix a live argument writer with the original index shader
+         // or signature. Either all three are available or the old path runs.
+         let draw25 = if live { Some(width_signature25(device)?) } else { None };
+@@ -4051,6 +4132,12 @@ impl Group19 {
+                 prep27.insert_str(0, "#define PATRICK_RASTER36 1\n#define PATRICK_STORED38 1\n");
+                 if lean39 { prep27.insert_str(0, "#define PATRICK_LEAN39 1\n"); }
+                 index.insert_str(0, "#define PATRICK_RASTER36 1\n");
++                if compact40 {
++                    // PATRICK_ARGUMENT27 always wins. The full first-group
++                    // audit, width witness and test readbacks stay intact.
++                    prep27.insert_str(0, "#define PATRICK_TAIL40 1\n");
++                    index.insert_str(0, "#define PATRICK_COMPACT40 1\n");
++                }
+             }
+             (create_mesh_prep_root(device, &prep27, if trim36 && !lean39 {36} else {20}, true)?, index)
+         } else {
+@@ -4099,7 +4186,7 @@ impl Group19 {
+         let mut sig: Option<ID3D12CommandSignature> = None;
+         // SAFETY: signature and root are created and installed as a unit.
+         unsafe { device.CreateCommandSignature(&desc, Some(&index.0), &mut sig) }.ok()?;
+-        Some(Self { prep, index, signature: sig?, draw25, _local25, trim36, road37, lean39 })
++        Some(Self { prep, index, signature: sig?, draw25, _local25, trim36, road37, lean39, compact40 })
+     }
+ }
+ 
+@@ -4114,6 +4201,81 @@ struct GroupPack19 {
+     flags37: [u32; 4],
+     pairs37: [u32;16],
+ }
++
++impl GroupPack19 {
++    // The prefix (DWORDs 0..4) is exclusively supplied by ExecuteIndirect.
++    // Rebind the entire suffix in one command on every arena, including
++    // all zeros for unused slots. No dependency on post-indirect state.
++    fn index_words40(&self, output: u64, bank: Option<u64>) -> ([u32;52], u32) {
++        let mut words = [0u32;52];
++        words[..24].copy_from_slice(&self.index);
++        words[24..28].copy_from_slice(&self.view25);
++        let Some(base) = bank else { return (words,28) };
++        words[28..32].copy_from_slice(&[output as u32, (output>>32) as u32,
++            base as u32, (base>>32) as u32]);
++        words[32..36].copy_from_slice(&self.flags37);
++        words[36..52].copy_from_slice(&self.pairs37);
++        (words,52)
++    }
++}
++
++#[test]
++fn patrick40_compact_keeps_offsets_and_barrier_reasons() {
++    let pack = GroupPack19 {
++        index: std::array::from_fn(|i| 4+i as u32),
++        view25: [28,29,30,31],
++        flags37: [36,37,38,39],
++        pairs37: std::array::from_fn(|i| 40+i as u32),
++        ..Default::default()
++    };
++    let output = (33u64<<32)|32;
++    let bank = (35u64<<32)|34;
++    for (base,size) in [(None,28u32),(Some(bank),52u32)] {
++        let (words,count) = pack.index_words40(output,base);
++        assert_eq!(count,size);
++        assert!(words[..size as usize].iter().copied().eq(4..4+size));
++        assert!(words[size as usize..].iter().all(|v| *v==0));
++    }
++    assert_eq!(reason40(false,true,2,true),3);
++    assert_eq!(reason40(true,true,2,true),4);
++    assert_eq!(reason40(true,false,2,true),5);
++    assert_eq!(reason40(true,false,1,true),6);
++    assert_eq!(reason40(true,false,1,false),7);
++}
++
++#[test]
++fn patrick40_compact_compiles_with_receipts_and_without() {
++    let mut variants = Vec::new();
++    for audit in [false,true] {
++        for lean in [false,true] {
++            let mut src = format!("#define PATRICK_RASTER36 1\n#define PATRICK_STORED38 1\n#define PATRICK_TAIL40 1\n{}",
++                width_source25(PREP_GROUP19));
++            if lean { src.insert_str(0,"#define PATRICK_LEAN39 1\n"); }
++            if audit { src.insert_str(0,"#define PATRICK_ARGUMENT27 1\n"); }
++            variants.push(src);
++        }
++        let raw = format!("#define PATRICK_COMPACT40 1\n#define PATRICK_RASTER36 1\n{}",
++            width_source25(&grouped19_source()));
++        let local = crate::static24::source26(&raw,3,0x1fffffe00,audit).unwrap();
++        variants.push(source37(&local).unwrap());
++        variants.push(local);
++        if !audit { variants.push(raw); }
++    }
++    for source in variants {
++        let mut code = None;
++        let mut err = None;
++        // SAFETY: source and both outputs live through the compile call.
++        let result = unsafe { D3DCompile(source.as_ptr().cast(),source.len(),s!("patrick40"),None,None,
++            s!("main"),s!("cs_5_1"),0,0,&mut code,Some(&mut err)) };
++        if let Some(err) = err {
++            // SAFETY: D3DCompile owns these bytes until the blob is released.
++            let bytes = unsafe { std::slice::from_raw_parts(err.GetBufferPointer().cast::<u8>(),err.GetBufferSize()) };
++            assert!(result.is_ok(),"{}",String::from_utf8_lossy(bytes));
++        }
++        result.unwrap();
++    }
++}
++
+ struct Plan19 {
+     routes37: Vec<(usize,ID3D12CommandSignature)>,
+     packs: [GroupPack19; RING / 4],
+@@ -4268,15 +4430,21 @@ impl Plan19 {
+             if let Some(r)=&program.road37 { l.SetComputeRootShaderResourceView(4,r.bank.GetGPUVirtualAddress()); }
+             for i in arena_indices(self.leaders) {
+                 let s = bufs.slot(i);
+-                if let Some(r)=&program.road37 {
+-                    let addr=[s.output_va as u32,(s.output_va>>32) as u32,r.base as u32,(r.base>>32) as u32];
+-                    l.SetComputeRoot32BitConstants(0,4,addr.as_ptr().cast(),32);
+-                    l.SetComputeRoot32BitConstants(0,4,self.packs[i/4].flags37.as_ptr().cast(),36);
+-                    l.SetComputeRoot32BitConstants(0,16,self.packs[i/4].pairs37.as_ptr().cast(),40);
+-                }
+-                l.SetComputeRoot32BitConstants(0, 24, self.packs[i / 4].index.as_ptr().cast(), 4);
+-                if program.draw25.is_some() {
+-                    l.SetComputeRoot32BitConstants(0, 4, self.packs[i / 4].view25.as_ptr().cast(), 28);
++                let pack = &self.packs[i/4];
++                if program.compact40 && program.draw25.is_some() {
++                    let (words,len) = pack.index_words40(s.output_va,program.road37.as_ref().map(|r| r.base));
++                    l.SetComputeRoot32BitConstants(0,len,words.as_ptr().cast(),4);
++                } else {
++                    if let Some(r)=&program.road37 {
++                        let addr=[s.output_va as u32,(s.output_va>>32) as u32,r.base as u32,(r.base>>32) as u32];
++                        l.SetComputeRoot32BitConstants(0,4,addr.as_ptr().cast(),32);
++                        l.SetComputeRoot32BitConstants(0,4,pack.flags37.as_ptr().cast(),36);
++                        l.SetComputeRoot32BitConstants(0,16,pack.pairs37.as_ptr().cast(),40);
++                    }
++                    l.SetComputeRoot32BitConstants(0, 24, pack.index.as_ptr().cast(), 4);
++                    if program.draw25.is_some() {
++                        l.SetComputeRoot32BitConstants(0, 4, pack.view25.as_ptr().cast(), 28);
++                    }
+                 }
+                 l.SetComputeRootShaderResourceView(1, s.output_va);
+                 l.SetComputeRootUnorderedAccessView(2, s.compact_va);
+@@ -4743,9 +4911,19 @@ void main(uint3 groupID : SV_GroupID, uint lane : SV_GroupIndex) {
+         // A draw with more than one meshlet retains all preceding slots.
+         // The local bank binds only single-group draws, so its verified
+         // address is already in this group. PREP owns empty input commands.
++#ifdef PATRICK_COMPACT40
++        // Four independent maximum chains, bounded by the same 32 lanes.
++        // No cross-lane wave assumption and no change to group barriers.
++        uint4 ends40 = 0u;
++        [unroll] for (uint j40=0u; j40<32u; j40+=4u)
++            ends40 = max(ends40,uint4(lastFace36[j40],lastFace36[j40+1u],
++                                       lastFace36[j40+2u],lastFace36[j40+3u]));
++        uint last36 = max(max(ends40.x,ends40.y),max(ends40.z,ends40.w));
++#else
+         uint last36 = 0u;
+         [unroll] for (uint j36=0u; j36<32u; ++j36)
+             last36 = max(last36,lastFace36[j36]);
++#endif
+         uint indexCount36 = mesh * 384u + 3u * last36;
+ #else
+     [branch] if (mesh==0u && lane==0u) {
+diff --git a/crates/larp-gpu/src/shader_cache.rs b/crates/larp-gpu/src/shader_cache.rs
+index 7f28595..33a2e4d 100644
+--- a/crates/larp-gpu/src/shader_cache.rs
++++ b/crates/larp-gpu/src/shader_cache.rs
+@@ -774,15 +774,31 @@ fn enabled39(id: u64) -> bool {
+         && *ACTIVE.get_or_init(|| std::env::var("PATRICK_COMPUTE39").as_deref() == Ok("1"))
+ }
+ 
++fn enabled40(id: u64) -> bool {
++    static ACTIVE: OnceLock<bool> = OnceLock::new();
++    emit::compute39_target(id)
++        && (!emit::compute37_target(id) || enabled37(id))
++        && *ACTIVE.get_or_init(|| std::env::var("PATRICK_COMPUTE40").as_deref() == Ok("1"))
++}
++
++fn targeted_trial40(id: u64) -> bool {
++    enabled40(id) || enabled39(id)
++}
++
+ fn key36(state:&BuildState,c:&[u8],variant:Variant,strips:Strips) -> Lookup {
+     let id = u64::from_be_bytes(blake3::hash(c).as_bytes()[..8].try_into().unwrap());
+-    key_mode39(state,c,variant,strips,enabled37(id),enabled39(id))
++    key_mode40(state,c,variant,strips,enabled37(id),enabled39(id),enabled40(id))
+ }
+ 
+ fn key_mode39(state:&BuildState,c:&[u8],variant:Variant,strips:Strips,prior:bool,trial:bool) -> Lookup {
++    key_mode40(state,c,variant,strips,prior,trial,false)
++}
++
++fn key_mode40(state:&BuildState,c:&[u8],variant:Variant,strips:Strips,prior:bool,trial:bool,math:bool) -> Lookup {
+     let mut h=blake3::Hasher::new();
+-    if trial {
+-        h.update(b"patrick/39/guarded-srv/v1");
++    if math || trial {
++        if math { h.update(b"patrick/40/guarded-arithmetic/v1"); }
++        else { h.update(b"patrick/39/guarded-srv/v1"); }
+         h.update(&state.compute33);
+     } else {
+         h.update(domain37(prior));
+@@ -819,6 +835,21 @@ fn build36(c:&[u8],v:Variant,strips:Strips,t:Target36,base:HostShader)->Result<H
+     eprintln!("Patrick body36 shader={:016x} pixel={} old_bytes={} new_bytes={} identical={}",t.id,t.pixel,before,changed.dxil.len(),same);
+     Ok(changed)
+ }
++fn build_trial40(c:&[u8],v:Variant,strips:Strips,t:Target36,control:HostShader) -> Result<HostShader,String> {
++    if !enabled40(t.id) { return build39(c,v,strips,t,control); }
++    if t.pixel || control.stage != HwStage::Cs { return Err("unqualified compute40 stage".into()); }
++    let mut trial = emit::with_compute40(|| translate_standard32(c,v,strips))?;
++    let same = control.dxil == trial.dxil;
++    let before = control.dxil.len();
++    if !same_interface36(control,&mut trial) { return Err("compute40 changed shader interface".into()); }
++    if !same && validate_dispatch32(&trial.dxil).is_none() { return Err("compute40 failed DXIL validation".into()); }
++    use std::io::Write;
++    let _ = writeln!(std::io::stdout().lock(),
++        "Patrick body40 shader={:016x} control_bytes={} trial_bytes={} identical={}",
++        t.id,before,trial.dxil.len(),same);
++    Ok(trial)
++}
++
+ fn build39(c:&[u8],v:Variant,strips:Strips,t:Target36,control:HostShader) -> Result<HostShader,String> {
+     if t.pixel || control.stage!=HwStage::Cs || !emit::compute39_target(t.id) {
+         return Err("unqualified compute trial".into());
+@@ -1044,7 +1075,7 @@ fn output_key(
+     rules: &[u8; 32],
+     container: &[u8],
+ ) -> CacheKey {
+-    let input = [
++    CacheKey::for_segments(id, 3, &[
+         b"vodka out\0".as_slice(),
+         &FORMAT.to_le_bytes(),
+         signature,
+@@ -1052,9 +1083,7 @@ fn output_key(
+         &[u8::from(wave32), u8::from(diagnostics)],
+         rules,
+         container,
+-    ]
+-    .concat();
+-    CacheKey::for_version(id, 3, &input)
++    ])
+ }
+ 
+ fn translation_key(state: &BuildState, container: &[u8], variant: Variant, strips: Strips) -> Lookup {
+@@ -2845,11 +2874,11 @@ fn translation(container: &[u8], variant: Variant) -> Result<HostShader, String>
+         let Some(state) = state else {
+             if let Some(t)=request {
+                 let existing=||baseline(container).and_then(|base|build36(container,variant,strips,t,base));
+-                let attempt=if enabled39(t.id) {
+-                    existing().and_then(|base|build39(container,variant,strips,t,base))
++                let attempt=if targeted_trial40(t.id) {
++                    existing().and_then(|base|build_trial40(container,variant,strips,t,base))
+                 } else {existing()};
+                 let used=attempt.is_ok();
+-                let result=attempt.or_else(|_| if enabled39(t.id) {existing().or_else(|_|baseline(container))}
++                let result=attempt.or_else(|_| if targeted_trial40(t.id) {existing().or_else(|_|baseline(container))}
+                     else {baseline(container)});
+                 if let Ok(s)=&result {note36(t,variant,s,used);}
+                 break result;
+@@ -2863,14 +2892,14 @@ fn translation(container: &[u8], variant: Variant) -> Result<HostShader, String>
+             let existing=||CACHE.cached(container,variant,
+                 ||key_mode39(&state,container,variant,strips,enabled37(t.id),false),
+                 |c|build36(c,variant,strips,t,control()?));
+-            let attempt=if enabled39(t.id) {
++            let attempt=if targeted_trial40(t.id) {
+                 CACHE.cached(container,variant,||key36(&state,container,variant,strips),
+-                    |c|build39(c,variant,strips,t,existing()?))
++                    |c|build_trial40(c,variant,strips,t,existing()?))
+             } else { existing() };
+             let used=attempt.is_ok();
+             let result=attempt.or_else(|error|{
+                 tracing::warn!(shader=%format!("{:016x}",t.id),%error,"Patrick kernel36 using full-rate control");
+-                if enabled39(t.id) { existing().or_else(|_|control()) } else { control() }
++                if targeted_trial40(t.id) { existing().or_else(|_|control()) } else { control() }
+             });
+             if state.generation==emit::settings_generation() && let Ok(s)=&result {
+                 note36(t,variant,s,used);
+@@ -3082,16 +3111,31 @@ fn cache_key(
+     container: &[u8],
+ ) -> CacheKey {
+     let _zone = larp_tracy::zone!("cache: look up");
+-    let input = [
++    CacheKey::for_segments(id, 2, &[
+         &build[..],
+         &[u8::from(wave32)],
+         &[u8::from(diagnostics)],
+         &rules[..],
+         container,
+-    ]
+-    .concat();
+-    // Version 2 distinguishes translations made for 32-lane hosts.
+-    CacheKey::for_version(id, 2, &input)
++    ])
++}
++
++#[test]
++fn patrick40_cache_lookups_remain_byte_compatible() {
++    let id="patrick-cache-compatibility";
++    for len in [0usize, 17, 1024, 16387] {
++        let bytes=vec![43u8;len];
++        for (wave,diag) in [(true,true),(true,false),(false,true),(false,false)] {
++            let flags=[u8::from(wave),u8::from(diag)];
++            let original=[&[5u8;32][..],&flags,&[7u8;32],&bytes].concat();
++            assert_eq!(cache_key(id,&[5;32],wave,diag,&[7;32],&bytes).as_bytes(),
++                       CacheKey::for_version(id,2,&original).as_bytes());
++            let original=[b"vodka out\0".as_slice(),&FORMAT.to_le_bytes(),&[8u8;16],
++                          &9u64.to_be_bytes(),&flags,&[7u8;32],&bytes].concat();
++            assert_eq!(output_key(id,&[8;16],9,wave,diag,&[7;32],&bytes).as_bytes(),
++                       CacheKey::for_version(id,3,&original).as_bytes());
++        }
++    }
+ }
+ 
+ struct Opened {
+@@ -4539,6 +4583,20 @@ mod tests {
+         assert_eq!(changed.dxil,vec![0,1,2]);
+     }
+ 
++    #[test]
++    fn patrick40_math_keys_do_not_alias_trial_or_control() {
++        let (mut state,_) = matched_fixture();
++        let key = |s:&BuildState, a,b|key_mode40(s,b"same",Variant::Base,Strips::default(),true,a,b).key;
++        let old=key(&state,false,false);
++        let trial=key(&state,false,true);
++        assert_ne!(trial.as_bytes(),old.as_bytes());
++        assert_ne!(trial.as_bytes(),key(&state,true,false).as_bytes());
++        assert_eq!(trial.as_bytes(),key(&state,true,true).as_bytes());
++        state.compute33[0]^=1;
++        assert_ne!(trial.as_bytes(),key(&state,false,true).as_bytes());
++        assert_eq!(old.as_bytes(),key(&state,false,false).as_bytes());
++    }
++
+     #[test]
+     fn patrick39_separates_targeted_shaders_and_preserves_both_controls() {
+         let (mut state,_)=matched_fixture();
+diff --git a/crates/larp-gpu/src/static24.rs b/crates/larp-gpu/src/static24.rs
+index ca1489e..7835425 100644
+--- a/crates/larp-gpu/src/static24.rs
++++ b/crates/larp-gpu/src/static24.rs
+@@ -912,8 +912,12 @@ pub(crate) mod proof35 {
+         gpu:Vec<u8>,
+         pairs:HashSet<Layout37>,
+         slots:HashMap<u32,Layout37>,
++        hinted:HashSet<u32>,
+         ready38:Lookup38,confirmed38:usize,
+     }
++    pub(crate) fn hinted40(ib:u32)->bool {
++        snapshot37().is_some_and(|s|s.hinted.contains(&ib))
++    }
+     fn pair37(b:&[u8])->Pair37 {
+         (u64::from(word(b,0))|(u64::from(word(b,4))<<32),
+          u64::from(word(b,8))|(u64::from(word(b,12))<<32))
+@@ -929,6 +933,93 @@ pub(crate) mod proof35 {
+         }
+         slots
+     }
++
++    // T40: residency and replay authority are deliberately independent.
++    // A hit is only a vote to upload a validated P35G record next launch.
++    // No binding, key for dispatch suppression, or GPU address is stored.
++    const HIT40:usize=68;
++    const LIMIT40:usize=65536;
++    fn hits40(write:bool)->Option<File> {
++        let mut options=File::options();
++        options.read(true).create(write).append(write);
++        #[cfg(windows)] {
++            use std::os::windows::fs::OpenOptionsExt;
++            options.share_mode(1).custom_flags(0x00200000);
++        }
++        let f=options.open(dir()?.join("pc-hits40.local")).ok()?;
++        let meta=f.metadata().ok()?;
++        if !meta.is_file() || meta.len()>(LIMIT40*HIT40) as u64 || meta.len()%HIT40 as u64!=0 {return None;}
++        #[cfg(windows)]
++        if std::os::windows::fs::MetadataExt::file_attributes(&meta)&0x400!=0{return None;}
++        Some(f)
++    }
++    fn vote40(digest:&Digest38,exact:bool)->[u8;HIT40] {
++        let mut bytes=[0;HIT40];
++        bytes[..4].copy_from_slice(if exact {b"P40E"} else {b"P40A"});
++        bytes[4..36].copy_from_slice(digest);
++        let check=blake3::hash(&bytes[..36]);
++        bytes[36..].copy_from_slice(check.as_bytes());
++        bytes
++    }
++    #[derive(Default)]
++    struct Hot40 {
++        votes:HashMap<Digest38,u32>,
++        exact:usize,attributes:usize,
++    }
++    impl Hot40 {
++        fn parse(bytes:&[u8])->Option<Self> {
++            if bytes.len()>HIT40*LIMIT40 || bytes.len()%HIT40!=0 {return None;}
++            let mut out=Self::default();
++            for b in bytes.chunks_exact(HIT40) {
++                if &b[36..]!=blake3::hash(&b[..36]).as_bytes() {return None;}
++                let weight=match &b[..4] {
++                    b"P40E"=>{out.exact+=1;4},
++                    b"P40A"=>{out.attributes+=1;1},
++                    _=>return None,
++                };
++                let digest:Digest38=b[4..36].try_into().ok()?;
++                *out.votes.entry(digest).or_default()+=weight;
++            }
++            Some(out)
++        }
++        fn load()->Option<Self> {
++            if !dir()?.join("pc-hits40.local").try_exists().ok()? {return Some(Self::default());}
++            let mut bytes=Vec::new();
++            hits40(false)?.take((LIMIT40*HIT40+1) as u64).read_to_end(&mut bytes).ok()?;
++            Self::parse(&bytes)
++        }
++        fn report(&self,resident:&Lookup38,slots:&HashMap<u32,Layout37>,valid:bool) {
++            let Some(root)=std::env::var_os("LARP_BENCH_CSV") else {return;};
++            let Ok(mut f)=File::create_new(PathBuf::from(root).with_file_name("patrick-residency40.txt")) else {return;};
++            let mut hot=0;
++            let mut bytes=0usize;
++            for (key,&(ib,_)) in resident {
++                if self.votes.contains_key(key) && let Some(&(_,stride))=slots.get(&ib) {
++                    hot+=1;
++                    // Payload only. Read stride from the directory via a
++                    // validated mapping, not from an untrusted hint.
++                    bytes+=IB+512+128*stride as usize;
++                }
++            }
++            let _=writeln!(f,"HistoryRows,ExactHints,AttributeHints,HotRows,HotResident,AllResident,HotBytes,HistoryValid\n{},{},{},{},{},{},{},{}",
++                self.exact+self.attributes,self.exact,self.attributes,self.votes.len(),hot,resident.len(),bytes,u8::from(valid));
++        }
++    }
++    struct Writer40 {
++        file:File, rows:usize, seen:HashSet<(Digest38,bool,u64)>,
++    }
++    impl Writer40 {
++        fn open()->Option<Self> {
++            let file=hits40(true)?;
++            let rows=file.metadata().ok()?.len() as usize/HIT40;
++            Some(Self{file,rows,seen:HashSet::new()})
++        }
++        fn record(&mut self,digest:Digest38,exact:bool,epoch:u64) {
++            if self.rows>=LIMIT40 || self.seen.len()>=4096 || !self.seen.insert((digest,exact,epoch)) {return;}
++            if self.file.write_all(&vote40(&digest,exact)).is_ok() {self.rows+=1;}
++            else {self.rows=LIMIT40;}
++        }
++    }
+     fn snapshot37()->Option<&'static Snapshot37> {
+         static READY:OnceLock<Option<Snapshot37>>=OnceLock::new();
+         READY.get_or_init(||{
+@@ -939,11 +1030,17 @@ pub(crate) mod proof35 {
+             let proofs=load38().unwrap_or_default();
+             let confirmed38=proofs.len();
+             let preferred=proofs.values().copied().collect::<HashSet<_>>();
+-            let gpu=build38(&prior.rows,&mut resident,&preferred);
++            let history=Hot40::load();
++            let valid=history.is_some();
++            let hot=history.unwrap_or_default();
++            let gpu=build40(&prior.rows,&mut resident,&preferred,&hot);
+             let ready38=select38(proofs,&resident);
+             let slots=records37(&gpu);
++            hot.report(&resident,&slots,valid);
++            let hinted=resident.iter().filter_map(|(row,&(ib,_))|
++                hot.votes.contains_key(row).then_some(ib)).collect();
+             let pairs=slots.values().copied().collect();
+-            Some(Snapshot37{writer:std::sync::Mutex::new(append.then_some(prior)),gpu,slots,pairs,ready38,confirmed38})
++            Some(Snapshot37{writer:std::sync::Mutex::new(append.then_some(prior)),gpu,slots,pairs,hinted,ready38,confirmed38})
+         }).as_ref()
+     }
+     // Prioritize observed recurring indirect layouts, plus a bounded sample
+@@ -982,7 +1079,11 @@ pub(crate) mod proof35 {
+     }
+     #[cfg(test)]
+     fn build37(rows:&Archive37)->Vec<u8> {build38(rows,&mut Lookup38::new(),&HashSet::new())}
++    #[cfg(test)]
+     fn build38(rows:&Archive37,resident:&mut Lookup38,preferred:&HashSet<Digest38>)->Vec<u8> {
++        build40(rows,resident,preferred,&Hot40::default())
++    }
++    fn build40(rows:&Archive37,resident:&mut Lookup38,preferred:&HashSet<Digest38>,hot:&Hot40)->Vec<u8> {
+         let mut chosen=rows.iter().filter(|r|candidate37(r)).collect::<Vec<_>>();
+         if chosen.is_empty(){return Vec::new();}
+         // Stable admission regardless of HashSet order. Prefer larger draws.
+@@ -990,7 +1091,12 @@ pub(crate) mod proof35 {
+         // complete rows first and allow them separate directory slots.
+         // Keep every shader-side full check for unsealed candidates.
+         let wanted=|r:&[u8]|!preferred.is_empty() && preferred.contains(blake3::hash(r).as_bytes());
+-        chosen.sort_by_cached_key(|r|(!wanted(r),priority37(r),std::cmp::Reverse(word(r,36)),word(r,56),word(r,60)));
++        chosen.sort_by_cached_key(|r|{
++            let votes=if hot.votes.is_empty(){0} else {
++                hot.votes.get(blake3::hash(r).as_bytes()).copied().unwrap_or(0)
++            };
++            (!wanted(r),std::cmp::Reverse(votes),priority37(r),std::cmp::Reverse(word(r,36)),word(r,56),word(r,60))
++        });
+         let mut bytes=Vec::with_capacity((DIRECTORY37+chosen.len()*8192).min(MAX_GPU37));
+         bytes.resize(DIRECTORY37,0);
+         let mut seen=HashSet::new();
+@@ -1122,7 +1228,7 @@ pub(crate) mod proof35 {
+     #[derive(Default)]
+     struct Parts36 {
+         positions: HashSet<Vec<u8>>,
+-        attributes: std::collections::BTreeSet<Vec<u8>>,
++        attributes: std::collections::BTreeMap<Vec<u8>,Digest38>,
+     }
+     type Shapes36 = HashMap<Vec<u8>, Parts36>;
+ 
+@@ -1158,7 +1264,12 @@ pub(crate) mod proof35 {
+             let bucket=index.entry(topology36(row)).or_default();
+             let (p,a)=streams36(row);
+             bucket.positions.insert(p);
+-            if !a.is_empty() {bucket.attributes.insert(a);}
++            if !a.is_empty() {
++                // Several valid views can have identical non-position
++                // streams. Pick a deterministic archived representative.
++                let id=*blake3::hash(row).as_bytes();
++                bucket.attributes.entry(a).and_modify(|k|*k=(*k).min(id)).or_insert(id);
++            }
+         }
+         index
+     }
+@@ -1169,7 +1280,7 @@ pub(crate) mod proof35 {
+         let bucket=index.get(&topology36(row))?;
+         let (p,a)=streams36(row);
+         if a.is_empty() { return Some((890,0)); }
+-        Some(match (bucket.positions.contains(&p),bucket.attributes.contains(&a)) {
++        Some(match (bucket.positions.contains(&p),bucket.attributes.contains_key(&a)) {
+             (false,true)=>(886,a.len()),
+             (true,false)=>(887,0),
+             (false,false)=>(888,0),
+@@ -1181,7 +1292,7 @@ pub(crate) mod proof35 {
+     // Each bit requires agreement for every referenced vertex. The second
+     // mask excludes columns that were constant across all those vertices.
+     // No raw geometry or attribute values are written to the result ZIP.
+-    fn columns37(a:&[u8],b:&[u8],width:usize)->Option<(u64,u64)> {
++    pub(crate) fn columns37(a:&[u8],b:&[u8],width:usize)->Option<(u64,u64)> {
+         if !(4..=232).contains(&width) || width%4!=0 || a.is_empty() || a.len()!=b.len()
+             || a.len()%width!=0 || a.len()>128*width {return None;}
+         let mut equal=(1u64<<(width/4))-1;
+@@ -1213,7 +1324,8 @@ pub(crate) mod proof35 {
+             let key=topology36(row);
+             let (_,attr)=streams36(row);
+             let width=s.stride as usize-16;
+-            let prior=index.get(&key).and_then(|p|p.attributes.get(&attr).or_else(||p.attributes.first()));
++            let prior=index.get(&key).and_then(|p|p.attributes.get_key_value(&attr)
++                .or_else(||p.attributes.first_key_value())).map(|(a,_)|a);
+             let (reference,other)=if let Some(p)=prior {
+                 ("Prior",p)
+             } else {
+@@ -1240,6 +1352,7 @@ pub(crate) mod proof35 {
+         fresh:HashSet<Vec<u8>>,
+         file:Option<File>, size:usize, exact:bool,
+         written:usize, background:usize, words:Option<Words37>,
++        heat:Option<Writer40>,
+     }
+     impl Study {
+         pub(crate) fn open()->Option<Self>{
+@@ -1259,7 +1372,7 @@ pub(crate) mod proof35 {
+             }
+             let index=index36(&prior);
+             Some(Self{prior,index,fresh:HashSet::new(),file,size,exact:false,written:0,background:0,
+-                words:Words37::open()})
++                words:Words37::open(),heat:Writer40::open()})
+         }
+         pub(crate) fn record(&mut self,s:&Sample,raw:&[u8],ids:&[u8;384])->(&'static str,usize) {
+             // T36 observed 128 x 152-byte groups with 512 bytes of face
+@@ -1279,12 +1392,21 @@ pub(crate) mod proof35 {
+             // HashSet compares every byte, not just hashes. Reissue the disk
+             // copy once and never promote same-launch duplicates into evidence.
+             if let Some(prior)=self.prior.get(&row) {
++                if s.direct==0 && manual(s.utc) && candidate37(prior) && let Some(heat)=self.heat.as_mut() {
++                    heat.record(*blake3::hash(prior).as_bytes(),true,s.epoch);
++                }
+                 probe(885,1);
+                 probe(867,1);
+                 if !self.exact {self.exact=true;submit(prior,true);}
+                 return ("Exact",0);
+             }
+             let result=if let Some((reason,bytes))=split36(&self.index,&row) {
++                if reason==886 && s.direct==0 && manual(s.utc) && candidate37(&row)
++                    && let Some(heat)=self.heat.as_mut()
++                    && let Some(bucket)=self.index.get(&topology36(&row))
++                    && let Some(&digest)=bucket.attributes.get(&streams36(&row).1) {
++                    heat.record(digest,false,s.epoch);
++                }
+                 probe(885,1);probe(reason,1);
+                 // Live referenced bytes excluding position and duplicate IDs.
+                 // Potential reuse only. No GPU work has been eliminated.
+@@ -1541,6 +1663,39 @@ pub(crate) mod proof35 {
+         assert_eq!(columns37(&wide,&wide,232),Some(((1u64<<58)-1,1u64<<57)));
+     }
+     #[test]
++    fn patrick40_verified_history_reorders_residency_without_sealing_inputs(){
++        let mut ids=[0u8;384];
++        ids[..3].copy_from_slice(&[1,2,3]);
++        let mut raw=vec![0u8;GROUP37];
++        let a=pack(TARGET37,[128,152,512],&raw,&ids).unwrap();
++        raw[512]=1;
++        let b=pack(TARGET37,[128,152,512],&raw,&ids).unwrap();
++        let ka=*blake3::hash(&a).as_bytes();
++        let kb=*blake3::hash(&b).as_bytes();
++        let rows=Archive37::from([a,b]);
++        let votes=[vote40(&ka,false),vote40(&kb,true),vote40(&ka,false)].concat();
++        let hot=Hot40::parse(&votes).unwrap();
++        assert_eq!(hot.exact,1);
++        assert_eq!(hot.attributes,2);
++        let mut resident=Lookup38::new();
++        let bank=build40(&rows,&mut resident,&HashSet::new(),&hot);
++        assert_eq!(resident.len(),1);
++        let offset=resident[&kb].0;
++        let slots=records37(&bank);
++        raw[..512].copy_from_slice(&bank[offset as usize+IB..offset as usize+IB+512]);
++        assert_eq!(check37(&bank,&slots,offset,&raw),Some(2));
++        raw[528]=1;
++        assert!(check37(&bank,&slots,offset,&raw).is_none());
++        assert!(select38(HashMap::new(),&resident).is_empty());
++        let mut sealed=Lookup38::new();
++        build40(&rows,&mut sealed,&HashSet::from([ka]),&hot);
++        assert!(sealed.contains_key(&ka));
++        let mut damaged=votes;
++        damaged[7]^=2;
++        assert!(Hot40::parse(&damaged).is_none());
++        assert!(Hot40::parse(&damaged[1..]).is_none());
++    }
++    #[test]
+     fn patrick38_two_verified_views_can_share_an_attribute_hash(){
+         let mut rows=Archive37::new();
+         let mut verified=HashSet::new();
+diff --git a/crates/larp-gpu/src/tiles23.rs b/crates/larp-gpu/src/tiles23.rs
+index dd9a405..485a6b9 100644
+--- a/crates/larp-gpu/src/tiles23.rs
++++ b/crates/larp-gpu/src/tiles23.rs
+@@ -1020,7 +1020,24 @@ fn history37()->&'static std::sync::Mutex<Option<(std::fs::File,usize)>>{
+     LOG.get_or_init(||std::sync::Mutex::new(writer("patrick-replay37.txt",
+         "UtcMs,Mesh,Pixel,Sample,Result,Indices").map(|v|(v,0))))
+ }
++// These are a subset of validated bank command receipts. Do not add them
++// to the replay totals or interpret a late attribute use as an early skip.
++fn history40()->&'static std::sync::Mutex<Option<(std::fs::File,usize)>>{
++    static LOG:OnceLock<std::sync::Mutex<Option<(std::fs::File,usize)>>>=OnceLock::new();
++    LOG.get_or_init(||std::sync::Mutex::new(writer("patrick-hot-hits40.txt",
++        "UtcMs,Mesh,Pixel,Kind,Indices").map(|v|(v,0))))
++}
++fn hit40(utc:u64,pair:Pair,ib:u32,class:&'static str,count:u32)->&'static str {
++    if crate::static24::proof35::hinted40(ib)
++        && let Ok(mut lock)=history40().lock() && let Some((f,n))=lock.as_mut()
++        && *n<360000 {
++        *n+=1;
++        let _=writeln!(f,"{utc},{:016x},{:016x},{class},{count}",pair.0,pair.1);
++    }
++    class
++}
+ pub(crate) fn start37(status:&str,rows:u32){
++    let _=history40();
+     let bank=crate::static24::signature37();
+     let (resident,keys,confirmed)=crate::static24::admission38();
+     if let Some(mut f)=writer("patrick-closure38.txt","ResidentRows,QualifiedKeys,Requested,ConfirmedKeys"){
+@@ -1069,10 +1086,14 @@ pub(crate) fn receipt37(utc:u64,pair:Pair,va:[u64;3],b:&[u8]){
+     }
+     // PREP leaves the prefix stale for an empty draw. Ignore it.
+     let label=if count==0 {"Empty"} else if va[0]==0 {"Reference"} else {match root37(pair,va,&b[..24],&b[24..]){
+-        Some((0,_))=>"Live",Some((1,_))=>"Attributes",Some((2,_))=>"Full",
++        Some((0,_))=>"Live",
++        Some((1,ib))=>hit40(utc,pair,ib,"Attributes",count),
++        Some((2,ib))=>hit40(utc,pair,ib,"Full",count),
+         Some((3,ib)) if crate::static24::indices37(ib).is_some_and(|ids|
+             ids.chunks_exact(3).rposition(|f|f[0]!=0).map(|i|3*(i+1))==Some(count as usize))=>{
+-            gate38(utc,pair,"StoredSkip",count); "Full"
++            gate38(utc,pair,"StoredSkip",count);
++            hit40(utc,pair,ib,"StoredSkip",count);
++            "Full"
+         },_=>"Invalid"
+     }};
+     if count==0 && va[0]!=0 && word(b,0)==Some(0x3800_0032)
+diff --git a/crates/larp-pipeline/src/cache.rs b/crates/larp-pipeline/src/cache.rs
+index a2210c9..0b01be8 100644
+--- a/crates/larp-pipeline/src/cache.rs
++++ b/crates/larp-pipeline/src/cache.rs
+@@ -16,11 +16,19 @@
+ 
+     /// The same key for callers that consume their conversion in memory.
+     pub fn for_version(id: &str, version: u32, input: &[u8]) -> Self {
++        Self::for_segments(id, version, &[input])
++    }
++
++    /// Feed the exact historical byte stream in order, without materializing a
++    /// temporary copy of the largest (shader) slice. See Vodka Legacy c409127.
++    pub fn for_segments(id: &str, version: u32, segments: &[&[u8]]) -> Self {
+         let mut h = blake3::Hasher::new();
+         h.update(id.as_bytes());
+         h.update(&[0]);
+         h.update(&version.to_le_bytes());
+-        h.update(input);
++        for &segment in segments {
++            h.update(segment);
++        }
+         CacheKey(h.finalize())
+     }
+ 
+diff --git a/crates/larp-shader/src/emit/bitcode.rs b/crates/larp-shader/src/emit/bitcode.rs
+index 40f37ad..c8b031e 100644
+--- a/crates/larp-shader/src/emit/bitcode.rs
++++ b/crates/larp-shader/src/emit/bitcode.rs
+@@ -6022,3 +6022,154 @@ mod direct28_tests {
+             Err("direct30: ambiguous first lane participation"));
+     }
+ }
++
++// Patrick Compute 40. The division and guarded-product opportunities were
++// identified in Larp-Navi 0c055a06 and c6b62cdb. Match the arithmetic DAG here
++// instead of trusting the names of three GFX instructions. Never infer a
++// quotient from a VCC value alone. No speculative evaluation or fast math.
++impl Module {
++    pub(super) fn bits40(&self, mut x: V) -> V {
++        while let V::Inst(i) = x {
++            if let Op::Cast(Cast::Bitcast, v) = self.insts[i as usize].op {
++                x = v;
++            } else { break; }
++        }
++        x
++    }
++
++    // Equality to zero is insensitive to sign and to the payload of a NaN.
++    // Strip only sign changes, never a conversion, select or normalization.
++    pub(super) fn magnitude40(&self, mut x: V) -> V {
++        while let V::Inst(i) = x {
++            x = match &self.insts[i as usize].op {
++                Op::Call(f,args) if self.funcs[*f as usize].name=="dx.op.unary.f32"
++                    && args.len()==2 && self.int_value(args[0])==Some(6) => args[1],
++                Op::Bin(Bin::Sub,z,v) if self.f32_value(*z)==Some(-0.0) => *v,
++                _ => break,
++            };
++        }
++        self.bits40(x)
++    }
++
++    // Return true only when +/-0 AND every subnormal are excluded. A NaN
++    // can never satisfy the original ordered comparison to zero either.
++    pub(super) fn excludes_zero40(&self, x: V, depth: u8) -> bool {
++        if let Some(f)=self.float_k(x) {
++            return f.is_normal() || !f.is_finite();
++        }
++        let V::Inst(i)=x else { return false; };
++        let Some(depth)=depth.checked_sub(1) else { return false; };
++        match &self.insts[i as usize].op {
++            Op::Call(f,args) if self.funcs[*f as usize].name=="dx.op.binary.f32"
++                && args.len()==3 => {
++                let op=self.int_value(args[0]);
++                args[1..].iter().any(|&v| self.float_k(v).is_some_and(|k|
++                    k.is_normal() && ((op==Some(35) && k>0.0) || (op==Some(36) && k<0.0))))
++            }
++            Op::Select(_,a,b) => self.excludes_zero40(*a,depth) && self.excludes_zero40(*b,depth),
++            Op::Call(f,args) if self.funcs[*f as usize].name=="dx.op.unary.f32"
++                && args.len()==2 && self.int_value(args[0])==Some(6) =>
++                self.excludes_zero40(args[1],depth),
++            _ => false,
++        }
++    }
++
++    fn fmad40(&self, v:V) -> Option<(V,V,V)> {
++        let V::Inst(i)=v else {return None};
++        let Op::Call(f,args)=&self.insts[i as usize].op else {return None};
++        if self.funcs[*f as usize].name!="dx.op.tertiary.f32" || args.len()!=4
++            || self.int_value(args[0])!=Some(46) { return None; }
++        Some((args[1],args[2],args[3]))
++    }
++
++    fn residual40(&self, v:V, d:V, q:V, n:V) -> bool {
++        let Some((x,y,z))=self.fmad40(v) else {return false};
++        let negative=|v| {
++            let V::Inst(i)=v else {return false};
++            let Op::Bin(Bin::Sub,a,b)=self.insts[i as usize].op else {return false};
++            self.f32_value(a).map(f32::to_bits)==Some(0x8000_0000) && b==d
++        };
++        z==n && ((x==q && negative(y)) || (y==q && negative(x)))
++    }
++
++    // Verify r0 = 1/d and one or two Newton refinements, followed by
++    // q0 = n*r and a compensated quotient. Require a final residual matching
++    // that exact q and the original scaled pair at the FMAS input.
++    pub(super) fn quotient40(&self,d:V,n:V,err:V,r:V,q:V) -> bool {
++        if !self.residual40(err,d,q,n) { return false; }
++        let Some((x,y,q0))=self.fmad40(q) else {return false};
++        if !((x==r && self.residual40(y,d,q0,n)) || (y==r && self.residual40(x,d,q0,n))) {
++            return false;
++        }
++        let V::Inst(i)=q0 else {return false};
++        let Op::Bin(Bin::Mul,a,b)=self.insts[i as usize].op else {return false};
++        if !((a==r && b==n) || (a==n && b==r)) { return false; }
++        let mut current=r;
++        for iteration in 0..=2 {
++            let V::Inst(i)=current else {return false};
++            if let Op::Bin(Bin::SDiv,one,den)=self.insts[i as usize].op {
++                return iteration>0 && den==d && self.float_k(one)==Some(1.0);
++            }
++            let Some((a,b,base))=self.fmad40(current) else {return false};
++            let delta=if a==base {b} else if b==base {a} else {return false};
++            let Some((_,_,one))=self.fmad40(delta) else {return false};
++            if self.float_k(one)!=Some(1.0) || !self.residual40(delta,d,base,one) {
++                return false;
++            }
++            current=base;
++        }
++        false
++    }
++}
++
++#[cfg(test)]
++mod kernel40_tests {
++    use super::*;
++    use crate::emit::shader::Shader;
++    #[test]
++    fn patrick40_requires_the_same_divisor_and_compensated_remainder() {
++        let mut s=Shader::new(false);
++        let b=s.entry;
++        let ptr=s.m.global("in",s.t.f32,3);
++        let n=s.m.load(b,ptr);
++        let d=s.m.load(b,ptr);
++        let one=s.m.f32(1.0f32.to_bits());
++        let z=s.m.f32(0x8000_0000);
++        let minus=s.m.bin(b,Bin::Sub,z,d);
++        let mad=|s:&mut Shader,a,b1,c|s.op(b,"tertiary.f32",Attr::ReadNone,s.t.f32,46,&[a,b1,c]);
++        let base=s.m.bin(b,Bin::SDiv,one,d);
++        let delta=mad(&mut s,minus,base,one);
++        let r=mad(&mut s,base,delta,base);
++        let q0=s.m.bin(b,Bin::Mul,r,n);
++        let err=mad(&mut s,minus,q0,n);
++        let q=mad(&mut s,r,err,q0);
++        let residual=mad(&mut s,minus,q,n);
++        assert!(s.m.quotient40(d,n,residual,r,q));
++        assert!(!s.m.quotient40(n,d,residual,r,q));
++        assert!(!s.m.quotient40(d,n,err,r,q));
++        assert!(!s.m.quotient40(d,n,residual,base,q));
++        assert!(!s.m.quotient40(d,n,residual,r,q0));
++        let V::Inst(i)=base else {unreachable!()};
++        assert!(s.m.strict_fp_insts()[i as usize]);
++    }
++
++    #[test]
++    fn patrick40_zero_tests_remain_ordered_for_subnormals_and_signs() {
++        let mut s=Shader::new(false);
++        let b=s.entry;
++        let x=s.m.undef(s.t.f32);
++        let z=s.m.f32(0x8000_0000);
++        let neg=s.m.bin(b,Bin::Sub,z,x);
++        let abs=s.op(b,"unary.f32",Attr::ReadNone,s.t.f32,6,&[neg]);
++        assert_eq!(s.m.magnitude40(abs),x);
++        for bits in [0,1,0x8000_0000,0x807f_ffff] {
++            let k=s.m.f32(bits);
++            assert!(!s.m.excludes_zero40(k,4));
++        }
++        let bound=s.m.f32(1.0f32.to_bits());
++        let pos=s.op(b,"binary.f32",Attr::ReadNone,s.t.f32,35,&[x,bound]);
++        let neg=s.op(b,"binary.f32",Attr::ReadNone,s.t.f32,36,&[x,bound]);
++        assert!(s.m.excludes_zero40(pos,4));
++        assert!(!s.m.excludes_zero40(neg,4));
++    }
++}
+diff --git a/crates/larp-shader/src/emit/lower.rs b/crates/larp-shader/src/emit/lower.rs
+index 9d60b83..a3d26f0 100644
+--- a/crates/larp-shader/src/emit/lower.rs
++++ b/crates/larp-shader/src/emit/lower.rs
+@@ -1545,6 +1545,155 @@ impl Work19 {
+     }
+ }
+ 
++// Only SSA values from this translation may prove a division or a repeated
++// guard. The first component of the maps scopes every reference to one block.
++#[derive(Default)]
++struct Math40 {
++    enabled: bool,
++    zeros: HashMap<(usize,V),(V,usize)>,
++    scaled: HashMap<(usize,V,V),[Option<V>;2]>,
++    flags: HashMap<(usize,Value),(V,V)>,
++    quotients: HashMap<(usize,V),(V,V)>,
++    legacy: usize,
++    shared: usize,
++    folded: usize,
++    clamps: usize,
++    fixups: usize,
++    matched: usize,
++    divisions: usize,
++}
++
++impl Math40 {
++    // An ordered compare selects the literal on NaN or equality. These two
++    // polarities are exactly the signed-zero tie winners. Keep MIN(+0) and
++    // MAX(-0) on the full path as ties there depend on the other sign.
++    fn zero_clamp(&mut self,m:&mut Module,c:usize,max:bool,a:V,b:V) -> Option<V> {
++        let sign=if max {0} else {0x8000_0000};
++        for (zero,x) in [(a,b),(b,a)] {
++            if m.float_k(zero).map(f32::to_bits)==Some(sign) {
++                self.clamps+=1;
++                let pred=if max {pred::OGT} else {pred::OLT};
++                let keep=m.cmp(c,pred,x,zero);
++                return Some(m.select(c,keep,x,zero));
++            }
++        }
++        None
++    }
++
++    fn product(&mut self,m:&mut Module,c:usize,a:V,b:V) -> V {
++        self.legacy+=1;
++        let zero=m.f32(0);
++        if [a,b].into_iter().any(|x|m.float_k(x)==Some(0.0)) {
++            self.folded+=2;
++            return zero;
++        }
++        let product=m.bin(c,Bin::Mul,a,b);
++        let mut either=None;
++        for x in [a,b] {
++            if m.excludes_zero40(x,4) {
++                self.folded+=1;
++                continue;
++            }
++            let key=(c,m.magnitude40(x));
++            let now=m.inst_count() as usize;
++            let flag=if let Some(&(flag,at))=self.zeros.get(&key)
++                && now.checked_sub(at).is_some_and(|n| n<=48)
++            {
++                self.shared+=1;
++                flag
++            } else {
++                let flag=m.cmp(c,pred::OEQ,x,zero);
++                self.zeros.insert(key,(flag,now));
++                flag
++            };
++            either=Some(match either {
++                Some(first) if first!=flag=>m.bin(c,Bin::Or,first,flag),
++                _=>flag,
++            });
++        }
++        // Preserve the unfused product and the legacy +0 result even for
++        // 0 * NaN, 0 * infinity, -0 and driver-specific denormal modes.
++        match either {
++            Some(flag)=>m.select(c,flag,zero,product),
++            None=>product,
++        }
++    }
++}
++
++#[test]
++fn patrick40_clamp_requires_a_known_signed_zero_winner() {
++    let mut m=Module::default();
++    let b=m.new_block();
++    let t=m.float();
++    let x=m.undef(t);
++    let mut k=Math40::default();
++    let pos=m.f32(0);
++    let neg=m.f32(0x8000_0000);
++    assert!(k.zero_clamp(&mut m,b,true,pos,x).is_some());
++    assert!(k.zero_clamp(&mut m,b,false,x,neg).is_some());
++    assert!(k.zero_clamp(&mut m,b,true,x,neg).is_none());
++    assert!(k.zero_clamp(&mut m,b,false,pos,x).is_none());
++    assert_eq!(k.clamps,2);
++}
++
++#[test]
++fn patrick40_strict_compute_arithmetic_reaches_valid_dxil() {
++    let mut s=Shader::new(false);
++    s.threads=Some([32,1,1]);
++    let b=s.entry;
++    let out=s.root_uav_handle(0);
++    let z=s.m.i32(0);
++    let id=s.op(b,"threadIdInGroup.i32",Attr::ReadNone,s.t.i32,95,&[z]);
++    let x=s.m.cast(b,Cast::UiToFp,id,s.t.f32);
++    let one=s.m.f32(1.0f32.to_bits());
++    let y=s.m.bin(b,Bin::Sub,x,one);
++    let q=s.m.bin(b,Bin::SDiv,x,y);
++    let mut k=Math40::default();
++    let a=k.product(&mut s.m,b,x,q);
++    let c=k.product(&mut s.m,b,y,q);
++    assert_eq!(k.shared,1);
++    let zero=s.m.f32(0);
++    let diff=s.m.bin(b,Bin::Sub,a,c);
++    let r=k.zero_clamp(&mut s.m,b,true,diff,zero).unwrap();
++    let bits=s.m.cast(b,Cast::Bitcast,r,s.t.i32);
++    let undef=s.m.undef(s.t.i32);
++    let mask=s.m.i8(1);
++    let align=s.m.i32(4);
++    let at=s.m.bin(b,Bin::Mul,id,align);
++    s.op(b,"rawBufferStore.i32",Attr::NoUnwind,s.t.void,140,
++         &[out,at,undef,bits,undef,undef,undef,mask,align]);
++    s.m.terminate(b,Term::Ret);
++    let mut dxil=s.finish();
++    assert!(dxil.starts_with(b"DXBC"));
++    use crate::emit::validator::Validator;
++    if let Some(path)=Validator::default_path() {
++        Validator::load(Some(&path)).unwrap().validate(&mut dxil).unwrap();
++    }
++}
++
++#[test]
++fn patrick40_product_shares_only_nearby_same_block_predicates() {
++    let mut m=Module::default();
++    let b=m.new_block();
++    let t=m.float();
++    let ptr=m.global("x",t,3);
++    let x=m.load(b,ptr);
++    let y=m.load(b,ptr);
++    let mut k=Math40::default();
++    k.product(&mut m,b,x,y);
++    let z=m.f32(0x8000_0000);
++    let neg=m.bin(b,Bin::Sub,z,x);
++    k.product(&mut m,b,neg,y);
++    assert_eq!(k.shared,2);
++    let b2=m.new_block();
++    k.product(&mut m,b2,x,y);
++    assert_eq!(k.shared,2);
++    let huge=m.f32(f32::INFINITY.to_bits());
++    let r=k.product(&mut m,b,z,huge);
++    assert_eq!(m.f32_value(r).map(f32::to_bits),Some(0));
++    assert_eq!(k.folded,2);
++}
++
+ /// Test 17 keeps specializations local to one candidate translation. Neither
+ /// a failed retry nor a second worker can supply values to this program.
+ #[derive(Default)]
+@@ -1587,6 +1736,7 @@ struct Compute17 {
+     kernel36: bool,
+     srv36: HashSet<u32>,
+     raw39: HashSet<u32>,
++    math40: Math40,
+ }
+ 
+ impl Compute17 {
+@@ -5001,6 +5151,12 @@ impl<'a> Lower<'a> {
+             mesh_writes: Vec::new(),
+             f16_sites: Default::default(),
+             compute17: Compute17 {
++                math40: Math40 {
++                    enabled: super::COMPUTE40.get() && super::shader_opt()!=0
++                        && matches!(x.native.stage,HwStage::Cs) && !x.p.wave64 && !LANE_PAIRS.get()
++                        && super::compute39_target(super::by_hash::current_hash()),
++                    ..Default::default()
++                },
+                 kernel36: super::COMPUTE36.get() && super::shader_opt() != 0
+                     && matches!(x.native.stage, HwStage::Cs | HwStage::Ps),
+                 enabled: matches!(x.native.stage, HwStage::Cs)
+@@ -6033,6 +6189,13 @@ impl<'a> Lower<'a> {
+                     self.s.m.kernel39(&self.compute17.metadata33, &self.compute17.raw39)
+                 });
+             let data = self.s.finish();
++            if self.compute17.math40.enabled {
++                use std::io::Write;
++                let k=&self.compute17.math40;
++                let _=writeln!(std::io::stdout().lock(),
++                    "Patrick compute40 shader={:016x} wave=32 legacy={} shared={} folded={} clamps={} fixups={} matched={} divisions={} dxil_bytes={}",
++                    id37,k.legacy,k.shared,k.folded,k.clamps,k.fixups,k.matched,k.divisions,data.len());
++            }
+             if let Some(k) = trial39 {
+                 use std::io::Write;
+                 let _ = writeln!(std::io::stdout().lock(),
+@@ -7361,6 +7524,17 @@ impl<'a> Lower<'a> {
+     /// FMax/FMin, but -0 orders below +0 (RDNA2 ISA, `v_max_f32`), where
+     /// the compare and select DXIL specifies gives either zero.
+     fn max_min(&mut self, max: bool, a: V, b: V) -> V {
++        if self.compute17.math40.enabled && !self.has_class_check {
++            let k=&mut self.compute17.math40;
++            if let Some(pick)=k.zero_clamp(&mut self.s.m,self.cur,max,a,b) {
++                return pick;
++            }
++            // A signed-zero tie is impossible with a nonzero operand.
++            if [a,b].into_iter().any(|v| self.s.m.excludes_zero40(v,4)) {
++                k.clamps+=1;
++                return self.binary(if max {35} else {36},a,b);
++            }
++        }
+         let r = self.binary(if max { 35 } else { 36 }, a, b);
+         // The following signed-zero fix is unreachable if either operand
+         // is a known normal. Preserve the same FMax/FMin instruction.
+@@ -8025,6 +8199,9 @@ impl<'a> Lower<'a> {
+             && self.s.m.bounded(b, 5).is_some()
+             && !self.s.m.may_be_non_finite(a, 3)
+             && !self.s.m.may_be_non_finite(b, 3);
++        if self.compute17.math40.enabled && !fast {
++            return self.compute17.math40.product(&mut self.s.m,c,a,b);
++        }
+         if self.compute17.enabled && !fast {
+             // Drop only a statically false zero test. In particular, keep
+             // comparing the other factor even if it may be subnormal.
+@@ -15585,6 +15762,21 @@ impl<'a> Lower<'a> {
+                 let r = self.s.m.select(c, up, a_up, r);
+                 let qnan = self.s.m.f32(0x7FC0_0000);
+                 let r = self.s.m.select(c, any_zero, qnan, r);
++                let track=self.compute17.math40.enabled && guard.is_none()
++                    && v.omod==0 && !v.clamp && v.dpp.is_none() && v.sdwa.is_none()
++                    && v.abs==0 && v.neg==0 && self.src0.is_none();
++                if track {
++                    let (a,d,n)=(self.s.m.bits40(a), self.s.m.bits40(den), self.s.m.bits40(num));
++                    if d!=n && (a==d || a==n) {
++                        let k=&mut self.compute17.math40;
++                        k.scaled.entry((c,d,n)).or_default()[usize::from(a==n)]=Some(r);
++                        if let Some(Operand::Scalar {code,..})=v.carry
++                            && let Some(w)=inst.write(Reg::S(code))
++                        {
++                            k.flags.insert((c,w),(d,n));
++                        }
++                    }
++                }
+                 float(self, r)?;
+                 if let Some(Operand::Scalar { code, .. }) = v.carry
+                     && let Some(w) = inst.write(Reg::S(code))
+@@ -15615,10 +15807,36 @@ impl<'a> Lower<'a> {
+                 let scale = self.s.m.select(c, exp_ge, k_up, k_dn);
+                 let scaled = self.s.m.bin(c, Bin::Mul, tmp, scale);
+                 let r = self.s.m.select(c, vcc, scaled, tmp);
++                if self.compute17.math40.enabled && guard.is_none() && v.omod==0 && !v.clamp
++                    && v.dpp.is_none() && v.sdwa.is_none() && v.neg==0 && v.abs==0 && self.src0.is_none()
++                    && let Some(w)=inst.read(Reg::S(crate::ir::VCC))
++                    && let Some(&(d,n))=self.compute17.math40.flags.get(&(c,w))
++                    && let Some(&[Some(sd),Some(sn)])=self.compute17.math40.scaled.get(&(c,d,n))
++                    && (self.s.m.quotient40(sd,sn,a,bb,cc) || self.s.m.quotient40(sd,sn,bb,a,cc))
++                {
++                    self.compute17.math40.matched+=1;
++                    self.compute17.math40.quotients.insert((c,r),(d,n));
++                }
+                 float(self, r)
+             }
+             "v_div_fixup_f32" => {
+                 let (q, den, num) = (f(self, 0)?, f(self, 1)?, f(self, 2)?);
++                // Keep all of the existing fixup rules below, including NaN
++                // payload priority, signed zero, overflow and infinity. Only
++                // replace the proven quotient. Float SDiv is always strict
++                // in strict_fp_insts, so it cannot acquire arcp or nsz.
++                let mut q=q;
++                if self.compute17.math40.enabled {
++                    self.compute17.math40.fixups+=1;
++                    if guard.is_none() && v.omod==0 && !v.clamp && v.sdwa.is_none()
++                        && v.dpp.is_none() && v.abs==0 && v.neg==0 && self.src0.is_none()
++                        && self.compute17.math40.quotients.get(&(c,q))
++                            ==Some(&(self.s.m.bits40(den),self.s.m.bits40(num)))
++                    {
++                        q=self.s.m.bin(c,Bin::SDiv,num,den);
++                        self.compute17.math40.divisions+=1;
++                    }
++                }
+                 let (qi, di, ni) = (self.as_int(q), self.as_int(den), self.as_int(num));
+                 let (ksign, kabs, kinf) = (
+                     self.s.m.i32(0x8000_0000),
+@@ -23442,6 +23660,11 @@ mod s_buffer_load_tests {
+         inspect_raw_f32_loads(&shader.dxil)
+     }
+ 
++    #[test]
++    fn patrick40_dynamic_cbv_spans_validate_for_both_binding_layouts() {
++        crate::emit::with_compute40(compute17_dynamic_cbv_spans_emit_valid_dxil);
++    }
++
+     #[test]
+     fn patrick39_dynamic_cbv_spans_validate_for_both_binding_layouts() {
+         crate::emit::with_compute39(compute17_dynamic_cbv_spans_emit_valid_dxil);
+diff --git a/crates/larp-shader/src/emit/mod.rs b/crates/larp-shader/src/emit/mod.rs
+index 9327abf..e4c0f3b 100644
+--- a/crates/larp-shader/src/emit/mod.rs
++++ b/crates/larp-shader/src/emit/mod.rs
+@@ -114,6 +114,7 @@ pub use by_hash::{classifier_uint, code_key, rules_for};
+ thread_local! {
+     static COMPUTE32: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+     static COMPUTE36: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++    static COMPUTE40: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+     static COMPUTE39: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+     static COMPUTE37: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+     static COMPUTE33: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+@@ -178,6 +179,24 @@ pub fn with_compute39<R>(f: impl FnOnce() -> R) -> R {
+     with_compute37(|| crate::with_translation_setting(&COMPUTE39, true, f))
+ }
+ 
++/// Use the same eight programs but compare directly against the validated
++/// pre-39 compiler. Never nest the width experiment inside this trial.
++pub fn with_compute40<R>(f: impl FnOnce() -> R) -> R {
++    with_compute37(|| crate::with_translation_setting(&COMPUTE39, false, ||
++        crate::with_translation_setting(&COMPUTE40, true, f)))
++}
++
++#[test]
++fn patrick40_independent_scope_restores_the_prior_compiler() {
++    with_compute39(|| {
++        with_compute40(|| {
++            assert!(COMPUTE37.get() && COMPUTE40.get() && !COMPUTE39.get());
++        });
++        assert!(COMPUTE39.get() && !COMPUTE40.get());
++    });
++    assert!(!COMPUTE40.get() && !COMPUTE37.get());
++}
++
+ #[test]
+ fn patrick39_targeted_and_nested_scopes_restore_controls() {
+     assert_eq!(TARGETS36.iter().filter(|&&x| compute39_target(x)).count(), 8);
