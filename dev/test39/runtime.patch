@@ -1,0 +1,1843 @@
+diff --git a/apps/larp/src/patrick_cache.rs b/apps/larp/src/patrick_cache.rs
+index 2f985f3..836e567 100644
+--- a/apps/larp/src/patrick_cache.rs
++++ b/apps/larp/src/patrick_cache.rs
+@@ -471,7 +471,16 @@
+     0xf0c91b4d2578f5bf, 0xf22a76fcb967ee59, 0xf41ec9d9437c021c, 0xf64bac83df2ea939,
+     0xf753697c1c03772b, 0xf95c2dcd205a0f5f, 0xfa28a0f2f9d20fde, 0xfd46520032208bed,
+     ];
++    // A verified C37 receipt already covers the other families. Older
++    // generations and unverified histories retain the broad selection.
+     fn target32(key:&Key) -> bool {
++        static DELTA39:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
++        if *DELTA39.get_or_init(||std::env::var("PATRICK_REFRESH39").as_deref()==Ok("1")) {
++            return matches!(u64::from_be_bytes(key[..8].try_into().unwrap()),
++                0x39f0e9aeb156a61c | 0x8bbcbda6008eaa37 | 0x915ed81ea580a276 |
++                0x776d835da5ffa646 | 0xdf11dcd012cd7382 | 0x8cb27ccf2d50c606 |
++                0x34fb51b8a0312e82 | 0x117143a278e9a631);
++        }
+         REFRESH36.binary_search(&u64::from_be_bytes(key[..8].try_into().unwrap())).is_ok()
+     }
+     #[test]
+diff --git a/crates/larp-gpu/build.rs b/crates/larp-gpu/build.rs
+index 9722da9..1a0bfe8 100644
+--- a/crates/larp-gpu/build.rs
++++ b/crates/larp-gpu/build.rs
+@@ -44,6 +44,7 @@ fn main() {
+     historical28(26);
+     historical28(27);
+     historical28(32);
++    historical28(38);
+     println!("cargo:rerun-if-changed=d3d12ma");
+     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+         return;
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+index c16ee03..6cd2161 100644
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -487,7 +487,7 @@ fn patrick_native_start() -> bool {
+             &setting("LARP_RENDER_SCALE"), &setting("LARP_RESOLUTION"),
+         );
+         if pin {
+-            tracing::info!("Patrick Test 38 native sizing from first query");
++            tracing::info!("Patrick Test 39 native sizing from first query");
+         }
+         pin
+     })
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 5743244..5aa0620 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -10838,6 +10838,73 @@ impl State {
+             if tick32 % interval29 == 0 && crate::static24::enabled() && crate::cardzones::can_sample23(list) {
+                 if targeted32 { crate::benchmark::probe(761, 1); }
+                 input27 = ordinal.wrapping_add(1);
++                // Instrument only this sampled dispatch. Plan::indexed and
++                // halves name reads that the flat used-resource list misses.
++                // Match the list materializer's byte-offset arithmetic.
++                // Descriptor identities, table addresses and data stay local.
++                if crate::mesh_emu::trial38() && pipeline24.is_some() {
++                    let mut sites = std::collections::BTreeMap::<u32, &'static str>::new();
++                    let mut risk = stage.heap_structures || stage.walks_listed || plan.memory
++                        || plan.structures || source16.path18[4] || t.replaced || t.stores
++                        || t.stores_by_address || t.stores_images || !stage.root_uavs.is_empty()
++                        || !stage.promoted_cbvs.is_empty() || !stage.promoted_samplers.is_empty()
++                        || !stage.promoted_table_uavs.is_empty() || stage.promoted_uav_bundle.is_some();
++                    let mut picks = 0usize;
++                    let mut other = 0usize;
++                    for table in &plan.tables {
++                        if table.slot!=1 { other+=1; continue; }
++                        if table.every_slot || table.slot_bits.iter().any(|&bits|bits!=0) {risk=true;}
++                        for u in &table.used {
++                            if u.kind!=ResourceType::Srv || u.table_offset_dwords%8!=0 {
++                                risk=true; continue;
++                            }
++                            sites.insert(u.table_offset_dwords, "Declared");
++                        }
++                        for &k in &table.halves {
++                            sites.entry(k*8).or_insert("Half");
++                        }
++                        for index in &table.indexed {
++                            picks+=1;
++                            let Some(Root::Constants(values))=roots.get(usize::from(index.constant_slot))
++                                else {risk=true;continue;};
++                            let Some(&v)=values.get(index.constant_dword as usize)
++                                else {risk=true;continue;};
++                            let Some(offset)=v.checked_shl(index.shift as u32)
++                                else {risk=true;continue;};
++                            let selected=index.byte_offset.wrapping_add(offset)/32;
++                            if selected>=LIST_MOST {risk=true;continue;}
++                            sites.insert(selected*8,"Indexed");
++                        }
++                    }
++                    let mut constants = Some(Vec::new());
++                    for u in &t.host.user_data {
++                        if u.root==RootType::Table {continue;}
++                        if u.root!=RootType::Constants {risk=true;continue;}
++                        if let Some(Root::Constants(words))=roots.get(usize::from(u.slot))
++                            && let Some(&v)=words.get(u.dword as usize)
++                            && let Some(c)=constants.as_mut() && c.len()<64 {
++                            c.push((u.slot,u.dword,v));
++                        } else { constants=None; }
++                    }
++                    let root_count = stage.root_cbvs.len()+stage.root_srvs.iter().filter(|&&(slot,_)|
++                        slot < larp_shader::emit::sites::SLOT_RTAS).count();
++                    let mut observed=Vec::with_capacity(sites.len().min(32));
++                    for (&site,&origin) in sites.iter().take(32) {
++                        let resolve = || {
++                            let &Root::Table(base)=roots.get(1)? else {return None;};
++                            let heap=self.heap_of(base)?;
++                            let handle=base.checked_add(4*u64::from(site))?;
++                            if heap.samplers() || heap.handle(heap.index(handle)?)?!=handle {return None;}
++                            let view=crate::descriptor::view(handle)?;
++                            if !matches!(&view, View::Shader(..) | View::Placed(false, ..)) {return None;}
++                            let (ptr,size)=crate::descriptor::host::buffer_range(&view)?;
++                            if ptr==0 || size==0 || ptr.checked_add(size).is_none(){return None;}
++                            Some((ptr,size))
++                        };
++                        observed.push((site,origin,resolve()));
++                    }
++                    crate::input27::descriptor39::begin(input27,observed,sites.len(),other,root_count,picks,risk,constants);
++                }
+                 let observe = |slot, address: u64, size: u64, site| {
+                     if address == 0 || size == 0 || size > 65536 || address.checked_add(size).is_none() {
+                         return false;
+@@ -16174,7 +16241,7 @@ mod compute24 {
+             name:&'static str, slot:u32, offset:u32, status:&'static str, prior:&'static str,
+             view:Option<Resource>, output:bool, dim:&'static str, depth:u16, levels:u16,
+             first:Option<u32>, count:Option<u32>, slice:Option<u32>, slices:Option<u32>,
+-            format:i32, observed:&'static str, known:Option<u64>, capacity:Option<u64>,
++            declared:Option<(u32,u32,u64)>, format:i32, observed:&'static str, known:Option<u64>, capacity:Option<u64>,
+         }
+         fn interval(start:u32, n:u32, bound:u32)->(Option<u32>,Option<u32>){
+             if start>=bound || n==0 { return (None,None); }
+@@ -16182,6 +16249,45 @@ mod compute24 {
+             if n>bound-start { return (None,None); }
+             (Some(start),Some(n))
+         }
++        // Test 39. Placed views taken by the texture event registry can
++        // have a fully specified resource but no conventional object. Decode
++        // only its declaration. Never instantiate a resource for this probe.
++        fn placement39(res:&[u32;14], words:&[u32;16], b:&mut Binding)->Option<u64>{
++            let at=u64::from(words[10]) | (u64::from(words[11])<<32);
++            if !(2..=4).contains(&res[0]) || at==0 || res[4]==0 || res[5]!=0 || res[6]==0 {
++                return None;
++            }
++            let max=if res[0]==4 {2048} else {16384};
++            if res[4]>max || res[6]>max || (res[0]==2 && res[6]!=1) {return None;}
++            let depth=res[7]&65535;
++            let levels=res[7]>>16;
++            let extent=res[4].max(res[6]).max(if res[0]==4 {depth} else {1});
++            if depth==0 || depth>2048 || levels>32-extent.leading_zeros() {return None;}
++            b.levels=levels as u16;
++            b.depth=depth as u16;
++            // Fingerprint stays in process. An address+shape repeat is
++            // neither a content match nor proof that an allocation survived.
++            b.declared=Some((res[4],res[6],token((at,crate::resource::placed_desc_key(res)))));
++            Some(at)
++        }
++
++        #[test]
++        fn patrick39_shape_never_promotes_a_declared_image_to_a_proven_read(){
++            let mut d=[0u32;16];d[10]=4096;
++            let mut r=[0u32;14];r[0]=3;r[4]=1920;r[6]=1080;r[7]=(11<<16)|1;
++            let mut b=Binding::default();
++            assert_eq!(placement39(&r,&d,&mut b),Some(4096));
++            assert_eq!((b.levels,b.depth),(11,1));
++            assert!(b.view.is_none());
++            let first=b.declared;
++            r[1]=31;r[13]=7;
++            assert!(placement39(&r,&d,&mut b).is_some());
++            assert_eq!(first,b.declared);
++            r[7]+=1<<16;
++            assert!(placement39(&r,&d,&mut b).is_none());
++            r[7]=1;d[10]=0;
++            assert!(placement39(&r,&d,&mut b).is_none());
++        }
+         fn inspect(state:&State,b:&mut Binding)->Option<()> {
+             b.status="RootMissing";
+             let &Root::Table(table)=state.roots_ref(true).get(b.slot as usize)? else {return None};
+@@ -16214,10 +16320,38 @@ mod compute24 {
+             let view=crate::descriptor::host::placed_texture(&v).unwrap_or(v);
+             let r=match &view {
+                 View::Shader(id,_)|View::Unordered(id,..)=>*id,
+-                View::Placed(_,res,_)=>{
++                View::Placed(_,res,words)=>{
+                     b.status=if res[0]==1 {"PlacedBufferRangeUnavailable"} else {"UnmappedPlacedTexture"};
+                     b.dim=match res[0] {1=>"Buffer",2=>"Texture1D",3=>"Texture2D",4=>"Texture3D",_=>"Unknown"};
+                     b.format=res[8] as i32;
++                    if let Some(address)=placement39(res,words,b) {
++                        b.status=match crate::resource::object_at(address) {
++                            Some(crate::resource::ObjectAt::HostWritten)=>"PlacedHostTarget",
++                            Some(crate::resource::ObjectAt::Created)=>"PlacedTitleObject",
++                            None if crate::texevents::takes(&view)=>"PlacedEventImage",
++                            None=>"PlacedDeclaration",
++                        };
++                        // Existing objects only. Match every view-relevant
++                        // dimension and format. Multiple matches stay unknown.
++                        let (w,h,_)=b.declared?;
++                        let matched=crate::resource::with_textures_at(address,|items|{
++                            let mut it=items.iter().filter_map(|item|{
++                                let copy=item.host.as_ref()?;
++                                // SAFETY: the Arc retains the host texture.
++                                let d=unsafe {copy.texture.GetDesc()};
++                                (d.Width==u64::from(w) && d.Height==h && d.Format.0==b.format
++                                    && d.Dimension.0 as u32==res[0] && d.MipLevels==b.levels
++                                    && d.DepthOrArraySize==b.depth && d.SampleDesc.Count==res[9]
++                                    && d.SampleDesc.Quality==res[10]).then_some(item.resource as usize)
++                            });
++                            let only=it.next()?;
++                            (only!=0 && it.next().is_none()).then_some(only)
++                        });
++                        if let Some(id)=matched {
++                            b.status="PlacedShapeAlias";
++                            b.view=Some(Resource::Image(id,w,h));
++                        }
++                    }
+                     return None;
+                 }
+                 _=>return None,
+@@ -16310,12 +16444,12 @@ mod compute24 {
+                 if let Some(view)=counter.and_then(|addr|buffer(addr,4)) {
+                     e.counter=Some(e.reads.len());
+                     e.reads.push(view);
+-                    if s.kind==INDIRECT && detail_target(s.shader) {
++                    if s.kind==INDIRECT && survey_target39(s.shader) {
+                         e.bindings.push(Binding{name:"Counter",status:"Bound",view:Some(view),..Default::default()});
+                     }
+                 }
+             }
+-            if s.kind<=INDIRECT && detail_target(s.shader) {
++            if s.kind<=INDIRECT && survey_target39(s.shader) {
+                 for input in &s.details {
+                     let mut b=Binding { name:input.kind,slot:input.slot,offset:input.offset,
+                         status:input.status,prior:input.status,view:input.view,known:input.token,
+@@ -16420,10 +16554,10 @@ mod compute24 {
+                     let (w,h,bytes)=match b.view {
+                         Some(Resource::Buffer(a,z))=>(0,0,z-a),
+                         Some(Resource::Image(_,w,h))=>(w,h,0),
+-                        None=>(0,0,0),
++                        None=>b.declared.map(|(w,h,_)|(w,h,0)).unwrap_or_default(),
+                     };
+                     let key=(s.shader,s.compute,b.name,b.slot,b.offset);
+-                    let view=b.view.map(token);
++                    let view=b.view.map(token).or_else(||b.declared.map(|(_,_,key)|key));
+                     let old=self.prior.insert(key,(view,b.known));
+                     let change=|old:Option<u64>,new:Option<u64>| match (old,new) {
+                         (Some(x),Some(y)) if x==y=>"Same",
+@@ -17168,6 +17302,11 @@ mod compute24 {
+     const PROGRAMS31:[u64;5] = [0x39f0e9aeb156a61c,0x8bbcbda6008eaa37,
+         0xdf11dcd012cd7382,0x2dc364df5d3278b8,0x776d835da5ffa646];
+ 
++    fn survey_target39(shader:u64)->bool {
++        detail_target(shader) || matches!(shader,
++            0x915ed81ea580a276 | 0xa1bf269d5b19f025 | 0x8cb27ccf2d50c606 |
++            0x34fb51b8a0312e82 | 0x117143a278e9a631)
++    }
+     fn detail_target(shader:u64) -> bool { PROGRAMS31.contains(&shader) }
+ 
+     // Additional expensive indirect kernels. T33's background sampler
+@@ -17766,7 +17905,7 @@ mod compute24 {
+             return;
+         }
+         let compute = kind <= INDIRECT;
+-        let detailed=compute && detail_target(shader);
++        let detailed=compute && (detail_target(shader) || (survey_target39(shader) && census38::active()));
+         if detailed {
+             // These access paths can invalidate a seemingly stable input set.
+             // Do not attribute their contents to any one sampled descriptor.
+@@ -17867,6 +18006,8 @@ mod compute24 {
+             for &v in &s.outputs { remember27(s.epoch,s.list,s.shader,v); }
+         }
+         census38::snapshot(state,list,&s,argument);
++        // The five-program legacy survey has its own per-program quotas.
++        if detailed && !detail_target(shader) {s.details.clear();}
+         if legacy {emit(s);}
+     }
+ 
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index 871d3fa..ddf6c52 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -10748,6 +10748,139 @@ fn hand_back(back: &[Declared]) {
+     }
+ }
+ 
++// One owner per arena until the submission retires. The ops keep all original
++// resources alive while we process them. Deduplicate *before* AddRef and
++// scratch_hold instead of creating one clone per upload and discarding most.
++mod mip39 {
++    use super::FastSet;
++    use std::io::Write;
++    use std::sync::{OnceLock, atomic::{AtomicU64, Ordering}, mpsc::{sync_channel, SyncSender}};
++    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
++
++    #[derive(Default)]
++    pub(super) struct Pins {
++        previous: Option<usize>,
++        keys: FastSet<usize>,
++    }
++    impl Pins {
++        #[inline]
++        pub(super) fn first(&mut self, key: usize) -> bool {
++            if self.previous == Some(key) { return false; }
++            if let Some(previous) = self.previous
++                && self.keys.is_empty() {
++                // A single upload arena needs no hash allocation.
++                self.keys.insert(previous);
++            }
++            self.previous = Some(key);
++            self.keys.is_empty() || self.keys.insert(key)
++        }
++    }
++
++    pub(super) fn reuse_wave(has_copy: bool, destinations_ready: bool) -> bool {
++        !has_copy && destinations_ready
++    }
++
++    // Exclusive CPU intervals. A coalesced list's ExecuteCommandLists happens
++    // later, so SubmitUs then measures close and handoff only. No GPU waits.
++    #[derive(Default)]
++    struct Sample {
++        utc: u64, epoch: u64, number: u64, coalesced: bool,
++        counts: [usize; 4],
++        us: [u64; 10],
++    }
++    static LOST: AtomicU64 = AtomicU64::new(0);
++    const LIMIT: u64 = 65_536;
++    fn writer() -> Option<SyncSender<Sample>> {
++        let path = std::path::PathBuf::from(std::env::var_os("LARP_BENCH_CSV")?)
++            .with_file_name("patrick-mips39.txt");
++        let (tx, rx) = sync_channel::<Sample>(2048);
++        std::thread::Builder::new().name("Patrick mip timing".into()).spawn(move || {
++            let Ok(file) = std::fs::File::create(path) else { return };
++            let mut out = std::io::BufWriter::with_capacity(64 << 10, file);
++            if writeln!(out, "UtcMs,Epoch,Submission,Coalesced,Ops,Textures,Buffers,Holds,TotalUs,LandingUs,BurstUs,ResolveUs,OrderUs,ListUs,RecordUs,SubmitUs,PublishUs,RetireUs,RemakeUs,Sequence,Dropped").is_err() { return }
++            let mut seq = 0;
++            let mut last = Instant::now();
++            let delay = Duration::from_millis(100);
++            while seq < LIMIT {
++                match rx.recv_timeout(delay) {
++                    Ok(sample) => {
++                        seq += 1;
++                        let [ops, textures, buffers, holds] = sample.counts;
++                        let [landing,burst,resolve,order,list,record,submit,publish,retire,remake] = sample.us;
++                        let total: u64 = sample.us.iter().sum();
++                        if writeln!(out, "{},{},{},{},{ops},{textures},{buffers},{holds},{total},{landing},{burst},{resolve},{order},{list},{record},{submit},{publish},{retire},{remake},{seq},{}",
++                            sample.utc,sample.epoch,sample.number,u8::from(sample.coalesced),LOST.load(Ordering::Relaxed)).is_err() { break; }
++                    }
++                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
++                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
++                }
++                if last.elapsed() >= delay {
++                    if out.flush().is_err() { return; }
++                    last = Instant::now();
++                }
++            }
++            let _ = out.flush();
++        }).ok()?;
++        Some(tx)
++    }
++
++    pub(super) struct Span {
++        start: Instant,
++        previous: u64,
++        row: Sample,
++    }
++    impl Span {
++        pub(super) fn begin(number: u64, coalesced: bool) -> Option<Self> {
++            static ON: OnceLock<bool> = OnceLock::new();
++            if !*ON.get_or_init(|| std::env::var_os("PATRICK_INVESTIGATE38").is_some_and(|v| v == "1")) {
++                return None;
++            }
++            let utc = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
++            if !crate::static24::manual(utc) { return None; }
++            let row = Sample { utc, number, coalesced, epoch: crate::benchmark::epoch15(), ..Sample::default() };
++            Some(Self { start: Instant::now(), previous: 0, row })
++        }
++
++        #[inline]
++        pub(super) fn mark(span: &mut Option<Self>, stage: usize) {
++            if let Some(s) = span {
++                let elapsed = s.start.elapsed().as_micros() as u64;
++                s.row.us[stage] = elapsed.saturating_sub(s.previous);
++                s.previous = elapsed;
++            }
++        }
++
++        pub(super) fn finish(mut self, counts: [usize;4]) {
++            if counts[0] == 0 && self.previous < 1000 { return; }
++            self.row.counts = counts;
++            static TX: OnceLock<Option<SyncSender<Sample>>> = OnceLock::new();
++            if let Some(tx) = TX.get_or_init(writer)
++                && tx.try_send(self.row).is_err() {
++                LOST.fetch_add(1, Ordering::Relaxed);
++            }
++        }
++    }
++
++    #[test]
++    fn mip39_unique_pins_include_first_and_nonconsecutive_owners() {
++        let mut owners = Pins::default();
++        assert!(owners.first(3));
++        assert!(!owners.first(3));
++        assert!(owners.keys.is_empty());
++        let held = [3usize,9,8,9,13,3,13,4,9].into_iter()
++            .filter(|&key| owners.first(key)).collect::<Vec<_>>();
++        assert_eq!(held, vec![9,8,13,4]);
++    }
++
++    #[test]
++    fn mip39_wave_requires_every_destination_ready_and_no_source() {
++        assert!(reuse_wave(false,true));
++        assert!(!reuse_wave(true,true));
++        assert!(!reuse_wave(false,false));
++        assert!(!reuse_wave(true,false));
++    }
++}
++
+ /// Whether pre-submission helper lists on `GRAPHICS` (`object_send`,
+ /// `texture_drain`, `mips_send`, `readback_up`) coalesce into the submission's
+ /// `ExecuteCommandLists` batch instead of submitting separate
+@@ -12084,11 +12217,15 @@ impl Host {
+     fn mips_send(&self, number: u64, mut coalesce: Option<&mut PreludeSends>) {
+         use crate::mips::Op;
+         use crate::texevents::Hosted;
++        use mip39::Span;
++        let mut timer = Span::begin(number, coalesce.is_some());
+         // The kept textures' look at the card's memory, once a submission.
+         crate::mips::submission();
+         crate::mips::land_needed();
+         let ops = crate::mips::take();
++        Span::mark(&mut timer, 0);
+         if ops.is_empty() {
++            if let Some(span) = timer { span.finish([0; 4]); }
+             return;
+         }
+         let _zone = larp_tracy::zone!("mips: the handles' copies");
+@@ -12096,6 +12233,7 @@ impl Host {
+         crate::mips::prepare_burst(&ops);
+         crate::benchmark::probe(274,burst.elapsed().as_micros() as u64);
+         crate::benchmark::probe(275,ops.len() as u64);
++        Span::mark(&mut timer, 1);
+         struct Seen {
+             hosted: std::sync::Arc<Hosted>,
+             texture: ID3D12Resource,
+@@ -12136,11 +12274,18 @@ impl Host {
+             }
+         }
+         let ahead = coalesce.is_none();
+-        let mut seen: Vec<Seen> = Vec::with_capacity(ops.len().min(256));
++        // Typical streams alternate writes and handle updates. Keep growing
++        // drains out of the allocator without reserving for a startup outlier.
++        let reserve = ops.len().min(4096);
++        let mut seen: Vec<Seen> = Vec::with_capacity(reserve);
+         let mut seen_idx: FastMap<usize, usize> = FastMap::default();
+-        let mut shows = Vec::new();
+-        let mut buffers = Vec::with_capacity(ops.len().min(512));
++        if reserve > 64 { seen_idx.reserve(reserve * 2 / 3); }
++        let mut shows = Vec::with_capacity(reserve / 2);
++        let mut uploads = mip39::Pins::default();
++        let mut outputs = mip39::Pins::default();
++        let mut buffers = Vec::new();
+         let mut gpu_holds = Vec::new();
++        let mut has_copy = false;
+         let mut stats15 = [0u64;6];
+         // Pre-resolve every op's texture index once in O(1) so wave-batched
+         // barriers can run without re-hashing or re-allocating.
+@@ -12160,7 +12305,9 @@ impl Host {
+                         stats15[4] += u64::from(fp.Footprint.Depth) * u64::from(fp.Footprint.Height) * u64::from(fp.Footprint.RowPitch);
+                     }
+                     complete &= !copies.is_empty();
+-                    buffers.push(buffer.clone());
++                    if uploads.first(buffer.as_raw() as usize) {
++                        buffers.push(buffer.clone());
++                    }
+                     if let Some(i) = find(&mut seen, &mut seen_idx, into) {
+                         resolved.push(ResolvedOp::Upload { op_idx, into: i });
+                     }
+@@ -12169,8 +12316,12 @@ impl Host {
+                     stats15[2] += 1;
+                     let fp = prepared.footprint.Footprint;
+                     stats15[5] += u64::from(fp.Depth) * u64::from(fp.Height) * u64::from(fp.RowPitch);
+-                    buffers.push(prepared.raw.clone());
+-                    gpu_holds.push((prepared.output.clone(), prepared.scratch_hold()));
++                    if uploads.first(prepared.raw.as_raw() as usize) {
++                        buffers.push(prepared.raw.clone());
++                    }
++                    if outputs.first(prepared.output.as_raw() as usize) {
++                        gpu_holds.push((prepared.output.clone(), prepared.scratch_hold()));
++                    }
+                     if let Some(i) = find(&mut seen, &mut seen_idx, into) {
+                         resolved.push(ResolvedOp::GpuUpload { prepared, subresource: *subresource, into: i });
+                     }
+@@ -12181,6 +12332,7 @@ impl Host {
+                         find(&mut seen, &mut seen_idx, from),
+                         find(&mut seen, &mut seen_idx, into),
+                     ) {
++                        has_copy = true;
+                         resolved.push(ResolvedOp::Copy { op_idx, from: f, into: i });
+                     }
+                 }
+@@ -12194,6 +12346,8 @@ impl Host {
+         for (i,n) in stats15.into_iter().enumerate() {
+             if n != 0 { crate::benchmark::probe(285+i,n); }
+         }
++        let counts = [ops.len(), seen.len(), buffers.len(), gpu_holds.len()];
++        Span::mark(&mut timer, 2);
+         let private = private_texture_batch(
+             async_texture_uploads(), complete && !resolved.is_empty() && resolved.len() + shows.len() == ops.len(),
+             seen.iter().map(|s| &*s.hosted),
+@@ -12203,19 +12357,31 @@ impl Host {
+             }),
+         );
+         self.texture_upload_order(crate::queues::SEND_MIP_HANDLES, private);
++        Span::mark(&mut timer, 3);
+         let Some((lease, list)) = self.small_list() else {
+             fail(format_args!("no host list for the mip handles' copies"));
+         };
++        Span::mark(&mut timer, 4);
+         crate::cardzones::layer(&list, ahead, "layer: mip handles' copies");
+         // SAFETY: the list's last submission finished; live textures and
+         // upload buffers (retired below, held until then), footprints and
+         // subresources inside them.
+         let sent = unsafe {
+             (|| -> windows::core::Result<()> {
+-                let mut barriers = Vec::new();
+-                let mut wave_state: Vec<Option<D3D12_RESOURCE_STATES>> = vec![None; seen.len()];
+-                let mut wave_touched: Vec<usize> = Vec::with_capacity(seen.len());
+-                let mut wave_ops: Vec<ResolvedOp> = Vec::with_capacity(resolved.len().min(512));
++                // Upload-only batches already in COPY_DEST form a single
++                // wave. Reuse its ordered commands, skipping the second
++                // allocation and transition scan. Always restore final states.
++                let ready = !has_copy && seen.iter().all(|s| s.state == D3D12_RESOURCE_STATE_COPY_DEST);
++                let reuse = mip39::reuse_wave(has_copy, ready);
++                let slots = if reuse { 0 } else { seen.len() };
++                let mut barriers = Vec::with_capacity(seen.len().min(4096));
++                let mut wave_state: Vec<Option<D3D12_RESOURCE_STATES>> = vec![None; slots];
++                let mut wave_touched: Vec<usize> = Vec::with_capacity(slots);
++                let mut wave_ops: Vec<ResolvedOp> = if reuse {
++                    std::mem::take(&mut resolved)
++                } else {
++                    Vec::with_capacity(resolved.len().min(2048))
++                };
+                 let flush_wave = |seen: &mut [Seen],
+                                   wave_state: &mut [Option<D3D12_RESOURCE_STATES>],
+                                   wave_touched: &mut Vec<usize>,
+@@ -12335,6 +12501,7 @@ impl Host {
+                     list.ResourceBarrier(&barriers);
+                 }
+                 crate::cardzones::layer_close(&list);
++                Span::mark(&mut timer, 5);
+                 crate::submitzones::host(|| -> windows::core::Result<()> {
+                     list.Close()?;
+                     if let Some(batch) = coalesce.as_deref_mut() {
+@@ -12350,6 +12517,7 @@ impl Host {
+         if let Err(e) = sent {
+             fail_hr(e.code(), format_args!("the mip handles' copies could not be sent ({e})"));
+         }
++        Span::mark(&mut timer, 6);
+         for s in &seen {
+             s.hosted.drained();
+         }
+@@ -12369,27 +12537,24 @@ impl Host {
+             crate::cardzones::layer_prepend(&list, crate::queues::GRAPHICS);
+         }
+         keep_small(number, (lease, list), Vec::new());
+-        // Until this submission has finished (it is counted started).
+-        // Each arena buffer once: uploads share them (larpcity/larp#5399).
+-        retire_unique_upload_buffers(buffers);
+-        // The GPU detiles' scratch outputs, each arena once: the hold beside
+-        // each buffer keeps its arena alive until this
+-        // submission has finished, as the upload buffers above.
+-        let (gpu_holds, _gpu_bytes) = dedup_buffers_by_key(
+-            gpu_holds,
+-            |(buffer, _)| buffer.as_raw() as usize,
+-            // Retirement accounts these widths. Avoid a second COM query.
+-            |_| 0,
+-        );
++        Span::mark(&mut timer, 7);
++        // Each distinct arena was pinned at its first use. Preserve the
++        // original retirement order and keep detile scratch pins separate.
++        for buffer in buffers {
++            retire(buffer);
++        }
+         for hold in gpu_holds {
+             retire(hold);
+         }
+         drop(seen);
+         drop(ops);
+         drop(shows);
++        Span::mark(&mut timer, 8);
+         let slots = crate::texevents::slots_showing_batch(&handles);
+         crate::mips::remade(slots.len() as u64);
+         crate::descriptor::remake_batch(&slots, crate::descriptor::host::By::Drain, true);
++        Span::mark(&mut timer, 9);
++        if let Some(span) = timer { span.finish(counts); }
+     }
+ 
+     /// Ahead of submission `number`'s lists: the uploads of
+diff --git a/crates/larp-gpu/src/input27.rs b/crates/larp-gpu/src/input27.rs
+index ca7c22c..15eaa3b 100644
+--- a/crates/larp-gpu/src/input27.rs
++++ b/crates/larp-gpu/src/input27.rs
+@@ -106,12 +106,18 @@ pub(crate) fn capture(list: &HostList, id: u64, slot: u8, shadow: &Arc<Shadow>,
+     }
+     let mut piece = false;
+     let payload = snapshot(list, shadow, address, size, &mut piece);
++    if slot==1 && crate::mesh_emu::trial38() && let Some(dword)=site && let Ok(bytes)=&payload {
++        descriptor39::bind(id,dword,bytes,Some(address));
++    }
+     // Keep the CPU observation (including Guarded) independent. Read only an
+     // owned layer buffer, never a title pointer or an unverified CPU mirror.
+     if matches!(&payload, Err("Guarded")) && slot == 1
+         && let Some(dword) = site
+         && size <= max_gpu37(dword, targeted) as u64
+     {
++        if crate::mesh_emu::trial38() {
++            descriptor39::schedule(id,dword,address,size as usize);
++        }
+         crate::benchmark::probe(711, 1);
+         crate::cardzones::input31(list, shadow, address, size, id, dword, targeted);
+     }
+@@ -695,6 +701,9 @@ fn record31(rx: mpsc::Receiver<Gpu31>, path: PathBuf, mut bank: Option<Bank>) ->
+ pub(crate) fn retired31(id: u64, site: u32, bytes: &[u8], paired: bool) {
+     static CHANNEL: OnceLock<Option<mpsc::SyncSender<Gpu31>>> = OnceLock::new();
+     crate::benchmark::probe(715, 1);
++    if paired && crate::mesh_emu::trial38() {
++        descriptor39::bind(id,site,bytes,None);
++    }
+     if bytes.len() > GPU_BYTES31 {
+         // Never mark a partial or unpaired wide record as a legacy hit.
+         if !paired || site != 40 || bytes.len() > WIDE37 ||
+@@ -848,3 +857,308 @@ fn patrick37_source_comparison_never_masks_a_changed_tail_or_missing_constant()
+     assert!(rows[5].contains(",Context,0,0,"));
+     assert!(rows[6].ends_with(":1:1") && rows[7].ends_with(":1:2"));
+ }
++
++// Test 39. Predict the output of one *observed* dispatch from the source
++// descriptors that can actually be resolved, then compare against the
++// normal GPU result at retirement. This worker cannot approve a render
++// command. The table walk is a survey, including constant-selected slots.
++// A binding may have further reads and may change before execution.
++pub(crate) mod descriptor39 {
++    use super::{Constants37, File, HashMap, OnceLock, PathBuf, Write, io};
++    use std::sync::Mutex;
++    use crate::tiles23::Sample;
++
++    type Key = [u8; 32];
++    type Site = (u32, &'static str, Option<(u64, u64)>);
++    struct Input {
++        id: u64,
++        sites: Vec<Site>,
++        declared: usize,
++        other: usize,
++        roots: usize,
++        picks: usize,
++        risk: bool,
++        constants: Option<Constants37>,
++        scheduled: u32,
++        captured: HashMap<u32, (bool, Key)>,
++    }
++
++    // A bounded join between the recording and retirement threads. A
++    // replacement loses a sample, never carries content into a different id.
++    // No file access on this mutex. IDs are original process-local serials.
++    const WINDOW: usize = 2048;
++    fn ring() -> &'static Mutex<Vec<Option<Input>>> {
++        static RING: OnceLock<Mutex<Vec<Option<Input>>>> = OnceLock::new();
++        RING.get_or_init(|| Mutex::new((0..WINDOW).map(|_| None).collect()))
++    }
++    #[allow(clippy::too_many_arguments)]
++    pub(crate) fn begin(id: u64, sites: Vec<Site>, declared: usize, other: usize,
++                        roots: usize, picks: usize, risk: bool, constants: Option<Constants37>) {
++        if id == 0 || declared == 0 || sites.len()>32 {return;}
++        if let Ok(mut entries) = ring().lock() {
++            let slot = &mut entries[id as usize % WINDOW];
++            if slot.as_ref().is_some_and(|s| s.id >= id) { return; }
++            *slot = Some(Input { id, sites, declared, other, roots, picks, risk, constants,
++                scheduled: 0, captured: HashMap::new() });
++        }
++    }
++
++    // CPU snapshots pass their exact address. A GPU sample comes from
++    // input31, which retains the backing shadow and requires a matching
++    // same-list input id. Never mix a repeated site or a truncated copy.
++    fn matches(input: &Input, dword:u32, bytes:usize, ptr:Option<u64>) -> bool {
++        input.sites.iter().any(|(site,_,range)| {
++            *site == dword && range.is_some_and(|(base,len)| {
++                len == bytes as u64 && bytes>0 && ptr.is_none_or(|p| p == base)
++            })
++        })
++    }
++    fn bit(input:&Input, dword:u32) -> u32 {
++        input.sites.iter().position(|s|s.0==dword).map_or(0,|i|1u32<<i)
++    }
++    fn reject(input:&mut Input, dword:u32) {
++        input.risk = true;
++        for s in &mut input.sites {
++            if s.0==dword {s.2=None;}
++        }
++        input.captured.remove(&dword);
++    }
++    // Validate the GPU copy source while its address is still known.
++    // A later paired retirement must match this exact scheduled view.
++    pub(crate) fn schedule(id:u64, dword:u32, address:u64, size:usize) {
++        if id == 0 {return;}
++        if let Ok(mut entries) = ring().lock()
++            && let Some(input) = entries[id as usize % WINDOW].as_mut()
++            && input.id == id {
++            let flag=bit(input,dword);
++            if !matches(input,dword,size,Some(address)) || input.scheduled & flag != 0
++                || input.captured.contains_key(&dword) {
++                reject(input,dword);
++                return;
++            }
++            input.scheduled |= flag;
++        }
++    }
++    pub(crate) fn bind(id:u64, dword:u32, bytes:&[u8], ptr:Option<u64>) {
++        if id == 0 {return;}
++        let digest = *blake3::hash(bytes).as_bytes();
++        if let Ok(mut entries) = ring().lock()
++            && let Some(input) = entries[id as usize % WINDOW].as_mut()
++            && input.id == id {
++            let pending = input.scheduled & bit(input,dword) != 0;
++            if pending != ptr.is_none() || !matches(input,dword,bytes.len(),ptr)
++                || input.captured.contains_key(&dword) {
++                reject(input,dword);
++                return;
++            }
++            input.captured.insert(dword,(ptr.is_none(),digest));
++        }
++    }
++
++    // The most recurrent Test 38 source combination was dwords 16 + 40
++    // on 45f0. Treat that as a topology hypothesis. For other families,
++    // evaluate the observed set excluding changing dword 32. Compare it
++    // against all sampled slot-1 buffer views with known root constants.
++    // Neither key includes unresolved bindings or acts as a source seal.
++    fn key(input:&Input, pair:(u64,u64), stride:u32, full:bool) -> Option<Key> {
++        if input.sites.len()!=input.declared {return None;}
++        let mut h=blake3::Hasher::new();
++        h.update(&pair.0.to_le_bytes());
++        h.update(&pair.1.to_le_bytes());
++        h.update(&stride.to_le_bytes());
++        h.update(&[u8::from(full)]);
++        let narrow = !full && pair.0==0x45f081396c2c59ba;
++        let mut n = 0;
++        for &(site,_,range) in &input.sites {
++            if !full && ((narrow && site!=16 && site!=40) || (!narrow && site==32)) {continue;}
++            let (_,size)=range?;
++            let (gpu,digest) = input.captured.get(&site)?;
++            h.update(&site.to_le_bytes());
++            h.update(&size.to_le_bytes());
++            h.update(&[u8::from(*gpu)]);
++            h.update(digest);
++            n+=1;
++        }
++        if n==0 || (narrow && n!=2) {return None;}
++        if full {
++            for (slot,word,value) in input.constants.as_ref()? {
++                h.update(&[*slot]);
++                h.update(&word.to_le_bytes());
++                h.update(&value.to_le_bytes());
++            }
++        }
++        Some(*h.finalize().as_bytes())
++    }
++
++    #[derive(Copy,Clone)]
++    struct Output {
++        shape: Key, attr: Key, pos: Key,
++    }
++    fn output(raw:&[u8], ids:&[u8;384], stride:usize) -> Option<Output> {
++        if !(20..=248).contains(&stride) || stride%4!=0 || raw.len()!=512+128*stride {return None;}
++        let mut used = [false;128];
++        for face in ids.chunks_exact(3) {
++            if face==[0,0,0] {continue;}
++            for &v in face {
++                *used.get_mut(v.checked_sub(1)? as usize)?=true;
++            }
++        }
++        if !used.contains(&true) {return None;}
++        let mut pos=blake3::Hasher::new();
++        let mut attr=blake3::Hasher::new();
++        for (v,record) in raw[512..].chunks_exact(stride).enumerate() {
++            if used[v] {
++                pos.update(&record[..16]);
++                attr.update(&record[16..]);
++            }
++        }
++        Some(Output { shape:*blake3::hash(ids).as_bytes(),
++            attr:*attr.finalize().as_bytes(), pos:*pos.finalize().as_bytes() })
++    }
++
++    type History=HashMap<Key,(u64,Output)>;
++    fn verdict(history:&mut History, k:Option<Key>, epoch:u64, now:Output) -> &'static str {
++        let Some(k)=k else {return "Incomplete";};
++        // Compare with the first completed observation, never an updated
++        // model trained on the result currently being scored.
++        if let Some(&(at,prior))=history.get(&k) {
++            if at>=epoch {"SameEpoch"}
++            else if prior.shape!=now.shape {"ChangedShape"}
++            else if prior.attr!=now.attr {"ChangedAttributes"}
++            else if prior.pos!=now.pos {"FreshPositions"}
++            else {"Exact"}
++        } else if history.len()>=32768 {
++            "Limited"
++        } else {
++            history.insert(k,(epoch,now));
++            "First"
++        }
++    }
++
++    struct Log {
++        summary:File, sites:File,
++        prior:HashMap<((u64,u64),u32),(u64,u64,bool,Key)>,
++        history:History, rows:usize,
++    }
++    impl Log {
++        fn open() -> Option<Self> {
++            let root=PathBuf::from(std::env::var_os("LARP_BENCH_CSV")?);
++            let mut summary=File::create_new(root.with_file_name("patrick-descriptors39.txt")).ok()?;
++            let mut sites=File::create_new(root.with_file_name("patrick-descriptor-sites39.txt")).ok()?;
++            writeln!(summary,"UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Slot1Declared,Slot1Resolved,CpuViews,GpuViews,MissingViews,OtherTables,RootViews,DynamicPicks,ConstantsKnown,OtherRisk,StaticInputs,AllInputs,StaticPrediction,FullPrediction").ok()?;
++            writeln!(sites,"InputId,Dword,Origin,Bytes,Status,SourceChange").ok()?;
++            Some(Self {summary,sites,prior:HashMap::new(),history:HashMap::new(),rows:0})
++        }
++        fn write(&mut self, s:&Sample, input:Input, live:Output) -> io::Result<()> {
++            if self.rows>=16384 {return Ok(());}
++            self.rows+=1;
++            let mut cpu=0;
++            let mut gpu=0;
++            let mut mapped=0;
++            let mut detail=String::new();
++            for &(site,origin,range) in &input.sites {
++                let mut change="Unknown";
++                let mut status="Unresolved";
++                let mut bytes=0;
++                if let Some((address,len))=range {
++                    mapped+=1;
++                    bytes=len;
++                    status="Unobserved";
++                    if let Some(&(device,digest))=input.captured.get(&site) {
++                        if device {gpu+=1;status="PairedGpu";}
++                        else {cpu+=1;status="CpuSnapshot";}
++                        let group=(s.pair,site);
++                        let latest=(address,len,device,digest);
++                        if let Some(old)=self.prior.get_mut(&group) {
++                            change=if old.2!=device {"DifferentSource"}
++                                else if old.1!=len {"Resized"}
++                                else if old.0==address {
++                                    if old.3==digest {"Same"}else{"ChangedInPlace"}
++                                } else if old.3==digest {"Relocated"}else{"Rebound"};
++                            *old=latest;
++                        } else if self.prior.len()<32768 {
++                            self.prior.insert(group,latest);
++                            change="First";
++                        }
++                    }
++                }
++                detail.push_str(&format!("{:016x},{site},{origin},{bytes},{status},{change}\n",input.id));
++            }
++            let partial = key(&input,s.pair,s.stride,false);
++            let all = key(&input,s.pair,s.stride,true);
++            let a=verdict(&mut self.history,partial,s.epoch,live);
++            let b=verdict(&mut self.history,all,s.epoch,live);
++            let missing=input.declared-cpu-gpu;
++            let risk=input.risk || input.other!=0 || input.roots!=0 || missing!=0 || input.constants.is_none();
++            self.sites.write_all(detail.as_bytes())?;
++            writeln!(self.summary,"{},{},{:016x},{:016x},{:016x},{},{},{mapped},{cpu},{gpu},{missing},{},{},{},{},{},{},{},{a},{b}",
++                s.utc,s.epoch,input.id,s.pair.0,s.pair.1,s.stride,input.declared,
++                input.other,input.roots,input.picks,u8::from(input.constants.is_some()),u8::from(risk),
++                u8::from(partial.is_some()),u8::from(all.is_some()))
++        }
++    }
++    pub(crate) fn finish(s:&Sample,raw:&[u8],ids:&[u8;384]) {
++        if !crate::static24::manual(s.utc) || s.vertices!=128 || s.pos!=512 {return;}
++        let input = {
++            let Ok(mut entries) = ring().lock() else {return;};
++            let slot=&mut entries[s.input27 as usize % WINDOW];
++            if !slot.as_ref().is_some_and(|r|r.id==s.input27) {return;}
++            let Some(input)=slot.take() else {return;};
++            input
++        };
++        let Some(live)=output(raw,ids,s.stride as usize) else {return;};
++        static LOG: OnceLock<Mutex<Option<Log>>> = OnceLock::new();
++        if let Ok(mut lock)=LOG.get_or_init(||Mutex::new(Log::open())).lock()
++            && let Some(log)=lock.as_mut() && log.write(s,input,live).is_err() {
++            *lock=None;
++        }
++    }
++
++    #[test]
++    fn patrick39_descriptor_predictions_do_not_promote_partial_or_changed_inputs() {
++        let mut x=Input{id:10,sites:vec![(16,"Declared",Some((640,40))),(32,"Indexed",Some((800,80))),
++            (40,"Half",Some((900,64)))],declared:3,other:0,roots:1,picks:1,risk:false,
++            constants:Some(vec![(0,1,2)]),scheduled:0,captured:HashMap::new()};
++        let pair=(0x45f081396c2c59ba,1);
++        assert!(!matches(&x,16,39,Some(640)));
++        assert!(!matches(&x,16,40,Some(641)));
++        assert!(matches(&x,16,40,Some(640)));
++        assert!(matches(&x,32,80,None));
++        x.captured.insert(16,(false,[13;32]));
++        x.captured.insert(40,(true,[14;32]));
++        let base=key(&x,pair,20,false).unwrap();
++        assert!(key(&x,pair,20,true).is_none());
++        x.captured.insert(32,(true,[15;32]));
++        let full=key(&x,pair,20,true).unwrap();
++        assert_ne!(base,full);
++        x.constants=Some(vec![(0,1,3)]);
++        assert_ne!(Some(full),key(&x,pair,20,true));
++        assert_eq!(Some(base),key(&x,pair,20,false));
++        x.captured.insert(32,(true,[16;32]));
++        assert_eq!(Some(base),key(&x,pair,20,false));
++        x.constants=None;
++        assert!(key(&x,pair,20,true).is_none());
++        assert_eq!(bit(&x,40),4);
++        reject(&mut x,40);
++        assert!(!matches(&x,40,64,None));
++        assert!(key(&x,pair,20,false).is_none());
++        let mut live=vec![0u8;512+128*20];
++        let mut ids=[0;384];
++        ids[..3].copy_from_slice(&[1,2,3]);
++        let mut earlier=History::new();
++        let a=output(&live,&ids,20).unwrap();
++        assert_eq!(verdict(&mut earlier,None,1,a),"Incomplete");
++        assert_eq!(verdict(&mut earlier,Some(base),1,a),"First");
++        assert_eq!(verdict(&mut earlier,Some(base),1,a),"SameEpoch");
++        live[512+60]=1; // unreferenced record
++        assert_eq!(verdict(&mut earlier,Some(base),2,output(&live,&ids,20).unwrap()),"Exact");
++        live[512]=1;
++        assert_eq!(verdict(&mut earlier,Some(base),3,output(&live,&ids,20).unwrap()),"FreshPositions");
++        live[528]=1;
++        assert_eq!(verdict(&mut earlier,Some(base),4,output(&live,&ids,20).unwrap()),"ChangedAttributes");
++        ids.swap(1,2);
++        assert_eq!(verdict(&mut earlier,Some(base),5,output(&live,&ids,20).unwrap()),"ChangedShape");
++        ids[0]=129;
++        assert!(output(&live,&ids,20).is_none());
++    }
++}
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 7104b61..1cfff8a 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -3721,7 +3721,7 @@ cbuffer Pack : register(b0) {
+     uint4 record0, record1, record2, record3;
+ #ifdef PATRICK_LIVE25
+     uint4 view25; // shared physical arena address lo/hi, size, tail offset
+-#ifdef PATRICK_STORED38
++#if defined(PATRICK_STORED38) && !defined(PATRICK_LEAN39)
+     uint4 choice38[4]; // immutable bank VA, IB byte offset, last live triangle end
+ #endif
+ #endif
+@@ -3752,12 +3752,19 @@ void record21(uint4 r, inout uint n, uint original27, uint lane38) {
+     // or clipped input to prevent a stale draw after a ring wrap.
+     bool trial32 = (r.x & 0x80000000u) != 0u;
+ #ifdef PATRICK_STORED38
++#ifdef PATRICK_LEAN39
++    // This launch has zero admitted input identities. Carry the two
++    // receipt kinds in spare cap bits and compile out all bank addressing.
++    uint4 sel38=uint4((r.x>>29u)&3u,0u,0u,0u);
++    bool skip38=false;
++#else
+     uint4 sel38=choice38[lane38];
+     // Source identity alone is insufficient. Only the original unclipped
+     // dispatch count can authorize a draw or suppress a workgroup.
+     bool skip38=!trial32 && n==1u && original27==1u && sel38.z!=0u &&
+         sel38.w!=0u && sel38.w<=384u && sel38.w%3u==0u;
+     if (skip38) { n=0u; witness=0x38000000u; }
++#endif
+     // Off-bank trials use the same reserved space for a receipt only.
+     // Reset every nonempty fallback too, including a wholly culled group.
+     if (sel38.x==2u && sel38.z==0u && n!=0u)
+@@ -3784,7 +3791,7 @@ void record21(uint4 r, inout uint n, uint original27, uint lane38) {
+ #ifdef PATRICK_LIVE25
+     // Keep an independent witness of the selected width in the usual
+     // first-group readback. Number of vertices shares the cap word.
+-    bool narrow25 = n != 0u && n * ((r.x >> 16u) & 32767u) <= 65534u;
++    bool narrow25 = n != 0u && n * ((r.x >> 16u) & 8191u) <= 65534u;
+     if (narrow25) first *= 2u; // source was encoded in R32 elements
+ #ifdef PATRICK_RASTER36
+     headers.Store(r.w + 20u, 0x36000000u | (narrow25 ? 57u : 42u));
+@@ -3932,11 +3939,15 @@ fn source37(src:&str)->Option<String> {
+             uint stage37=destination[draw]+4096u;
+             indices.Store4(stage37+lane*16u,words);
+             [unroll] for(uint i37=0u;i37<4u;i37++) {
++                // Vectorize the invariant span while keeping the exact
++                // position stream, every vertex and every partial tail.
+                 uint v37=512u+(lane+i37*32u)*strideBytes;
+                 indices.Store4(stage37+v37,sourceMesh.Load4(base+v37));
+-                [loop] for(uint k37=16u;k37<strideBytes;k37+=4u)
++                uint k37=16u;
++                [loop] for(;k37+16u<=strideBytes;k37+=16u)
++                    indices.Store4(stage37+v37+k37,patrickBank37.Load4(road37.y+v37+k37));
++                [loop] for(;k37<strideBytes;k37+=4u)
+                     indices.Store(stage37+v37+k37,patrickBank37.Load(road37.y+v37+k37));
+-
+             }
+         }
+     }
+@@ -3989,6 +4000,7 @@ struct Group19 {
+     draw25: Option<ID3D12CommandSignature>,
+     _local25: Option<ID3D12Resource>,
+     trim36: bool,
++    lean39: bool,
+ }
+ 
+ impl Group19 {
+@@ -4024,6 +4036,11 @@ impl Group19 {
+         // Do not mix a live argument writer with the original index shader
+         // or signature. Either all three are available or the old path runs.
+         let draw25 = if live { Some(width_signature25(device)?) } else { None };
++        // The admission set is immutable for the lifetime of this
++        // group program. Never choose the smaller signature if the
++        // command stream could contain an early stored substitution.
++        let lean39 = trim36 && live && !cfg!(test) && trial38()
++            && crate::static24::admission38().1==0;
+         let (prep, source) = if live {
+             let mut prep27 = width_source25(PREP_GROUP19);
+             if cfg!(test) || crate::cardzones::times() {
+@@ -4032,9 +4049,10 @@ impl Group19 {
+             let mut index = width_source25(&grouped19_source());
+             if trim36 {
+                 prep27.insert_str(0, "#define PATRICK_RASTER36 1\n#define PATRICK_STORED38 1\n");
++                if lean39 { prep27.insert_str(0, "#define PATRICK_LEAN39 1\n"); }
+                 index.insert_str(0, "#define PATRICK_RASTER36 1\n");
+             }
+-            (create_mesh_prep_root(device, &prep27, if trim36 {36} else {20}, true)?, index)
++            (create_mesh_prep_root(device, &prep27, if trim36 && !lean39 {36} else {20}, true)?, index)
+         } else {
+             (create_mesh_prep_root(device, PREP_GROUP19, 16, true)?, grouped19_source())
+         };
+@@ -4081,7 +4099,7 @@ impl Group19 {
+         let mut sig: Option<ID3D12CommandSignature> = None;
+         // SAFETY: signature and root are created and installed as a unit.
+         unsafe { device.CreateCommandSignature(&desc, Some(&index.0), &mut sig) }.ok()?;
+-        Some(Self { prep, index, signature: sig?, draw25, _local25, trim36, road37 })
++        Some(Self { prep, index, signature: sig?, draw25, _local25, trim36, road37, lean39 })
+     }
+ }
+ 
+@@ -4103,8 +4121,31 @@ struct Plan19 {
+     records: u64,
+ }
+ 
++// Bits 29 and 30 never intersect the dispatch cap (0..15), vertex
++// capacity (16..23) or direct vertex flag (31).
++fn receipt_bits39(choice:[u32;4])->Option<u32> {
++    match choice {
++        [kind,0,0,0] if kind<=2 => Some(kind<<29),
++        _=>None,
++    }
++}
++#[test]
++fn patrick39_receipt_mode_cannot_encode_a_stored_command() {
++    for kind in 0..=2 {
++        for v in [1, 63, 128] {
++            for direct in [0u32,1] {
++                let packed=receipt_bits39([kind,0,0,0]).unwrap() | 512 | (v<<16) | (direct<<31);
++                assert_eq!((packed&65535,(packed>>16)&8191,(packed>>29)&3,packed>>31),(512,v,kind,direct));
++            }
++        }
++    }
++    assert!(receipt_bits39([0,45,256,84]).is_none());
++    assert!(receipt_bits39([3,0,0,0]).is_none());
++}
++
+ impl Plan19 {
+     fn build(bufs: &Buffers, items: &[PendingMeshDraw], mask: u64, live: bool) -> Option<Self> {
++        let lean39=live && bufs.arena16.as_ref().and_then(|a|a.grouped19.as_ref()).is_some_and(|p|p.lean39);
+         let mut plan = Self { routes37:Vec::new(), packs: [GroupPack19::default(); RING / 4], leaders: 0, records: 0 };
+         for d in items {
+             let bit = 1u64 << d.slot_index;
+@@ -4158,7 +4199,7 @@ impl Plan19 {
+                     && let Some(sig)=road.signature(d) {
+                     pack.flags37[i]=1;
+                     pack.choice38[i]=[1,0,0,0];
+-                    if let Some(key)=closed38(d) && let Some((ib,count))=crate::static24::lookup38(&key,pair,stride){
++                    if !lean39 && let Some(key)=closed38(d) && let Some((ib,count))=crate::static24::lookup38(&key,pair,stride){
+                         pack.choice38[i]=[road.base as u32,(road.base>>32) as u32,ib,count];
+                     }
+                     pack.pairs37[4*i..4*i+4].copy_from_slice(&[pair.0 as u32,(pair.0>>32) as u32,
+@@ -4168,6 +4209,10 @@ impl Plan19 {
+                 // pair128_layout caps v at 128. Only the live argument
+                 // protocol has both independent dispatch and draw gates.
+                 pack.prep.words[4*i] |= (v << 16) | (u32::from(d.corner32.is_some()) << 31);
++                if lean39 {
++                    if v>128 {return None;}
++                    pack.prep.words[4*i]|=receipt_bits39(pack.choice38[i])?;
++                }
+                 pack.view25 = [view.base as u32, (view.base >> 32) as u32, view.size,
+                     u32::try_from(size - WIDTH_TAIL25).ok()?];
+             }
+@@ -4198,7 +4243,7 @@ impl Plan19 {
+                 elided += self.packs[i / 4].prep.bind(l, &mut prior);
+                 if program.draw25.is_some() {
+                     l.SetComputeRoot32BitConstants(0, 4, self.packs[i / 4].view25.as_ptr().cast(), 16);
+-                    if program.trim36 {
++                    if program.trim36 && !program.lean39 {
+                         l.SetComputeRoot32BitConstants(0,16,self.packs[i/4].choice38.as_ptr().cast(),20);
+                     }
+                 }
+@@ -6512,6 +6557,9 @@ mod tests {
+             // trailing groups and every possible final lane component.
+             let variant36 = Group19::assemble(&device, true, true).expect("bounded grouped draw");
+             assert!(variant36.trim36);
++            // Compile the reduced 20-DWORD production signature too.
++            let compact39=format!("#define PATRICK_RASTER36 1\n#define PATRICK_STORED38 1\n#define PATRICK_LEAN39 1\n#define PATRICK_ARGUMENT27 1\n{}",width_source25(PREP_GROUP19));
++            assert!(create_mesh_prep_root(&device,&compact39,20,true).is_some());
+             // Reuse all four arenas after the old and conditional paths.
+             // Original 511, 0, 1, 512 groups in slots 0..3. The first
+             // 511 groups keep their original draw length. Only the last
+diff --git a/crates/larp-gpu/src/shader_cache.rs b/crates/larp-gpu/src/shader_cache.rs
+index f50e7fd..7f28595 100644
+--- a/crates/larp-gpu/src/shader_cache.rs
++++ b/crates/larp-gpu/src/shader_cache.rs
+@@ -439,6 +439,7 @@ struct BuildState {
+     legacy26: [u8; 32],
+     corner28: [u8; 32],
+     compute33: [u8; 32],
++    control38: [u8; 32],
+     profile: Option<u16>,
+     ready: bool,
+ }
+@@ -549,6 +550,8 @@ fn build() -> Arc<BuildState> {
+         let inputs28 = legacy_stamp.finalize();
+         let corner28 = historical_stamp32(inputs28.as_bytes(), warp);
+         let compute33 = source_stamp(inputs28.as_bytes(), warp);
++        let control38 = historical_source33(inputs28.as_bytes(), warp,
++            env!("PATRICK_NORM_38"), env!("PATRICK_SRC_38"));
+         let source = historical_stamp28(inputs28.as_bytes(), warp, false);
+         let legacy26 = historical_stamp28(inputs28.as_bytes(), warp, true);
+         let state = Arc::new(BuildState {
+@@ -557,7 +560,7 @@ fn build() -> Arc<BuildState> {
+             settings,
+             signature,
+             settings_hash,
+-            source, legacy26, corner28, compute33,
++            source, legacy26, corner28, compute33, control38,
+             profile,
+             ready,
+         });
+@@ -761,11 +764,30 @@ fn target36(c:&[u8])->Option<Target36> {
+     if replacement_abi(c,&format!("{id:016x}"),None) {return None;}
+     Some(Target36{id,pixel})
+ }
++// An unrelated T36/T37 program or a control launch still uses the exact
++// compiler snapshot from before the targeted patch. Trial failures never
++// put baseline bytecode under the new key, even on a cold cache.
++fn enabled39(id: u64) -> bool {
++    static ACTIVE: OnceLock<bool> = OnceLock::new();
++    emit::compute39_target(id)
++        && (!emit::compute37_target(id) || enabled37(id))
++        && *ACTIVE.get_or_init(|| std::env::var("PATRICK_COMPUTE39").as_deref() == Ok("1"))
++}
++
+ fn key36(state:&BuildState,c:&[u8],variant:Variant,strips:Strips) -> Lookup {
+-    let mut h=blake3::Hasher::new();
+     let id = u64::from_be_bytes(blake3::hash(c).as_bytes()[..8].try_into().unwrap());
+-    h.update(domain37(enabled37(id)));
+-    h.update(&state.compute33); // stamp of this build's actual emitter and settings
++    key_mode39(state,c,variant,strips,enabled37(id),enabled39(id))
++}
++
++fn key_mode39(state:&BuildState,c:&[u8],variant:Variant,strips:Strips,prior:bool,trial:bool) -> Lookup {
++    let mut h=blake3::Hasher::new();
++    if trial {
++        h.update(b"patrick/39/guarded-srv/v1");
++        h.update(&state.compute33);
++    } else {
++        h.update(domain37(prior));
++        h.update(&state.control38);
++    }
+     let rules=postfx_key(emit::rules_for(c),strips);
+     let key=cache_key(variant_id(variant),h.finalize().as_bytes(),state.settings.wave32,
+         emit::differs_by_diagnostics(c),&rules,c);
+@@ -797,6 +819,19 @@ fn build36(c:&[u8],v:Variant,strips:Strips,t:Target36,base:HostShader)->Result<H
+     eprintln!("Patrick body36 shader={:016x} pixel={} old_bytes={} new_bytes={} identical={}",t.id,t.pixel,before,changed.dxil.len(),same);
+     Ok(changed)
+ }
++fn build39(c:&[u8],v:Variant,strips:Strips,t:Target36,control:HostShader) -> Result<HostShader,String> {
++    if t.pixel || control.stage!=HwStage::Cs || !emit::compute39_target(t.id) {
++        return Err("unqualified compute trial".into());
++    }
++    let mut trial=emit::with_compute39(|| translate_standard32(c,v,strips))?;
++    let same=control.dxil==trial.dxil;
++    let before=control.dxil.len();
++    if !same_interface36(control,&mut trial) {return Err("compute39 changed shader interface".into());}
++    if !same && validate_dispatch32(&trial.dxil).is_none() {return Err("compute39 failed DXIL validation".into());}
++    eprintln!("Patrick body39 shader={:016x} control_bytes={} trial_bytes={} identical={}",t.id,before,trial.dxil.len(),same);
++    Ok(trial)
++}
++
+ // Once per shader variant and result, outside frame submission. A translation
+ // receipt is distinct from timed execution, which is joined in the report.
+ fn note37(t:Target36,v:Variant,s:&HostShader,selected:bool) {
+@@ -2809,9 +2844,13 @@ fn translation(container: &[u8], variant: Variant) -> Result<HostShader, String>
+         let trial = target && enabled_compute33();
+         let Some(state) = state else {
+             if let Some(t)=request {
+-                let attempt=baseline(container).and_then(|base|build36(container,variant,strips,t,base));
++                let existing=||baseline(container).and_then(|base|build36(container,variant,strips,t,base));
++                let attempt=if enabled39(t.id) {
++                    existing().and_then(|base|build39(container,variant,strips,t,base))
++                } else {existing()};
+                 let used=attempt.is_ok();
+-                let result=attempt.or_else(|_|baseline(container));
++                let result=attempt.or_else(|_| if enabled39(t.id) {existing().or_else(|_|baseline(container))}
++                    else {baseline(container)});
+                 if let Ok(s)=&result {note36(t,variant,s,used);}
+                 break result;
+             }
+@@ -2821,12 +2860,17 @@ fn translation(container: &[u8], variant: Variant) -> Result<HostShader, String>
+         let control = || CACHE.cached(container, variant,
+             || translation_key32(&state,container,variant,strips,target), baseline);
+         let result = if let Some(t)=request {
+-            let attempt=CACHE.cached(container,variant,|| key36(&state,container,variant,strips),
++            let existing=||CACHE.cached(container,variant,
++                ||key_mode39(&state,container,variant,strips,enabled37(t.id),false),
+                 |c|build36(c,variant,strips,t,control()?));
++            let attempt=if enabled39(t.id) {
++                CACHE.cached(container,variant,||key36(&state,container,variant,strips),
++                    |c|build39(c,variant,strips,t,existing()?))
++            } else { existing() };
+             let used=attempt.is_ok();
+             let result=attempt.or_else(|error|{
+                 tracing::warn!(shader=%format!("{:016x}",t.id),%error,"Patrick kernel36 using full-rate control");
+-                control()
++                if enabled39(t.id) { existing().or_else(|_|control()) } else { control() }
+             });
+             if state.generation==emit::settings_generation() && let Ok(s)=&result {
+                 note36(t,variant,s,used);
+@@ -4478,7 +4522,7 @@ mod tests {
+             signature,
+             settings_hash,
+             settings: s,
+-            source: [3; 32], legacy26: [4;32], corner28: [5;32], compute33: [6;32],
++            source: [3; 32], legacy26: [4;32], corner28: [5;32], compute33: [6;32], control38: [7;32],
+             profile: Some(0),
+             ready: true,
+         };
+@@ -4495,6 +4539,21 @@ mod tests {
+         assert_eq!(changed.dxil,vec![0,1,2]);
+     }
+ 
++    #[test]
++    fn patrick39_separates_targeted_shaders_and_preserves_both_controls() {
++        let (mut state,_)=matched_fixture();
++        let make=|s:&BuildState,prior,trial|key_mode39(s,b"same",Variant::Base,Strips::default(),prior,trial);
++        let c36=make(&state,false,false);
++        let c37=make(&state,true,false);
++        let t=make(&state,true,true);
++        assert_ne!(t.key.as_bytes(),c36.key.as_bytes());
++        assert_ne!(t.key.as_bytes(),c37.key.as_bytes());
++        state.compute33[0]^=1;
++        assert_eq!(make(&state,false,false).key.as_bytes(),c36.key.as_bytes());
++        assert_eq!(make(&state,true,false).key.as_bytes(),c37.key.as_bytes());
++        assert_ne!(make(&state,true,true).key.as_bytes(),t.key.as_bytes());
++    }
++
+     #[test]
+     fn compute33_comparison_does_not_alias_trial_or_historical_ids() {
+         let (state,_) = matched_fixture();
+diff --git a/crates/larp-gpu/src/tiles23.rs b/crates/larp-gpu/src/tiles23.rs
+index ee7e95c..dd9a405 100644
+--- a/crates/larp-gpu/src/tiles23.rs
++++ b/crates/larp-gpu/src/tiles23.rs
+@@ -476,12 +476,14 @@ type Counts=HashMap<Pair,[u64;4]>;
+ // observations among the remaining original-path samples on both drives.
+ // That sample excludes successful substitutions. Capture BOTH streams below.
+ pub(crate) fn shortlist34(mesh:u64) -> bool {
+-    matches!(mesh,0x45f081396c2c59ba | 0x82585ef9bcdc4f9f | 0xff2afa5e9a460ff0 | 0x0f50af1be3633c5d)
++    // The five additions translated successfully in Test 33 and produced
++    // exact one-group samples in both Test 38 drives. Keep all runtime
++    // binding, side-effect, DXIL and original-count guards in force.
++    matches!(mesh,0x45f081396c2c59ba | 0x82585ef9bcdc4f9f | 0xff2afa5e9a460ff0 | 0x0f50af1be3633c5d
++        |0xb7a81f5b96f4ca93|0x0a2ea81ca59d6510|0xba8d52f4ea1a1bac|0xcf43bdbfc75c9296|0xc5ffa556ab926155)
+ }
+ pub(crate) fn tracked34(mesh:u64) -> bool {
+-    shortlist34(mesh) || matches!(mesh,0x0a2ea81ca59d6510 | 0xb7a81f5b96f4ca93
+-        | 0x8f690b0f5dbbce02 | 0x9bfc2a16c35cb95b | 0xcf43bdbfc75c9296
+-        | 0xc5ffa556ab926155 | 0xba8d52f4ea1a1bac)
++    shortlist34(mesh) || matches!(mesh,0x8f690b0f5dbbce02 | 0x9bfc2a16c35cb95b)
+ }
+ 
+ enum Event {
+@@ -522,7 +524,10 @@ fn retained34(cap:u32,buffer:&[u8]) -> Option<usize> {
+ fn patrick34_conservative_routes_keep_normal_and_suppressed_samples_separate() {
+     assert!(shortlist34(0x45f081396c2c59ba));
+     assert!(shortlist34(0x82585ef9bcdc4f9f));
+-    assert!(!shortlist34(0xb7a81f5b96f4ca93) && tracked34(0xb7a81f5b96f4ca93));
++    for mesh in [0xb7a81f5b96f4ca93,0x0a2ea81ca59d6510,0xba8d52f4ea1a1bac,0xcf43bdbfc75c9296,0xc5ffa556ab926155] {
++        assert!(shortlist34(mesh) && tracked34(mesh));
++    }
++    assert!(!shortlist34(0x8f690b0f5dbbce02) && tracked34(0x8f690b0f5dbbce02));
+     assert!(!tracked34(0));
+     for (raw,count,answer) in [(0u32,0u32,742),(1,384,741),(128,384,743),(65536,0,744)] {
+         let words=[count,16,0,4096,42,count,1,0,0,0,count/384,1,1,0x2700_0000|raw];
+@@ -649,6 +654,10 @@ fn send(msg:Event){
+                                 if !s.dynamic25 || s.direct!=0 || s.trial32 ||
+                                     word(&b,b.len()-4)!=Some(0x2700_0001) {s.closed38=None;}
+                                 gate38(s.utc,s.pair,if s.closed38.is_some() {"Sealed"}else{"Unsealed"},0);
++                                if s.input27!=0 && s.dynamic25 && s.direct==0 && !s.trial32
++                                    && word(&b,b.len()-4)==Some(0x2700_0001) && crate::mesh_emu::trial38() {
++                                    crate::input27::descriptor39::finish(&s,raw,&a.indices24);
++                                }
+                                 let (class,bytes)=study.record(&s,raw,&a.indices24);
+                                 if proof_rows<16384 && let Some(out)=proof_log.as_mut() {
+                                     let row=format!("{},{},{:016x},{:016x},{},{:016x},{},{},{},{},{},{class},{bytes}\n",
+diff --git a/crates/larp-shader/src/emit/bitcode.rs b/crates/larp-shader/src/emit/bitcode.rs
+index 9637f21..40f37ad 100644
+--- a/crates/larp-shader/src/emit/bitcode.rs
++++ b/crates/larp-shader/src/emit/bitcode.rs
+@@ -3514,6 +3514,360 @@ impl Module {
+     }
+ }
+ 
++// Test 39. Restrict rewrites to integer expressions, logical predicates,
++// immutable descriptor queries and the *live* prefix of a tagged SRV read.
++// No FP contraction, lane reassociation or speculative resource access.
++#[derive(Default)]
++pub(super) struct Kernel39 {
++    pub reads: usize, pub narrowed: usize, pub words_removed: usize, pub masks: usize,
++    pub carried: usize, pub address: usize, pub conditions: usize, pub dimensions: usize,
++    pub constants: usize, pub casts: usize, pub skipped: usize,
++}
++
++#[derive(Clone,Copy,PartialEq,Eq,Hash)]
++enum Expr39 {
++    Affine(V,u32,u32),
++    Query(u32,V,V),
++    Cast(u8,V),
++    Component(V,u32),
++    Other(Flow33),
++}
++
++impl Module {
++    // Only the two low column bits matter to a CBV row. An unknown row
++    // address is common in arrays of structures. Prove the column using
++    // the same per-bit arithmetic as T36 before emitting selects or reads.
++    pub(super) fn column39(&self, v:V) -> Option<u32> {
++        fn known(m:&Module, v:V, depth:u8) -> Word36 {
++            if Some(m.type_of(v))!=m.ty_i32 {return Word36::ANY;}
++            if let Some(n)=m.int_value(v) {return Word36::exact(n as u32);}
++            if depth==0 {return Word36::ANY;}
++            let V::Inst(i)=v else {return Word36::ANY};
++            let next=|v|known(m,v,depth-1);
++            match m.insts[i as usize].op {
++                Op::Bin(k,x,y)=>next(x).apply(k,next(y)),
++                Op::Select(_,x,y)=>next(x).join(next(y)),
++                _=>Word36::ANY,
++            }
++        }
++        let word=known(self,v,6);
++        ((word.lo^word.hi)&12==0).then_some((word.lo>>2)&3)
++    }
++
++    // Collapse a chain to (scale * base + displacement) modulo 2^32.
++    // No wrapping fact about that expression is implied. A UMax protecting
++    // shifted views remains a leaf, as do dynamic shifts and mixed signs.
++    fn affine39(&self, mut v: V) -> Option<(V,u32,u32)> {
++        let (mut a,mut d)=(1u32,0u32);
++        let original=v;
++        for _ in 0..8 {
++            let V::Inst(i)=v else {break};
++            if Some(self.insts[i as usize].ty)!=self.ty_i32 {break;}
++            let Some((op,x,k))=self.immediate36(&self.insts[i as usize].op) else {break};
++            match op {
++                Bin::Add => d=d.wrapping_add(a.wrapping_mul(k)),
++                Bin::Mul => a=a.wrapping_mul(k),
++                Bin::Shl if k<32 => a<<=k,
++                _ => break,
++            }
++            v=x;
++        }
++        (v!=original).then_some((v,a,d))
++    }
++
++    // Cost is bounded by a small cone and at most six independent leaves.
++    // A branch can fold if an earlier dominating edge fixes the result of
++    // the entire Boolean expression, even with unrelated opaque operands.
++    fn fixed39(&self, c:V, guards:&[(V,bool)]) -> Option<bool> {
++        if self.int_value(c).is_some() || Some(self.type_of(c))!=self.ty_i1 {return None;}
++        let mut proof=Mask32::default();
++        let x=proof.table(self,c,0)?;
++        if x==0 || x==u64::MAX {return Some(x!=0);}
++        let mut active=u64::MAX;
++        for &(g,taken) in guards {
++            let Some(test)=proof.table(self,g,0) else {break};
++            active &= if taken {test} else {!test};
++            if active==0 {return None;}
++            if active & x==0 {return Some(false);}
++            if active & !x==0 {return Some(true);}
++        }
++        None
++    }
++
++    // Reachability through the actual SSA use graph. A status query or
++    // aggregate use vetoes narrowing, even if the other users need just x.
++    // Keep all non-pure calls, loads and synchronisation as roots. A raw
++    // SRV is neither moved nor widened. All retained lanes keep their indices.
++    fn narrow39(&mut self, srv:&HashSet<u32>, k:&mut Kernel39) {
++        if srv.is_empty() {return;}
++        let n=self.insts.len();
++        let mut work=Vec::new();
++        let mut live=vec![false;n];
++        let mut lanes=vec![0u8;n];
++        for b in &self.blocks {
++            if let Some(Term::CondBr(V::Inst(id),_,_))=b.term {work.push(id);}
++            for &id in &b.body {
++                match &self.insts[id as usize].op {
++                    Op::Bin(..)|Op::Cmp(..)|Op::Cast(..)|Op::Extract(..)|Op::Select(..) => (),
++                    _ => work.push(id),
++                }
++            }
++        }
++        for &v in &self.class_inputs {
++            if let V::Inst(id)=v {work.push(id);lanes[id as usize]|=16;}
++        }
++        work.extend(self.class_products.iter().copied());
++        while let Some(id)=work.pop() {
++            if std::mem::replace(&mut live[id as usize],true) {continue;}
++            let op=&self.insts[id as usize].op;
++            let mask=match *op {
++                Op::Extract(_,lane) if lane<4 => 1u8<<lane,
++                _=>16,
++            };
++            for_each_operand(op,|v|if let V::Inst(j)=v {
++                lanes[j as usize]|=mask;
++                work.push(j);
++            });
++        }
++        // Iterate the IR, never the randomized tag set, because the order
++        // in which mask constants are interned affects serialized bytecode.
++        let mut changed=vec![0u8;n];
++        for i in 0..n {
++            if !srv.contains(&(i as u32)) {continue;}
++            let Op::Call(f,args)=&self.insts[i].op else {continue};
++            let func=&self.funcs[*f as usize];
++            if !matches!(func.name.as_str(),"dx.op.rawBufferLoad.f32"|"dx.op.rawBufferLoad.i32")
++                || args.len()!=6 || func.attr!=Some(Attr::ReadOnly)
++                || self.int_value(args[0])!=Some(139) || self.int_value(args[5])!=Some(4)
++            {continue;}
++            k.reads+=1;
++            let Some(m @ (1|3|7|15))=self.int_value(args[4]) else {k.skipped+=1;continue};
++            let used=lanes[i];
++            if used==0 || used & !(m as u8)!=0 {k.skipped+=1;continue;}
++            let prefix=u8::MAX >> used.leading_zeros();
++            if prefix==m as u8 {continue;}
++            let value=self.i8(prefix);
++            if let Op::Call(_,args)=&mut self.insts[i].op { args[4]=value; }
++            k.words_removed+=((m as u8).count_ones()-prefix.count_ones()) as usize;
++            k.narrowed+=1;
++            changed[i]=prefix;
++        }
++        // Even dead extracts must be legal before generic DCE. Never
++        // change an operation that contributes to a retained result.
++        for (i,inst) in self.insts.iter_mut().enumerate() {
++            if !live[i] && let Op::Extract(V::Inst(id),lane)=&mut inst.op {
++                let m=changed[*id as usize];
++                if m!=0 && *lane<4 && m & (1u8<<*lane)==0 {*lane=0;}
++            }
++        }
++    }
++
++    pub(super) fn kernel39(&mut self, host:&HashMap<u32,u8>, srv:&HashSet<u32>) -> Kernel39 {
++        let mut k=Kernel39::default();
++        if self.blocks.is_empty() {return k;}
++        let (order,preds,idom)=self.analyze();
++        let mut aliases=vec![None;self.insts.len()];
++        let resolve=|v:&mut V, table:&[Option<V>]| {
++            if let V::Inst(i)=*v && let Some(x)=table[i as usize] {*v=x;}
++        };
++        let mut values:FxHashMap<(Ty,Expr39),(V,usize,usize)>=FxHashMap::default();
++        let mut pos=0usize;
++        let mut path=Vec::new();
++        let mut guards=Vec::new();
++        for b in order {
++            guards.clear();
++            path.clear();
++            let mut at=b;
++            loop {
++                path.push(at);
++                if at==0 || path.len()>=32 {break;}
++                let parent=idom[at];
++                if preds[at].as_slice()==[parent]
++                    && let Some(Term::CondBr(c,t,f))=self.blocks[parent].term
++                    && t!=f && (t==at || f==at)
++                {guards.push((c,t==at));}
++                at=parent;
++            }
++            for j in 0..self.blocks[b].body.len() {
++                pos+=1;
++                let id=self.blocks[b].body[j];
++                let i=id as usize;
++                map_operands(&mut self.insts[i].op,|v|resolve(v,&aliases));
++                let inst=&self.insts[i];
++                let ty=inst.ty;
++                let cur=V::Inst(id);
++                let word=Some(ty)==self.ty_i32;
++                let bit=Some(ty)==self.ty_i1;
++                if bit && let Some(fixed)=self.fixed39(cur,&guards) {
++                    aliases[i]=Some(self.bool(fixed));
++                    k.conditions+=1;
++                    continue;
++                }
++                let key=match inst.op {
++                    Op::Call(f,ref args) if args.len()==3 &&
++                        self.funcs[f as usize].attr==Some(Attr::ReadOnly) &&
++                        ((self.funcs[f as usize].name=="dx.op.getDimensions" && self.int_value(args[0])==Some(72))
++                            || (self.funcs[f as usize].name=="dx.op.cbufferLoadLegacy.i32"
++                                && self.int_value(args[0])==Some(59))) &&
++                        (!matches!(args[2],V::Const(_)) || self.int_value(args[2]).is_some()) =>
++                        Expr39::Query(f,args[1],args[2]),
++                    Op::Extract(source,lane) if word => Expr39::Component(source,lane),
++                    Op::Cast(Cast::Bitcast,x @ V::Inst(n)) if word || Some(ty)==self.ty_f32 => {
++                        if let Op::Cast(Cast::Bitcast,y)=self.insts[n as usize].op
++                            && self.type_of(y)==ty && matches!(y,V::Inst(_))
++                        {aliases[i]=Some(y);k.casts+=1;continue;}
++                        Expr39::Cast(Cast::Bitcast as u8,x)
++                    }
++                    Op::Select(c,t,f) if word || bit => {
++                        let known=self.int_value(c).map(|n|n!=0).or_else(||self.fixed39(c,&guards));
++                        if let Some(taken)=known {
++                            aliases[i]=Some(if taken {t}else{f});k.masks+=1;continue;
++                        }
++                        if let Some(flow)=self.flow_key33(inst,host) {Expr39::Other(flow)}
++                        else {continue}
++                    }
++                    _ if bit || word => {
++                        let Some(flow)=self.flow_key33(inst,host) else {continue};
++                        if let Some(v)=self.bounded33(flow) {
++                            aliases[i]=Some(v);k.carried+=1;continue;
++                        }
++                        if let Some(v)=self.guarded33(flow,&guards) {
++                            aliases[i]=Some(v);k.conditions+=1;continue;
++                        }
++                        if let Some((base,a,d))=self.affine39(cur) {
++                            if a==1 && d==0 {aliases[i]=Some(base);k.address+=1;continue;}
++                            Expr39::Affine(base,a,d)
++                        } else {Expr39::Other(flow)}
++                    }
++                    _=>continue,
++                };
++                if let Some(&(v,owner,seen))=values.get(&(ty,key))
++                    && pos-seen<=192 && path.contains(&owner)
++                {
++                    aliases[i]=Some(v);
++                    match key {
++                        Expr39::Query(f,_,_) if self.funcs[f as usize].name=="dx.op.getDimensions"=>k.dimensions+=1,
++                        Expr39::Query(..)=>k.constants+=1,
++                        Expr39::Cast(..)=>k.casts+=1,
++                        _=>k.address+=1,
++                    }
++                } else {values.insert((ty,key),(cur,b,pos));}
++            }
++            if let Some(Term::CondBr(mut c,t,f))=self.blocks[b].term {
++                resolve(&mut c,&aliases);
++                if let Some(x)=self.fixed39(c,&guards) {c=self.bool(x);k.conditions+=1;}
++                self.blocks[b].term=Some(Term::CondBr(c,t,f));
++            }
++        }
++        for inst in &mut self.insts {map_operands(&mut inst.op,|v|resolve(v,&aliases));}
++        for v in &mut self.class_inputs {resolve(v,&aliases);}
++        self.narrow39(srv,&mut k);
++        k
++    }
++}
++
++#[cfg(test)]
++mod kernel39_tests {
++    use super::*;
++    use crate::emit::shader::Shader;
++
++    #[test]
++    fn patrick39_cbv_exact_column_and_affine_addresses_preserve_wrap() {
++        let mut m=Module::default();
++        let b=m.new_block();
++        let ty=m.int(32);
++        let ptr=m.private_global("index",ty);
++        let x=m.load(b,ptr);
++        assert_eq!(m.column39(x),None);
++        for shift in [0u32,1,2,3,4,5,10,31] {
++            let count=m.i32(shift);
++            let row=m.bin(b,Bin::Shl,x,count);
++            for offset in [0u32,3,4,7,8,12,15,28,0xffff_fff4,u32::MAX] {
++                let off=m.i32(offset);
++                let addr=m.bin(b,Bin::Add,row,off);
++                let (base,stride,bias)=m.affine39(addr).unwrap();
++                assert_eq!(base,x);
++                let col=m.column39(addr);
++                if shift>=4 {assert_eq!(col,Some((offset>>2)&3));}
++                else {assert_eq!(col,None);}
++                for value in [0u32,1,2,3,4,7,0x8000_0001,u32::MAX] {
++                    let expected=(value<<shift).wrapping_add(offset);
++                    assert_eq!(value.wrapping_mul(stride).wrapping_add(bias),expected);
++                    if let Some(k)=col {assert_eq!(k,(expected>>2)&3);}
++                }
++            }
++        }
++        let invalid=m.i32(32);
++        let unknown=m.bin(b,Bin::Shl,x,invalid);
++        assert_eq!(m.column39(unknown),None);
++        assert_eq!(m.affine39(unknown),None);
++    }
++
++    #[test]
++    fn patrick39_eliminates_only_dominated_equivalent_calculations() {
++        let mut m=Module::default();
++        let b=m.new_block();
++        let t=m.new_block();
++        let f=m.new_block();
++        let ty=m.int(32);
++        let ptr=m.private_global("x",ty);
++        let x=m.load(b,ptr);
++        let add=m.i32(1);
++        let shift=m.i32(3);
++        let eight=m.i32(8);
++        let lhs=m.bin(b,Bin::Add,x,add);
++        let lhs=m.bin(b,Bin::Shl,lhs,shift);
++        let cmp=m.cmp(b,pred::EQ,x,add);
++        let test=m.cmp(b,pred::EQ,x,eight);
++        let outer=m.bin(b,Bin::Or,cmp,test);
++        m.terminate(b,Term::CondBr(outer,t,f));
++        let rhs=m.bin(t,Bin::Mul,x,eight);
++        let rhs=m.bin(t,Bin::Add,rhs,eight);
++        let write=m.store_id(t,ptr,rhs);
++        let bad=m.bin(f,Bin::Add,x,eight);
++        let masked=m.select(f,cmp,lhs,bad);
++        let other=m.store_id(f,ptr,masked);
++        m.terminate(t,Term::Ret);
++        m.terminate(f,Term::Ret);
++        let k=m.kernel39(&HashMap::new(),&HashSet::new());
++        assert!(k.address>=1 && k.masks>=1);
++        assert!(matches!(m.insts[write as usize].op,Op::Store(_,v) if v==lhs));
++        assert!(matches!(m.insts[other as usize].op,Op::Store(_,v) if v==bad));
++    }
++
++    #[test]
++    fn patrick39_narrows_only_proven_raw_srv_prefixes_after_lane_liveness() {
++        for (tag,lane,expected) in [(true,0,1),(true,1,3),(true,2,7),
++                                    (true,3,15),(true,4,15),(false,0,15)] {
++            let mut s=Shader::new(false);
++            let b=s.entry;
++            let h=s.m.undef(s.t.handle);
++            let unused=s.m.undef(s.t.i32);
++            let off=s.m.i32(0);
++            let mask=s.m.i8(15);
++            let align=s.m.i32(4);
++            let raw=s.op(b,"rawBufferLoad.f32",Attr::ReadOnly,s.t.res_ret,139,
++                &[h,off,unused,mask,align]);
++            let V::Inst(id)=raw else {unreachable!()};
++            let read=s.m.extract(b,raw,lane);
++            let _unused_high=s.m.extract(b,raw,3);
++            let ty=s.m.type_of(read);
++            let out=s.m.private_global("output",ty);
++            s.m.store(b,out,read);
++            s.m.terminate(b,Term::Ret);
++            let mut tags=HashSet::new();
++            if tag {tags.insert(id);}
++            let k=s.m.kernel39(&HashMap::new(),&tags);
++            assert_eq!(k.narrowed,usize::from(expected!=15));
++            let Op::Call(_,args)=&s.m.insts[id as usize].op else {unreachable!()};
++            assert_eq!(s.m.int_value(args[4]),Some(expected));
++            assert_eq!((args[1],args[2],args[3],args[5]),(h,off,unused,align));
++            let V::Inst(i)=read else {unreachable!()};
++            assert!(matches!(s.m.insts[i as usize].op,Op::Extract(v,n) if v==raw && n==lane));
++        }
++    }
++}
++
+ #[cfg(test)]
+ mod kernel37_tests {
+     use super::*;
+diff --git a/crates/larp-shader/src/emit/lower.rs b/crates/larp-shader/src/emit/lower.rs
+index 6a546fd..9d60b83 100644
+--- a/crates/larp-shader/src/emit/lower.rs
++++ b/crates/larp-shader/src/emit/lower.rs
+@@ -1586,6 +1586,7 @@ struct Compute17 {
+     // solely from a DXIL read-only function attribute.
+     kernel36: bool,
+     srv36: HashSet<u32>,
++    raw39: HashSet<u32>,
+ }
+ 
+ impl Compute17 {
+@@ -6023,7 +6024,22 @@ impl<'a> Lower<'a> {
+             let research = (super::COMPUTE37.get() && self.compute17.kernel36 && !pixel36
+                 && !self.x.p.wave64 && !LANE_PAIRS.get() && super::compute37_target(id37))
+                 .then(|| self.s.m.kernel37(&self.compute17.metadata33,&self.compute17.srv36));
++            let trial39 = (super::COMPUTE39.get() && self.compute17.kernel36 && !pixel36
++                && !self.x.p.wave64 && !LANE_PAIRS.get() && super::compute39_target(id37))
++                .then(|| {
++                    // Additional read-only scalar ranges belong only to the
++                    // late width pass, not to the previous CSE permissions.
++                    self.compute17.raw39.extend(self.compute17.srv36.iter().copied());
++                    self.s.m.kernel39(&self.compute17.metadata33, &self.compute17.raw39)
++                });
+             let data = self.s.finish();
++            if let Some(k) = trial39 {
++                use std::io::Write;
++                let _ = writeln!(std::io::stdout().lock(),
++                    "Patrick compute39 shader={:016x} wave=32 reads={} narrowed={} words_removed={} masks={} carried={} address={} conditions={} dimensions={} constants={} casts={} skipped={} dxil_bytes={}",
++                    id37, k.reads, k.narrowed, k.words_removed, k.masks, k.carried, k.address, k.conditions,
++                    k.dimensions, k.constants, k.casts, k.skipped, data.len());
++            }
+             if let Some(k) = research {
+                 use std::io::Write;
+                 let _ = writeln!(std::io::stdout().lock(),
+@@ -11712,6 +11728,9 @@ impl<'a> Lower<'a> {
+                 139,
+                 &[h, a, u, mask, al],
+             );
++            if super::COMPUTE39.get() && let V::Inst(id) = r {
++                self.compute17.raw39.insert(id);
++            }
+             for k in 0..n {
+                 let x = self.s.m.extract(b, r, k);
+                 out.push(self.as_int(x));
+@@ -12315,6 +12334,13 @@ impl<'a> Lower<'a> {
+         Ok(())
+     }
+ 
++    fn known_column39(&self, addr:V) -> Option<u32> {
++        if super::COMPUTE39.get() && self.compute17.kernel36 && !self.x.p.wave64
++            && !LANE_PAIRS.get() && matches!(self.x.native.stage,HwStage::Cs)
++            && super::compute39_target(super::by_hash::current_hash())
++        { self.s.m.column39(addr) } else { None }
++    }
++
+     /// A consecutive read within its existing resource guard. The vector
+     /// address differs from `offset` by whole 16-byte rows only; scalar
+     /// loads pass the address itself. No new descriptor or speculative row.
+@@ -12336,7 +12362,8 @@ impl<'a> Lower<'a> {
+             self.compute17.table_words += count;
+             return Some(self.raw_buffer_load_dwords(h, byte, None, count, false));
+         }
+-        let column = self.s.m.int_value(offset).map(|v| (v as u32 >> 2) & 3);
++        let column = self.s.m.int_value(offset).map(|v| (v as u32 >> 2) & 3)
++            .or_else(|| self.known_column39(addr));
+         if column.is_none() {
+             if !matches!(count, 2 | 3 | 4 | 8 | 16) { return None; }
+             if count < 4 { self.compute17.cbv_short += 1; }
+@@ -12412,6 +12439,9 @@ impl<'a> Lower<'a> {
+         let four = self.s.m.i32(4);
+         let ri = self.s.m.bin(c, Bin::LShr, a, four);
+         let r = self.cbv_row18(h, ri);
++        if let Some(column)=self.known_column39(a) {
++            return self.s.m.extract(c,r,column);
++        }
+         let two = self.s.m.i32(2);
+         let three = self.s.m.i32(3);
+         let comp = self.s.m.bin(c, Bin::LShr, a, two);
+@@ -13135,14 +13165,18 @@ impl<'a> Lower<'a> {
+         let iu = self.s.m.undef(self.s.t.i32);
+         let mask = self.s.m.i8(15);
+         let align = self.s.m.i32(4);
+-        self.s.op(
++        let r = self.s.op(
+             c,
+             "rawBufferLoad.f32",
+             Attr::ReadOnly,
+             self.s.t.res_ret,
+             139,
+             &[h, byte, iu, mask, align],
+-        )
++        );
++        if super::COMPUTE39.get() && let V::Inst(id) = r {
++            self.compute17.raw39.insert(id);
++        }
++        r
+     }
+ 
+     /// The dword at the computed byte `a` (taken down to a dword's start,
+@@ -23408,6 +23442,11 @@ mod s_buffer_load_tests {
+         inspect_raw_f32_loads(&shader.dxil)
+     }
+ 
++    #[test]
++    fn patrick39_dynamic_cbv_spans_validate_for_both_binding_layouts() {
++        crate::emit::with_compute39(compute17_dynamic_cbv_spans_emit_valid_dxil);
++    }
++
+     #[test]
+     fn patrick37_dynamic_cbv_spans_validate_for_both_binding_layouts() {
+         crate::emit::with_compute37(compute17_dynamic_cbv_spans_emit_valid_dxil);
+diff --git a/crates/larp-shader/src/emit/mod.rs b/crates/larp-shader/src/emit/mod.rs
+index 74a2c2c..9327abf 100644
+--- a/crates/larp-shader/src/emit/mod.rs
++++ b/crates/larp-shader/src/emit/mod.rs
+@@ -114,6 +114,7 @@ pub use by_hash::{classifier_uint, code_key, rules_for};
+ thread_local! {
+     static COMPUTE32: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+     static COMPUTE36: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++    static COMPUTE39: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+     static COMPUTE37: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+     static COMPUTE33: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+ }
+@@ -165,6 +166,31 @@ pub fn compute37_target(id: u64) -> bool {
+     matches!(id, 0x39f0_e9ae_b156_a61c | 0x8bbc_bda6_008e_aa37)
+ }
+ 
++/// Selected expensive full-rate programs, measured in both T38 diagnostic drives.
++/// The cache owner independently gates the replacement and validates its ABI.
++pub fn compute39_target(id: u64) -> bool {
++    matches!(id, 0x39f0_e9ae_b156_a61c | 0x8bbc_bda6_008e_aa37 | 0x915e_d81e_a580_a276 |
++        0x776d_835d_a5ff_a646 | 0xdf11_dcd0_12cd_7382 | 0x8cb2_7ccf_2d50_c606 |
++        0x34fb_51b8_a031_2e82 | 0x1171_43a2_78e9_a631)
++}
++
++pub fn with_compute39<R>(f: impl FnOnce() -> R) -> R {
++    with_compute37(|| crate::with_translation_setting(&COMPUTE39, true, f))
++}
++
++#[test]
++fn patrick39_targeted_and_nested_scopes_restore_controls() {
++    assert_eq!(TARGETS36.iter().filter(|&&x| compute39_target(x)).count(), 8);
++    assert!(TARGETS36.iter().filter(|&&x| compute37_target(x)).all(|&x| compute39_target(x)));
++    assert!(!compute39_target(0x2dc3_64df_5d32_78b8));
++    with_compute37(|| {
++        assert!(!COMPUTE39.get());
++        with_compute39(|| assert!(COMPUTE36.get() && COMPUTE37.get() && COMPUTE39.get()));
++        assert!(COMPUTE37.get() && !COMPUTE39.get());
++    });
++    assert!(!COMPUTE39.get() && !COMPUTE37.get());
++}
++
+ pub fn with_compute37<R>(f: impl FnOnce() -> R) -> R {
+     with_compute36(|| crate::with_translation_setting(&COMPUTE37, true, f))
+ }
+diff --git a/crates/larp-shader/tests/key.rs b/crates/larp-shader/tests/key.rs
+index 38fdb5d..6b085d3 100644
+--- a/crates/larp-shader/tests/key.rs
++++ b/crates/larp-shader/tests/key.rs
+@@ -747,6 +747,7 @@ const GLOBALS: &[(&str, &str, &str, Class)] = &[
+     ("emit/mod.rs", "tls", "COMPUTE33", ThreadScope),
+     ("emit/mod.rs", "tls", "COMPUTE36", ThreadScope),
+     ("emit/mod.rs", "tls", "COMPUTE37", ThreadScope),
++    ("emit/mod.rs", "tls", "COMPUTE39", ThreadScope),
+     ("emit/mod.rs", "kept_text", "KEPT", Memo),
+     (
+         "emit/mod.rs",
