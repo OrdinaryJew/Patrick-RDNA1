@@ -35,7 +35,8 @@ $f | Export-Csv "$dir\scene-summary.csv" -NoTypeInformation
 @('DiagnosticCounters,Checks,ObsKnownSamples,indirect_records_clipped','True,OK,175,0') | Set-Content "$dir\workload-summary.csv"
 @('Profile,Matched,Internal,Output','PatrickUnified,True,1920x1080,1920x1080') | Set-Content "$out\resolution.csv"
 @("Patrick Test $Generation native sizing from first query",'title renders at 1920x1080 of a 1920x1080 output') | Set-Content "$out\larp-test.log"
-$header=(Select-String -LiteralPath "$fixtureDir\runtime.patch" -Pattern '^\+.*"elapsed_us,window,frame_us' | Select-Object -First 1).Line
+$counterPatch=if ($Generation -eq 37) { "$PSScriptRoot\..\test36\runtime.patch" } else { "$fixtureDir\runtime.patch" }
+$header=(Select-String -LiteralPath $counterPatch -Pattern '^\+.*"elapsed_us,window,frame_us' | Select-Object -First 1).Line
 $keys=[regex]::Match($header,'broad_dispatches_total,(.*?),shader_hits_total').Groups[1].Value.Split(',')
 $new=@(& "$PSScriptRoot\..\test16\Counters.ps1" -Generation $Generation)
 if (!$new.Count -or $keys.Count -ne (120+$new.Count) -or ($keys | Select-Object -Unique).Count -ne $keys.Count) { throw 'Bad native counter header' }
