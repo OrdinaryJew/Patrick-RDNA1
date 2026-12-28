@@ -1613,3 +1613,31 @@ A retrospective comparison of the Test 36 manual drive with the available Test 3
 7. **Preparation.** The shared cache retains compatible shader files and pipeline history. Revision C37 refreshes the selected compiler targets and any changed entries. The test reports distinguish preparation from runtime selection. Raw vertex data, index data, GPU addresses and game files stay local.
 
 The [Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52292241350) produced the [pinned Test 37 package](../dev/test37/build.json). Native test summaries reported 3,663 passed, zero failed and 79 ignored. Windows software rendering exercised the stored buffer selection, position change and attribute mismatch paths on synthetic data. A repeat drive on RDNA1 is still needed to verify real matches, visual quality and net frame time.
+
+## Test 37 driving results
+
+On December 28, 2026 four RX 5500 XT recordings of build `44870b6cbb33` completed a three-minute manual drive at native 1920 × 1080. The Test 37 runtime printed a stale Test 36 label for the initial resolution query. The raw records show one native size throughout. Test 38 recognizes the earlier marker only under a restricted check for that specific build and corrects the new runtime label.
+
+| Manual drive | FPS | Mean ms | P99 ms | Frames ≥100 ms | Minimum VRAM margin in MiB | Sampled complete draws | Sampled attribute draws |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Diagnostic 1 | 11.55 | 86.60 | 106.14 | 138 | 474.7 | 3 | 629 |
+| Diagnostic 2 | 11.35 | 88.09 | 108.68 | 269 | 470.5 | 6* | 308* |
+| Clean candidate | 11.68 | 85.65 | 107.97 | 163 | 498.3 | 12 | 817 |
+| Clean control | 11.53 | 86.71 | 105.67 | 154 | 544.9 | Disabled | Disabled |
+
+\* The second diagnostic reached its cap of 180,000 command samples about 71 seconds into the manual drive. The frame recording continued. Missing command evidence in later windows cannot be counted as zero activity.
+
+Both clean recordings used snapshot `83edf6b005b366b7`. The candidate averaged 1.06 ms faster over the full route but won only five of eleven comparable ten-second windows. The median matched window was 0.08 ms slower and the candidate had more long frames. That leaves the gain unconfirmed. The candidate had 24,042 nonempty command samples. All twelve complete stored draws used the same shader pair and 84 indices. Another 817 reused attributes with live positions and 23,213 used live geometry. Expansion still ran for validation on every path. No measurement identified a road or established the percentage of the world covered.
+
+General compute averaged 40.19 and 40.58 ms per timed main-queue frame. In the [second diagnostic](../dev/test38/reference.csv), the main queue averaged 87.87 ms across 1,954 timed frames. Mesh work occupied 25.32 ms, including 7.81 ms of expansion, 3.58 ms of compaction, 1.14 ms of preparation and 12.80 ms of rasterization. Other draws used 12.86 ms, the ambient layer 1.62 ms and command-list gaps 4.24 ms. The two leading compute programs, `39f0e9aeb156a61c` and `8bbcbda6008eaa37`, averaged 6.87 and 2.99 ms. Their sampled group counts were respectively stable and variable. A fixed count does not establish fixed inputs or a reusable output.
+
+## Test 38 implementation
+
+[Driving guide](../dev/test38/README.md) · [Renderer changes](../dev/test38/runtime.patch) · [Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52307741769) · [Package identity](../dev/test38/build.json)
+
+- **Compute and frame timing.** Diagnostic mode records direct and indirect dispatch totals by program, variant and queue. It combines timed spans with sampled resource views, writes, overwrites and potential consumers. It reports unresolved inputs, zero work, incomplete intervals, program costs and candidate experiments. Calibrated GPU list times and CPU submission events are compared with Present intervals. The reports separate concurrent activity from elapsed time, track unassigned intervals and group typical frames, the slowest 1% and frames lasting at least 100 ms. Resource overlap alone cannot identify a critical dependency. Hardware occupancy, individual copy durations and the cause of every queue wait remain unknown.
+- **Early selection.** An input journal records eligible immutable observations and their validated vertex and index output. Distinct observations must agree before a later launch can select a resident entry. The GPU checks the original one-group argument before excluding that work from expansion and compaction and issuing an indexed draw. Mismatches and unsupported cases retain live rendering. A separate live direct-vertex trial can also avoid expansion. Command receipts, independent audits, ordinary stored draws and attribute reuse have separate counters.
+- **Road investigation.** Patrick builds local indexed planar surfaces, checks edges and winding, and tests repeated observations against fresh projected anchors. This can find recurring surfaces across views. Source identity, instance transforms, material, visibility and detail level are still needed to authorize a general road replacement. Surface rankings cannot enable rendering. Generated geometry and source bytes stay in SharedCache.
+- **Testing.** The diagnostic captures more of the route by spacing out detailed command samples and increasing the row limit. Two clean runs hold the compute settings and cache snapshot fixed. Their difference measures the combined rendering path, including its overhead. Use active GPU samples, visual checks and repeated paired timings before claiming a performance improvement. Test 38 has no measured RDNA1 driving result yet.
+
+The Windows build at `339ad90983ab` passed 3,667 native tests with zero failures and 79 ignored. The software GPU checks exercised mixed indirect counts, stored buffer selection and ordinary fallback. Separate tests checked conflicting inputs, distinct retirements, shared attribute hashes, program counts and resource overlap. The pinned download includes the renderer and AMD helper. This is a prerelease testing package.

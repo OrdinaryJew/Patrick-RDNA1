@@ -41,6 +41,14 @@ $phases | Set-Content "$out\native.phases.csv"
     Set-Content "$out\test38-census-health.csv"
 @('Segment,Program,Samples,UnresolvedBindingsSamples,MeshRelatedEpochs','Manual01-10000,39f0e9aeb156a61c,8,4,2') |
     Set-Content "$out\test38-compute.csv"
+@('Segment,Program,Queue,Kind,Samples,SameSample,ChangedSample,Status,Write,Width,Height',
+  'Manual01-10000,39f0e9aeb156a61c,Main,Direct,5,2,1,Image,1,1920,1080',
+  'Manual01-10000,39f0e9aeb156a61c,Main,Direct,2,0,0,UnknownSize,0,0,0',
+  'Manual02-10000,39f0e9aeb156a61c,Main,Direct,8,0,0,Buffer,0,0,0') | Set-Content "$out\test38-compute-bindings.csv"
+@('Segment,Writer,WriterQueue,WriterKind,Reader,ReaderQueue,ReaderKind,Role,Scope,CrossEpoch,Hits',
+  'Manual01-10000,39f0e9aeb156a61c,Main,Direct,ab,Async,MeshArgs,Arguments,OtherQueue,1,4',
+  'Manual01-10000,39f0e9aeb156a61c,Main,Direct,ab,Main,Mesh,Overwrite,SameList,0,1',
+  'Manual02-10000,39f0e9aeb156a61c,Main,Direct,ab,Main,Mesh,Read,SameList,0,9') | Set-Content "$out\test38-dependencies.csv"
 & "$PSScriptRoot\Timeline.ps1" -Output $out
 $health=Import-Csv "$out\test38-timeline-health.csv"
 if ($health.PresentStatus -ne 'Valid' -or $health.GpuStatus -ne 'Valid' -or $health.TimedQueuePrograms -ne 2 -or
@@ -50,7 +58,11 @@ $window=Import-Csv "$out\test38-phase-windows.csv"
 if ($window.MainMs -ne 10 -or $window.ParallelQueueMs -ne 3 -or $window.ComputeMs -ne 6 -or $window.CopyWaitInsideGapMs -ne 2 -or
     $window.BetweenListsMs -ne 3 -or $window.UnclassifiedMs -ne 1 -or $window.ContextPresents -ne 2) { throw 'Wrong queue or gap accounting' }
 $program=Import-Csv "$out\test38-compute-inventory.csv" | Where-Object Queue -eq Main
-if ($program.MsPerTimedFrame -ne 6 -or $program.TotalGpuMs -ne 12 -or $program.CensusDirectCalls -ne 4 -or
+if ($program.BindingObservations -ne 7 -or $program.ResolvedViewObservations -ne 5 -or
+    $program.MostFrequentRemainingIssue -ne 'UnknownSize' -or $program.PossibleMeshConsumers -ne 4 -or
+    $program.OtherEpochConsumers -ne 4 -or $program.PossibleOverwrites -ne 1 -or
+    $program.ArgumentOrCountReads -ne 4 -or $program.ScreenWriteObservations -ne 5 -or
+    $program.MsPerTimedFrame -ne 6 -or $program.TotalGpuMs -ne 12 -or $program.CensusDirectCalls -ne 4 -or
     $program.TaggedDirectTotalMs -ne 4 -or $program.UnspecifiedKindTotalMs -ne 8 -or
     $program.CensusUnknownCalls -ne 6 -or $program.ResourceHint -ne 'Possible geometry link' -or $program.VerifiedPurpose -ne 'Unknown') {
     throw 'Program aggregation mixed segments, queue scopes or evidence'

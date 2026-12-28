@@ -309,6 +309,28 @@ namespace Patrick.Test38 {
             public int Parts;
             public bool HasTiming,HasCensus;
             public Row Evidence;
+            public double BindingSamples,Resolved,OverlapReads,MeshInputs,Arguments,Overwrites,OtherQueue,EpochLinks;
+            public double StableSamples,ChangingSamples,ScreenWrites,Incoming;
+            public bool HasDetails,HasEdges;
+            public string DominantMiss="";
+            public readonly Dictionary<string,double> Misses=new Dictionary<string,double>();
+            public string StaticScope() {
+                if(MeshInputs>0) return "Possible mesh consumer";
+                if(Arguments>0) return "Indirect control data";
+                if(ScreenWrites>0) return "Full-size image observed";
+                if(HasEdges) return "No mesh link in sampled consumers";
+                return "Unobserved";
+            }
+            public string Trial() {
+                if(!HasTiming) return "First associate the command with a timed GPU program";
+                if(MeshInputs>0) return "Isolate repeated geometry on the same view and verify ranges then compare early replay on and off";
+                if(Arguments>0) return "Track exact argument offsets through culling. Compare a zero-work gate against unchanged indirect submission";
+                if(Overwrites>0) return "Check for intervening reads and side effects before testing removal of one overwritten output";
+                if(ScreenWrites>0) return "Compare a full-rate tiled implementation on the same frame with pixel and temporal checks";
+                if(ChangingSamples>0) return "Retain dynamic inputs. Compare alternate group shapes on identical work with output checks";
+                if(StableSamples>0) return "Validate complete inputs and resource versions before trialing a single materialized output";
+                return "Identify the read and write footprint before attempting reuse";
+            }
             public readonly HashSet<string> Shapes=new HashSet<string>();
         }
         Program Get(string queue,string program) {
@@ -490,6 +512,51 @@ namespace Patrick.Test38 {
                 if(programs.TryGetValue("Main/"+r.S("Program"),out p) && !programs.ContainsKey("Async/"+p.Name))
                     p.Evidence=r;
             }
+            Context38();
+        }
+
+        // These are sampled evidence, never additional GPU time. Join by
+        // queue AND program AND capture. Missing data stays unavailable.
+        void Context38() {
+            foreach(Row r in Read(Path.Combine(root,"test38-compute-bindings.csv"))) {
+                Program p;
+                if(r.S("Segment")!=id || !programs.TryGetValue(r.S("Queue")+"/"+r.S("Program"),out p)) continue;
+                if(r.S("Kind")!="Direct" && r.S("Kind")!="Indirect") continue;
+                double n=r.N("Samples"),same=r.N("SameSample"),changed=r.N("ChangedSample");
+                if(!(n>0 && same>=0 && changed>=0 && same+changed<=n)) continue;
+                p.HasDetails=true; p.BindingSamples+=n;
+                p.StableSamples+=same; p.ChangingSamples+=changed;
+                string status=r.S("Status");
+                if(status=="Buffer" || status=="Image" || status=="Bound") p.Resolved+=n;
+                else {
+                    if(!Regex.IsMatch(status,"^[a-zA-Z0-9_]{1,64}$")) status="Unclassified";
+                    double v;
+                    p.Misses.TryGetValue(status,out v); p.Misses[status]=v+n;
+                    if(p.DominantMiss=="" || p.Misses[p.DominantMiss]<v+n) p.DominantMiss=status;
+                }
+                if(status=="Image" && r.S("Write")=="1" && r.N("Width")==1920 && r.N("Height")==1080)
+                    p.ScreenWrites+=n;
+            }
+            foreach(Row r in Read(Path.Combine(root,"test38-dependencies.csv"))) {
+                if(r.S("Segment")!=id || r.S("Role")=="Survey" || !(r.N("Hits")>0)) continue;
+                string role=r.S("Role"),kind=r.S("ReaderKind"),writer=r.S("WriterKind");
+                if(role!="Read" && role!="Counter" && role!="Arguments" && role!="Overwrite") continue;
+                Program p;
+                double n=r.N("Hits");
+                if(role!="Overwrite" && (kind=="Direct" || kind=="Indirect") &&
+                    programs.TryGetValue(r.S("ReaderQueue")+"/"+r.S("Reader"),out p)) {
+                    p.HasEdges=true; p.Incoming+=n;
+                }
+                if((writer!="Direct" && writer!="Indirect") ||
+                    !programs.TryGetValue(r.S("WriterQueue")+"/"+r.S("Writer"),out p)) continue;
+                p.HasEdges=true;
+                if(role=="Overwrite") {p.Overwrites+=n;continue;}
+                p.OverlapReads+=n;
+                if(kind=="Mesh" || kind=="MeshArgs") p.MeshInputs+=n;
+                if(role=="Counter" || role=="Arguments") p.Arguments+=n;
+                if(r.S("Scope")=="OtherQueue") p.OtherQueue+=n;
+                if(r.S("CrossEpoch")=="1") p.EpochLinks+=n;
+            }
         }
 
         static string Value(Row r,string k) { return r==null?"":r.S(k); }
@@ -605,7 +672,10 @@ namespace Patrick.Test38 {
                 "MeanStretchesPerTimedFrame,MeanUsPerStretch,LongestStretchMs,PeakWindowMsPerFrame,ShapeHints,"+
                 "CensusRows,CensusDirectCalls,CensusIndirectCalls,CensusKnownGroups,CensusZeroCalls,CensusUnknownCalls,"+
                 "ProgramBindingSamples,UnresolvedBindings,MeshAliasEpochs,ResourceHint,VerifiedPurpose,"+
-                "PresentTimeCorrelation,MeshPrepCorrelation,NextProbe,TaggedDirectTotalMs,TaggedIndirectTotalMs,UnspecifiedKindTotalMs"))
+                "PresentTimeCorrelation,MeshPrepCorrelation,NextProbe,TaggedDirectTotalMs,TaggedIndirectTotalMs,UnspecifiedKindTotalMs,"+
+                "BindingObservations,ResolvedViewObservations,MostFrequentRemainingIssue,StableByteSamples,ChangedByteSamples,ScreenWriteObservations,"+
+                "PossibleIncoming,PossibleConsumers,PossibleMeshConsumers,ArgumentOrCountReads,PossibleOverwrites,OtherQueueConsumers,OtherEpochConsumers,"+
+                "StaticGeometryEvidence,ProposedExperiment"))
             using(var each=new Table(this,"compute-windows",
                 "Window,Queue,Program,Frames,TotalGpuMs,MsPerFrame,StretchesPerFrame,LongestStretchMs")) {
                 foreach(Program p in programs.Values.OrderByDescending(x=>x.Time).ThenBy(x=>x.Name,StringComparer.Ordinal).ThenBy(x=>x.Queue,StringComparer.Ordinal)) {
@@ -618,7 +688,12 @@ namespace Patrick.Test38 {
                         p.HasCensus?p.Groups:NA,p.HasCensus?p.Zero:NA,p.HasCensus?p.Unknown:NA,
                         Number(p.Evidence,"Samples"),Number(p.Evidence,"UnresolvedBindingsSamples"),Number(p.Evidence,"MeshRelatedEpochs"),
                         Hint(p),"Unknown",Corr(pm,p.Times),Corr(mesh,p.Times),Experiment(p),
-                        p.HasTiming?p.DirectTime:NA,p.HasTiming?p.IndirectTime:NA,p.HasTiming?p.GenericTime:NA);
+                        p.HasTiming?p.DirectTime:NA,p.HasTiming?p.IndirectTime:NA,p.HasTiming?p.GenericTime:NA,
+                        p.HasDetails?p.BindingSamples:NA,p.HasDetails?p.Resolved:NA,p.DominantMiss,
+                        p.HasDetails?p.StableSamples:NA,p.HasDetails?p.ChangingSamples:NA,p.HasDetails?p.ScreenWrites:NA,
+                        p.HasEdges?p.Incoming:NA,p.HasEdges?p.OverlapReads:NA,p.HasEdges?p.MeshInputs:NA,
+                        p.HasEdges?p.Arguments:NA,p.HasEdges?p.Overwrites:NA,p.HasEdges?p.OtherQueue:NA,
+                        p.HasEdges?p.EpochLinks:NA,p.StaticScope(),p.Trial());
                     for(int j=0;j<wins.Count;j++) if(p.Present[j])
                         each.Add(j,p.Queue,p.Name,wins[j].Count,p.Times[j]*wins[j].Count,p.Times[j],p.Calls[j],p.Peak[j]);
                 }
