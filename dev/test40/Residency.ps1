@@ -51,7 +51,7 @@ function Read-Bank40 {
 }
 $state=Read-Bank40
 $counts=@{}
-foreach ($name in $windows.Keys) { $counts[$name]=@{Attributes=0;Full=0;StoredSkip=0} }
+foreach ($name in $windows.Keys) { $counts[$name]=@{Attributes=0;Full=0;StoredSkip=0;Pairs=@{}} }
 function Open-Study40([string]$File,[string]$Header,[long]$Limit) {
     $stream=[IO.File]::OpenRead($File)
     try {
@@ -75,12 +75,15 @@ function Read-Hits40 {
             $n++
             if ($n -ge 360000) { return 'Capped receipts' }
             if (!$state[4] -or $line.Length -gt 96 -or
-                $line -cnotmatch '\A([1-9][0-9]{12}),[0-9a-f]{16},[0-9a-f]{16},(Attributes|Full|StoredSkip),([1-9][0-9]{0,2})\z') { return 'Invalid receipt' }
-            $at=[long]$Matches[1]; $kind=$Matches[2]; $indices=[int]$Matches[3]
+                $line -cnotmatch '\A([1-9][0-9]{12}),([0-9a-f]{16},[0-9a-f]{16}),(Attributes|Full|StoredSkip),([1-9][0-9]{0,2})\z') { return 'Invalid receipt' }
+            $at=[long]$Matches[1]; $pair=$Matches[2]; $kind=$Matches[3]; $indices=[int]$Matches[4]
             if ($indices -gt 384 -or $indices%3) { return 'Invalid triangle count' }
             foreach ($name in $windows.Keys) {
                 $dt=$at-$windows[$name]
-                if ($name -ceq 'Session' -or ($dt -ge 0 -and $dt -lt 180000)) { $counts[$name][$kind]++ }
+                if ($name -ceq 'Session' -or ($dt -ge 0 -and $dt -lt 180000)) {
+                    $counts[$name][$kind]++
+                    if ($kind -ceq 'StoredSkip') { $counts[$name].Pairs[$pair]++ }
+                }
             }
         }
         if (!$state[0]) { return 'Learning' }
@@ -89,6 +92,27 @@ function Read-Hits40 {
     } finally { $reader.Dispose() }
 }
 try { $status=Read-Hits40 } catch { $status='Malformed receipts' }
+# FullCommands includes completed post-expansion matches. A hinted early
+# command must also be present in the admitted gate counts for the same
+# window and shader pair. A payload audit alone cannot support that claim.
+$admitted=@{}
+if ($status -eq 'Observed' -and $counts.Session.StoredSkip) {
+    try {
+        foreach ($file in 'test40-gates.csv','test40-gate-pairs.csv') {
+            $path=Join-Path $Output $file
+            if (![IO.File]::Exists($path) -or [IO.FileInfo]::new($path).Length -gt 64MB) { continue }
+            foreach ($gate in Import-Csv -LiteralPath $path) {
+                if ($gate.Arm -cne $meta.Rendering40 -or $gate.Capture -cne $meta.CaptureMode -or
+                    $gate.StoredSkipObserved -ne 'True' -or $gate.StoredCommandSkips -cnotmatch '\A[1-9][0-9]{0,5}\z' -or
+                    $gate.ResidentRows -ne [string]$state[5]) { continue }
+                $k=$gate.Segment
+                if ($file -eq 'test40-gate-pairs.csv') { $k+=','+$gate.Mesh+','+$gate.Pixel }
+                if ($admitted.ContainsKey($k)) { $admitted[$k]=0 }
+                else { $admitted[$k]=[int]$gate.StoredCommandSkips }
+            }
+        }
+    } catch { $admitted.Clear() }
+}
 $report=foreach ($id in $windows.Keys) {
     $c=$counts[$id]; $r=$replay[$id]
     $ok=$status -in 'Observed','Learning','No hinted rows resident'
@@ -96,6 +120,13 @@ $report=foreach ($id in $windows.Keys) {
     if ($ok -and !$r) { $ok=$false; $label='No complete replay witness' }
     if ($ok -and (($c.Full+$c.StoredSkip) -gt [int]$r.FullCommands -or $c.Attributes -gt [int]$r.AttributeCommands)) {
         $ok=$false; $label='Inconsistent command counts'
+    }
+    if ($ok -and $c.StoredSkip) {
+        $confirmed=$c.StoredSkip -le [int]$admitted[$id]
+        foreach ($pair in $c.Pairs.Keys) {
+            if ($c.Pairs[$pair] -gt [int]$admitted["$id,$pair"]) { $confirmed=$false; break }
+        }
+        if (!$confirmed) { $ok=$false; $label='Unconfirmed stored skip' }
     }
     $out=[ordered]@{Segment=$id;Arm=$meta.Rendering40;Capture=$meta.CaptureMode;Status=$label}
     $names='HistoryRows','ExactHints','AttributeHints','HotRows','HotResident','AllResident','HotBytes','HistoryValid'

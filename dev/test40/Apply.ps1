@@ -32,6 +32,25 @@ try {
     if ($Cache -ne $selected) { throw 'Active generation changed. No discoveries applied.' }
     $library=Join-Path $selected 'PatrickGeometry24'
     Assert-PlainPath $library
+    # Only an explicit rejection from the just-finished launch can retire
+    # the optional vote journal. Keep a bounded backup. No archive is moved.
+    if ($afterDrive -and [IO.Path]::IsPathRooted($RunLogs) -and [IO.Directory]::Exists($RunLogs)) {
+        try {
+            $status40=Join-Path $RunLogs 'patrick-residency40.txt'
+            $votes40=Join-Path $library 'pc-hits40.local'
+            $backup40=Join-Path $library 'pc-hits40.rejected'
+            if ([IO.File]::Exists($status40) -and [IO.File]::Exists($votes40)) {
+                foreach ($path40 in $status40,$votes40,$backup40) { Assert-PlainPath $path40 }
+                if ([IO.FileInfo]::new($status40).Length -le 512 -and
+                    [IO.File]::ReadAllText($status40) -cmatch '\AHistoryRows,ExactHints,AttributeHints,HotRows,HotResident,AllResident,HotBytes,HistoryValid\r?\n0,0,0,0,0,[0-9]{1,4},0,0\r?\n\z') {
+                    if (![IO.File]::Exists($backup40)) {
+                        [IO.File]::Move($votes40,$backup40)
+                        Write-Warning 'Patrick Assets set aside unreadable residency hints. The next diagnostic will learn new hints.'
+                    } else { Write-Warning 'Unreadable residency hints. An older backup already exists. Geometry and shader data are unaffected.' }
+                }
+            }
+        } catch { Write-Warning "Could not set aside residency hints. $($_.Exception.Message)" }
+    }
     $inputs=@(Get-ChildItem -LiteralPath $library -Filter 'study-*.bin' -Force |
         Where-Object Name -CMatch '\Astudy-[0-9]{1,10}-[0-9]{1,20}\.bin\z')
     if ($afterDrive -and !$inputs.Count) {

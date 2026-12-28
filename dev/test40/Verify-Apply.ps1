@@ -97,11 +97,23 @@ try {
     }
     $sub="$logs\empty"
     [void][IO.Directory]::CreateDirectory($sub)
+    $votes="$dir\pc-hits40.local"
+    $back="$dir\pc-hits40.rejected"
+    [IO.File]::WriteAllText($votes,'torn')
+    $hintHead='HistoryRows,ExactHints,AttributeHints,HotRows,HotResident,AllResident,HotBytes,HistoryValid'
+    @($hintHead,'0,0,0,0,0,2048,0,1') | Set-Content "$sub\patrick-residency40.txt" -Encoding ASCII
+    & $apply -Cache $active -RunLogs $sub
+    if (![IO.File]::Exists($votes) -or [IO.File]::Exists($back)) { throw 'Retired hints despite a valid receipt' }
+    @($hintHead,'0,0,0,0,0,2048,0,0') | Set-Content "$sub\patrick-residency40.txt" -Encoding ASCII
+    & $apply -Cache $active -RunLogs $sub
+    if ([IO.File]::Exists($votes) -or [IO.File]::ReadAllText($back) -ne 'torn') { throw 'Torn hints left in place' }
+    [IO.File]::WriteAllText($votes,'newer')
     & $apply -Cache $active -RunLogs $sub
     if ([IO.File]::Exists("$sub\patrick-discoveries24.csv")) { throw 'Empty drive inherited stale statistics.' }
     # Never update old per-test inventories, even with a valid selector.
     $prior=(Get-FileHash -LiteralPath $bin).Hash
     $legacy=New-TestCache '3edca40b7952-PatrickUnified' -Generation 29
+    if ([IO.File]::ReadAllText($votes) -ne 'newer' -or [IO.File]::ReadAllText($back) -ne 'torn') { throw 'Replaced an older backup' }
     $old=Join-Path $legacy 'local-778899aabbcc'
     [void][IO.Directory]::CreateDirectory("$old\PatrickGeometry24")
     [IO.File]::WriteAllText("$legacy\active.txt",'local-778899aabbcc')

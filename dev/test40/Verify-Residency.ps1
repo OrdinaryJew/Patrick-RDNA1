@@ -15,14 +15,25 @@ function Invoke-Study40 {
     & "$PSScriptRoot\Residency.ps1" -Output $out
     Import-Csv -LiteralPath $dest
 }
-@('Generation=40','Rendering40=Candidate','CaptureMode=Diagnostic','ProfileGpu=True') | Set-Content -LiteralPath $active -Encoding ASCII
-'CaptureStartUTC=2026-01-01T00:00:00Z' | Set-Content -LiteralPath "$out\$seg\capture-clock.txt" -Encoding ASCII
+@('Generation=40','Rendering40=Candidate','CaptureMode=Diagnostic','ProfileGpu=True','IndirectTrialRequested=True') |
+    Set-Content -LiteralPath $active -Encoding ASCII
+@('Scene=Manual01','Marked=True','RequestedSeconds=180','CaptureStartUTC=2026-01-01T00:00:00Z','CaptureEndUTC=2026-01-01T00:03:00Z') |
+    Set-Content -LiteralPath "$out\$seg\capture-clock.txt" -Encoding ASCII
+@('Event,Scene,StartQPC,Seconds,StartUTC','Start,Manual01,123,180,2026-01-01T00:00:00Z') |
+    Set-Content -LiteralPath "$out\markers.csv" -Encoding ASCII
+@('Segment,Mode,ManualEnded,ManualComplete,Status,BenchmarkEligible',"$seg,Diagnostic,True,True,Complete,True") |
+    Set-Content -LiteralPath "$out\test40-capture.csv" -Encoding ASCII
+@('ResidentRows,QualifiedKeys,Requested,ConfirmedKeys','128,1,1,1') |
+    Set-Content -LiteralPath "$out\patrick-closure38.txt" -Encoding ASCII
 @('Segment,Arm,Capture,CompleteLog,SessionInvalid,UnexpectedSessionRows,FullCommands,AttributeCommands',
   'Session,Candidate,Diagnostic,True,0,0,2,1',"$seg,Candidate,Diagnostic,True,0,0,1,1") |
   Set-Content -LiteralPath "$out\test40-replay-details.csv" -Encoding ASCII
 $head='HistoryRows,ExactHints,AttributeHints,HotRows,HotResident,AllResident,HotBytes,HistoryValid'
 @($head,'12,2,10,7,2,128,7680,1') | Set-Content -LiteralPath $bank -Encoding ASCII
 $pair='45f081396c2c59ba,59b1ba494f18c894'
+$gateHead='UtcMs,Mesh,Pixel,Kind,Count'
+@($gateHead,"1767225600001,$pair,StoredSkip,3") | Set-Content -LiteralPath "$out\patrick-gates38.txt" -Encoding ASCII
+& "$PSScriptRoot\Gates.ps1" -Output $out
 $hitHeader='UtcMs,Mesh,Pixel,Kind,Indices'
 @($hitHeader,"1767225600000,$pair,Attributes,6","1767225600001,$pair,StoredSkip,3","1767225780000,$pair,Full,3") |
     Set-Content -LiteralPath $hits -Encoding ASCII
@@ -45,6 +56,14 @@ $wide=Import-Csv -LiteralPath $hist | Where-Object { $_.Field -eq 'Descriptor' -
 if ($summary.Compared -ne 3 -or $summary.SameTopology -ne 2 -or $summary.AlwaysVariedEqualOnMatched -ne 1 -or
     $summary.AuthorizesReplay -ne 'False' -or $attrs.Changed -ne 1 -or $attrs.Compared -ne 2 -or
     $selected.Changed -ne 2 -or $wide.Compared -ne 1) { throw 'Descriptor and attribute evidence mixed' }
+# Correct total count, but the wrong pair has the early command. An audit
+# for the right pair must not be counted in place of its command receipt.
+@($gateHead,'1767225600001,1111111111111111,2222222222222222,StoredSkip,3',"1767225600001,$pair,StoredAudit,3") |
+    Set-Content -LiteralPath "$out\patrick-gates38.txt" -Encoding ASCII
+& "$PSScriptRoot\Gates.ps1" -Output $out
+$v=@(Invoke-Study40)
+if ($v[0].Status -ne 'Unconfirmed stored skip' -or $v[1].Status -ne 'Unconfirmed stored skip' -or
+    $v[0].HotStoredSkips -or $v[1].HotStoredSkips) { throw 'Claimed a stored bypass without a matching admitted command' }
 $data[1] | Add-Content -LiteralPath $raw -Encoding ASCII
 @($hitHeader,"1767225600000,$pair,Full,7") | Set-Content -LiteralPath $hits -Encoding ASCII
 $v=@(Invoke-Study40)
