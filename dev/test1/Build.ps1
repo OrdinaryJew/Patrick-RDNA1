@@ -1,9 +1,10 @@
 # Run in a clean Windows build environment with the 1.0.1 recipe checked out separately.
 [CmdletBinding()]
-param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[switch]$Test28,[switch]$Test29,[switch]$Test30,[switch]$Test31,[switch]$Test32,[switch]$Test33,[switch]$Test34,[switch]$Test35,[Parameter(Mandatory)][string]$Recipe,
+param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[switch]$Test28,[switch]$Test29,[switch]$Test30,[switch]$Test31,[switch]$Test32,[switch]$Test33,[switch]$Test34,[switch]$Test35,[switch]$Test36,[Parameter(Mandatory)][string]$Recipe,
       [Parameter(Mandatory)][string]$SourceRoot,
       [ValidateSet('Tests','Release','All')][string]$Phase='All')
 $ErrorActionPreference = 'Stop'
+if ($Test36) { $Test35 = $true }
 if ($Test35) { $Test34 = $true }
 if ($Test34) { $Test33 = $true }
 if ($Test33) { $Test32 = $true }
@@ -139,6 +140,16 @@ if ($env:PATRICK_PATCH -match 'test28[\\/]runtime\.patch') {
         $pins28['src/emit/mod.rs']='0d35ef348203c7f41e0c6836e4b4b102cb124ad8df4862ef001bee2fb5242245'
         $pins28['src/emit/bary_gs.rs']='42c2bcf70a0e7f230fb01fafa450fbdab31eaf401c77f9f5c079b9add3b4656d'
         $pins28['shader_cache.rs']='fd69136094a85d7c072afe37858b3a24a7a402864d601de00014124e3c986df5'
+    }
+    if ($env:PATRICK_PATCH -match 'test36[\\/]runtime\.patch') {
+        # The selected Test 36 compute and pixel variants have private
+        # keys. The baseline and non-target shader keys remain shared.
+        $pins28['src/emit/bitcode.rs']='b245c40089e400520851040332da6ea09a6c05bc51e77135ef6fa3fca92dda5f'
+        $pins28['src/emit/lower.rs']='08c06e131cf15e9c9726594b05d7567917db6efd646e2df31fcfc92407270327'
+        $pins28['src/emit/mesh_emu.rs']='62e209f1e57cf6a246b0a6d146d0854e5a01357d48353abb543bfda07ebb2dd4'
+        $pins28['src/emit/mod.rs']='eecfbcd1413fa0e588956d37080328f76fc79449cb8b7bd919b895d9e1e6deac'
+        $pins28['src/emit/bary_gs.rs']='42c2bcf70a0e7f230fb01fafa450fbdab31eaf401c77f9f5c079b9add3b4656d'
+        $pins28['shader_cache.rs']='aedfc906e464429339365246b95d379d67b634e8dacdd24c0805d1daf4f3eb74'
     }
     $shaderRoot=Join-Path $Candidate 'crates/larp-shader'
     $source=@(Get-ChildItem "$shaderRoot/src" -File -Recurse)
@@ -323,6 +334,10 @@ try {
         $thirtyFifth = (Resolve-Path "$PSScriptRoot/../test35/runtime.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $thirtyFifth
     }
+    if ($Test36) {
+        $thirtySixth = (Resolve-Path "$PSScriptRoot/../test36/runtime.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $thirtySixth
+    }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
     if ($Phase -ne 'Tests') {
@@ -338,6 +353,7 @@ try {
         if ($Test12) { Add-Content $report "PatrickTest12Patch=$((Get-FileHash $twelfth).Hash)" }
         if ($Test13) { Add-Content $report "PatrickTest13Patch=$((Get-FileHash $thirteenth).Hash)" }
         if ($Test14) { Add-Content $report "PatrickTest14Patch=$((Get-FileHash $fourteenth).Hash)" }
+        if ($Test36) { Add-Content $report "PatrickTest36Patch=$((Get-FileHash $thirtySixth).Hash)" }
         if ($Test35) { Add-Content $report "PatrickTest35Patch=$((Get-FileHash $thirtyFifth).Hash)" }
         if ($Test34) { Add-Content $report "PatrickTest34Patch=$((Get-FileHash $thirtyFourth).Hash)" }
         if ($Test33) { Add-Content $report "PatrickTest33Patch=$((Get-FileHash $thirtyThird).Hash)" }
