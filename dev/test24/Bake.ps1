@@ -67,5 +67,5 @@ if (!$warm -and ([long]$summary.Interrupted -or [long]$summary.Rejected)) {
 }
 if ($summary.BlockAll -eq '1') { Write-Warning 'Geometry evidence unavailable or full. Direct reuse disabled.' }
 if (!$summary.Records -or $summary.Records -eq '0') {
-    Write-Host 'No captured geometry yet. Choose 2 or 4. New samples are applied when you exit the game.'
+    Write-Host 'No captured geometry yet. Choose 2 for a diagnostic drive. New samples are applied when you exit the game.'
 }

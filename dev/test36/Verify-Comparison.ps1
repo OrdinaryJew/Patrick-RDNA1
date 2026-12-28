@@ -45,7 +45,13 @@ function Invoke-Drive36([string]$Arm,[string]$Case='Valid') {
         $nativeRows+="$sec,True,$direct,0,0"
         $ms=if (!$isCandidate) { 100 } elseif ($i -eq 0) { 80 } else { 97 }
         if ($Case -eq 'Duplicate' -and $i -eq 15) { $sec=0 }
-        $timing+="$sec,True,100,$ms"
+        $n=100
+        if ($Case -eq 'Weighted') {
+            $n=if ($i -eq 0) { 120 } elseif ($i -eq 17) { 80 } else { 100 }
+            $ms=if ($i -eq 17) { 160 } else { 88 }
+        }
+        if ($Case -eq 'Target') { $ms=90 }
+        $timing+="$sec,True,$n,$ms"
     }
     $load | Set-Content -LiteralPath "$part\workload-windows.csv"
     $nativeRows | Set-Content -LiteralPath "$part\bottleneck-windows.csv"
@@ -57,6 +63,7 @@ function Assert-DrivePair36 {
     $s=Import-Csv -LiteralPath $summary
     $p=@(Import-Csv -LiteralPath $detail)
     if ($s.MatchedWindows -ne '17' -or $p.Count -ne 17 -or $s.FasterCandidateWindows -ne '17' -or
+        [double]$s.FullDriveDeltaMs -ne 3.9444 -or $s.Target10Ms -ne 'Below 10 ms' -or
         [double]$s.MeanSavedMs -ne 4 -or [double]$s.MedianSavedMs -ne 3 -or
         $p[0].StartSecond -ne '0' -or [double]$p[0].SavedMs -ne 20 -or $p[16].StartSecond -ne '160' -or
         @(Import-Csv -LiteralPath $history).Count -ne 36) { throw 'Window pairing or signed savings incorrect' }
@@ -74,9 +81,15 @@ foreach ($case36 in 'Interrupted','Duplicate','Residual','Size','Shadows','Geome
     Invoke-Drive36 Control
     Assert-DrivePair36
 }
+Invoke-Drive36 Candidate Weighted
+$mixed=Import-Csv -LiteralPath $summary
+if ([double]$mixed.MeanSavedMs -ne 12 -or [double]$mixed.FullDriveDeltaMs -ne 8.8 -or
+    $mixed.Target10Ms -notlike 'Only one*') { throw 'Full drive excluded difficult windows or used equal weights' }
+Invoke-Drive36 Candidate Target
+if ((Import-Csv -LiteralPath $summary).Target10Ms -notlike 'Reached on both*') { throw 'Target boundary excluded' }
 Invoke-Drive36 Candidate Unmatched
 $empty=Import-Csv -LiteralPath $summary
-if ($empty.MatchedWindows -ne '0' -or $empty.MeanSavedMs -or $empty.MedianSavedMs -or [IO.File]::Exists($detail)) {
+if ($empty.Target10Ms -ne 'Insufficient matches' -or $empty.MatchedWindows -ne '0' -or $empty.MeanSavedMs -or $empty.MedianSavedMs -or [IO.File]::Exists($detail)) {
     throw 'Unmatched workloads leaked a timing estimate'
 }
 $bad=@(Import-Csv -LiteralPath $history)

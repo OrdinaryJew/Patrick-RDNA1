@@ -132,20 +132,44 @@ $pairs=@(foreach ($i in 0..17) {
         SavedMs=[math]::Round(([double]$a.MeanMs-[double]$b.MeanMs),6)
     }
 })
+# The 180-second drive includes unmatched traffic. Weight by recorded intervals
+# so a slow window with fewer frames cannot inflate the full-drive comparison.
+function Get-FullMean36([hashtable]$Windows) {
+    $elapsed=0.0; $count=0L
+    foreach ($item in $Windows.Values) {
+        $elapsed+=[double]$item.MeanMs*[long]$item.Frames
+        $count+=[long]$item.Frames
+    }
+    return ($elapsed/$count)
+}
+$fullA=Get-FullMean36 $control
+$fullB=Get-FullMean36 $candidate
 $result=[ordered]@{
+    ControlFullMs=[math]::Round($fullA,4); CandidateFullMs=[math]::Round($fullB,4)
+    FullDriveDeltaMs=[math]::Round(($fullA-$fullB),4); Target10Ms='Insufficient matches'
     CandidateSegment=$candidate['0'].Segment; ControlSegment=$control['0'].Segment
     MatchedWindows=$pairs.Count; TotalWindows=18; CoveragePct=[math]::Round(100.0*$pairs.Count/18,2)
     MeanSavedMs=$null; MedianSavedMs=$null; FasterCandidateWindows=$null
-    Scope='Control minus Candidate. Equal weight per matched 10-second window within 10% of control mesh items per frame. Traffic and scenery uncontrolled.'
+    Scope='Control minus Candidate. Full drive includes all frames. Equal weight per matched 10-second window within 10% of control mesh items per frame. Traffic and scenery uncontrolled.'
 }
 if ($pairs.Count) {
     $values=@($pairs | ForEach-Object { [double]$_.SavedMs } | Sort-Object)
     $mid=[int][math]::Floor($values.Count/2)
-    $result.MeanSavedMs=[math]::Round(($values | Measure-Object -Average).Average,4)
+    $matchedMean=($values | Measure-Object -Average).Average
+    $result.MeanSavedMs=[math]::Round($matchedMean,4)
+    if ($pairs.Count -ge 9) {
+        $result.Target10Ms=if (($fullA-$fullB) -ge 10 -and $matchedMean -ge 10) {
+            'Reached on both means. Repeat and check visuals.'
+        } elseif (($fullA-$fullB) -ge 10 -or $matchedMean -ge 10) {
+            'Only one mean reached 10 ms. Repeat.'
+        } else { 'Below 10 ms' }
+    }
     $result.MedianSavedMs=[math]::Round(($values[$mid]+$values[$values.Count-1-$mid])/2.0,4)
     $result.FasterCandidateWindows=@($values | Where-Object { $_ -gt 0 }).Count
     $pairs | Export-Csv -LiteralPath $detail -NoTypeInformation -Encoding UTF8
     Write-Host "Test 36    $($pairs.Count)/18 windows    Control minus Candidate    Mean $($result.MeanSavedMs) ms    Median $($result.MedianSavedMs) ms"
 }
+Write-Host "Full drive    Control $($result.ControlFullMs) ms    Candidate $($result.CandidateFullMs) ms    Difference $($result.FullDriveDeltaMs) ms"
+Write-Host "10 ms target    $($result.Target10Ms)"
 if ($pairs.Count -lt 9) { Write-Warning 'Few comparable workloads. Repeat both drives along the same route.' }
 [pscustomobject]$result | Export-Csv -LiteralPath $summary -NoTypeInformation -Encoding UTF8
