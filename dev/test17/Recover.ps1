@@ -98,7 +98,7 @@ try {
         if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38) { $sources[$logs] += 'patrick-probe26.txt','patrick-geometry26.txt' }
         if ($Generation -ge 29) { $sources[$logs] += 'patrick-assets29.txt' }
         if ($Generation -ge 28) { $sources[$logs] += 'patrick-vertex28.txt' }
-        if ($Generation -ge 38) { $sources[$logs] += @('patrick-census38.txt','patrick-bindings38.txt','patrick-edges38.txt','patrick-geometry38.txt','patrick-gates38.txt','patrick-route34.txt') }
+        if ($Generation -ge 38) { $sources[$logs] += @('patrick-closure38.txt','patrick-queues38.txt','patrick-census38.txt','patrick-bindings38.txt','patrick-edges38.txt','patrick-geometry38.txt','patrick-gates38.txt','patrick-route34.txt') }
         if ($Generation -ge 37) { $sources[$logs] += @('patrick-source37.txt','patrick-words37.txt','patrick-kernel37.txt','patrick-bank37.txt','patrick-replay37.txt') }
         if ($Generation -ge 36) { $sources[$logs] += @('patrick-kernel36.txt','patrick-dispatch36.txt','patrick-proof36.txt') }
         if ($Generation -ge 34) { $sources[$logs] += @('patrick-route34.txt','patrick-raster34.txt') }

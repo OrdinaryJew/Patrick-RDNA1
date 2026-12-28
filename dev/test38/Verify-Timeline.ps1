@@ -22,7 +22,7 @@ $present | Set-Content "$out\continuous.csv"
 @('TimingStatus,CoveragePct,LostMarks,Frames,Windows,MainMs,AsyncMs,ComputeMs','OK,100,0,2,1,10,3,6') |
     Set-Content "$dir\gpu-summary.csv"
 @('Start,End,Frames,Main,Async,Compute','1767225600000,1767225600120,2,10,3,6') | Set-Content "$dir\gpu-windows.csv"
-@('ClockDriftMs','0') | Set-Content "$dir\workload-summary.csv"
+@('ClockDriftMs,NativePresents','0,2') | Set-Content "$dir\workload-summary.csv"
 @('elapsed_us,utc_ms','0,1767225600000') | Set-Content "$out\native.csv"
 $phases=@('elapsed_us,frames,phase,ms_per_frame,stretches_per_frame,longest_ms',
   '120000,2,"compute 39f0e9aeb156a61c",4,1,4',
@@ -32,23 +32,27 @@ $phases=@('elapsed_us,frames,phase,ms_per_frame,stretches_per_frame,longest_ms',
   '120000,2,"unknown ""pass"", retained",1,1,1',
   '120000,2,"compute 8bbcbda6008eaa37 (compute queue)",3,1,3')
 $phases | Set-Content "$out\native.phases.csv"
-@('Segment,Program,Queue,Kind,Variant,Calls,TotalGroups,ZeroCalls,UnknownCalls',
-  'Manual01-10000,39f0e9aeb156a61c,Main,Direct,1,4,8,0,0',
-  'Manual01-10000,39f0e9aeb156a61c,Main,Indirect,2,6,8,0,4',
-  'Manual01-10000,0000000000000001,Async,Direct,1,2,9,0,0',
-  'Manual02-10000,39f0e9aeb156a61c,Main,Direct,1,99,99,0,0') | Set-Content "$out\test38-census.csv"
+@('Segment,Program,Queue,Kind,Variant,Calls,TotalGroups,ZeroCalls,UnknownCalls,Overflow',
+  'Manual01-10000,39f0e9aeb156a61c,Main,Direct,1,4,8,0,0,False',
+  'Manual01-10000,39f0e9aeb156a61c,Main,Indirect,2,6,0,0,6,False',
+  'Manual01-10000,0000000000000001,Async,Direct,1,2,,0,0,True',
+  'Manual02-10000,39f0e9aeb156a61c,Main,Direct,1,99,99,0,0,False') | Set-Content "$out\test38-census.csv"
+@('Segment,CommandStatus,RecordedSpanMs,UnknownCalls,OverflowRows','Manual01-10000,Partial,120,6,1') |
+    Set-Content "$out\test38-census-health.csv"
 @('Segment,Program,Samples,UnresolvedBindingsSamples,MeshRelatedEpochs','Manual01-10000,39f0e9aeb156a61c,8,4,2') |
     Set-Content "$out\test38-compute.csv"
 & "$PSScriptRoot\Timeline.ps1" -Output $out
 $health=Import-Csv "$out\test38-timeline-health.csv"
 if ($health.PresentStatus -ne 'Valid' -or $health.GpuStatus -ne 'Valid' -or $health.TimedQueuePrograms -ne 2 -or
+    $health.CensusStatus -ne 'Partial' -or $health.CensusOverflowRows -ne 1 -or
     $health.CensusOnlyQueuePrograms -ne 1 -or $health.VerifiedComputePurposePct -ne '0') { throw "Timing health $health" }
 $window=Import-Csv "$out\test38-phase-windows.csv"
 if ($window.MainMs -ne 10 -or $window.ParallelQueueMs -ne 3 -or $window.ComputeMs -ne 6 -or $window.CopyWaitInsideGapMs -ne 2 -or
     $window.BetweenListsMs -ne 3 -or $window.UnclassifiedMs -ne 1 -or $window.ContextPresents -ne 2) { throw 'Wrong queue or gap accounting' }
 $program=Import-Csv "$out\test38-compute-inventory.csv" | Where-Object Queue -eq Main
 if ($program.MsPerTimedFrame -ne 6 -or $program.TotalGpuMs -ne 12 -or $program.CensusDirectCalls -ne 4 -or
-    $program.CensusUnknownCalls -ne 4 -or $program.ResourceHint -ne 'Possible geometry link' -or $program.VerifiedPurpose -ne 'Unknown') {
+    $program.TaggedDirectTotalMs -ne 4 -or $program.UnspecifiedKindTotalMs -ne 8 -or
+    $program.CensusUnknownCalls -ne 6 -or $program.ResourceHint -ne 'Possible geometry link' -or $program.VerifiedPurpose -ne 'Unknown') {
     throw 'Program aggregation mixed segments, queue scopes or evidence'
 }
 $frames=@(Import-Csv "$out\test38-timeline.csv")
@@ -67,6 +71,9 @@ $phases[0..5] | Set-Content "$out\native.phases.csv"
 & "$PSScriptRoot\Timeline.ps1" -Output $out
 if (Test-Path "$out\test38-phase-windows.csv") { throw 'Missing async phase accepted' }
 $phases | Set-Content "$out\native.phases.csv"
+@('ClockDriftMs,NativePresents','16,2') | Set-Content "$dir\workload-summary.csv"
+& "$PSScriptRoot\Timeline.ps1" -Output $out
+if ((Import-Csv "$out\test38-phase-windows.csv").ContextPresents -ne 0) { throw 'Drifted window annotated on a frame' }
 $present -replace '^10120,','10121,' | Set-Content "$out\continuous.csv"
 & "$PSScriptRoot\Timeline.ps1" -Output $out
 if ((Test-Path "$out\test38-timeline.csv") -or !(Test-Path "$out\test38-frame-budget.csv")) { throw 'Misaligned QPC accepted or independent budget lost' }

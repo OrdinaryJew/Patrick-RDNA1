@@ -97,7 +97,7 @@ public sealed class ReplayStudy {
         var row=new Regex(@"\A[1-9][0-9]{12},[0-9a-f]{16},[0-9a-f]{16},(Command|Payload),(Live|Empty|Full|Attributes|Reference|Invalid),(0|[1-9][0-9]{0,9})\z");
         using (var reader=File.OpenText(path)) {
             var s=reader.BaseStream;
-            if (s.Length<1 || s.Length>20*1048576) throw new InvalidDataException();
+            if (s.Length<1 || s.Length>40*1048576) throw new InvalidDataException();
             s.Seek(-1,SeekOrigin.End);
             bool tail=s.ReadByte()!=10;
             s.Seek(0,SeekOrigin.Begin);
@@ -144,7 +144,7 @@ function Get-Counters37([string]$Segment,[int[]]$Counts) {
         FullCommands=$Counts[0]; AttributeCommands=$Counts[1]; LiveCommands=$Counts[2]
         ReferenceCommands=$Counts[3]; EmptyCommands=$Counts[4]; InvalidCommands=$Counts[5]
         VerifiedFullPayloads=$Counts[6]; VerifiedAttributePayloads=$Counts[7]; InvalidPayloads=$Counts[8]
-        MeshDispatchSkipsProven=$false
+        SeparateSkipReport='test38-gates.csv'
     }
 }
 $names=@($windows.Keys)

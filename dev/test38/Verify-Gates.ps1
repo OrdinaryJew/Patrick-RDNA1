@@ -11,15 +11,16 @@ $dest=Join-Path $out 'test38-gates.csv'
 @('Marked=True','Scene=Manual01','RequestedSeconds=180','CaptureStartUTC=2026-01-01T00:00:00Z',
     'CaptureEndUTC=2026-01-01T00:03:00Z') | Set-Content "$out\$id\capture-clock.txt"
 @('Event,Scene,StartQPC,Frequency,Seconds,StartUTC','Start,Manual01,100,10000000,180,2026-01-01T00:00:00Z') | Set-Content "$out\markers.csv"
+@('ResidentRows,QualifiedKeys,Requested','21,1,1') | Set-Content "$out\patrick-closure38.txt"
 $pair='ff2afa5e9a460ff0,3084ebdc38f9b9ec'
 function Read-TestGate38 {
     & "$PSScriptRoot\Gates.ps1" -Output $out
     Import-Csv $dest | Where-Object Segment -ceq $id
 }
-@('UtcMs,Mesh,Pixel,Kind,Count',"1767225600000,$pair,VertexSkip,384","1767225600000,$pair,VertexAudit,0",
+@('UtcMs,Mesh,Pixel,Kind,Count',"1767225600000,$pair,Tables,0","1767225600000,$pair,VertexSkip,384","1767225600000,$pair,VertexAudit,0",
     "1767225780000,$pair,StoredSkip,84") | Set-Content $raw -Encoding ASCII
 $r=Read-TestGate38
-if ($r.Evidence -ne 'Direct vertex only' -or $r.StoredSkipObserved -ne 'False' -or $r.DirectVertexCommandSkips -ne '1') { throw 'Cross-window or double counting' }
+if ($r.SampledTableOrHeap -ne '1' -or $r.Evidence -ne 'Direct vertex only' -or $r.StoredSkipObserved -ne 'False' -or $r.DirectVertexCommandSkips -ne '1') { throw 'Cross-window or double counting' }
 Add-Content $raw "1767225600100,$pair,StoredSkip,84" -Encoding ASCII
 $r=Read-TestGate38
 if ($r.StoredSkipObserved -ne 'True' -or $r.RoadIdentityVerified -ne 'False' -or $r.StoredCommandSkips -ne '1') { throw 'Stored skip classification failed' }

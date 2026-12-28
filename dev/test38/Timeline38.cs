@@ -135,7 +135,7 @@ namespace Patrick.Test38 {
             return sorted.Length==0 ? NA:sorted[(int)Math.Ceiling(p*sorted.Length)-1];
         }
         sealed class Frame {
-            public long Tick;
+            public long Tick,PriorTick;
             public string Key;
             public double Time,Start,App,Api,GPULo,GPUHi,Busy,Wait,Display,DisplayGap,Duration,ReportedMs;
             public double AppOnly,ApiOnly,GpuOnly,AppGpu,ApiGpu,Unassigned;
@@ -218,7 +218,8 @@ namespace Patrick.Test38 {
             for(int i=1;i<selected.Length;i++) {
                 Frame f=selected[i],prev=selected[i-1];
                 f.Start=prev.Time;
-                f.Duration=f.Time-f.Start;
+                f.PriorTick=prev.Tick;
+                f.Duration=(f.Tick-f.PriorTick)*1000.0/hz;
                 Check(f.Tick>prev.Tick && Math.Abs(f.Duration-f.ReportedMs)<=0.05,
                     "Missing, duplicate or misaligned Present");
                 double a=f.Time,b=f.Time,l=f.Start,h=f.Start;
@@ -320,7 +321,7 @@ namespace Patrick.Test38 {
             }
             return p;
         }
-        static readonly Regex Compute=new Regex(@"^compute ([a-f0-9]{16})(?: (.*))?$",RegexOptions.CultureInvariant);
+        static readonly Regex Compute=new Regex(@"^compute ([a-fA-F0-9]{16})(?: (.*))?$",RegexOptions.CultureInvariant);
         static string Classify(string n) {
             if(n.StartsWith("between lists:",StringComparison.Ordinal)) return "Gap detail";
             if(n=="between lists") return "Between lists";
@@ -377,7 +378,7 @@ namespace Patrick.Test38 {
             c.Calls+=stretches*w.Count;
             if(bucket!="Compute") return;
             var m=Compute.Match(label);
-            string shader=m.Success?m.Groups[1].Value:"Unresolved";
+            string shader=m.Success?m.Groups[1].Value.ToLowerInvariant():"Unresolved";
             var p=Get(queue,shader);
             if(!m.Success) unmappedCompute+=ms*w.Count;
             p.HasTiming=true; p.Time+=ms*w.Count;
@@ -416,6 +417,11 @@ namespace Patrick.Test38 {
                 timed+=w.Count;
             }
             Check(timed>0 && timed==receipt.I("Frames") && wins.Count==receipt.I("Windows"),"GPU coverage mismatch");
+            // Native coverage is based on runtime presents. A boundary can
+            // legitimately differ from the retained PresentMon intervals.
+            double nativePresents=Number(counts,"NativePresents");
+            if(nativePresents>0) Check(Math.Abs(100.0*timed/nativePresents-coverage)<=0.01,
+                                      "GPU frame count disagrees with native coverage");
             Row first=Read(Path.Combine(root,"native.csv")).First();
             double origin=first.N("utc_ms")-first.N("elapsed_us")/1000.0;
             int index=0;
@@ -504,13 +510,15 @@ namespace Patrick.Test38 {
                 "Ordinal,PresentOrdinal,PreviousQPC,PresentQPC,OffsetMs,FrameMs,DisplayIntervalMs,UntilDisplayedMs,Slowest1Pct,AtLeast100ms,"+
                 "PriorApiOnlyMs,AppOnlyMs,GpuLifetimeOnlyMs,PriorApiWithGpuMs,AppWithGpuMs,UnassignedMs,"+
                 "CpuStartOffsetMs,GpuStartOffsetMs,GpuEndOffsetMs,GpuBusyMs,GpuWaitMs,NativeAlignment,SubmissionPrepMs,"+
-                "SubmissionWaitMs,UploadPrepMs,PipelineBuildMs,AllocatedMiB,MeshPrepRecords,NativeWindowContext,Cue,BlockingDependency")) {
+                "SubmissionWaitMs,UploadPrepMs,PipelineBuildMs,AllocatedMiB,MeshPrepRecords,NativeWindowContext,Cue,BlockingDependency,"+
+                "GpuLifetimeValid,PresentStream,UnverifiedCriticalPathMs")) {
                 for(int i=0;i<frames.Count;i++) {
                     Frame f=frames[i];
-                    t.Add(i+1,f.Ordinal,f.Tick-(long)Math.Round(f.Duration*hz/1000),f.Tick,f.Time,f.Duration,
+                    t.Add(i+1,f.Ordinal,f.PriorTick,f.Tick,f.Time,f.Duration,
                         f.DisplayGap,f.Display,f.Slow,f.Duration>=100,f.ApiOnly,f.AppOnly,f.GpuOnly,f.ApiGpu,f.AppGpu,
                         f.Unassigned,f.App,f.GPULo,f.GPUHi,f.Busy,f.Wait,f.Native,f.Prep,f.SubmitWait,f.Upload,
-                        f.Pso,f.Placed,f.Mesh,nativeOk&&f.Window>=0?(double)f.Window:NA,f.Cue,"Unverified");
+                        f.Pso,f.Placed,f.Mesh,nativeOk&&f.Window>=0?(double)f.Window:NA,f.Cue,"Unverified",
+                        Valid(f.GPULo),f.Key,f.Duration);
                 }
             }
             var memory=Windows(Path.Combine(folder,"memory-windows.csv"));

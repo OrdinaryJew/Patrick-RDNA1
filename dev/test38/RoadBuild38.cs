@@ -700,22 +700,17 @@ public sealed class RoadBuild38 {
         if(!File.Exists(path)) { Counts.PreviousState="No chart store"; return false; }
         try {
             byte[] bytes=ReadCache(path);
-            if(I(bytes,8)>start && U(bytes,bytes.Length-8)==Stamp(bytes,bytes.Length-8,false) &&
-                I(bytes,0)==(int)Magic && I(bytes,4)==1 && I(bytes,8)<=src.BaseStream.Length &&
-                I(bytes,12)>=0 && I(bytes,12)<I(bytes,8)) {
+            var items=Decode(bytes,src,src.BaseStream.Length);
+            verifiedEnd=I(bytes,8); Counts.ArchiveRows=I(bytes,28);
+            Counts.StoredBytes=bytes.Length; Counts.StoredCharts=items.Count;
+            if(verifiedEnd>start) {
                 // A recovery of this drive can legitimately see its own
                 // output already present. Never treat it as a prior run.
-                src.BaseStream.Position=I(bytes,12);
-                var last=ReadPage(src,I(bytes,8));
-                if(src.BaseStream.Position==I(bytes,8) && U(last.Data,56)==U(bytes,16)) {
-                    Counts.PreviousState="Overlapping recovery";
-                    Counts.Publication="Skipped overlapping capture";
-                    return true;
-                }
+                Counts.PreviousState="Overlapping recovery";
+                Counts.Publication="Skipped overlapping capture";
+                return true;
             }
-            var items=Decode(bytes,src,start);
             foreach(var item in items) prior.Offer(item);
-            verifiedEnd=I(bytes,8); Counts.ArchiveRows=I(bytes,28);
             Counts.PreviousState="Validated";
             return true;
         } catch(InvalidDataException) {
@@ -734,13 +729,11 @@ public sealed class RoadBuild38 {
             using(var fs=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
                 created=true; fs.Write(data,0,data.Length); fs.Flush(true);
             }
-            var checkedItems=Decode(ReadCache(tmp),src,end);
+            var readback=ReadCache(tmp);
+            Check(data.Length==readback.Length);
+            for(int i=0;i<data.Length;i++) if(data[i]!=readback[i]) throw new InvalidDataException("Local chart write mismatch.");
+            var checkedItems=Decode(readback,src,end);
             Check(checkedItems.Count==next.Chosen.Count);
-            int idx=0;
-            foreach(var c in next.Chosen) {
-                Chart check=checkedItems[idx++];
-                Check(c.SameChart(check) && !c.ChangedBasis(check));
-            }
             if(File.Exists(path)) {
                 File.Replace(tmp,path,backup);
                 File.Delete(backup);

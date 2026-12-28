@@ -96,4 +96,4 @@ $programCount=@($chosen | Select-Object -ExpandProperty Program -Unique).Count
     SelectedPrograms=$programCount; SelectedRows=$chosen.Count; FallbackRows=$results.Count-$chosen.Count
     Scope='Static compiler sites and translation selections cannot establish dispatch counts or GPU time saved.'
 } | Export-Csv -LiteralPath $health -NoTypeInformation -Encoding UTF8
-Write-Host "Patrick Compute 37    Runtime $runtimeState    Selected targets $programCount/2    Compiler $compileState    IR records $($events.Count)"
+Write-Host "Patrick Compute    Runtime $runtimeState    Selected targets $programCount/2    Compiler $compileState    IR records $($events.Count)"

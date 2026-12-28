@@ -47,6 +47,12 @@ foreach ($r in $captures) {
 }
 
 
+$ready=Join-Path $Output 'patrick-closure38.txt'
+$resident=$null; $qualified=$null; $requested=$null
+if ([IO.File]::Exists($ready) -and [IO.FileInfo]::new($ready).Length -lt 256 -and
+    [IO.File]::ReadAllText($ready) -cmatch '\AResidentRows,QualifiedKeys,Requested\r?\n([0-9]{1,4}),([0-9]{1,5}),([01])\r?\n\z') {
+    $resident=[int]$Matches[1]; $qualified=[int]$Matches[2]; $requested=$Matches[3]
+}
 $present=[IO.File]::Exists($raw)
 $valid=$present
 $counts=@{}
@@ -54,7 +60,7 @@ $breakdown=@{}
 foreach ($id in $windows.Keys) {
     $breakdown[$id]=@{}
 }
-$codes=@{StoredSkip=0;VertexSkip=1;StoredAudit=2;VertexAudit=3;Empty=4;Multi=5;Oversize=6;Invalid=7;Sealed=8;Unsealed=9}
+$codes=@{StoredSkip=0;VertexSkip=1;StoredAudit=2;VertexAudit=3;Empty=4;Multi=5;Oversize=6;Invalid=7;Sealed=8;Unsealed=9;Writes=10;Tables=11;Promoted=12;MissingRoot=13;Unbounded=14;Mutable=15;Budget=16}
 foreach ($id in $windows.Keys) { $counts[$id]=[int[]]::new($codes.Count) }
 if ($present) {
     $n=0
@@ -66,7 +72,7 @@ if ($present) {
                 if ($line -cne 'UtcMs,Mesh,Pixel,Kind,Count') { $valid=$false; break }
                 continue
             }
-            if ($n -gt 450000 -or $line -cnotmatch '\A([1-9]\d{12}),([0-9a-f]{16}),([0-9a-f]{16}),(StoredSkip|VertexSkip|StoredAudit|VertexAudit|Empty|Multi|Oversize|Invalid|Sealed|Unsealed),([0-9]{1,3})\z') {
+            if ($n -gt 450000 -or $line -cnotmatch '\A([1-9]\d{12}),([0-9a-f]{16}),([0-9a-f]{16}),(StoredSkip|VertexSkip|StoredAudit|VertexAudit|Empty|Multi|Oversize|Invalid|Sealed|Unsealed|Writes|Tables|Promoted|MissingRoot|Unbounded|Mutable|Budget),([0-9]{1,3})\z') {
                 $valid=$false; break
             }
             $at=[long]$Matches[1]; $key=$Matches[2]+','+$Matches[3]
@@ -98,13 +104,18 @@ function Get-Skips38([string]$Id,[int[]]$Bins) {
         Segment=$Id; Arm=$meta.Rendering38; Capture=$meta.CaptureMode
         Evidence=if (!$present) { 'No receipts' } elseif (!$valid) { 'Malformed' }
             elseif ($totals[7]) { 'Audit conflict' } elseif (!$allOk) { 'Unexpected arm' }
+            elseif (($Bins[0]+$Bins[2]) -and (!$qualified -or !$resident -or $requested -ne '1')) { 'Missing admission proof' }
             elseif ($Bins[0]+$Bins[2]) { 'Stored skip' } elseif ($Bins[1]+$Bins[3]) { 'Direct vertex only' }
             else { 'No confirmed skip' }
+        ResidentRows=$resident; QualifiedKeys=$qualified; Requested=$requested
         StoredCommandSkips=$Bins[0]; DirectVertexCommandSkips=$Bins[1]
         StoredDispatchAudits=$Bins[2]; DirectVertexDispatchAudits=$Bins[3]
         ZeroInput=$Bins[4]; MultipleGroups=$Bins[5]; Oversize=$Bins[6]; Invalid=$Bins[7]
+        SampledWriteRisk=$Bins[10]; SampledTableOrHeap=$Bins[11]; SampledPromoted=$Bins[12]
+        SampledIncompleteRoot=$Bins[13]; SampledUnbounded=$Bins[14]; SampledMutable=$Bins[15]
+        SampledBudget=$Bins[16]
         SealedInputs=$Bins[8]; UnsealedInputs=$Bins[9]
-        StoredSkipObserved=($allOk -and ($Bins[0]+$Bins[2]) -gt 0)
+        StoredSkipObserved=($allOk -and $requested -eq 1 -and $qualified -gt 0 -and $resident -gt 0 -and ($Bins[0]+$Bins[2]) -gt 0)
         DirectVertexObserved=($allOk -and ($Bins[1]+$Bins[3]) -gt 0)
         RoadIdentityVerified=$false
     }
@@ -125,6 +136,7 @@ $summary | Export-Csv -LiteralPath $dest -NoTypeInformation
 foreach ($r in $summary) {
     if ($r.Segment -eq 'Session' -or $r.Arm -ne 'Candidate') { continue }
     Write-Host "  $($r.Segment)    Early geometry selection    $($r.Evidence)"
+    if ($null -ne $qualified) { Write-Host "  Geometry bank $resident    Qualified input keys $qualified" }
     Write-Host "  Sampled stored skips $($r.StoredCommandSkips)    Direct vertex skips $($r.DirectVertexCommandSkips)"
     Write-Host "  Separate GPU audits    Stored $($r.StoredDispatchAudits)    Direct vertex $($r.DirectVertexDispatchAudits)"
 }

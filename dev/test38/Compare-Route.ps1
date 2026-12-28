@@ -89,7 +89,7 @@ if ($results) { $results | Export-Csv -LiteralPath $destination -NoTypeInformati
 & "$PSScriptRoot\Pressure.ps1" -Output $Output
 
 # Preserve the ordinary benchmark and raw logs if a new survey is incomplete.
-foreach ($report in 'Hybrid','Objects','Compute','Static','Receipt','Render','Engine','Indirect','Samples','Masks','Raster','AssetProof','KernelDetails','RasterDetails','ProofDetails','Costs','WordDetails','Compute37','Source37','ReplayDetails','Gates','Compute38','Timeline','Comparison') {
+foreach ($report in 'Hybrid','Objects','Compute','Static','Receipt','Render','Engine','Indirect','Samples','Masks','Raster','AssetProof','KernelDetails','RasterDetails','ProofDetails','Costs','WordDetails','Compute37','Source37','ReplayDetails','Gates','Compute38','Timeline','Queues','Comparison') {
     try { & "$PSScriptRoot\$report.ps1" -Output $Output }
     catch {
         if ($env:LOCALAPPDATA -like "*Patrick Test38 *") { throw }

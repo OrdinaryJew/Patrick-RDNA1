@@ -39,7 +39,7 @@ $groups=@(Import-Csv $pairs | Where-Object Segment -CEQ $id)
 $watch=$groups | Where-Object Mesh -CEQ '45f081396c2c59ba'
 if ($d.TimingEligible -ne 'False' -or $d.FullCommands -ne '1' -or $d.AttributeCommands -ne '1' -or
     $d.LiveCommands -ne '1' -or $d.EmptyCommands -ne '1' -or $d.VerifiedFullPayloads -ne '1' -or
-    $d.VerifiedAttributePayloads -ne '1' -or $d.MeshDispatchSkipsProven -ne 'False' -or $groups.Count -ne 2 -or
+    $d.VerifiedAttributePayloads -ne '1' -or $d.SeparateSkipReport -ne 'test38-gates.csv' -or $groups.Count -ne 2 -or
     $watch.Label -ne 'Unclassified 45f0' -or $watch.FullCommands -ne '1' -or $watch.VerifiedAttributePayloads -ne '0') {
     throw 'Unexpected command, payload, segment or pair classification.'
 }

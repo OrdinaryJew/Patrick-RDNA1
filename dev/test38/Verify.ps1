@@ -1,12 +1,12 @@
 param([Parameter(Mandatory)][string]$Root)
 $ErrorActionPreference='Stop'
 if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike 'Patrick Test38 *') { throw 'Expected isolated fixture' }
-$failures37=[Collections.Generic.List[string]]::new()
-foreach ($case37 in 'KernelDetails','RasterDetails','ProofDetails','Costs','Roads','WordDetails','Compute37','Source37','ReplayDetails','Gates','Compute38','Timeline','RoadBuild','Comparison') {
-    try { & "$PSScriptRoot\Verify-$case37.ps1" -Root $Root }
+$failures38=[Collections.Generic.List[string]]::new()
+foreach ($case38 in 'KernelDetails','RasterDetails','ProofDetails','Costs','Roads','WordDetails','Compute37','Source37','ReplayDetails','Gates','Compute38','Timeline','Queues','RoadBuild','Comparison') {
+    try { & "$PSScriptRoot\Verify-$case38.ps1" -Root $Root }
     catch {
-        $failures37.Add($case37)
-        Write-Warning "$case37 failed. $($_.Exception.Message) $($_.InvocationInfo.PositionMessage) $($_.ScriptStackTrace)"
+        $failures38.Add($case38)
+        Write-Warning "$case38 failed. $($_.Exception.Message) $($_.InvocationInfo.PositionMessage) $($_.ScriptStackTrace)"
     }
 }
 & "$PSScriptRoot\Verify-AssetProof.ps1" -Root $Root
@@ -124,4 +124,4 @@ if ($pressure.FastFrames -ne '400' -or $pressure.SlowFrames -ne '800' -or
 & "$PSScriptRoot\Pressure.ps1" -Output $out
 if (Test-Path "$out\test38-pressure.csv") { throw 'Incomplete GPU window comparison survived rerun' }
 Write-Host 'Test 38 verified fast and slow GPU window comparison.'
-if ($failures37.Count) { throw "Test 38 fixtures failed in $($failures37 -join ', ')" }
+if ($failures38.Count) { throw "Test 38 fixtures failed in $($failures38 -join ', ')" }
