@@ -155,7 +155,7 @@ if ($env:PATRICK_PATCH -match 'test28[\\/]runtime\.patch') {
     if ($env:PATRICK_PATCH -match 'test37[\\/]runtime\.patch') {
         # The selected Test 37 compute and pixel variants have private
         # keys. The baseline and non-target shader keys remain shared.
-        $pins28['src/emit/bitcode.rs']='5ff94451132be16289017f7f289cf5478794eba2514cafa49bdd71a0ac30a00e'
+        $pins28['src/emit/bitcode.rs']='3544fe944adb3adf892d0d4d0ea3157d621903657c334bf5bce0bb28e7956746'
         $pins28['src/emit/lower.rs']='0a0845e49e984e1e160aefc888220f4ee3d35d019b404483ff28010d76651c8a'
         $pins28['src/emit/mesh_emu.rs']='62e209f1e57cf6a246b0a6d146d0854e5a01357d48353abb543bfda07ebb2dd4'
         $pins28['src/emit/mod.rs']='c889f0f3500ebaa5ad84a48819284098fd8b41bcf52f77888a5212a744790f7c'

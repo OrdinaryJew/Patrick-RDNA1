@@ -1826,10 +1826,10 @@ index bcb528f..735ac0a 100644
 +    assert_eq!(root37(pair,[8,17,25],&h,&c),None);
 +}
 diff --git a/crates/larp-shader/src/emit/bitcode.rs b/crates/larp-shader/src/emit/bitcode.rs
-index 1664799..2972936 100644
+index 1664799..9637f21 100644
 --- a/crates/larp-shader/src/emit/bitcode.rs
 +++ b/crates/larp-shader/src/emit/bitcode.rs
-@@ -3262,6 +3262,366 @@ impl Module {
+@@ -3262,6 +3262,385 @@ impl Module {
  }
  
  
@@ -2144,19 +2144,38 @@ index 1664799..2972936 100644
 +            s.m.terminate(t,Term::Br(join));
 +            s.m.terminate(f,Term::Br(join));
 +            s.m.terminate(join,Term::Ret);
-+            if let Some(side) = write {
-+                read(&mut s,b,1,0,&mut tags);
-+                s.m.store(if side {t} else {f},ptr,zero);
++            // All reads in this test must have the very same key. Reuse the
++            // declared function, handle, offset and mask verbatim, so a change
++            // in operand construction cannot substitute a different rejection.
++            let first=if write.is_some() {b}else{t};
++            let (raw,from)=read(&mut s,first,1,0,&mut tags);
++            let V::Inst(index)=raw else {unreachable!()};
++            let Op::Call(func,ref args)=s.m.insts[index as usize].op else {unreachable!()};
++            let (func,args)=(V::Func(func),args.clone());
++            let mut users=vec![(raw,from)];
++            if let Some(side)=write {
++                s.m.store(if side {t}else{f},ptr,zero);
 +            } else {
-+                read(&mut s,t,1,0,&mut tags);
-+                read(&mut s,f,1,0,&mut tags);
++                let sibling=s.m.call(f,func,args.clone());
++                let V::Inst(id)=sibling else {unreachable!()};
++                tags.insert(id);
++                let V::Inst(user)=s.m.extract(f,sibling,0) else {unreachable!()};
++                users.push((sibling,user));
 +            }
-+            let (fresh,i) = read(&mut s,join,1,0,&mut tags);
-+            let k = s.m.kernel37(&HashMap::new(),&tags);
-+            assert_eq!((k.exact,k.components),(0,0));
-+            assert_eq!(k.fenced,usize::from(write.is_some()));
-+            if write.is_none() { assert_eq!(k.distant,2); }
-+            assert!(matches!(s.m.insts[i as usize].op,Op::Extract(x,_) if x == fresh));
++            let fresh=s.m.call(join,func,args);
++            let V::Inst(id)=fresh else {unreachable!()};
++            tags.insert(id);
++            let V::Inst(user)=s.m.extract(join,fresh,0) else {unreachable!()};
++            users.push((fresh,user));
++            let k=s.m.kernel37(&HashMap::new(),&tags);
++            assert_eq!(k.tagged,users.len());
++            assert_eq!((k.exact,k.components,k.cross),(0,0,0));
++            for (producer,consumer) in users {
++                assert!(matches!(s.m.insts[consumer as usize].op,Op::Extract(x,0) if x==producer));
++            }
++            assert_eq!(k.unique,1);
++            assert_eq!((k.invalid,k.changed),(0,0));
++            assert_eq!((k.fenced,k.distant),if write.is_some() {(1,0)}else{(0,2)});
 +        }
 +    }
 +
