@@ -22,7 +22,9 @@ if ([IO.File]::Exists($costs) -and [IO.FileInfo]::new($costs).Length -lt 32MB) {
         if ($r.ManualPairComputeMs -cmatch '^[0-9]+(\.[0-9]+)?$') { $timing["$($r.Mesh)/$($r.Pixel)"]=$r.ManualPairComputeMs }
     }
 }
-$rows | Sort-Object PriorBroadReplayKeys,PriorBroadKeys,PriorCenterKeys,BroadSurfaces,CenterHits,PeakGridHits,Records -Descending |
+# A repeated overlay can hit the center in every frame. Give perspective
+# coverage priority over frequency, including on the first diagnostic.
+$rows | Sort-Object PriorBroadReplayKeys,PriorBroadKeys,BroadReplayFormat,BroadSurfaces,PriorCenterKeys,CenterHits,PeakGridHits,Records -Descending |
     Select-Object *,@{n='ManualWholePairComputeMs';e={$timing["$($_.Mesh)/$($_.Pixel)"]}},
         @{n='Scope';e={'New records including startup compared with earlier Test 37 launches. Pair timing covers all uses of that shader pair.'}} |
     Export-Csv -LiteralPath $dest -NoTypeInformation -Encoding UTF8
