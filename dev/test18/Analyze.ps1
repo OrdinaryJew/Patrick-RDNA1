@@ -2,7 +2,7 @@
 param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 $meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -notin '18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37') { throw 'Expected a Test 18 through 37 recording.' }
+if ($meta.Generation -notin '18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38') { throw 'Expected a Test 18 through 38 recording.' }
 
 & "$PSScriptRoot\..\test17\Analyze.ps1" -Output $Output
 & "$PSScriptRoot\Insights.ps1" -Output $Output
