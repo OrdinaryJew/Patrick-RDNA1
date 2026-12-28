@@ -79,8 +79,9 @@ foreach ($bad in @($gpu[1],"$cs,Compute,1,true,1234",$gpu[1].Replace('Compute','
 @('Generation=37','Rendering37=Control') | Set-Content $profileFile
 [IO.File]::Delete($raw)
 Measure-Test37Receipts
-if ((Test-Path $compiler) -or (Test-Path $details) -or (Import-Csv $health).RuntimeStatus -ne 'Unavailable') {
-    throw 'Control drive inherited candidate evidence.'
+if (!(Test-Path $compiler) -or (Test-Path $details) -or (Import-Csv $health).RuntimeStatus -ne 'Unavailable' -or
+    (Import-Csv $health).PreloadStatus -ne 'Observed') {
+    throw 'Shared preload and independent runtime evidence were conflated.'
 }
 $gpu | Set-Content $raw
 Measure-Test37Receipts

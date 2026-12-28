@@ -1,8 +1,13 @@
 param([Parameter(Mandatory)][string]$Root)
 $ErrorActionPreference='Stop'
 if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike 'Patrick Test37 *') { throw 'Expected isolated fixture' }
-foreach ($case36 in 'KernelDetails','RasterDetails','ProofDetails','Costs','Roads','WordDetails','Compute37','Source37','ReplayDetails','Comparison') {
-    & "$PSScriptRoot\Verify-$case36.ps1" -Root $Root
+$failures37=[Collections.Generic.List[string]]::new()
+foreach ($case37 in 'KernelDetails','RasterDetails','ProofDetails','Costs','Roads','WordDetails','Compute37','Source37','ReplayDetails','Comparison') {
+    try { & "$PSScriptRoot\Verify-$case37.ps1" -Root $Root }
+    catch {
+        $failures37.Add($case37)
+        Write-Warning "$case37 failed. $($_.Exception.Message) $($_.InvocationInfo.PositionMessage) $($_.ScriptStackTrace)"
+    }
 }
 & "$PSScriptRoot\Verify-AssetProof.ps1" -Root $Root
 & "$PSScriptRoot\Verify-Reuse.ps1" -Root $Root
@@ -119,3 +124,4 @@ if ($pressure.FastFrames -ne '400' -or $pressure.SlowFrames -ne '800' -or
 & "$PSScriptRoot\Pressure.ps1" -Output $out
 if (Test-Path "$out\test37-pressure.csv") { throw 'Incomplete GPU window comparison survived rerun' }
 Write-Host 'Test 37 verified fast and slow GPU window comparison.'
+if ($failures37.Count) { throw "Test 37 fixtures failed in $($failures37 -join ', ')" }
