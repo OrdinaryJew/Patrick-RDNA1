@@ -26,7 +26,7 @@ function Get-PatrickProof29([string]$Cache,$Pin,$Inputs) {
     $previous='8c593e3633c8264bff10f7f1cf4b171a3ef636290bf5eb07cfdb83e99211f2c4'
     # Keep the ledger key. A versioned suffix marks completion of the
     # compiler change independently from variant/history updates.
-    $revision=if ($Pin.generation -ge 36) { ' C36' } elseif ($Pin.generation -ge 33) { ' C33' } elseif ($Pin.generation -ge 32) { ' C32' } else { '' }
+    $revision=if ($Pin.generation -ge 37) { ' C37' } elseif ($Pin.generation -ge 36) { ' C36' } elseif ($Pin.generation -ge 33) { ' C33' } elseif ($Pin.generation -ge 32) { ' C32' } else { '' }
     [pscustomobject]@{
         Key=$key
         Identity="PatrickReplay29/1 $key $($history.Version) $variantHash$revision"
@@ -43,7 +43,7 @@ function Get-PatrickReplayMode29([string]$Cache,$Proof) {
         [IO.File]::Exists($index) -and [IO.FileInfo]::new($index).Length -ge 141 -and
         [IO.FileInfo]::new($index).Length -le 18500104) {
         $value=[IO.File]::ReadAllText($receipt)
-        if ($value -cmatch '\APatrickReplay29/1 ([a-f0-9]{64}) \d+-\d+ (?:-|[A-F0-9]{64})(?: C3[236])? ([A-F0-9]{64})\z' -and
+        if ($value -cmatch '\APatrickReplay29/1 ([a-f0-9]{64}) \d+-\d+ (?:-|[A-F0-9]{64})(?: C3[2367])? ([A-F0-9]{64})\z' -and
             $Matches[1] -ceq $Proof.Key -and $Matches[2] -ceq (Get-FileHash -LiteralPath $index -Algorithm SHA256).Hash) {
             if ($value -ceq "$($Proof.Identity) $($Matches[2])") { return 'ready' }
             return 'delta'
@@ -133,7 +133,7 @@ function Invoke-PatrickReplay29([string]$Cache,[string]$Runtime,[string]$Repo,[s
     $refresh32=$false
     if ($Pin.generation -ge 32 -and $mode -in 'seed','delta') {
         # Mode delta already verified the prior receipt and ledger checksum.
-        $expected=if ($Pin.generation -ge 36) { ' C36 ' } elseif ($Pin.generation -ge 33) { ' C33 ' } else { ' C32 ' }
+        $expected=if ($Pin.generation -ge 37) { ' C37 ' } elseif ($Pin.generation -ge 36) { ' C36 ' } elseif ($Pin.generation -ge 33) { ' C33 ' } else { ' C32 ' }
         $refresh32=$mode -eq 'seed' -or [IO.File]::ReadAllText("$Cache\patrick-replay29.txt") -cnotmatch ($expected+'[A-F0-9]{64}\z')
     }
     if ($refresh32) { Write-Host 'Checking only the selected compiler targets and new or changed records.' }

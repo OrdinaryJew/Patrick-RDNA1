@@ -1,3 +1,44 @@
+# The shared cache can outlive both test folders and native revisions.
+# Keep the two compiler formats independent, append only rows from this
+# build and publish atomically so an interruption retains the prior receipt.
+function Save-PatrickCompilerRows37 {
+    param([string]$Cache,[ValidatePattern('^[0-9a-f]{40}$')][string]$Build,
+        [ValidateSet('patrick-compile36.txt','patrick-compute37.txt')][string]$File,
+        [string]$Pattern,[string[]]$Rows)
+    $path=Join-Path $Cache $File
+    Assert-PlainPath $path
+    $limit=if ($File -eq 'patrick-compute37.txt') { 512 } else { 4096 }
+    $width=if ($File -eq 'patrick-compute37.txt') { 1024 } else { 2048 }
+    $all=[Collections.Generic.List[string]]::new()
+    $all.Add("Build=$Build")
+    if ([IO.File]::Exists($path) -and [IO.FileInfo]::new($path).Length -le (128+$limit*($width+2))) {
+        $prior=[IO.File]::ReadAllLines($path)
+        if ($prior.Length -and $prior[0] -ceq $all[0]) {
+            for ($i=1;$i -lt $prior.Length -and $all.Count -le $limit;$i++) {
+                if ($prior[$i].Length -le $width -and $prior[$i] -cmatch $Pattern) { $all.Add($prior[$i]) }
+            }
+        }
+    }
+    foreach ($line in $Rows) {
+        if ($line.Length -le $width -and $line -cmatch $Pattern) { $all.Add($line) }
+    }
+    if ($all.Count -gt ($limit+1)) { $all.RemoveRange(1,$all.Count-$limit-1) }
+    if ($all.Count -eq 1) { return }
+    $temp=$path+'.'+[Guid]::NewGuid().ToString('N')+'.tmp'
+    $backup=$temp+'.old'
+    Assert-PlainPath $temp
+    Assert-PlainPath $backup
+    try {
+        [IO.File]::WriteAllLines($temp,$all.ToArray(),[Text.Encoding]::ASCII)
+        if ([IO.File]::Exists($path)) {
+            [IO.File]::Replace($temp,$path,$backup)
+            [IO.File]::Delete($backup)
+        } else { [IO.File]::Move($temp,$path) }
+    } finally {
+        if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
+    }
+}
+
 # The runtime writes its exact denominator only after discovery. Report
 # elapsed time even when scanning or waiting inside an AMD driver call.
 function Invoke-ShaderWarmup {
@@ -45,6 +86,13 @@ function Invoke-ShaderWarmup {
     }
     $proc.StartInfo.UseShellExecute = $false
     $proc.StartInfo.CreateNoWindow = $true
+    $compute37=$env:PATRICK_COMPUTE37 -ceq '1' -and $Name -ceq 'PatrickUnified'
+    if ($compute37) {
+        # Full preparation, incremental history replay and pair refresh must
+        # compile under the same two nested scopes used during both drives.
+        $proc.StartInfo.EnvironmentVariables['PATRICK_KERNEL36']='1'
+        $proc.StartInfo.EnvironmentVariables['PATRICK_COMPUTE37']='1'
+    }
     $proc.StartInfo.RedirectStandardOutput = $true
     $proc.StartInfo.RedirectStandardError = $true
     $single=$Name -in 'PatrickFlow','PatrickTile','PatrickBoost','PatrickUnified'
@@ -114,10 +162,16 @@ function Invoke-ShaderWarmup {
         if ($errFile) { $errFile.Dispose() }
         $proc.Dispose()
     }
+    $pattern36='^Patrick (?:compute36|pixel36|body36) shader=[0-9a-f]{16} [0-9a-z_= ]+$'
+    $pattern37='^Patrick compute37 shader=(?:39f0e9aeb156a61c|8bbcbda6008eaa37) wave=32 [0-9a-z_= ]+$'
+    $checks37 = [Collections.Generic.List[string]]::new()
     $checks36 = [Collections.Generic.List[string]]::new()
     $checks32 = [Collections.Generic.List[string]]::new()
     $lines = @(Get-Content -LiteralPath $stdout,$stderr | Where-Object {
-        if ($env:PATRICK_BUILD36 -and $_.Length -le 2048 -and $_ -cmatch '^Patrick (?:compute36|pixel36|body36) shader=[0-9a-f]{16} [0-9a-z_= ]+$' -and $checks36.Count -lt 4096) {
+        if ($compute37 -and $_.Length -le 1024 -and $_ -cmatch $pattern37 -and $checks37.Count -lt 512) {
+            $checks37.Add([string]$_)
+        }
+        if ($env:PATRICK_BUILD36 -and $_.Length -le 2048 -and $_ -cmatch $pattern36 -and $checks36.Count -lt 4096) {
             $checks36.Add([string]$_)
         }
         if ($_ -cmatch 'Patrick compute3[23] candidate ' -and $checks32.Count -lt 64) {
@@ -128,29 +182,19 @@ function Invoke-ShaderWarmup {
     # Keep a small build-bound compiler receipt in the shared cache even
     # when the normal preload report is frozen during incremental replay.
     $saveMasks32 = {
-        if (!$code -and $env:PATRICK_BUILD36 -cmatch '^[a-f0-9]{40}$' -and $env:LARP_CACHE_DIR -and
-            $checks36.Count -and $Name -eq 'PatrickUnified') {
-            try {
-                $file36=Join-Path $env:LARP_CACHE_DIR 'patrick-compile36.txt'
-                Assert-PlainPath $file36
-                $all36=[Collections.Generic.List[string]]::new()
-                $all36.Add("Build=$env:PATRICK_BUILD36")
-                if ([IO.File]::Exists($file36) -and [IO.FileInfo]::new($file36).Length -le 2MB) {
-                    $old36=[IO.File]::ReadAllLines($file36)
-                    if ($old36.Length -and $old36[0] -ceq $all36[0]) {
-                        foreach ($l in $old36) {
-                            if ($l -cmatch '^Patrick (?:compute36|pixel36|body36) shader=[0-9a-f]{16} [0-9a-z_= ]+$' -and $all36.Count -lt 4097) {
-                                $all36.Add($l)
-                            }
-                        }
-                    }
-                }
-                foreach ($l in $checks36) {
-                    if ($all36.Count -lt 4097) { $all36.Add($l) }
-                }
-                [IO.File]::WriteAllLines($file36,$all36.ToArray(),[Text.Encoding]::ASCII)
-                Write-Host "Patrick Compute    $($checks36.Count) compiler observations recorded for Test 36."
-            } catch { Write-Warning "Test 36 compiler statistics unavailable. $($_.Exception.Message)" }
+        if (!$code -and $env:PATRICK_BUILD36 -cmatch '^[a-f0-9]{40}$' -and $env:LARP_CACHE_DIR -and $Name -eq 'PatrickUnified') {
+            if ($checks36.Count) {
+                try {
+                    Save-PatrickCompilerRows37 -Cache $env:LARP_CACHE_DIR -Build $env:PATRICK_BUILD36 -File 'patrick-compile36.txt' -Pattern $pattern36 -Rows $checks36.ToArray()
+                    Write-Host "Patrick Compute    $($checks36.Count) full-rate compiler observations recorded."
+                } catch { Write-Warning "Compiler statistics unavailable. $($_.Exception.Message)" }
+            }
+            if ($compute37 -and $checks37.Count) {
+                try {
+                    Save-PatrickCompilerRows37 -Cache $env:LARP_CACHE_DIR -Build $env:PATRICK_BUILD36 -File 'patrick-compute37.txt' -Pattern $pattern37 -Rows $checks37.ToArray()
+                    Write-Host "Patrick Compute 37    $($checks37.Count) specialization reports recorded."
+                } catch { Write-Warning "Compute specialization statistics unavailable. $($_.Exception.Message)" }
+            }
         }
         if ($Name -eq 'PatrickUnified' -and ($lines -cmatch '^Patrick compute17 .* mask_pass=')) {
             try {
