@@ -13,7 +13,7 @@ Assert-PlainPath $folder
 [void][IO.Directory]::CreateDirectory($home37)
 [IO.File]::Delete($history)
 $base=@('Generation=40','Trial=PatrickUnified','Scene=Driving','CaptureMode=Clean','ManualSeconds=180',
-    'ProfileGpu=False','CoarseGpu=False','Rgp=False','FrameGeneration=Off','PipelineReplay=Full',
+    'Compact40=True','ProfileGpu=False','CoarseGpu=False','Rgp=False','FrameGeneration=Off','PipelineReplay=Full',
     'LayoutsEnabled=True','LocalReuseRequested=True','DirectVertexRequested=False',
     'FullRate=True','ShadowCuts=False','CachePrefix=3edca40b7952','CacheGeneration=local-0123456789ab',
     ('Native='+('1'*40)),('RuntimeHash='+('2'*64)),('GeometryHash='+('A'*64)),('PCIndexHash='+('B'*64)),'PCIndexRows=7')
@@ -25,6 +25,7 @@ function Invoke-Drive40([string]$Arm,[string]$Case='Valid') {
     $profile=$base+@('Rendering40=Candidate','StoredReplay37=True',"Compute40=$Arm",'IndirectTrialRequested=True',"OptimizedComputeRequested=True",'Proof35=False')
     if ($Case -eq 'Geometry') { $profile=$profile -replace 'PCIndexRows=7','PCIndexRows=8' }
     if ($Case -eq 'Cache') { $profile=$profile -replace 'local-0123456789ab','local-0123456789ac' }
+    if ($Case -eq 'NoCompact') { $profile=$profile -replace 'Compact40=True','Compact40=False' }
     if ($Case -eq 'Shadows') { $profile=$profile -replace 'ShadowCuts=False','ShadowCuts=True' }
     if ($Case -eq 'Compute') { $profile=$profile -replace 'OptimizedComputeRequested=True','OptimizedComputeRequested=False' }
     if ($Case -eq 'Proof') { $profile=$profile -replace 'Proof35=False','Proof35=True' }
@@ -44,7 +45,7 @@ function Invoke-Drive40([string]$Arm,[string]$Case='Valid') {
     }
     $load=@('Window,Complete,Presents,mesh_items_per_frame')
     $timing=@('StartSecond,Complete,Frames,MeanFrameMs')
-    $nativeRows=@('StartSecond,Complete,render27_draws_delta,indirect32_recorded_delta,indirect32_conflict_delta,MinHeadroomMiB')
+    $nativeRows=@('StartSecond,Complete,render27_draws_delta,indirect32_recorded_delta,indirect32_conflict_delta,MinHeadroomMiB,pso_builds_delta')
     foreach ($i in 0..17) {
         $sec=10*$i
         $demand=if ($Case -eq 'Unmatched') { 200 } elseif (!$isCandidate) { 100 }
@@ -53,7 +54,8 @@ function Invoke-Drive40([string]$Arm,[string]$Case='Valid') {
         $direct=[int]($Case -eq 'Residual')
         $offer=if ($isCandidate -or $Case -eq 'WrongArm') { 17 } else { 0 }
         $conflict=[int]($Case -eq 'Conflict')
-        $nativeRows+="$sec,True,$direct,$offer,$conflict,650.5"
+        $compile=if ($Case -eq 'MissingCount') { '' } else { [int]($Case -eq 'Compiling' -and $i -eq 2) }
+        $nativeRows+="$sec,True,$direct,$offer,$conflict,650.5,$compile"
         $ms=if (!$isCandidate) { 100 } elseif ($i -eq 0) { 80 } else { 97 }
         if ($Case -eq 'Duplicate' -and $i -eq 15) { $sec=0 }
         $n=100
@@ -115,7 +117,13 @@ Assert-DrivePair37
 Invoke-Drive40 Control Extra
 Assert-DrivePair37
 if ((Import-Csv $summary).AdditionalExcludedCaptures -ne '1') { throw 'Did not record incomplete extra capture' }
-foreach ($case37 in 'TwoDrives','ReusedId','Interrupted','Duplicate','Residual','WrongArm','Conflict','Size','Shadows','Invalid','NoReference','Compute','Proof','Snapshot','Geometry','Cache') {
+Invoke-Drive40 Control Compiling
+$s=Import-Csv $summary
+if ($s.ControlPipelineBuilds -ne '1' -or $s.Target10Ms -ne 'Pipeline work observed. Repeat warm.') { throw 'Cold pipelines went unreported.' }
+Invoke-Drive40 Control MissingCount
+if ((Import-Csv $summary).Target10Ms -ne 'Pipeline counts unavailable') { throw 'Missing telemetry looked like zero builds.' }
+Invoke-Drive40 Control
+foreach ($case37 in 'NoCompact','TwoDrives','ReusedId','Interrupted','Duplicate','Residual','WrongArm','Conflict','Size','Shadows','Invalid','NoReference','Compute','Proof','Snapshot','Geometry','Cache') {
     Invoke-Drive40 Control $case37
     if ([IO.File]::Exists($summary) -or [IO.File]::Exists($detail)) { throw "Scored $case37 drive" }
     if ($case37 -in 'Snapshot','Geometry','Cache') { Invoke-Drive40 Candidate }

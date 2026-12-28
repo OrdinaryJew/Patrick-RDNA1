@@ -21,7 +21,7 @@ if (!$env:LOCALAPPDATA -or $meta.Generation -ne '40' -or $meta.Trial -ne 'Patric
     $meta.Rgp -ne 'False' -or $meta.FrameGeneration -ne 'Off' -or $meta.PipelineReplay -ne 'Full' -or
     $meta.LayoutsEnabled -ne 'True' -or $meta.LocalReuseRequested -ne 'True' -or
     $meta.DirectVertexRequested -ne 'False' -or $meta.IndirectTrialRequested -ne 'True' -or
-    $meta.Rendering40 -cne 'Candidate' -or $meta.StoredReplay37 -ne 'True' -or
+    $meta.Rendering40 -cne 'Candidate' -or $meta.Compact40 -cne 'True' -or $meta.StoredReplay37 -ne 'True' -or
     $meta.FullRate -ne 'True' -or $meta.ShadowCuts -ne 'False' -or
     $meta.OptimizedComputeRequested -ne 'True' -or $meta.Proof35 -ne 'False') { return }
 # Launch writes the archive and PC index identities after verifying both.
@@ -80,7 +80,7 @@ $number='^\d{1,10}(\.\d{1,12})?$'
 $load=@{}; $frames=@{}; $routes=@{}
 # A recorded alternate command can execute zero draws. Retain its volume
 # separately from observed successful one-group selections.
-$offers=0L; $minimum=$null; $p99=$null; $late=$null; $stored=$null; $vertex=$null
+$builds40=0L; $measured40=$true; $offers=0L; $minimum=$null; $p99=$null; $late=$null; $stored=$null; $vertex=$null
 $full=@(Read-Comparison37 "$folder\frame-summary.csv" | Where-Object Interval -CEQ All)
 if ($full.Count -eq 1 -and $full[0].Frames -eq $drive.Rows -and
     $full[0].P99ms -match $number -and $full[0].AtLeast100ms -match '^\d{1,7}$') {
@@ -116,6 +116,8 @@ foreach ($table in 'workload','frame','bottleneck') {
                 $row.indirect32_recorded_delta -notmatch '^(0|[1-9]\d{0,11})$' -or
                 $row.indirect32_conflict_delta -ne '0') { return }
             $offers+=[long]$row.indirect32_recorded_delta
+            if ($row.pso_builds_delta -match '^\d{1,9}$') { $builds40+=[long]$row.pso_builds_delta }
+            else { $measured40=$false }
             if ($row.MinHeadroomMiB -match '^-?\d{1,8}(\.\d{1,9})?$' -and
                 ($null -eq $minimum -or [double]$row.MinHeadroomMiB -lt $minimum)) {
                 $minimum=[double]$row.MinHeadroomMiB
@@ -152,6 +154,8 @@ $latest=@(foreach ($key in $load.Keys) {
         Native=$meta.Native; RuntimeHash=$meta.RuntimeHash; CacheGeneration=$meta.CacheGeneration
         CachePrefix=$meta.CachePrefix; GeometryHash=$meta.GeometryHash; PCIndexHash=$meta.PCIndexHash
         PCIndexRows=$meta.PCIndexRows; Segment=$drive.Segment; Arm=$arm; Rows=$drive.Rows
+        PipelineBuilds=$(if ($measured40) { [string]$builds40 } else { 'Missing' })
+        ExcludedCaptures=($receipt.Count-1)
         Bodies=$vector39; Offers=$offers; StoredSkips=$stored; VertexSkips=$vertex
         P99ms=$p99; AtLeast100ms=$late; MinHeadroomMiB=$minimum
         Snapshot=$ev.Snapshot; BankMode=$ev.BankMode; BankRows=$ev.BankRows
@@ -183,13 +187,14 @@ function Read-Opposite37 {
         }
         if (!(Test-Evidence37 $r $other) -or $r.Snapshot -cne $ev.Snapshot -or
             $r.Evidence -cnotmatch '\A(0|[1-9][0-9]{0,5})\z') { return }
-        if ($r.Offers -notmatch '^\d{1,14}$' -or
+        if ($r.PipelineBuilds -cnotmatch '^(Missing|0|[1-9]\d{0,10})$' -or
+            $r.ExcludedCaptures -notmatch '^([0-9]|1[0-5])$' -or $r.Offers -notmatch '^\d{1,14}$' -or
             ($r.StoredSkips -and ($r.StoredSkips -notmatch '^\d{1,6}$' -or [int]$r.StoredSkips -gt [int]$r.FullCommands)) -or
             ($r.VertexSkips -and $r.VertexSkips -notmatch '^\d{1,6}$') -or
             ($r.P99ms -and $r.P99ms -notmatch $number) -or
             ($r.AtLeast100ms -and $r.AtLeast100ms -notmatch '^\d{1,7}$') -or
             ($r.MinHeadroomMiB -and $r.MinHeadroomMiB -notmatch '^-?\d{1,8}(\.\d{1,9})?$')) { return }
-        foreach ($field in 'Bodies','BankMode','BankRows','FullCommands','AttributeCommands','ReferenceCommands','Offers','StoredSkips','VertexSkips','P99ms','AtLeast100ms','MinHeadroomMiB') {
+        foreach ($field in 'PipelineBuilds','ExcludedCaptures','Bodies','BankMode','BankRows','FullCommands','AttributeCommands','ReferenceCommands','Offers','StoredSkips','VertexSkips','P99ms','AtLeast100ms','MinHeadroomMiB') {
             if ($r.$field -cne $prior[0].$field) { return }
         }
         $evidenceCount+=[int]$r.Evidence
@@ -263,7 +268,9 @@ $result=[ordered]@{
     ControlBankRows=$control['0'].BankRows; ControlLocalCommands=([int]$control['0'].FullCommands+[int]$control['0'].AttributeCommands)
     ControlRecordedVertexOffers=$control['0'].Offers; ControlStoredSkips=$control['0'].StoredSkips; ControlVertexSkips=$control['0'].VertexSkips
     ComparedVariants=$shared39.Count; ChangedVariants=$changed39.Count; ChangedPrograms=$changedPrograms39.Count
-    AdditionalExcludedCaptures=($receipt.Count-1); ComputeEvidence=$status39; SkipReport='test40-gates.csv'
+    CandidatePipelineBuilds=$candidate['0'].PipelineBuilds; ControlPipelineBuilds=$control['0'].PipelineBuilds
+    AdditionalExcludedCaptures=([int]$candidate['0'].ExcludedCaptures+[int]$control['0'].ExcludedCaptures)
+    ComputeEvidence=$status39; SkipReport='test40-gates.csv'
     RecordedVertexOffers=$candidate['0'].Offers
     SampledStoredSkips=$candidate['0'].StoredSkips; SampledVertexSkips=$candidate['0'].VertexSkips
     CandidateP99ms=$candidate['0'].P99ms; ControlP99ms=$control['0'].P99ms
@@ -284,7 +291,11 @@ if ($pairs.Count -and (($pairs | Measure-Object CandidateLocalSamples -Sum).Sum 
     $matchedMean=($values | Measure-Object -Average).Average
     $result.MeanSavedMs=[math]::Round($matchedMean,4)
     if (!$changed39.Count) { $result.Target10Ms='Compute change unverified' }
-    elseif ($pairs.Count -ge 9) {
+    elseif ($result.CandidatePipelineBuilds -eq 'Missing' -or $result.ControlPipelineBuilds -eq 'Missing') {
+        $result.Target10Ms='Pipeline counts unavailable'
+    } elseif ([long]$result.CandidatePipelineBuilds -or [long]$result.ControlPipelineBuilds) {
+        $result.Target10Ms='Pipeline work observed. Repeat warm.'
+    } elseif ($pairs.Count -ge 9) {
         $result.Target10Ms=if (($fullA-$fullB) -ge 10 -and $matchedMean -ge 10) {
             'Reached on both means. Repeat and check visuals.'
         } elseif (($fullA-$fullB) -ge 10 -or $matchedMean -ge 10) {

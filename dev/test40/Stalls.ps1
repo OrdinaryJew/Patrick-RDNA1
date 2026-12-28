@@ -24,6 +24,7 @@ $results=foreach ($cap in $segments) {
     $valid=$true
     $reader=[IO.File]::OpenText($path.FullName)
     $aligned=0; $late=0; $both=0; $active=0; $count=0; $largest=0.0; $prev=-1
+    $overlapMs=0.0; $lateMs=0.0
     $localEvents=[Collections.Generic.List[object]]::new()
     try {
         # The generated CSV contains hundreds of metrics. Only split the scalar prefix.
@@ -39,6 +40,9 @@ $results=foreach ($cap in $segments) {
         foreach ($name in 'OffsetMs','PresentOrdinal','MsBetweenPresents','NativeMatch','pso_build_us_delta') {
             if (!$map.ContainsKey($name)) { $valid=$false;break }
             $last=[Math]::Max($last,$map[$name])
+        }
+        foreach ($key in 'MsGPUBusy','MsGPUWait') {
+            if ($map.ContainsKey($key)) { $last=[Math]::Max($last,$map[$key]) }
         }
         if (!$valid) { continue }
         while ($null -ne ($line=$reader.ReadLine())) {
@@ -64,9 +68,18 @@ $results=foreach ($cap in $segments) {
             }
             if ([double]$frame -ge 150) {
                 $late++
-                if ($us -gt 0) { $both++ }
+                $lateMs+=[double]$frame
+                if ($us -gt 0) { $both++; $overlapMs+=[double]$frame }
+                $present=@{}
+                foreach ($field in 'MsGPUBusy','MsGPUWait') {
+                    if ($map.ContainsKey($field)) {
+                        $metric=$v[$map[$field]].Trim('"')
+                        if ($metric -match '^\d{1,6}(\.\d{1,20})?$') { $present[$field]=$metric }
+                    }
+                }
                 $localEvents.Add([pscustomobject]@{
                     Segment=$id; PresentOrdinal=$index; OffsetMs=$offset; FrameMs=$frame
+                    GpuBusyMs=$present.MsGPUBusy; GpuWaitMs=$present.MsGPUWait
                     NativeAligned=$match; ConcurrentPipelineWorkerUs=$us
                 })
             }
@@ -81,7 +94,7 @@ $results=foreach ($cap in $segments) {
     if ($file.Exists -and $file.Length -le 4MB) {
         $rows=@(Import-Csv -LiteralPath $file.FullName)
         $lastStart=-1
-        $keys='pso_builds_delta','pso_build_us_delta','pso_first_cold_delta','shader_misses_delta'
+        $keys='pso_builds_delta','pso_build_us_delta','pso_first_cold_delta','shader_misses_delta','pso_blob_skip_delta','pso_admission_denied_delta','ram_shader_misses_delta'
         $values=@{}
         $ok=$rows.Count -gt 0 -and $rows.Count -le 18
         foreach ($row in $rows) {
@@ -99,9 +112,12 @@ $results=foreach ($cap in $segments) {
     [pscustomobject][ordered]@{
         Segment=$id; Eligible=$cap.BenchmarkEligible; Frames=$count; PeakMs=$largest
         Aligned=$aligned; WithBuildWork=$active; AtLeast150ms=$late; AtLeast150msWithBuildWork=$both
+        SlowIntervalsMs=[math]::Round($lateMs,3)
+        SlowIntervalsWithBuildWorkMs=[math]::Round($overlapMs,3)
         RecordedWindows=$windows; CompleteWindows=$covered; PipelineBuilds=$totals.pso_builds_delta
         AggregatePipelineWorkerUs=$totals.pso_build_us_delta; FirstCold=$totals.pso_first_cold_delta
-        ShaderMisses=$totals.shader_misses_delta; Scope='All recorded windows including partial. Overlap is not causal.'
+        SkippedBlobs=$totals.pso_blob_skip_delta; AdmissionsDenied=$totals.pso_admission_denied_delta
+        RamShaderMisses=$totals.ram_shader_misses_delta; ShaderMisses=$totals.shader_misses_delta; Scope='All recorded windows including partial. Overlap is not causal.'
     }
     if ($late) { Write-Host "Patrick Pipeline    $id    $both of $late frames at least 150 ms coincided with pipeline builds." }
 }
