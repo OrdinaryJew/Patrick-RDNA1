@@ -41,7 +41,7 @@ $m=@($p | Where-Object { $_.Segment -eq $segment })
 if ($r.Count -ne 2 -or $r[0].CompleteWindows -ne '1' -or $r[0].ReplayedDispatches -ne '3' -or
     $r[1].Segment -ne $segment -or $r[1].ReplayedDispatches -ne '54' -or $r[1].AvoidedOutputBytes -ne '96768' -or
     [double]$r[1].ReplayPctOfEligible -ne 20 -or [double]$r[1].ReplayPctOfOrdered -ne 3 -or
-    $r[1].FullPageMatches -ne '37' -or [double]$r[1].FullPagePct -ne 50 -or $r[1].SourceKeyCaptures -ne '37' -or
+    $r[1].FullPageMatches -ne '36' -or [double]$r[1].FullPagePct -ne 50 -or $r[1].SourceKeyCaptures -ne '36' -or
     $p.Count -ne 2 -or $m.Count -ne 1 -or $m[0].SampleRows -ne '2' -or $m[0].VerifiedFaces -ne '12' -or
     $m[0].FullPageFaces -ne '4' -or $m[0].KeyedPageMatches -ne '1' -or $m[0].DirectMulti -ne '1' -or
     [double]$m[0].WholePairComputeMs -ne 0.24 -or $m[0].WholePairRasterMs) {

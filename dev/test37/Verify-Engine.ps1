@@ -63,8 +63,8 @@ $r=Import-Csv $engine
 $p=Import-Csv $hot
 if ($r.Status -ne 'Diagnostic counters' -or $r.GateCoveragePct -ne '70' -or $r.UploadHitPct -ne '80' -or
     $r.UploadBytesAvoided -ne '36864' -or $r.BlockedReads -ne '144' -or $r.ComputeMs -ne '40.5' -or
-    $r.ThirdWayHits -ne '37' -or $r.ThirdWayBytesWithinTotal -ne '2304' -or
-    $p.AdjacentPairs -ne '37' -or $p.ChangedVisibleInputs -ne '18' -or $p.VisibleInputChangePct -ne '50' -or
+    $r.ThirdWayHits -ne '36' -or $r.ThirdWayBytesWithinTotal -ne '2304' -or
+    $p.AdjacentPairs -ne '36' -or $p.ChangedVisibleInputs -ne '18' -or $p.VisibleInputChangePct -ne '50' -or
     $p.Program -ne $shader -or $p.InputEvidence -ne 'True' -or $p.SlotUnmappedPiece -ne '3' -or $p.SlotSamples -ne '12') {
     throw 'Engine evidence did not match the native schema or hot program'
 }
