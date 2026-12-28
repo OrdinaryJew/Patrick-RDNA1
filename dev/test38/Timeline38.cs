@@ -518,7 +518,7 @@ namespace Patrick.Test38 {
                         f.DisplayGap,f.Display,f.Slow,f.Duration>=100,f.ApiOnly,f.AppOnly,f.GpuOnly,f.ApiGpu,f.AppGpu,
                         f.Unassigned,f.App,f.GPULo,f.GPUHi,f.Busy,f.Wait,f.Native,f.Prep,f.SubmitWait,f.Upload,
                         f.Pso,f.Placed,f.Mesh,nativeOk&&f.Window>=0?(double)f.Window:NA,f.Cue,"Unverified",
-                        Valid(f.GPULo),f.Key,f.Duration);
+                        Valid(f.GPULo),"Stream1",f.Duration);
                 }
             }
             var memory=Windows(Path.Combine(folder,"memory-windows.csv"));

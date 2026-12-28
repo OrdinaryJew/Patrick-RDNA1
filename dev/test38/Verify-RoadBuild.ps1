@@ -92,7 +92,10 @@ if ($rows.Count -ne 1 -or $rows[0].SingleTriangleComponents -ne 8 -or $rows[0].U
 # Recovering the same observations must never count as another drive.
 $saved=[Convert]::ToBase64String([IO.File]::ReadAllBytes($store))
 & $scriptPath -Output $report -Cache $cache
-if ((Import-Csv $summary).Publication -ne 'Skipped overlapping capture' -or (Test-Path $detail)) {
+$recovery=Import-Csv $summary
+if ($recovery.Publication -ne 'Recovered without cross-drive comparison' -or !(Test-Path $detail) -or
+    $recovery.NewRecords -ne 16 -or $recovery.RepeatedShape -ne 0 -or $recovery.VerifiedFreshAnchors -ne 0 -or
+    [Convert]::ToBase64String([IO.File]::ReadAllBytes($store)) -cne $saved) {
     throw 'Repeated recovery created false independent evidence.'
 }
 New-SurfaceObservation ([IO.FileInfo]::new($archive).Length)

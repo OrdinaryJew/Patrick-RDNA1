@@ -754,7 +754,13 @@ public sealed class RoadBuild38 {
             Check(end<=320L*MiB && start<=end && end-start<=64L*MiB);
             var tags=Tags(manifest,start,end);
             bool loaded=LoadCache(path,reader,start);
-            if(Counts.Publication!=null) return;
+            // A successful publication may precede an interrupted ZIP.
+            // Rebuild only this capture's surface counts. Reusing the same
+            // store as a historical reference would create false repeats.
+            bool recovery=Counts.Publication!=null;
+            int previousRows=Counts.ArchiveRows;
+            if(recovery && verifiedEnd!=end) return;
+            if(recovery) Counts.ArchiveRows=0;
             if(start>verifiedEnd) {
                 // T37 files lack pass IDs. Bootstrap independent components
                 // one record at a time. Never join across missing evidence.
@@ -801,6 +807,11 @@ public sealed class RoadBuild38 {
             Check(tags.Count==0);
             foreach(var batch in batches.Values) Assemble(batch,true,false);
             foreach(var r in Pairs) Counts.CheckedCharts+=r.Charts;
+            if(recovery) {
+                Counts.ArchiveRows=previousRows;
+                Counts.Publication="Recovered without cross-drive comparison";
+                return;
+            }
             if(Counts.NewRecords==0 && Counts.BootstrapRecords==0 && loaded) { Counts.Publication="Unchanged"; return; }
             var old=new List<Chart>(prior.Chosen);
             foreach(var c in old) next.Offer(c);

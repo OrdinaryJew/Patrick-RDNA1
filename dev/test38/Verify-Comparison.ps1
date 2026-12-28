@@ -37,14 +37,16 @@ function Invoke-Drive38([string]$Arm,[string]$Case='Valid') {
         Set-Content -LiteralPath "$folder\test38-capture.csv"
     $load=@('Window,Complete,Presents,mesh_items_per_frame')
     $timing=@('StartSecond,Complete,Frames,MeanFrameMs')
-    $nativeRows=@('StartSecond,Complete,render27_draws_delta,indirect32_recorded_delta,indirect32_conflict_delta')
+    $nativeRows=@('StartSecond,Complete,render27_draws_delta,indirect32_recorded_delta,indirect32_conflict_delta,MinHeadroomMiB')
     foreach ($i in 0..17) {
         $sec=10*$i
         $demand=if ($Case -eq 'Unmatched') { 200 } elseif (!$isCandidate) { 100 }
             elseif ($i -eq 17) { 111 } else { 110 }
         $load+="$sec,True,100,$demand"
         $direct=[int]($Case -eq 'Residual')
-        $nativeRows+="$sec,True,$direct,0,0"
+        $offer=if ($isCandidate -or $Case -eq 'WrongArm') { 17 } else { 0 }
+        $conflict=[int]($Case -eq 'Conflict')
+        $nativeRows+="$sec,True,$direct,$offer,$conflict,650.5"
         $ms=if (!$isCandidate) { 100 } elseif ($i -eq 0) { 80 } else { 97 }
         if ($Case -eq 'Duplicate' -and $i -eq 15) { $sec=0 }
         $n=100
@@ -73,13 +75,20 @@ function Invoke-Drive38([string]$Arm,[string]$Case='Valid') {
     $time=if ($Case -eq 'UnmatchedOnly') { 1767225770001L } else { 1767225600123L }
     @('UtcMs,Mesh,Pixel,Sample,Result,Indices',"$time,45f081396c2c59ba,59b1ba494f18c894,Command,$result,$n") |
         Set-Content "$folder\patrick-replay37.txt" -Encoding ASCII
+    $selection=if ($isCandidate) { 'Stored skip' } else { 'No receipts' }
+    $hits=if ($isCandidate) { 1 } else { 0 }
+    @('Segment,Arm,Capture,Evidence,StoredCommandSkips,DirectVertexCommandSkips',"$id,$Arm,Clean,$selection,$hits,0") |
+        Set-Content "$folder\test38-gates.csv"
+    @('Frames,P99ms,AtLeast100ms','1800,119.2,401') | Set-Content "$part\frame-summary.csv"
     & "$PSScriptRoot\ReplayDetails.ps1" -Output $folder
     & $runner -Output $folder
 }
 function Assert-DrivePair37 {
     $s=Import-Csv -LiteralPath $summary
     $p=@(Import-Csv -LiteralPath $detail)
-    if ($s.MatchedWindows -ne '17' -or $p.Count -ne 17 -or $s.FasterCandidateWindows -ne '17' -or
+    if ($s.RecordedVertexOffers -ne '306' -or $s.SampledStoredSkips -ne '1' -or
+        $s.CandidateMinHeadroomMiB -ne '650.5' -or $s.ControlP99ms -ne '119.2' -or $s.ControlAtLeast100ms -ne '401' -or
+        $s.MatchedWindows -ne '17' -or $p.Count -ne 17 -or $s.FasterCandidateWindows -ne '17' -or
         [double]$s.FullDriveDeltaMs -ne 3.9444 -or $s.Target10Ms -ne 'Below 10 ms' -or
         [double]$s.MeanSavedMs -ne 4 -or [double]$s.MedianSavedMs -ne 3 -or
         $p[0].StartSecond -ne '0' -or [double]$p[0].SavedMs -ne 20 -or $p[16].StartSecond -ne '160' -or
@@ -91,7 +100,7 @@ Invoke-Drive38 Control
 Assert-DrivePair37
 Invoke-Drive38 Candidate
 Assert-DrivePair37
-foreach ($case37 in 'Interrupted','Duplicate','Residual','Size','Shadows','Invalid','NoReference','Compute','Proof','Snapshot','Geometry','Cache') {
+foreach ($case37 in 'Interrupted','Duplicate','Residual','WrongArm','Conflict','Size','Shadows','Invalid','NoReference','Compute','Proof','Snapshot','Geometry','Cache') {
     Invoke-Drive38 Control $case37
     if ([IO.File]::Exists($summary) -or [IO.File]::Exists($detail)) { throw "Scored $case37 drive" }
     if ($case37 -in 'Snapshot','Geometry','Cache') { Invoke-Drive38 Candidate }

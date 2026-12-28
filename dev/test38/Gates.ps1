@@ -48,10 +48,11 @@ foreach ($r in $captures) {
 
 
 $ready=Join-Path $Output 'patrick-closure38.txt'
-$resident=$null; $qualified=$null; $requested=$null
+$resident=$null; $qualified=$null; $requested=$null; $confirmed=$null
 if ([IO.File]::Exists($ready) -and [IO.FileInfo]::new($ready).Length -lt 256 -and
-    [IO.File]::ReadAllText($ready) -cmatch '\AResidentRows,QualifiedKeys,Requested\r?\n([0-9]{1,4}),([0-9]{1,5}),([01])\r?\n\z') {
-    $resident=[int]$Matches[1]; $qualified=[int]$Matches[2]; $requested=$Matches[3]
+    [IO.File]::ReadAllText($ready) -cmatch '\AResidentRows,QualifiedKeys,Requested,ConfirmedKeys\r?\n([0-9]{1,4}),([0-9]{1,5}),([01]),([0-9]{1,5})\r?\n\z') {
+    $resident=[int]$Matches[1]; $qualified=[int]$Matches[2]; $requested=$Matches[3]; $confirmed=[int]$Matches[4]
+    if ($qualified -gt $confirmed -or $resident -gt 2048 -or $confirmed -gt 74898) { $qualified=$null; $confirmed=$null }
 }
 $present=[IO.File]::Exists($raw)
 $valid=$present
@@ -107,7 +108,8 @@ function Get-Skips38([string]$Id,[int[]]$Bins) {
             elseif (($Bins[0]+$Bins[2]) -and (!$qualified -or !$resident -or $requested -ne '1')) { 'Missing admission proof' }
             elseif ($Bins[0]+$Bins[2]) { 'Stored skip' } elseif ($Bins[1]+$Bins[3]) { 'Direct vertex only' }
             else { 'No confirmed skip' }
-        ResidentRows=$resident; QualifiedKeys=$qualified; Requested=$requested
+        ResidentRows=$resident; QualifiedKeys=$qualified; Requested=$requested; ConfirmedKeys=$confirmed
+        ConfirmedWithoutSlot=if ($null -ne $qualified) { $confirmed-$qualified } else { $null }
         StoredCommandSkips=$Bins[0]; DirectVertexCommandSkips=$Bins[1]
         StoredDispatchAudits=$Bins[2]; DirectVertexDispatchAudits=$Bins[3]
         ZeroInput=$Bins[4]; MultipleGroups=$Bins[5]; Oversize=$Bins[6]; Invalid=$Bins[7]
@@ -136,7 +138,7 @@ $summary | Export-Csv -LiteralPath $dest -NoTypeInformation
 foreach ($r in $summary) {
     if ($r.Segment -eq 'Session' -or $r.Arm -ne 'Candidate') { continue }
     Write-Host "  $($r.Segment)    Early geometry selection    $($r.Evidence)"
-    if ($null -ne $qualified) { Write-Host "  Geometry bank $resident    Qualified input keys $qualified" }
+    if ($null -ne $qualified) { Write-Host "  Geometry bank $resident    Resident keys $qualified of $confirmed confirmed" }
     Write-Host "  Sampled stored skips $($r.StoredCommandSkips)    Direct vertex skips $($r.DirectVertexCommandSkips)"
     Write-Host "  Separate GPU audits    Stored $($r.StoredDispatchAudits)    Direct vertex $($r.DirectVertexDispatchAudits)"
 }

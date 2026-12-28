@@ -49,12 +49,12 @@ function Test-Evidence37($Row,[string]$Expected) {
         $Row.Arm -cne $Expected -or $Row.TimingEligible -ne 'True' -or
         $Row.SessionInvalid -ne '0' -or $Row.UnexpectedSessionRows -ne '0') { return $false }
     foreach ($k in 'FullCommands','AttributeCommands','ReferenceCommands','BankRows') {
-        if ($Row.$k -cnotmatch '\A(0|[1-9][0-9]{0,5})\z' -or [int]$Row.$k -ge 180000) { return $false }
+        if ($Row.$k -cnotmatch '\A(0|[1-9][0-9]{0,5})\z' -or [int]$Row.$k -ge 360000) { return $false }
     }
     $active=[int]$Row.FullCommands+[int]$Row.AttributeCommands
     if ($Expected -ceq 'Candidate') {
         return ($Row.BankMode -ceq 'Active' -and [int]$Row.BankRows -ge 1 -and [int]$Row.BankRows -le 2048 -and
-            $active -gt 0 -and $active -lt 180000 -and $Row.ReferenceCommands -eq '0')
+            $active -gt 0 -and $active -lt 360000 -and $Row.ReferenceCommands -eq '0')
     }
     return ($Row.BankMode -ceq 'Control' -and $Row.BankRows -eq '0' -and $active -eq 0 -and
         [int]$Row.ReferenceCommands -gt 0)
@@ -68,6 +68,25 @@ $folder=Join-Path $Output $drive.Segment
 $grid='^(0|[1-9]0|1[0-7]0)$'
 $number='^\d{1,10}(\.\d{1,12})?$'
 $load=@{}; $frames=@{}; $routes=@{}
+# A recorded alternate command can execute zero draws. Retain its volume
+# separately from observed successful one-group selections.
+$offers=0L; $minimum=$null; $p99=$null; $late=$null; $stored=$null; $vertex=$null
+$full=@(Read-Comparison37 "$folder\frame-summary.csv")
+if ($full.Count -eq 1 -and $full[0].Frames -eq $drive.Rows -and
+    $full[0].P99ms -match $number -and $full[0].AtLeast100ms -match '^\d{1,7}$') {
+    $p99=$full[0].P99ms; $late=$full[0].AtLeast100ms
+}
+$gate=@(Read-Comparison37 "$Output\test38-gates.csv" | Where-Object Segment -ceq $drive.Segment)
+if ($gate.Count -eq 1) {
+    $w=$gate[0]
+    if ($w.Evidence -in 'Malformed','Audit conflict','Missing admission proof','Unexpected arm') { return }
+    if ($w.Arm -ne $arm -or $w.Capture -ne 'Clean') { return }
+    if ($w.Evidence -ne 'No receipts') {
+        if ($w.StoredCommandSkips -notmatch '^\d{1,6}$' -or $w.DirectVertexCommandSkips -notmatch '^\d{1,6}$') { return }
+        $stored=$w.StoredCommandSkips; $vertex=$w.DirectVertexCommandSkips
+        if ([int]$stored -gt [int]$ev.FullCommands) { return }
+    }
+}
 foreach ($table in 'workload','frame','bottleneck') {
     $rows=@(Read-Comparison37 "$folder\$table-windows.csv")
     if ($rows.Count -ne 18) { return }
@@ -84,7 +103,14 @@ foreach ($table in 'workload','frame','bottleneck') {
             $frames[$second]=$row
         } else {
             if ($routes.ContainsKey($second) -or $row.render27_draws_delta -ne '0' -or
-                $row.indirect32_recorded_delta -ne '0' -or $row.indirect32_conflict_delta -ne '0') { return }
+                $row.indirect32_recorded_delta -notmatch '^(0|[1-9]\d{0,11})$' -or
+                ($arm -ceq 'Control' -and $row.indirect32_recorded_delta -ne '0') -or
+                $row.indirect32_conflict_delta -ne '0') { return }
+            $offers+=[long]$row.indirect32_recorded_delta
+            if ($row.MinHeadroomMiB -match '^-?\d{1,8}(\.\d{1,9})?$' -and
+                ($null -eq $minimum -or [double]$row.MinHeadroomMiB -lt $minimum)) {
+                $minimum=[double]$row.MinHeadroomMiB
+            }
             $routes[$second]=$true
         }
     }
@@ -94,6 +120,8 @@ $latest=@(foreach ($key in $load.Keys) {
         Native=$meta.Native; RuntimeHash=$meta.RuntimeHash; CacheGeneration=$meta.CacheGeneration
         CachePrefix=$meta.CachePrefix; GeometryHash=$meta.GeometryHash; PCIndexHash=$meta.PCIndexHash
         PCIndexRows=$meta.PCIndexRows; Segment=$drive.Segment; Arm=$arm; Rows=$drive.Rows
+        Offers=$offers; StoredSkips=$stored; VertexSkips=$vertex
+        P99ms=$p99; AtLeast100ms=$late; MinHeadroomMiB=$minimum
         Snapshot=$ev.Snapshot; BankMode=$ev.BankMode; BankRows=$ev.BankRows
         TimingEligible=$ev.TimingEligible; SessionInvalid=$ev.SessionInvalid; UnexpectedSessionRows=$ev.UnexpectedSessionRows
         FullCommands=$ev.FullCommands; AttributeCommands=$ev.AttributeCommands; ReferenceCommands=$ev.ReferenceCommands
@@ -122,7 +150,13 @@ function Read-Opposite37 {
         }
         if (!(Test-Evidence37 $r $other) -or $r.Snapshot -cne $ev.Snapshot -or
             $r.Evidence -cnotmatch '\A(0|[1-9][0-9]{0,5})\z') { return }
-        foreach ($field in 'BankMode','BankRows','FullCommands','AttributeCommands','ReferenceCommands') {
+        if ($r.Offers -notmatch '^\d{1,14}$' -or ($other -ceq 'Control' -and $r.Offers -ne '0') -or
+            ($r.StoredSkips -and ($r.StoredSkips -notmatch '^\d{1,6}$' -or [int]$r.StoredSkips -gt [int]$r.FullCommands)) -or
+            ($r.VertexSkips -and $r.VertexSkips -notmatch '^\d{1,6}$') -or
+            ($r.P99ms -and $r.P99ms -notmatch $number) -or
+            ($r.AtLeast100ms -and $r.AtLeast100ms -notmatch '^\d{1,7}$') -or
+            ($r.MinHeadroomMiB -and $r.MinHeadroomMiB -notmatch '^-?\d{1,8}(\.\d{1,9})?$')) { return }
+        foreach ($field in 'BankMode','BankRows','FullCommands','AttributeCommands','ReferenceCommands','Offers','StoredSkips','VertexSkips','P99ms','AtLeast100ms','MinHeadroomMiB') {
             if ($r.$field -cne $prior[0].$field) { return }
         }
         $evidenceCount+=[int]$r.Evidence
@@ -187,6 +221,11 @@ $result=[ordered]@{
     Snapshot=$ev.Snapshot; CandidateBankRows=$candidate['0'].BankRows
     FullCommands=$candidate['0'].FullCommands; AttributeCommands=$candidate['0'].AttributeCommands
     ReferenceCommands=$control['0'].ReferenceCommands; SkipReport='test38-gates.csv'
+    RecordedVertexOffers=$candidate['0'].Offers
+    SampledStoredSkips=$candidate['0'].StoredSkips; SampledVertexSkips=$candidate['0'].VertexSkips
+    CandidateP99ms=$candidate['0'].P99ms; ControlP99ms=$control['0'].P99ms
+    CandidateAtLeast100ms=$candidate['0'].AtLeast100ms; ControlAtLeast100ms=$control['0'].AtLeast100ms
+    CandidateMinHeadroomMiB=$candidate['0'].MinHeadroomMiB; ControlMinHeadroomMiB=$control['0'].MinHeadroomMiB
     CandidateSegment=$candidate['0'].Segment; ControlSegment=$control['0'].Segment
     MatchedWindows=$pairs.Count; TotalWindows=18; CoveragePct=[math]::Round(100.0*$pairs.Count/18,2)
     MeanSavedMs=$null; MedianSavedMs=$null; FasterCandidateWindows=$null
