@@ -1,8 +1,116 @@
 diff --git a/crates/larp-gpu/src/cardzones.rs b/crates/larp-gpu/src/cardzones.rs
-index 8bf1ed2..aa62f76 100644
+index 8bf1ed2..7b48a1d 100644
 --- a/crates/larp-gpu/src/cardzones.rs
 +++ b/crates/larp-gpu/src/cardzones.rs
-@@ -1963,7 +1963,7 @@ impl Observations37 {
+@@ -1013,18 +1013,88 @@ fn behind_name(behind: u8) -> &'static str {
+ /// the queue ahead of them (`WAIT_` bits).
+ #[derive(Clone, Copy, Default)]
+ pub(crate) struct Sending {
++    hz38:u64,lo38:u64,hi38:u64,driver38:u64,
+     submission: u64,
+     clock: u64,
+     behind: u8,
+ }
+ 
++// Attach the counter bracket to the existing queue clock read. No additional
++// fence, queue query, GPU wait, or time conversion on the recording thread.
++// Preserve GPU ticks so offline analysis can reject drift or missing clocks.
++mod queues38 {
++    use super::Sending;
++    use std::io::Write;
++    use std::sync::{OnceLock,atomic::{AtomicU64,Ordering},mpsc::{sync_channel,SyncSender}};
++    static LOST:AtomicU64=AtomicU64::new(0);
++    type Record=(usize,Sending,u64,u64,u64);
++    #[cfg(windows)]
++    pub(super) fn counter()->u64{
++        #[link(name="kernel32")]
++        unsafe extern "system" {fn QueryPerformanceCounter(value:*mut i64)->i32;}
++        let mut ticks=0;
++        // SAFETY: QPC writes one signed LARGE_INTEGER to aligned local storage.
++        if unsafe{QueryPerformanceCounter(&mut ticks)}==0{return 0;}
++        ticks.max(0) as u64
++    }
++    #[cfg(not(windows))]
++    pub(super) fn counter()->u64{0}
++    pub(super) fn active()->bool{
++        static ON:OnceLock<bool>=OnceLock::new();
++        *ON.get_or_init(||std::env::var_os("PATRICK_INVESTIGATE38").is_some_and(|v|v=="1"))
++            && std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
++                .is_ok_and(|t|crate::static24::manual(t.as_millis() as u64))
++    }
++    fn stream()->Option<SyncSender<Record>>{
++        let name=std::path::PathBuf::from(std::env::var_os("LARP_BENCH_CSV")?).with_file_name("patrick-queues38.txt");
++        let (tx,rx)=sync_channel::<Record>(8192);
++        std::thread::Builder::new().name("Patrick submission timing".into()).spawn(move||{
++            let Ok(file)=std::fs::File::create(name) else{return;};
++            let mut out=std::io::BufWriter::with_capacity(128<<10,file);
++            if writeln!(out,"Queue,Submission,WaitBits,SentGpu,Frequency,BeforeQpc,AfterQpc,FirstGpu,LastGpu,RetiredEpoch,Sequence,Dropped,DriverQpc").is_err(){return;}
++            let mut seq=0u64;
++            let mut last=std::time::Instant::now();
++            loop{
++                match rx.recv_timeout(std::time::Duration::from_millis(100)){
++                    Ok((q,s,start,end,epoch))=>{
++                        seq+=1;
++                        if writeln!(out,"{q},{},{},{},{},{},{},{start},{end},{epoch},{seq},{},{}",
++                            s.submission,s.behind,s.clock,s.hz38,s.lo38,s.hi38,LOST.load(Ordering::Relaxed),s.driver38).is_err(){return;}
++                        // Above 1M lists the final sequence marks possible truncation.
++                        if seq>=1_000_000 {let _=out.flush();return;}
++                    }
++                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected)=>break,
++                    Err(std::sync::mpsc::RecvTimeoutError::Timeout)=>{}
++                }
++                if last.elapsed().as_millis()>=100{
++                    if out.flush().is_err(){return;}
++                    last=std::time::Instant::now();
++                }
++            }
++        }).ok()?;
++        Some(tx)
++    }
++    pub(super) fn retire(queue:usize,sent:Sending,start:u64,end:u64){
++        if sent.lo38==0 && !active(){return;}
++        static LOG:OnceLock<Option<SyncSender<Record>>>=OnceLock::new();
++        if let Some(tx)=LOG.get_or_init(stream)
++            && tx.try_send((queue,sent,start,end,crate::benchmark::epoch15())).is_err(){
++            LOST.fetch_add(1,Ordering::Relaxed);
++        }
++    }
++}
++
+ impl Sending {
+     /// A submission about to go to host queue `queue`.
+     fn now(host: &crate::host::Host, queue: usize) -> Self {
+         static SUBMISSIONS: AtomicU64 = AtomicU64::new(0);
++        let submission=SUBMISSIONS.fetch_add(1, Ordering::Relaxed)+1;
++        let enabled=queues38::active();
++        let lo38=if enabled{queues38::counter()}else{0};
++        let (clock,hz38,driver38)=host.clock_pair38(queue).unwrap_or((0,0,0));
++        let hi38=if enabled{queues38::counter()}else{0};
+         Sending {
+-            submission: SUBMISSIONS.fetch_add(1, Ordering::Relaxed) + 1,
+-            clock: host.queue_clock(queue).map_or(0, |(now, _)| now),
++            submission,clock,hz38,lo38,hi38,driver38,
+             behind: WAITS[queue].swap(0, Ordering::Relaxed),
+         }
+     }
+@@ -1033,7 +1103,7 @@ impl Sending {
+ thread_local! {
+     /// How the submission this thread prepares was sent, from its first
+     /// lists' send on.
+-    static SENT: Cell<Sending> = const { Cell::new(Sending { submission: 0, clock: 0, behind: 0 }) };
++    static SENT: Cell<Sending> = const { Cell::new(Sending { submission: 0, clock: 0, behind: 0, hz38:0, lo38:0, hi38:0, driver38:0 }) };
+ }
+ 
+ /// Before lists of the submission this thread prepares go to host queue
+@@ -1249,6 +1319,7 @@ fn landed_on(queue: usize, zones: &OnList, sent: Sending) {
+             READ_BACKS[queue].lock().unwrap_or_else(|e| e.into_inner()).add(t[m.closed].saturating_sub(end));
+             end = end.max(t[m.closed]);
+         }
++        queues38::retire(queue,sent,t[0],end);
+         SPANS[queue].lock().unwrap_or_else(|e| e.into_inner()).spans.push(Span {
+             start: t[0],
+             end,
+@@ -1963,7 +2034,7 @@ impl Observations37 {
  }
  pub(crate) fn observe37(list:&HostList,resource:&ID3D12Resource,cmd:u64,pair:(u64,u64),va:[u64;3]){
      static N:AtomicU64=AtomicU64::new(0);
@@ -25,7 +133,7 @@ index 3a8fdf5..c16ee03 100644
          pin
      })
 diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
-index 6a50595..7a72e18 100644
+index 6a50595..5743244 100644
 --- a/crates/larp-gpu/src/draw.rs
 +++ b/crates/larp-gpu/src/draw.rs
 @@ -9440,6 +9440,12 @@ impl State {
@@ -50,16 +158,30 @@ index 6a50595..7a72e18 100644
              // Double the targeted command survey without increasing the
              // readback, queue or bank limits. Preserve the broad sample.
              let interval29 = if targeted32 { 307 } else if pipeline24.is_some() { 607 } else { 2801 };
-@@ -11028,7 +11034,7 @@ impl State {
+@@ -11027,8 +11033,20 @@ impl State {
+         let source24=pipeline24.and_then(|name| {
              use crate::benchmark::probe;
              probe(676,1);
-             let reject=|why:usize| {probe(why,1);None::<std::sync::Arc<str>>};
+-            let reject=|why:usize| {probe(why,1);None::<std::sync::Arc<str>>};
 -            if stage.shader.stage!="mesh" || t.stores || t.stores_images || t.replaced
++            let reject=|why:usize| {
++                probe(why,1);
++                // Sample each reason independently. The ordinary counters
++                // stay unweighted. This sidecar attributes examples to pairs.
++                if crate::mesh_emu::trial38() && crate::cardzones::times(){
++                    static COUNTS:[AtomicU64;7]=[const{AtomicU64::new(0)};7];
++                    if COUNTS[why-677].fetch_add(1,Ordering::Relaxed)%2047==0
++                        && let Some(pair)=crate::mesh_emu::road37(name) {
++                        crate::tiles23::blocker38(pair,why);
++                    }
++                }
++                None::<std::sync::Arc<str>>
++            };
 +            if stage.shader.stage!="mesh" || t.stores || t.stores_by_address || t.stores_images || t.replaced
                  || !stage.root_uavs.is_empty() {return reject(677);}
              if stage.heap_structures || stage.walks_listed || plan.memory || plan.structures
                  || plan.lists || !plan.table_used.is_empty() || !plan.tables.is_empty()
-@@ -11163,7 +11169,7 @@ impl State {
+@@ -11163,7 +11181,7 @@ impl State {
          // compute command is issued on success. Fall back on any refusal.
          if total == 1 && !crate::mesh_emu::skip_draw()
              && let Some(corner) = emu.corner27.as_ref()
@@ -68,7 +190,7 @@ index 6a50595..7a72e18 100644
          {
              use crate::benchmark::probe;
              let epoch = crate::benchmark::epoch15();
-@@ -11284,6 +11290,7 @@ impl State {
+@@ -11284,6 +11302,7 @@ impl State {
                  let fused = fused_for(total);
                  let slot = bufs.next_slot();
                  list.mesh_emu_push(crate::mesh_emu::PendingMeshDraw {
@@ -76,7 +198,7 @@ index 6a50595..7a72e18 100644
                      road37: crate::mesh_emu::road37(&p.name),
                      corner32: None,
                      writer27: 0,
-@@ -11323,7 +11330,8 @@ impl State {
+@@ -11323,7 +11342,8 @@ impl State {
                      let fused = fused_for(count);
                      let slot = bufs.next_slot();
                      list.mesh_emu_push(crate::mesh_emu::PendingMeshDraw {
@@ -86,16 +208,16 @@ index 6a50595..7a72e18 100644
                          corner32: None,
                          writer27: 0,
                          slot_index: slot.index,
-@@ -11766,7 +11774,7 @@ impl State {
+@@ -11766,7 +11786,7 @@ impl State {
              let list_ctx = self.list_context(list, needs_lists);
              let mut object23=crate::objects23::Survey::start(&p.name,0);
              if let Some(scan)=object23.as_mut() { scan.arguments(list,args,arguments); }
 -            let Some(cs_binding) = self.resolve_stage_for_batch(list, &emu.cs_stage, list_ctx, object23.as_mut(), None, true) else {
-+            let Some(cs_binding) = self.resolve_stage_for_batch(list, &emu.cs_stage, list_ctx, object23.as_mut(), crate::mesh_emu::trial38().then_some(&p.name), true) else {
++            let Some(cs_binding) = self.resolve_stage_for_batch(list, &emu.cs_stage, list_ctx, object23.as_mut(), (crate::mesh_emu::trial38() && !emu.cs_stage.quad).then_some(&p.name), true) else {
                  crate::benchmark::probe(64, 1);
                  return false;
              };
-@@ -11781,7 +11789,7 @@ impl State {
+@@ -11781,7 +11801,7 @@ impl State {
              if let Some(scan)=object23 { scan.submit(); }
              // Keep the complete original command. Grouped PREP can select
              // the other route only after both sets of bindings are owned.
@@ -104,7 +226,7 @@ index 6a50595..7a72e18 100644
                  use crate::benchmark::probe;
                  probe(733, 1);
                  if cs_binding.input27 != 0 {
-@@ -11837,7 +11845,8 @@ impl State {
+@@ -11837,7 +11857,8 @@ impl State {
              }
              let slot = bufs.next_slot();
              list.mesh_emu_push(crate::mesh_emu::PendingMeshDraw {
@@ -114,7 +236,7 @@ index 6a50595..7a72e18 100644
                  corner32,
                  writer27: compute24::writer27(list,arguments),
                  slot_index: slot.index,
-@@ -16046,6 +16055,469 @@ mod compute24 {
+@@ -16046,6 +16067,469 @@ mod compute24 {
  
      type Scope = (u64, u64, usize);
  
@@ -584,7 +706,7 @@ index 6a50595..7a72e18 100644
      #[derive(Default)]
      pub(super) struct Uploads([Upload;8], Option<Box<Dense28>>);
  
-@@ -17240,11 +17712,12 @@ mod compute24 {
+@@ -17240,11 +17724,12 @@ mod compute24 {
      }
  
      fn sample(state: &State, list: &HostList, stage: &crate::pipeline::host::Stage,
@@ -599,7 +721,7 @@ index 6a50595..7a72e18 100644
          let Ok(shader) = u64::from_str_radix(&stage.shader.hash,16) else { return };
          if shader == 0 { return; }
          let hot = kind <= INDIRECT && (crate::cardzones::tracked_compute(&stage.shader.hash)
-@@ -17261,7 +17734,7 @@ mod compute24 {
+@@ -17261,7 +17746,7 @@ mod compute24 {
              let tag = (shader.rotate_left(u32::from(kind)*5) ^ list.id().wrapping_mul(0x9e3779b97f4a7c15)).max(1);
              let i = (tag & 1023) as usize;
              if !hot && last.2[i] == tag { return false; }
@@ -608,7 +730,7 @@ index 6a50595..7a72e18 100644
              last.1 += 1;
              last.2[i] = tag;
              true
-@@ -17273,9 +17746,10 @@ mod compute24 {
+@@ -17273,9 +17758,10 @@ mod compute24 {
              threads: t.threads.unwrap_or_default(), special: stage.plan.memory || stage.plan.structures,
              ..Default::default() };
          if kind == ARGS {
@@ -621,7 +743,7 @@ index 6a50595..7a72e18 100644
              }
              return;
          }
-@@ -17295,7 +17769,7 @@ mod compute24 {
+@@ -17295,7 +17781,7 @@ mod compute24 {
          let roots = state.roots_ref(compute);
          if kind == INDIRECT {
              s.arg_state = 1; // Counted, clamped, split or multiple records.
@@ -630,7 +752,7 @@ index 6a50595..7a72e18 100644
                  if let Some(r) = buffer(at,12) {
                      if detailed {
                          s.details.push(Input { kind:"Arguments",view:Some(r),index:Some(s.inputs.len()),..Default::default() });
-@@ -17380,7 +17854,8 @@ mod compute24 {
+@@ -17380,7 +17866,8 @@ mod compute24 {
          if compute {
              for &v in &s.outputs { remember27(s.epoch,s.list,s.shader,v); }
          }
@@ -640,7 +762,7 @@ index 6a50595..7a72e18 100644
      }
  
      // Test 27. Same-thread, same-list candidate buffer writers only.
-@@ -17525,7 +18000,7 @@ mod compute24 {
+@@ -17525,7 +18012,7 @@ mod compute24 {
      }
  
      pub(super) fn dispatch(state: &State, list: &HostList, p: &HostPipeline,
@@ -649,7 +771,7 @@ index 6a50595..7a72e18 100644
          shadow: Option<&Arc<crate::shadow::Shadow>>) {
          if let Some(stage) = p.stages.first() {
              sample(state,list,stage,if groups.is_some() { DIRECT } else { INDIRECT },
-@@ -17541,9 +18016,9 @@ mod compute24 {
+@@ -17541,9 +18028,9 @@ mod compute24 {
          }
      }
  
@@ -661,7 +783,7 @@ index 6a50595..7a72e18 100644
          }
      }
  
-@@ -18157,7 +18632,7 @@ impl State {
+@@ -18157,7 +18644,7 @@ impl State {
                  );
                  if !ran { crate::benchmark::probe(62, 1); }
                  else if crate::cardzones::times() && compute24::survey31(crate::benchmark::epoch15()) {
@@ -670,7 +792,7 @@ index 6a50595..7a72e18 100644
                  }
                  if isolate { list.flush_mesh_emu(); }
                  return ran;
-@@ -18482,6 +18957,10 @@ impl State {
+@@ -18482,6 +18969,10 @@ impl State {
              }
          }
          drop(stats36);
@@ -681,7 +803,7 @@ index 6a50595..7a72e18 100644
          if tracked {
              crate::cardzones::own(list, "after tracked compute");
              compute_contract21(p, true);
-@@ -18490,7 +18969,9 @@ impl State {
+@@ -18490,7 +18981,9 @@ impl State {
          if kind == DISPATCH && crate::cardzones::times() && compute24::survey31(crate::benchmark::epoch15()) {
              let simple = max == 1 && counter.is_none() && parts.is_none() &&
                  clamped.is_none() && stride >= 12 && len >= 12;
@@ -692,6 +814,29 @@ index 6a50595..7a72e18 100644
          }
          #[cfg(feature = "diagnostics")]
          crate::passrec::after(list, recorded);
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index 4c75614..871d3fa 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -13891,11 +13891,17 @@ impl Host {
+     /// What host queue `queue`'s clock reads now, the clock its lists'
+     /// timestamps are taken from, and its ticks a second.
+     pub(crate) fn queue_clock(&self, queue: usize) -> Option<(u64, u64)> {
++        self.clock_pair38(queue).map(|(ticks,hz,_)|(ticks,hz))
++    }
++
++    // Keep the CPU counter paired by the driver with these GPU ticks.
++    // A surrounding host bracket measures call duration independently.
++    pub(crate) fn clock_pair38(&self, queue: usize) -> Option<(u64, u64, u64)> {
+         let (mut card, mut ours) = (0, 0);
+         // SAFETY: plain queries of our queue.
+         unsafe {
+             self.queues[queue].GetClockCalibration(&mut card, &mut ours).ok()?;
+-            Some((card, self.queues[queue].GetTimestampFrequency().ok()?))
++            Some((card, self.queues[queue].GetTimestampFrequency().ok()?, ours))
+         }
+     }
+ 
 diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
 index e8578d9..9d0f593 100644
 --- a/crates/larp-gpu/src/mesh_emu.rs
@@ -950,7 +1095,7 @@ index 6d22317..ad21d8a 100644
                  let shortlist34 = crate::tiles23::shortlist34(family34);
                  if !crate::static24::enabled() || !batch_safe || quad || quad_stage.is_some()
 diff --git a/crates/larp-gpu/src/static24.rs b/crates/larp-gpu/src/static24.rs
-index d2d5eef..7b48e39 100644
+index d2d5eef..957155c 100644
 --- a/crates/larp-gpu/src/static24.rs
 +++ b/crates/larp-gpu/src/static24.rs
 @@ -594,7 +594,7 @@ mod tests {
@@ -1109,7 +1254,31 @@ index d2d5eef..7b48e39 100644
              *count+=1;
              for (i,n) in [ib as u32,hash,128,stride as u32|(512<<16)].into_iter().enumerate() {
                  bytes[slot+i*4..slot+i*4+4].copy_from_slice(&n.to_le_bytes());
-@@ -1150,6 +1245,7 @@ pub(crate) mod proof35 {
+@@ -944,8 +1039,21 @@ pub(crate) mod proof35 {
+     }
+     pub(crate) fn signature37()->u64 {
+         static SIG:OnceLock<u64>=OnceLock::new();
+-        *SIG.get_or_init(||snapshot37().filter(|s|!s.gpu.is_empty()).map_or(0,|s|
+-            s.gpu.iter().fold(14695981039346656037u64,|h,b|(h^u64::from(*b)).wrapping_mul(1099511628211))))
++        *SIG.get_or_init(||snapshot37().filter(|s|!s.gpu.is_empty()).map_or(0,|s|{
++            // Clean drives must consume identical geometry AND admission decisions.
++            let mut digest=blake3::Hasher::new();
++            digest.update(&s.gpu);
++            let mut keys=s.ready38.keys().collect::<Vec<_>>();
++            keys.sort_unstable();
++            for key in keys {
++                let (offset,count)=s.ready38[key];
++                digest.update(key);digest.update(&offset.to_le_bytes());digest.update(&count.to_le_bytes());
++            }
++            u64::from_le_bytes(digest.finalize().as_bytes()[..8].try_into().unwrap_or_default())
++        }))
++    }
++    pub(crate) fn admission38()->(usize,usize){
++        snapshot37().map_or((0,0),|s|(s.slots.len(),s.ready38.len()))
+     }
+     pub(crate) fn resident37(device:&ID3D12Device)->Option<(ID3D12Resource,u64,u32)> {
+         let snapshot=snapshot37()?;
+@@ -1150,6 +1258,7 @@ pub(crate) mod proof35 {
                  probe(882,1);return ("Payload",0);
              };
              probe(884,1);
@@ -1117,7 +1286,7 @@ index d2d5eef..7b48e39 100644
              if let Some(words)=self.words.as_mut() && words.observe(s,&row,&self.index).is_none() {
                  self.words=None;
              }
-@@ -1175,10 +1271,10 @@ pub(crate) mod proof35 {
+@@ -1175,10 +1284,10 @@ pub(crate) mod proof35 {
                  };
                  (class,bytes)
              } else {("NewShape",0)};
@@ -1130,7 +1299,7 @@ index d2d5eef..7b48e39 100644
              if self.fresh.contains(&row){probe(878,1);return;}
              // Reserve index space as well as bytes. Thousands of small
              // menu draws must not consume the capacity for a later drive.
-@@ -1189,6 +1285,7 @@ pub(crate) mod proof35 {
+@@ -1189,6 +1298,7 @@ pub(crate) mod proof35 {
              }
              let Some(file)=self.file.as_mut() else{return;};
              if file.write_all(&row).is_err() {self.file=None;probe(875,1);return;}
@@ -1138,17 +1307,17 @@ index d2d5eef..7b48e39 100644
              self.size+=row.len();
              self.written+=row.len();
              if !in_route {self.background+=row.len();}
-@@ -1573,7 +1670,7 @@ pub(crate) mod proof35 {
+@@ -1573,7 +1683,7 @@ pub(crate) mod proof35 {
      }
  }
  
 -pub(crate) use proof35::{eligible37,indices37,resident37,row_pair37,signature37,validate37};
-+pub(crate) use proof35::{lookup38,eligible37,indices37,resident37,row_pair37,signature37,validate37};
++pub(crate) use proof35::{admission38,lookup38,eligible37,indices37,resident37,row_pair37,signature37,validate37};
  #[cfg(test)]
  pub(crate) use proof35::fixture37;
  
 diff --git a/crates/larp-gpu/src/tiles23.rs b/crates/larp-gpu/src/tiles23.rs
-index 735ac0a..bcd9228 100644
+index 735ac0a..accfc97 100644
 --- a/crates/larp-gpu/src/tiles23.rs
 +++ b/crates/larp-gpu/src/tiles23.rs
 @@ -115,6 +115,7 @@ pub(crate) fn generate(source:&str, blocks:&[Block], audit:bool)->String {
@@ -1262,7 +1431,7 @@ index 735ac0a..bcd9228 100644
              let mut b=vec![0;s.len()];
              assert_eq!(examine(&s,&b,true).unwrap().groups,0);
              b[0..4].copy_from_slice(&384u32.to_le_bytes());
-@@ -961,6 +977,20 @@ mod tests {
+@@ -961,6 +977,30 @@ mod tests {
      }
  }
  
@@ -1272,6 +1441,16 @@ index 735ac0a..bcd9228 100644
 +        "Offset,Epoch,Pass,Mesh,Pixel,Stamp"))).lock() && let Some(f)=lock.as_mut(){
 +        let _=writeln!(f,"{offset},{},{:016x},{:016x},{:016x},{stamp:016x}",s.epoch,s.pass38,s.pair.0,s.pair.1);
 +    }
++}
++pub(crate) fn blocker38(pair:Pair,why:usize){
++    let Ok(t)=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) else{return;};
++    let ms=t.as_millis() as u64;
++    if !crate::static24::manual(ms){return;}
++    let reason=match why{
++        677=>"Writes",678=>"Tables",679=>"Promoted",680=>"MissingRoot",
++        681=>"Unbounded",682=>"Mutable",683=>"Budget",_=>return
++    };
++    gate38(ms,pair,reason,0);
 +}
 +fn gate38(utc:u64,pair:Pair,kind:&str,count:u32){
 +    static LOG:OnceLock<std::sync::Mutex<Option<std::fs::File>>>=OnceLock::new();
@@ -1283,7 +1462,17 @@ index 735ac0a..bcd9228 100644
  // Session files carry no VAs, game data, or GPU contents.
  fn history37()->&'static std::sync::Mutex<Option<(std::fs::File,usize)>>{
      static LOG:OnceLock<std::sync::Mutex<Option<(std::fs::File,usize)>>>=OnceLock::new();
-@@ -975,7 +1005,7 @@ pub(crate) fn start37(status:&str,rows:u32){
+@@ -969,13 +1009,17 @@ fn history37()->&'static std::sync::Mutex<Option<(std::fs::File,usize)>>{
+ }
+ pub(crate) fn start37(status:&str,rows:u32){
+     let bank=crate::static24::signature37();
++    let (resident,keys)=crate::static24::admission38();
++    if let Some(mut f)=writer("patrick-closure38.txt","ResidentRows,QualifiedKeys,Requested"){
++        let _=writeln!(f,"{resident},{keys},{}",u8::from(crate::mesh_emu::trial38()));
++    }
+     if let Some(mut f)=writer("patrick-bank37.txt","Mode,Rows,Snapshot"){
+         let _=writeln!(f,"{status},{rows},{bank:016x}");
+     }
  }
  fn row37(utc:u64,pair:Pair,sample:&str,result:&str,indices:u32){
      if let Ok(mut lock)=history37().lock() && let Some((f,n))=lock.as_mut()
@@ -1292,7 +1481,7 @@ index 735ac0a..bcd9228 100644
          *n+=1;
          let _=writeln!(f,"{utc},{:016x},{:016x},{sample},{result},{indices}",pair.0,pair.1);
      }
-@@ -991,9 +1021,9 @@ fn root37(pair:Pair,va:[u64;3],head:&[u8],cmd:&[u8])->Option<(u32,u32)>{
+@@ -991,9 +1035,9 @@ fn root37(pair:Pair,va:[u64;3],head:&[u8],cmd:&[u8])->Option<(u32,u32)>{
      if class==0 {
          return (ib==0 && vb==0 && address==va[1] && word(head,12)?>0).then_some((0,0));
      }
@@ -1304,7 +1493,7 @@ index 735ac0a..bcd9228 100644
      let index=u64::from_le_bytes(cmd[..8].try_into().ok()?);
      if address!=expected || index!=va[0].checked_add(u64::from(ib))? ||
          word(cmd,8)?!=768 || word(cmd,12)?!=57 {return None;}
-@@ -1004,8 +1034,16 @@ pub(crate) fn receipt37(utc:u64,pair:Pair,va:[u64;3],b:&[u8]){
+@@ -1004,8 +1048,16 @@ pub(crate) fn receipt37(utc:u64,pair:Pair,va:[u64;3],b:&[u8]){
      let count=word(b,40).unwrap_or(0);
      // PREP leaves the prefix stale for an empty draw. Ignore it.
      let label=if count==0 {"Empty"} else if va[0]==0 {"Reference"} else {match root37(pair,va,&b[..24],&b[24..]){
