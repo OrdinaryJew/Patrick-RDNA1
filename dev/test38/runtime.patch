@@ -1,0 +1,1324 @@
+diff --git a/crates/larp-gpu/src/cardzones.rs b/crates/larp-gpu/src/cardzones.rs
+index 8bf1ed2..aa62f76 100644
+--- a/crates/larp-gpu/src/cardzones.rs
++++ b/crates/larp-gpu/src/cardzones.rs
+@@ -1963,7 +1963,7 @@ impl Observations37 {
+ }
+ pub(crate) fn observe37(list:&HostList,resource:&ID3D12Resource,cmd:u64,pair:(u64,u64),va:[u64;3]){
+     static N:AtomicU64=AtomicU64::new(0);
+-    if cmd<24 || N.fetch_add(1,Ordering::Relaxed)%31!=0 {return;}
++    if cmd<24 || N.fetch_add(1,Ordering::Relaxed)%103!=0 {return;}
+     let mut data=list.zones.road37.get_or_init(||Mutex::new(Observations37::default()))
+         .lock().unwrap_or_else(|e|e.into_inner());
+     let n=data.pending.len();
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+index 3a8fdf5..c16ee03 100644
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -487,7 +487,7 @@ fn patrick_native_start() -> bool {
+             &setting("LARP_RENDER_SCALE"), &setting("LARP_RESOLUTION"),
+         );
+         if pin {
+-            tracing::info!("Patrick Test 36 native sizing from first query");
++            tracing::info!("Patrick Test 38 native sizing from first query");
+         }
+         pin
+     })
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 6a50595..7a72e18 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -9440,6 +9440,12 @@ impl State {
+             _ => unsafe { list.list.Dispatch(x, y, z) },
+         }
+         drop(stats36);
++        if flags.timed {
++            let submits=if p.group_base.is_some() && x>crate::indirect::PART {
++                1+(x-1)/crate::indirect::PART
++            } else {1};
++            compute24::census38::record(list,p,Some([x,y,z]),1,submits,false,false,clamped);
++        }
+         if tracked {
+             crate::cardzones::own(list, "after tracked compute");
+             compute_contract21(p, false);
+@@ -10824,7 +10830,7 @@ impl State {
+             // independently so unrelated batches cannot phase-lock its SRVs.
+             // Observation only. Never make a replay decision from a shader ID.
+             static TARGET32: AtomicU64 = AtomicU64::new(0);
+-            let targeted32 = pipeline24.is_none() && stage.shader.hash.as_str() == "45f081396c2c59ba";
++            let targeted32 = matches!(stage.shader.hash.as_str(),"45f081396c2c59ba"|"ff2afa5e9a460ff0"|"0f50af1be3633c5d");
+             // Double the targeted command survey without increasing the
+             // readback, queue or bank limits. Preserve the broad sample.
+             let interval29 = if targeted32 { 307 } else if pipeline24.is_some() { 607 } else { 2801 };
+@@ -11028,7 +11034,7 @@ impl State {
+             use crate::benchmark::probe;
+             probe(676,1);
+             let reject=|why:usize| {probe(why,1);None::<std::sync::Arc<str>>};
+-            if stage.shader.stage!="mesh" || t.stores || t.stores_images || t.replaced
++            if stage.shader.stage!="mesh" || t.stores || t.stores_by_address || t.stores_images || t.replaced
+                 || !stage.root_uavs.is_empty() {return reject(677);}
+             if stage.heap_structures || stage.walks_listed || plan.memory || plan.structures
+                 || plan.lists || !plan.table_used.is_empty() || !plan.tables.is_empty()
+@@ -11163,7 +11169,7 @@ impl State {
+         // compute command is issued on success. Fall back on any refusal.
+         if total == 1 && !crate::mesh_emu::skip_draw()
+             && let Some(corner) = emu.corner27.as_ref()
+-            && corner.direct31 && direct_enabled31()
++            && corner.direct31 && direct_enabled31() && !crate::mesh_emu::trial38()
+         {
+             use crate::benchmark::probe;
+             let epoch = crate::benchmark::epoch15();
+@@ -11284,6 +11290,7 @@ impl State {
+                 let fused = fused_for(total);
+                 let slot = bufs.next_slot();
+                 list.mesh_emu_push(crate::mesh_emu::PendingMeshDraw {
++                    pass38: crate::mesh_emu::target38(self.targets_key),
+                     road37: crate::mesh_emu::road37(&p.name),
+                     corner32: None,
+                     writer27: 0,
+@@ -11323,7 +11330,8 @@ impl State {
+                     let fused = fused_for(count);
+                     let slot = bufs.next_slot();
+                     list.mesh_emu_push(crate::mesh_emu::PendingMeshDraw {
+-                        road37: crate::mesh_emu::road37(&p.name),
++                        pass38: crate::mesh_emu::target38(self.targets_key),
++                    road37: crate::mesh_emu::road37(&p.name),
+                         corner32: None,
+                         writer27: 0,
+                         slot_index: slot.index,
+@@ -11766,7 +11774,7 @@ impl State {
+             let list_ctx = self.list_context(list, needs_lists);
+             let mut object23=crate::objects23::Survey::start(&p.name,0);
+             if let Some(scan)=object23.as_mut() { scan.arguments(list,args,arguments); }
+-            let Some(cs_binding) = self.resolve_stage_for_batch(list, &emu.cs_stage, list_ctx, object23.as_mut(), None, true) else {
++            let Some(cs_binding) = self.resolve_stage_for_batch(list, &emu.cs_stage, list_ctx, object23.as_mut(), crate::mesh_emu::trial38().then_some(&p.name), true) else {
+                 crate::benchmark::probe(64, 1);
+                 return false;
+             };
+@@ -11781,7 +11789,7 @@ impl State {
+             if let Some(scan)=object23 { scan.submit(); }
+             // Keep the complete original command. Grouped PREP can select
+             // the other route only after both sets of bindings are owned.
+-            let corner32 = trial32.and_then(|corner| {
++            let corner32 = trial32.filter(|_|cs_binding.source24.is_none()).and_then(|corner| {
+                 use crate::benchmark::probe;
+                 probe(733, 1);
+                 if cs_binding.input27 != 0 {
+@@ -11837,7 +11845,8 @@ impl State {
+             }
+             let slot = bufs.next_slot();
+             list.mesh_emu_push(crate::mesh_emu::PendingMeshDraw {
+-                road37: crate::mesh_emu::road37(&p.name),
++                pass38: crate::mesh_emu::target38(self.targets_key),
++                    road37: crate::mesh_emu::road37(&p.name),
+                 corner32,
+                 writer27: compute24::writer27(list,arguments),
+                 slot_index: slot.index,
+@@ -16046,6 +16055,469 @@ mod compute24 {
+ 
+     type Scope = (u64, u64, usize);
+ 
++    // Test 38. Keep a complete, low-cost population of recorded compute
++    // commands independently of the selected GPU timestamps and GPU counters.
++    // Detailed reads piggyback on the adjacent-epoch survey before CSV thinning.
++    pub(super) mod census38 {
++        use super::*;
++        use std::sync::Mutex;
++        use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
++        use std::io::{BufWriter,Result as IoResult};
++        type File = BufWriter<std::fs::File>;
++        fn enabled() -> bool {
++            static ENABLE: OnceLock<bool> = OnceLock::new();
++            *ENABLE.get_or_init(|| crate::cardzones::times()
++                && std::env::var("PATRICK_INVESTIGATE38").as_deref()==Ok("1"))
++        }
++
++        fn queue(compute:bool)->&'static str { if compute {"Async"} else {"Main"} }
++        fn mode(kind:u8)->&'static str {
++            match kind { DIRECT=>"Direct", INDIRECT=>"Indirect", MESH=>"Mesh", PIXEL=>"Pixel", ARGS=>"MeshArgs", _=>"Unknown" }
++        }
++
++        #[derive(Clone,Copy,Default,Hash,PartialEq,Eq)]
++        struct Key {
++            segment:u64, shader:u64, compute:bool, variant:u8, threads:[u32;3],
++            dims:Option<[u32;3]>, counted:bool, gated:bool, clamped:bool,
++        }
++        #[derive(Default)]
++        struct Totals {
++            first:u64, last:u64, begin:u64, end:u64, calls:u64, submits:u64,
++            records:u64, max:u32, zero:u64, groups:u64, overflow:bool,
++        }
++        impl Totals {
++            fn note(&mut self, key:Key, epoch:u64, now:u64, max:u32, submits:u32) {
++                if self.calls==0 { self.first=now; self.begin=epoch; }
++                self.first=self.first.min(now);
++                self.last=self.last.max(now);
++                self.begin=self.begin.min(epoch);
++                self.end=self.end.max(epoch);
++                self.calls+=1;
++                self.submits+=u64::from(submits);
++                self.records+=u64::from(max);
++                self.max=self.max.max(max);
++                if let Some([x,y,z])=key.dims {
++                    self.zero+=u64::from(x==0 || y==0 || z==0);
++                    let sum=(u64::from(x)*u64::from(y)).checked_mul(u64::from(z))
++                        .and_then(|v|v.checked_add(self.groups));
++                    self.overflow |= sum.is_none();
++                    self.groups=sum.unwrap_or(u64::MAX);
++                }
++            }
++        }
++
++        type Map=HashMap<Key,Totals>;
++        static COUNTS: OnceLock<Mutex<Map>>=OnceLock::new();
++        static DROPPED:AtomicU64=AtomicU64::new(0);
++        static WORKER:OnceLock<Option<SyncSender<Event>>>=OnceLock::new();
++
++        pub(in crate::draw) fn record(list:&HostList,p:&HostPipeline,dims:Option<[u32;3]>,
++            max:u32,submits:u32,counted:bool,gated:bool,clamped:bool) {
++            if !enabled() { return; }
++            let segment=crate::benchmark::segment();
++            if segment==0 { return; }
++            let now=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
++            if !crate::static24::manual(now) || worker().is_none() { return; }
++            let mut key=Key{segment,compute:list.compute,dims,counted,gated,clamped,..Default::default()};
++            if let Some(s)=p.stages.first() {
++                let t=s.translated();
++                key.shader=u64::from_str_radix(&s.shader.hash,16).unwrap_or(0);
++                key.variant=u8::from(s.quad) | (u8::from(s.lean)<<1)
++                    | (u8::from(s.fallback)<<2) | (u8::from(t.replaced)<<3)
++                    | (u8::from(p.group_base.is_some())<<4);
++                key.threads=t.threads.unwrap_or_default();
++            }
++            let epoch=crate::benchmark::epoch15();
++            // No try_lock drops, no file I/O inside the lock. Only the current
++            // interval's distinct shapes remain live. No top-program cutoff.
++            let mut table=COUNTS.get_or_init(Default::default).lock().unwrap_or_else(|e|e.into_inner());
++            table.entry(key).or_default().note(key,epoch,now,max,submits);
++        }
++
++        fn write_counts(f:&mut File, scratch:&mut Map)->IoResult<()> {
++            let Some(counts)=COUNTS.get() else { return Ok(()) };
++            {
++                let mut table=counts.lock().unwrap_or_else(|e|e.into_inner());
++                std::mem::swap(&mut *table,scratch);
++            }
++            for (k,v) in scratch.drain() {
++                let kind=if k.dims.is_some() {"Direct"} else {"Indirect"};
++                let [x,y,z]=k.dims.unwrap_or_default();
++                let [tx,ty,tz]=k.threads;
++                let unknown=if k.dims.is_none(){v.calls}else{0};
++                writeln!(f,"{},{:016x},{},{kind},{},{tx},{ty},{tz},{x},{y},{z},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
++                    k.segment,k.shader,queue(k.compute),k.variant,
++                    v.calls,v.submits,v.groups,v.zero,unknown,v.max,v.records,
++                    u8::from(k.counted),u8::from(k.gated),u8::from(k.clamped),u8::from(v.overflow),
++                    v.begin,v.end,v.first,v.last,DROPPED.load(Ordering::Relaxed))?;
++            }
++            f.flush()
++        }
++
++        // Extend the older 2D-only survey without changing its contracts.
++        // For null or ambiguous bindings, preserve the reason and avoid
++        // inferring a region. Texture aliasing stays at resource granularity.
++        #[derive(Default)]
++        struct Binding {
++            name:&'static str, slot:u32, offset:u32, status:&'static str, prior:&'static str,
++            view:Option<Resource>, output:bool, dim:&'static str, depth:u16, levels:u16,
++            first:Option<u32>, count:Option<u32>, slice:Option<u32>, slices:Option<u32>,
++            format:i32, observed:&'static str, known:Option<u64>, capacity:Option<u64>,
++        }
++        fn interval(start:u32, n:u32, bound:u32)->(Option<u32>,Option<u32>){
++            if start>=bound || n==0 { return (None,None); }
++            let n=if n==u32::MAX {bound-start} else {n};
++            if n>bound-start { return (None,None); }
++            (Some(start),Some(n))
++        }
++        fn inspect(state:&State,b:&mut Binding)->Option<()> {
++            b.status="RootMissing";
++            let &Root::Table(table)=state.roots_ref(true).get(b.slot as usize)? else {return None};
++            b.status="HeapMissing";
++            let heap=state.heap_of(table)?;
++            b.status="OutsideHeap";
++            let handle=table.checked_add(4*u64::from(b.offset))?;
++            if heap.samplers() || heap.handle(heap.index(handle)?)?!=handle { return None; }
++            b.status="NoView";
++            let v=crate::descriptor::view(handle)?;
++            b.status="KindMismatch";
++            match (b.name,&v) {
++                ("CBV",View::Constant(at,n))=>{
++                    b.view=buffer(*at,u64::from(*n));
++                    b.status=if *at==0 {"NullCBV"} else if b.view.is_some() {"Buffer"} else {"InvalidRange"};
++                    return Some(());
++                }
++                ("SRV",View::Shader(_,Some(words))) if words[1]==11=>{
++                    b.status="AccelerationStructure";return None;
++                }
++                ("SRV",View::Shader(..))|("UAV",View::Unordered(..))|
++                ("SRV",View::Placed(false,..))|("UAV",View::Placed(true,..))=>{}
++                _=>return None,
++            }
++            if let Some((at,n))=crate::descriptor::host::buffer_range(&v) {
++                b.view=buffer(at,n);
++                b.status=if at==0 {"NullBuffer"} else if b.view.is_some() {"Buffer"} else {"InvalidRange"};
++                return Some(());
++            }
++            let view=crate::descriptor::host::placed_texture(&v).unwrap_or(v);
++            let r=match &view {
++                View::Shader(id,_)|View::Unordered(id,..)=>*id,
++                View::Placed(_,res,_)=>{
++                    b.status=if res[0]==1 {"PlacedBufferRangeUnavailable"} else {"UnmappedPlacedTexture"};
++                    b.dim=match res[0] {1=>"Buffer",2=>"Texture1D",3=>"Texture2D",4=>"Texture3D",_=>"Unknown"};
++                    b.format=res[8] as i32;
++                    return None;
++                }
++                _=>return None,
++            };
++            if r==0 { b.status="NullOrUnmapped"; return None; }
++            b.status="NoHostCopy";
++            let copy=crate::resource::host_copy_made(r as This)?;
++            // SAFETY: copy retains the host texture through GetDesc.
++            let d=unsafe {copy.texture.GetDesc()};
++            b.depth=d.DepthOrArraySize;
++            b.levels=d.MipLevels;
++            b.format=d.Format.0;
++            b.status="OtherDimension";
++            b.dim=match d.Dimension {
++                D3D12_RESOURCE_DIMENSION_TEXTURE1D=>"Texture1D",
++                D3D12_RESOURCE_DIMENSION_TEXTURE2D=>"Texture2D",
++                D3D12_RESOURCE_DIMENSION_TEXTURE3D=>"Texture3D",
++                _=>return None,
++            };
++            b.view=Some(Resource::Image(r,u32::try_from(d.Width).ok()?,d.Height));
++            let levels=u32::from(b.levels);
++            let depth=u32::from(b.depth);
++            let mut range=None;
++            let mut slices=None;
++            // Serialized D3D12 descriptor DWORDs, including the SRV padding.
++            match view {
++                View::Shader(_,None)=>range=Some((0,levels)),
++                View::Unordered(_,_,None)=>range=Some((0,1)),
++                View::Shader(_,Some(a))=>{
++                    let dim=a[1];
++                    if [D3D12_SRV_DIMENSION_TEXTURE1D,D3D12_SRV_DIMENSION_TEXTURE1DARRAY,
++                        D3D12_SRV_DIMENSION_TEXTURE2D,D3D12_SRV_DIMENSION_TEXTURE2DARRAY,
++                        D3D12_SRV_DIMENSION_TEXTURE3D,D3D12_SRV_DIMENSION_TEXTURECUBE,
++                        D3D12_SRV_DIMENSION_TEXTURECUBEARRAY].iter().any(|v|dim==v.0 as u32) {
++                        range=Some((a[4],a[5]));
++                    }
++                    if dim==D3D12_SRV_DIMENSION_TEXTURE1DARRAY.0 as u32 ||
++                        dim==D3D12_SRV_DIMENSION_TEXTURE2DARRAY.0 as u32 { slices=Some((a[6],a[7],depth)); }
++                    if dim==D3D12_SRV_DIMENSION_TEXTURECUBEARRAY.0 as u32 {
++                        slices=Some((a[6],a[7].saturating_mul(6),depth));
++                    }
++                }
++                View::Unordered(_,_,Some(a))=>{
++                    let dim=a[1];
++                    if [D3D12_UAV_DIMENSION_TEXTURE1D,D3D12_UAV_DIMENSION_TEXTURE1DARRAY,
++                        D3D12_UAV_DIMENSION_TEXTURE2D,D3D12_UAV_DIMENSION_TEXTURE2DARRAY,
++                        D3D12_UAV_DIMENSION_TEXTURE3D].iter().any(|v|dim==v.0 as u32) {range=Some((a[2],1));}
++                    if dim==D3D12_UAV_DIMENSION_TEXTURE1DARRAY.0 as u32 ||
++                        dim==D3D12_UAV_DIMENSION_TEXTURE2DARRAY.0 as u32 {slices=Some((a[3],a[4],depth));}
++                    if dim==D3D12_UAV_DIMENSION_TEXTURE3D.0 as u32 && a[2]<levels {
++                        slices=Some((a[3],a[4],depth.checked_shr(a[2]).unwrap_or_default().max(1)));
++                    }
++                }
++                _=>{}
++            }
++            if let Some((at,n))=range { (b.first,b.count)=interval(at,n,levels); }
++            if let Some((at,n,bound))=slices { (b.slice,b.slices)=interval(at,n,bound); }
++            b.status=if b.first.is_none() {"ImageUnknownMip"} else if slices.is_some() && b.slice.is_none() {
++                "ImageUnknownSlice"
++            } else { "Image" };
++            Some(())
++        }
++
++        #[derive(Clone,Copy,Default)]
++        struct Site { shader:u64, compute:bool, kind:u8, epoch:u64, list:u64 }
++        #[derive(Default)]
++        struct Event {
++            segment:u64, site:Site, bindings:Vec<Binding>, reads:Vec<Resource>, writes:Vec<Resource>,
++            arguments:bool, counter:Option<usize>, unknown:u32, special:bool,
++        }
++        pub(super) fn skipped() {
++            if active() { DROPPED.fetch_add(1,Ordering::Relaxed); }
++        }
++        pub(super) fn active()->bool {
++            enabled() && crate::static24::manual(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64)
++        }
++        pub(super) fn snapshot(state:&State,list:&HostList,s:&Sample,argument:Option<(u64,u64,Option<u64>)>) {
++            if !enabled() || !crate::static24::manual(s.ms) { return; }
++            let Some(tx)=worker() else { return };
++            let mut e=Event{segment:s.segment,site:Site{shader:s.shader,kind:s.kind,list:s.list,
++                epoch:s.epoch,compute:list.compute},bindings:Vec::new(),reads:s.inputs.clone(),
++                writes:s.outputs.clone(),arguments:false,counter:None,
++                unknown:s.unknown,special:s.special};
++            if let Some((at,bytes,counter))=argument {
++                if let Some(range)=buffer(at,bytes) {
++                    // The first survey input is the first argument record.
++                    // Use the bounded record span for producer overlap only.
++                    if let Some(first)=e.reads.first_mut() { *first=range; e.arguments=true; }
++                }
++                if let Some(view)=counter.and_then(|addr|buffer(addr,4)) {
++                    e.counter=Some(e.reads.len());
++                    e.reads.push(view);
++                    if s.kind==INDIRECT && detail_target(s.shader) {
++                        e.bindings.push(Binding{name:"Counter",status:"Bound",view:Some(view),..Default::default()});
++                    }
++                }
++            }
++            if s.kind<=INDIRECT && detail_target(s.shader) {
++                for input in &s.details {
++                    let mut b=Binding { name:input.kind,slot:input.slot,offset:input.offset,
++                        status:input.status,prior:input.status,view:input.view,known:input.token,
++                        observed:input.observation,output:input.output,..Default::default() };
++                    if matches!(b.name,"CBV"|"SRV"|"UAV") {
++                        if input.view.is_none() || matches!(input.view,Some(Resource::Image(..))) {
++                            // A descriptor may have been rewritten between observations.
++                            // Only supplement previously unresolved image aliases.
++                            b.view=None;
++                            let _=inspect(state,&mut b);
++                            if let Some(next)=b.view {
++                                if let Some(old)=input.view {
++                                    if !overlaps(old,next) { b.status="ChangedBetweenReads"; b.view=None; }
++                                } else if matches!(next,Resource::Image(..)) {
++                                    if b.output {e.writes.push(next);} else {e.reads.push(next);}
++                                    e.unknown=e.unknown.saturating_sub(1);
++                                }
++                            }
++                        } else { b.status="Buffer"; }
++                    } else if b.view.is_some() { b.status="Buffer"; }
++                    else if matches!(b.name,"RootCBV"|"RootSRV"|"RootUAV") {
++                        // A backing allocation is only a capacity bound. Do not
++                        // mistake it for the length used by a root descriptor.
++                        b.status=match state.roots_ref(true).get(b.slot as usize) {
++                            Some(&Root::View(0,_))=>"NullRoot",
++                            Some(&Root::View(at,0))=>{
++                                b.capacity=crate::shadow::find(at,1).map(|s|s.left(at));
++                                if b.capacity.is_some() {"UnknownSizeBounded"} else {"UnknownSize"}
++                            }
++                            Some(Root::View(..))=>"InvalidRange",
++                            Some(_)=>"RootTypeMismatch",
++                            None=>"RootMissing",
++                        };
++                    }
++                    if b.status.is_empty() {b.status="Unknown";}
++                    if b.prior.is_empty() || input.view.is_some() {b.prior=if input.view.is_some() {"Resolved"} else {"Unknown"};}
++                    e.bindings.push(b);
++                }
++                if s.kind==INDIRECT && !e.arguments {
++                    e.bindings.push(Binding{name:"Arguments",status:"Unavailable",..Default::default()});
++                }
++            }
++            if tx.try_send(e).is_err(){DROPPED.fetch_add(1,Ordering::Relaxed);}
++        }
++
++        // Edges are possible overlaps in CPU recording order, including
++        // unordered lists and queues. They are not evidence of GPU ordering.
++        #[derive(Hash,Eq,PartialEq)]
++        struct Edge {
++            segment:u64, writer:u64, reader:u64, src:u8, dst:u8, same:bool, cross:bool,
++            src_async:bool, dst_async:bool, role:&'static str,
++        }
++        #[derive(Default)]
++        struct Evidence {hits:u64, bytes:u64, images:u64, unknown:u64, special:u64, limited:u64}
++        type Identity=(u64,bool,&'static str,u32,u32);
++        #[derive(Default)]
++        struct Graph {
++            segment:u64, pair:u64, order:Vec<Site>, links:Vec<Links>, writers:Writers,
++            edges:HashMap<Edge,Evidence>, prior:HashMap<Identity,(Option<u64>,Option<u64>)>,
++        }
++        impl Graph {
++            fn add(&mut self,e:&Event) {
++                let dst=e.site;
++                let pair=dst.epoch/64;
++                if (self.segment,self.pair)!=(e.segment,pair) || self.order.len()>=12288 {
++                    if self.segment!=e.segment {self.prior.clear();}
++                    if self.order.len()>=12288 {DROPPED.fetch_add(1,Ordering::Relaxed);}
++                    self.segment=e.segment; self.pair=pair;
++                    self.writers=Default::default(); self.order.clear(); self.links.clear();
++                }
++                let edge=|src:Site,role| Edge{segment:e.segment,writer:src.shader,reader:dst.shader,
++                    src:src.kind,dst:dst.kind,same:src.list==dst.list,cross:src.epoch!=dst.epoch,
++                    src_async:src.compute,dst_async:dst.compute,role};
++                let mut limited=0;
++                for (write,views) in [(false,&e.reads),(true,&e.writes)] {
++                    for (n,&v) in views.iter().enumerate() {
++                        let role=if write {"Overwrite"} else if e.arguments && n==0 {"Arguments"}
++                            else if e.counter==Some(n) {"Counter"} else {"Read"};
++                        if !self.writers.observe(v,|i,bytes| {
++                            let src=self.order[i];
++                            let r=self.edges.entry(edge(src,role)).or_default();
++                            r.hits+=1;
++                            r.bytes=r.bytes.saturating_add(bytes);
++                            r.images+=u64::from(bytes==0);
++                        }) {limited+=1;}
++                    }
++                }
++                let r=self.edges.entry(edge(Site::default(),"Survey")).or_default();
++                r.hits+=1; r.unknown+=u64::from(e.unknown); r.special+=u64::from(e.special);
++                r.limited+=limited;
++                if !e.writes.is_empty() {
++                    let index=self.order.len();
++                    self.order.push(dst);
++                    self.links.push(Links::default());
++                    for &v in &e.writes {self.writers.remember(v,index,&mut self.links);}
++                }
++            }
++
++            fn write_bindings(&mut self,f:&mut File,e:&Event)->IoResult<()> {
++                let s=e.site;
++                for b in &e.bindings {
++                    let (w,h,bytes)=match b.view {
++                        Some(Resource::Buffer(a,z))=>(0,0,z-a),
++                        Some(Resource::Image(_,w,h))=>(w,h,0),
++                        None=>(0,0,0),
++                    };
++                    let key=(s.shader,s.compute,b.name,b.slot,b.offset);
++                    let view=b.view.map(token);
++                    let old=self.prior.insert(key,(view,b.known));
++                    let change=|old:Option<u64>,new:Option<u64>| match (old,new) {
++                        (Some(x),Some(y)) if x==y=>"Same",
++                        (Some(_),Some(_))=>"Changed",
++                        _=>"Unknown",
++                    };
++                    let aliases=change(old.and_then(|v|v.0),view);
++                    let contents=change(old.and_then(|v|v.1),b.known);
++                    let cell=|v:Option<u32>|v.map_or_else(String::new,|n|n.to_string());
++                    writeln!(f,"{},{},{:016x},{},{},{},{},{},{},{},{},{},{bytes},{w},{h},{},{},{},{},{},{},{},{},{aliases},{contents},{}",
++                        e.segment,s.epoch,s.shader,queue(s.compute),mode(s.kind),b.name,b.slot,b.offset,
++                        u8::from(b.output),b.prior,b.status,b.dim,b.depth,b.levels,b.format,
++                        cell(b.first),cell(b.count),cell(b.slice),cell(b.slices),b.observed,
++                        b.capacity.map_or_else(String::new,|n|n.to_string()))?;
++                }
++                Ok(())
++            }
++            fn write_edges(&mut self,f:&mut File)->IoResult<()> {
++                for (k,v) in self.edges.drain() {
++                    let scope=if k.role=="Survey" {"Sample"} else if k.src_async!=k.dst_async {"OtherQueue"}
++                        else if k.cross {"OtherEpoch"} else if k.same {"SameList"} else {"OtherList"};
++                    writeln!(f,"{},{:016x},{},{},{:016x},{},{},{},{scope},{},{},{},{},{},{},{}",
++                        k.segment,k.writer,queue(k.src_async),mode(k.src),k.reader,queue(k.dst_async),
++                        mode(k.dst),k.role,u8::from(k.cross && k.role!="Survey"),
++                        v.hits,v.bytes,v.images,v.unknown,v.special,v.limited)?;
++                }
++                f.flush()
++            }
++        }
++
++        fn worker()->Option<&'static SyncSender<Event>> {
++            WORKER.get_or_init(||{
++                let path=std::path::PathBuf::from(std::env::var_os("LARP_BENCH_CSV")?);
++                let (tx,rx)=sync_channel::<Event>(4096);
++                std::thread::Builder::new().name("Patrick compute census".into()).spawn(move ||{
++                    let run=|| ->IoResult<()> {
++                        let open=|name:&str,header:&str|->IoResult<File>{
++                            let mut file=File::new(std::fs::File::create_new(path.with_file_name(name))?);
++                            writeln!(file,"{header}")?;
++                            file.flush()?;
++                            Ok(file)
++                        };
++                        let mut raw=open("patrick-census38.txt","Segment,Program,Queue,Kind,Variant,TX,TY,TZ,X,Y,Z,Calls,Submits,TotalGroups,ZeroCalls,UnknownCalls,MaxRecords,RecordCeiling,Counted,Gated,Clamped,Overflow,FirstEpoch,LastEpoch,FirstMs,LastMs,DetailLoss")?;
++                        let mut views=open("patrick-bindings38.txt","Segment,Epoch,Program,Queue,Kind,Binding,Slot,Dword,Write,Prior,Status,Dimension,Bytes,Width,Height,DepthOrArray,Levels,Format,FirstMip,MipCount,FirstSlice,SliceCount,Observed,SameResource,SameSample,BackingRemaining")?;
++                        let mut edges=open("patrick-edges38.txt","Segment,Writer,WriterQueue,WriterKind,Reader,ReaderQueue,ReaderKind,Role,Scope,CrossEpoch,Hits,OverlapBytes,Images,Unresolved,Special,Truncated")?;
++                        let mut graph=Graph::default();
++                        let mut scratch=Map::new();
++                        let mut last=Instant::now();
++                        loop {
++                            match rx.recv_timeout(Duration::from_millis(250)) {
++                                Ok(e)=>{graph.add(&e);graph.write_bindings(&mut views,&e)?;}
++                                Err(std::sync::mpsc::RecvTimeoutError::Disconnected)=>break,
++                                Err(_)=>{}
++                            }
++                            if last.elapsed()>=Duration::from_secs(4) ||
++                                !crate::static24::manual(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64) {
++                                write_counts(&mut raw,&mut scratch)?;
++                                graph.write_edges(&mut edges)?;
++                                views.flush()?;
++                                last=Instant::now();
++                            }
++                        }
++                        Ok(())
++                    };
++                    if let Err(e)=run() {
++                        tracing::warn!(error=%e,"Patrick compute census stopped before completion");
++                    }
++                }).ok()?;
++                Some(tx)
++            }).as_ref()
++        }
++
++        #[test]
++        fn patrick38_shapes_bounds_and_no_invented_indirect_work() {
++            let mut t=Totals::default();
++            let k=Key{dims:Some([8,4,2]),..Default::default()};
++            t.note(k,5,700,1,1);
++            t.note(Key{dims:Some([0,5,1]),..k},4,699,1,1);
++            t.note(Key::default(),6,701,16,4);
++            assert_eq!((t.calls,t.submits,t.groups,t.zero,t.records,t.max),(3,6,64,1,18,16));
++            assert_eq!((t.first,t.last,t.begin,t.end),(699,701,4,6));
++            t.note(Key{dims:Some([u32::MAX;3]),..k},7,702,1,1);
++            assert!(t.overflow);
++            assert_eq!(interval(2,u32::MAX,6),(Some(2),Some(4)));
++            assert_eq!(interval(1,7,5),(None,None));
++            assert_eq!(interval(6,1,6),(None,None));
++        }
++        #[test]
++        fn patrick38_aliases_cross_lists_without_carrying_unknown_epochs() {
++            let mut g=Graph::default();
++            let mut a=Event{segment:42,site:Site{shader:7,list:1,epoch:11,..Default::default()},
++                writes:vec![Resource::Buffer(80,110)],..Default::default()};
++            g.add(&a);
++            let mut b=Event{segment:42,site:Site{shader:9,list:2,epoch:12,compute:true,..Default::default()},
++                reads:vec![Resource::Buffer(100,120)],arguments:true,..Default::default()};
++            g.add(&b);
++            assert!(g.edges.iter().any(|(k,v)| k.role=="Arguments" && !k.same && k.cross && k.dst_async && v.bytes==10));
++            b.site.epoch=75;
++            g.add(&b);
++            assert_eq!(g.edges.iter().filter(|(k,_)|k.role=="Arguments").map(|(_,v)|v.hits).sum::<u64>(),1);
++            a.segment+=1; a.site.epoch=75; g.add(&a);
++            b.segment+=1; b.reads=vec![Resource::Buffer(110,130)]; g.add(&b);
++            assert!(!g.edges.keys().any(|k|k.segment==43 && k.role=="Arguments"));
++        }
++    }
++
+     #[derive(Default)]
+     pub(super) struct Uploads([Upload;8], Option<Box<Dense28>>);
+ 
+@@ -17240,11 +17712,12 @@ mod compute24 {
+     }
+ 
+     fn sample(state: &State, list: &HostList, stage: &crate::pipeline::host::Stage,
+-        kind: u8, dims: [u32;3], maximum: u32, argument: Option<u64>, shadow: Option<&Arc<crate::shadow::Shadow>>) {
++        kind: u8, dims: [u32;3], maximum: u32, argument: Option<(u64,u64,Option<u64>)>, shadow: Option<&Arc<crate::shadow::Shadow>>) {
+         let epoch = crate::benchmark::epoch15();
+         if !survey31(epoch) || !crate::cardzones::times() { return; }
+         let segment = crate::benchmark::segment();
+-        if segment == 0 || segment <= FINISHED.load(Ordering::Relaxed) || !flags().reuse { return; }
++        let legacy=segment>FINISHED.load(Ordering::Relaxed);
++        if segment==0 || !flags().reuse || (!legacy && !census38::active()) {return;}
+         let Ok(shader) = u64::from_str_radix(&stage.shader.hash,16) else { return };
+         if shader == 0 { return; }
+         let hot = kind <= INDIRECT && (crate::cardzones::tracked_compute(&stage.shader.hash)
+@@ -17261,7 +17734,7 @@ mod compute24 {
+             let tag = (shader.rotate_left(u32::from(kind)*5) ^ list.id().wrapping_mul(0x9e3779b97f4a7c15)).max(1);
+             let i = (tag & 1023) as usize;
+             if !hot && last.2[i] == tag { return false; }
+-            if last.1 >= (if hot { 1024 } else { 896 }) { lost(); return false; }
++            if last.1 >= (if hot { 1024 } else { 896 }) { lost(); census38::skipped(); return false; }
+             last.1 += 1;
+             last.2[i] = tag;
+             true
+@@ -17273,9 +17746,10 @@ mod compute24 {
+             threads: t.threads.unwrap_or_default(), special: stage.plan.memory || stage.plan.structures,
+             ..Default::default() };
+         if kind == ARGS {
+-            if let Some(a) = argument.and_then(|at| buffer(at,4)) {
++            if let Some(a) = argument.and_then(|(at,_,_)| buffer(at,4)) {
+                 s.inputs.push(a);
+-                emit(s);
++                census38::snapshot(state,list,&s,argument);
++                if legacy {emit(s);}
+             }
+             return;
+         }
+@@ -17295,7 +17769,7 @@ mod compute24 {
+         let roots = state.roots_ref(compute);
+         if kind == INDIRECT {
+             s.arg_state = 1; // Counted, clamped, split or multiple records.
+-            if let Some(at) = argument {
++            if let Some((at,_,_)) = argument {
+                 if let Some(r) = buffer(at,12) {
+                     if detailed {
+                         s.details.push(Input { kind:"Arguments",view:Some(r),index:Some(s.inputs.len()),..Default::default() });
+@@ -17380,7 +17854,8 @@ mod compute24 {
+         if compute {
+             for &v in &s.outputs { remember27(s.epoch,s.list,s.shader,v); }
+         }
+-        emit(s);
++        census38::snapshot(state,list,&s,argument);
++        if legacy {emit(s);}
+     }
+ 
+     // Test 27. Same-thread, same-list candidate buffer writers only.
+@@ -17525,7 +18000,7 @@ mod compute24 {
+     }
+ 
+     pub(super) fn dispatch(state: &State, list: &HostList, p: &HostPipeline,
+-        groups: Option<[u32;3]>, maximum: u32, argument: Option<u64>,
++        groups: Option<[u32;3]>, maximum: u32, argument: Option<(u64,u64,Option<u64>)>,
+         shadow: Option<&Arc<crate::shadow::Shadow>>) {
+         if let Some(stage) = p.stages.first() {
+             sample(state,list,stage,if groups.is_some() { DIRECT } else { INDIRECT },
+@@ -17541,9 +18016,9 @@ mod compute24 {
+         }
+     }
+ 
+-    pub(super) fn mesh_args(state: &State, list: &HostList, p: &HostPipeline, address: u64) {
++    pub(super) fn mesh_args(state:&State,list:&HostList,p:&HostPipeline,address:u64,bytes:u64,counter:Option<u64>) {
+         if let Some(emu) = &p.mesh_emu {
+-            sample(state,list,&emu.cs_stage,ARGS,[0;3],0,Some(address),None);
++            sample(state,list,&emu.cs_stage,ARGS,[0;3],0,Some((address,bytes,counter)),None);
+         }
+     }
+ 
+@@ -18157,7 +18632,7 @@ impl State {
+                 );
+                 if !ran { crate::benchmark::probe(62, 1); }
+                 else if crate::cardzones::times() && compute24::survey31(crate::benchmark::epoch15()) {
+-                    compute24::mesh_args(self,list,p,arguments);
++                    compute24::mesh_args(self,list,p,arguments,len,counter.map(|(_,at)|at));
+                 }
+                 if isolate { list.flush_mesh_emu(); }
+                 return ran;
+@@ -18482,6 +18957,10 @@ impl State {
+             }
+         }
+         drop(stats36);
++        if kind==DISPATCH && exec_kind==DISPATCH && crate::cardzones::times() {
++            let submits=if parts.is_some() {active_parts} else {1};
++            compute24::census38::record(list,p,None,max,submits,counter.is_some(),gate27,clamped.is_some());
++        }
+         if tracked {
+             crate::cardzones::own(list, "after tracked compute");
+             compute_contract21(p, true);
+@@ -18490,7 +18969,9 @@ impl State {
+         if kind == DISPATCH && crate::cardzones::times() && compute24::survey31(crate::benchmark::epoch15()) {
+             let simple = max == 1 && counter.is_none() && parts.is_none() &&
+                 clamped.is_none() && stride >= 12 && len >= 12;
+-            compute24::dispatch(self,list,p,None,max,(len >= 12).then_some(arguments),simple.then_some(args));
++            let span=u64::from(stride)*u64::from(max);
++            let observed=(len>=12).then_some((arguments,span,counter.map(|(_,at)|at)));
++            compute24::dispatch(self,list,p,None,max,observed,simple.then_some(args));
+         }
+         #[cfg(feature = "diagnostics")]
+         crate::passrec::after(list, recorded);
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index e8578d9..9d0f593 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -1547,6 +1547,40 @@ pub(crate) struct AssetUse20 {
+     indexed: bool,
+ }
+ 
++pub(crate) fn trial38()->bool{
++    static ACTIVE:std::sync::OnceLock<bool>=std::sync::OnceLock::new();
++    *ACTIVE.get_or_init(||std::env::var_os("PATRICK_GATE38").is_some_and(|v|v=="1"))
++}
++pub(crate) fn target38(key:u64)->u64{
++    use std::hash::BuildHasher;
++    static SALT:std::sync::OnceLock<std::collections::hash_map::RandomState>=std::sync::OnceLock::new();
++    if key==0 || !crate::cardzones::times(){return 0;}
++    SALT.get_or_init(std::collections::hash_map::RandomState::new).hash_one(key)
++}
++fn closed38(d:&PendingMeshDraw)->Option<[u8;32]>{
++    if !trial38() || d.direct_groups!=0 || d.direct_base!=0 || d.fused_index_param.is_some()
++        || d.max_primitives!=128 || d.max_vertices!=128 || d.corner32.is_some(){return None;}
++    let (stride,512)=d.indexed_guard? else{return None;};
++    if !(20..=248).contains(&stride) || stride%4!=0 || d.group_bytes!=512+128*stride{return None;}
++    let (mesh,pixel)=d.road37?;
++    let source=d.cs_binding.source24.as_ref()?;
++    static BUILD:std::sync::OnceLock<Option<String>>=std::sync::OnceLock::new();
++    let build=BUILD.get_or_init(||std::env::var("PATRICK_BUILD38").ok()
++        .filter(|v|v.len()==40 && v.bytes().all(|b|b.is_ascii_hexdigit()))).as_ref()?;
++    let mut h=blake3::Hasher::new();
++    h.update(b"Patrick38/indirect/exact-one/v1");
++    h.update(build.as_bytes());h.update(&mesh.to_le_bytes());h.update(&pixel.to_le_bytes());
++    for w in [stride,d.group_bytes,d.assets20.original,u32::from(d.pruned_outputs),
++        d.cs_uav_param,d.cs_base_param.unwrap_or(u32::MAX),d.cs_map_param.unwrap_or(u32::MAX),
++        source.len() as u32]{h.update(&w.to_le_bytes());}
++    h.update(source.as_bytes());
++    if let Some((param,words))=&d.cs_binding.user_data{
++        h.update(&param.to_le_bytes());
++        for v in words.as_slice(){h.update(&v.to_le_bytes());}
++    }
++    Some(*h.finalize().as_bytes())
++}
++
+ fn key24(d:&PendingMeshDraw)->Option<std::sync::Arc<Vec<u8>>>{
+     let source=d.cs_binding.source24.as_ref()?;
+     if d.direct_base!=0 || d.direct_groups!=1 || d.fused_index_param.is_some()
+@@ -1659,6 +1693,7 @@ pub(crate) struct PendingMeshDraw {
+     pub(crate) pre_om: Vec<OmChange>,
+     /// Pipeline name recorded only when `LARP_D3D12_DRED=1` (`None` during normal play).
+     pub(crate) dred_label: Option<String>,
++    pub(crate) pass38:u64,
+     pub(crate) road37:Option<(u64,u64)>,
+     pub(crate) profile_label: Option<String>,
+ }
+@@ -2881,7 +2916,9 @@ pub(crate) fn flush_batch(
+                 && eligible23 & !(shared23|reuse24) & (1u64<<d.slot_index)!=0
+                 && d.direct_groups==1 && d.direct_base==0 && d.fused_index_param.is_none()
+                 && d.indexed_guard.is_some() && narrow(d) && d.group_bytes<=32768);
+-            let focus27=keyed30.or_else(||items.iter().position(|d| d.cs_binding.input27!=0
++            let keyed38=items.iter().position(|d| d.direct_groups==0 && d.cs_binding.source24.is_some()
++                && eligible23 & !(shared23|reuse24) & (1u64<<d.slot_index)!=0);
++            let focus27=keyed38.or(keyed30).or_else(||items.iter().position(|d| d.cs_binding.input27!=0
+                 && eligible23 & !(shared23|reuse24) & (1u64<<d.slot_index)!=0));
+             // Use spare readback opportunities for the conditional argument
+             // audit. Captured source/output pairs always have priority.
+@@ -2913,7 +2950,7 @@ pub(crate) fn flush_batch(
+                             p.routes37.iter().any(|v|v.0==d.slot_index)
+                                 .then_some([r.base,slot.output_va,slot.compact_va+4096])
+                         }),
+-                        witness37:None,
++                        witness37:None,pass38:d.pass38,closed38:closed38(d),
+                         recovered33:recovered33 & (1u64 << d.slot_index) != 0,
+                         trial32:route32(d),
+                         input27:d.cs_binding.input27,writer27:d.writer27,
+@@ -3679,6 +3716,9 @@ cbuffer Pack : register(b0) {
+     uint4 record0, record1, record2, record3;
+ #ifdef PATRICK_LIVE25
+     uint4 view25; // shared physical arena address lo/hi, size, tail offset
++#ifdef PATRICK_STORED38
++    uint4 choice38[4]; // immutable bank VA, IB byte offset, last live triangle end
++#endif
+ #endif
+ };
+ ByteAddressBuffer src0 : register(t0);
+@@ -3699,13 +3739,21 @@ uint count21(uint gx, uint cap) {
+ }
+ // Grouped-only encoding. Low nibble = D3D12 argument source byte
+ // offset, upper bits = IA StartIndexLocation in the shared R16/R32 view.
+-void record21(uint4 r, inout uint n, uint original27) {
++void record21(uint4 r, inout uint n, uint original27, uint lane38) {
+     uint witness = 0x27000000u;
+ #ifdef PATRICK_LIVE25
+     // Slot-private DRAW is at +16, outside the dispatch argument (+0)
+     // and prefix/combined dispatch (+48). Rewrite it even on an empty
+     // or clipped input to prevent a stale draw after a ring wrap.
+     bool trial32 = (r.x & 0x80000000u) != 0u;
++#ifdef PATRICK_STORED38
++    uint4 sel38=choice38[lane38];
++    // Source identity alone is insufficient. Only the original unclipped
++    // dispatch count can authorize a draw or suppress a workgroup.
++    bool skip38=!trial32 && n==1u && original27==1u && sel38.z!=0u &&
++        sel38.w!=0u && sel38.w<=384u && sel38.w%3u==0u;
++    if (skip38) { n=0u; witness=0x38000000u; }
++#endif
+     [branch] if (trial32) {
+         // Never substitute a clipped multi-group command. Removing n from
+         // the prefix prevents the index shader touching stale geometry.
+@@ -3742,6 +3790,21 @@ void record21(uint4 r, inout uint n, uint original27) {
+         headers.Store4(at25, uint4(view25.xyz,42u));
+         headers.Store4(at25 + 16u, uint4(0u,1u,first,0u));
+         headers.Store(at25 + 32u, 0u);
++#ifdef PATRICK_STORED38
++        // Prefix is reserved only for extended slots. Trial receipts need
++        // the same reservation and explicit reset even after a ring wrap.
++        if (sel38.z!=0u || sel38.x==1u) {
++            bool corner38=trial32 && original27==1u;
++            headers.Store4(at25-24u,corner38?uint4(0x38000032u,384u,0u,1u):uint4(0,0,0,0));
++        }
++        [branch] if (skip38) {
++            uint vb38=sel38.z+768u;
++            headers.Store4(at25-24u,uint4(0x37000003u,sel38.z,vb38,1u));
++            headers.Store2(at25-8u,uint2(sel38.x+vb38,sel38.y+uint(sel38.x+vb38<sel38.x)));
++            headers.Store4(at25,uint4(sel38.x+sel38.z,sel38.y+uint(sel38.x+sel38.z<sel38.x),768u,57u));
++            headers.Store4(at25+16u,uint4(sel38.w,1u,0u,0u));
++        }
++#endif
+     }
+ #endif
+     headers.Store4(r.w, uint4(n * 384u,1u,first,0u));
+@@ -3756,10 +3819,10 @@ void main() {
+     [branch] if (record3.x != 0u) raw3 = src3.Load(record3.y & 15u);
+     uint x = count21(raw0,record0.x), y = count21(raw1,record1.x);
+     uint z = count21(raw2,record2.x), w = count21(raw3,record3.x);
+-    record21(record0,x,raw0);
+-    [branch] if (record1.x != 0u) record21(record1,y,raw1);
+-    [branch] if (record2.x != 0u) record21(record2,z,raw2);
+-    [branch] if (record3.x != 0u) record21(record3,w,raw3);
++    record21(record0,x,raw0,0u);
++    [branch] if (record1.x != 0u) record21(record1,y,raw1,1u);
++    [branch] if (record2.x != 0u) record21(record2,z,raw2,2u);
++    [branch] if (record3.x != 0u) record21(record3,w,raw3,3u);
+     uint xy = x + y, xyz = xy + z, total = xyz + w;
+     dispatches.Store4(48u, uint4(x,xy,xyz,total));
+     dispatches.Store3(64u, uint3(total,1u,1u));
+@@ -3926,7 +3989,7 @@ impl Group19 {
+             // The older conditional route owns a different command format.
+             // PREP, the last-group writer and the consumer change together.
+             if std::env::var_os("PATRICK_RASTER36").is_some_and(|v| v == "1")
+-                && std::env::var_os("PATRICK_DISABLE_CORNER31").is_some() {
++                && (trial38() || std::env::var_os("PATRICK_DISABLE_CORNER31").is_some()) {
+                 if let Some(program) = Self::assemble(device, true, true) {
+                     crate::benchmark::probe(592, 1);
+                     crate::benchmark::probe(892, 1);
+@@ -3959,10 +4022,10 @@ impl Group19 {
+             }
+             let mut index = width_source25(&grouped19_source());
+             if trim36 {
+-                prep27.insert_str(0, "#define PATRICK_RASTER36 1\n");
++                prep27.insert_str(0, "#define PATRICK_RASTER36 1\n#define PATRICK_STORED38 1\n");
+                 index.insert_str(0, "#define PATRICK_RASTER36 1\n");
+             }
+-            (create_mesh_prep_root(device, &prep27, 20, true)?, index)
++            (create_mesh_prep_root(device, &prep27, if trim36 {36} else {20}, true)?, index)
+         } else {
+             (create_mesh_prep_root(device, PREP_GROUP19, 16, true)?, grouped19_source())
+         };
+@@ -4020,6 +4083,7 @@ struct GroupPack19 {
+     // argument sources. Offsets refer to physical slots, not pack order.
+     index: [u32; 24],
+     view25: [u32; 4],
++    choice38:[[u32;4];4],
+     flags37: [u32; 4],
+     pairs37: [u32;16],
+ }
+@@ -4081,6 +4145,10 @@ impl Plan19 {
+                     && crate::static24::eligible37(pair,stride)
+                     && let Some(sig)=road.signature(d) {
+                     pack.flags37[i]=1;
++                    pack.choice38[i]=[1,0,0,0];
++                    if let Some(key)=closed38(d) && let Some((ib,count))=crate::static24::lookup38(&key,pair,stride){
++                        pack.choice38[i]=[road.base as u32,(road.base>>32) as u32,ib,count];
++                    }
+                     pack.pairs37[4*i..4*i+4].copy_from_slice(&[pair.0 as u32,(pair.0>>32) as u32,
+                         pair.1 as u32,(pair.1>>32) as u32]);
+                     plan.routes37.push((d.slot_index,sig));
+@@ -4118,6 +4186,9 @@ impl Plan19 {
+                 elided += self.packs[i / 4].prep.bind(l, &mut prior);
+                 if program.draw25.is_some() {
+                     l.SetComputeRoot32BitConstants(0, 4, self.packs[i / 4].view25.as_ptr().cast(), 16);
++                    if program.trim36 {
++                        l.SetComputeRoot32BitConstants(0,16,self.packs[i/4].choice38.as_ptr().cast(),20);
++                    }
+                 }
+                 l.SetComputeRootUnorderedAccessView(2, s.indirect_va);
+                 l.SetComputeRootUnorderedAccessView(3, s.compact_va);
+@@ -6445,6 +6516,7 @@ mod tests {
+             transition(&list,&indices25,D3D12_RESOURCE_STATE_COPY_SOURCE,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+             list.SetComputeRootSignature(&variant36.prep.0);
+             list.SetPipelineState(&variant36.prep.1);
++            list.SetComputeRoot32BitConstants(0,16,[0u32;16].as_ptr().cast(),20);
+             pack25.prep.bind(&list,&mut None);
+             list.SetComputeRoot32BitConstants(0,4,pack25.view25.as_ptr().cast(),16);
+             list.SetComputeRootUnorderedAccessView(2,args25.GetGPUVirtualAddress());
+@@ -6562,6 +6634,25 @@ mod tests {
+                 list.CopyBufferRegion(&copy,0,&result,0,65536);
+                 checks37.push((class,input,result,copy,raw));
+             }
++            // Production PREP on WARP. Reuse stale lanes after the ordinary
++            // raster pass. Only physical slot 2 has an unclamped raw X of 1.
++            let read38=make(D3D12_HEAP_TYPE_READBACK,D3D12_RESOURCE_STATE_COPY_DEST,
++                D3D12_RESOURCE_FLAG_NONE);
++            transition(&list,&args25,D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
++            transition(&list,&indices25,D3D12_RESOURCE_STATE_COPY_SOURCE,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
++            list.SetComputeRootSignature(&variant36.prep.0);
++            list.SetPipelineState(&variant36.prep.1);
++            pack25.prep.bind(&list,&mut None);
++            list.SetComputeRoot32BitConstants(0,4,pack25.view25.as_ptr().cast(),16);
++            let offers38=[[0xfffffe00u32,45,256,84];4];
++            list.SetComputeRoot32BitConstants(0,16,offers38.as_ptr().cast(),20);
++            list.SetComputeRootUnorderedAccessView(2,args25.GetGPUVirtualAddress());
++            list.SetComputeRootUnorderedAccessView(3,indices25.GetGPUVirtualAddress());
++            list.Dispatch(1,1,1);
++            transition(&list,&args25,D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_COPY_SOURCE);
++            transition(&list,&indices25,D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_COPY_SOURCE);
++            list.CopyBufferRegion(&read38,0,&args25,0,800);
++            list.CopyBufferRegion(&read38,800,&indices25,2*u64::from(slot25)+u64::from(pack25.view25[3])-24,60);
+             list.Close().unwrap();
+             let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE).unwrap();
+             let cmd: ID3D12CommandList = list.cast().unwrap();
+@@ -6690,6 +6781,14 @@ mod tests {
+                 let count=if n==512 {511*384+17*3}else{n*384};
+                 assert_eq!(&row[9..],&[fmt,count,1,first,0,0]);
+             }
++            let mut data38=std::ptr::null_mut();
++            read38.Map(0,None,Some(&mut data38)).unwrap();
++            let words38=std::slice::from_raw_parts(data38.cast::<u32>(),215);
++            assert_eq!(&words38[12..19],&[0,0,511,1023,1023,1,1]);
++            assert_eq!(&words38[128..132],&[0,1,1,0x38000001]);
++            assert_eq!(words38[0],511);assert_eq!(words38[64],0);assert_eq!(words38[192],512);
++            assert_eq!(&words38[200..],&[0x37000003,256,1024,1,512,46,0xffffff00,45,768,57,84,1,0,0,0]);
++            read38.Unmap(0,None);
+             read36.Unmap(0,None);
+             for (class,input,result,copy,raw) in checks37 {
+                 let mut ptr=std::ptr::null_mut();
+diff --git a/crates/larp-gpu/src/pipeline/host.rs b/crates/larp-gpu/src/pipeline/host.rs
+index 6d22317..ad21d8a 100644
+--- a/crates/larp-gpu/src/pipeline/host.rs
++++ b/crates/larp-gpu/src/pipeline/host.rs
+@@ -2431,6 +2431,9 @@ impl HostPipeline {
+                 // This only authorizes a translation attempt. Raw X, PSO and
+                 // binding safety are independently checked on every use.
+                 let family34 = u64::from_str_radix(&ms_shader.hash,16).ok()?;
++                // Reopen only the two high-volume families and two repeat targets.
++                // The indirect path checks all original safety conditions.
++                if crate::mesh_emu::trial38() && !crate::tiles23::shortlist34(family34){return None;}
+                 let indirect32 = crate::tiles23::tracked34(family34);
+                 let shortlist34 = crate::tiles23::shortlist34(family34);
+                 if !crate::static24::enabled() || !batch_safe || quad || quad_stage.is_some()
+diff --git a/crates/larp-gpu/src/static24.rs b/crates/larp-gpu/src/static24.rs
+index d2d5eef..7b48e39 100644
+--- a/crates/larp-gpu/src/static24.rs
++++ b/crates/larp-gpu/src/static24.rs
+@@ -594,7 +594,7 @@ mod tests {
+     }
+     #[test]
+     fn patrick24_discovery_compact_pages_never_authorize_replay(){
+-        let s=Sample{road37:None,witness37:None,recovered33:false,trial32:false,input27:0,writer27:0,dynamic25:false,arena25:[0;4],va25:0,tail25:0,utc:1000,epoch:2,pair:(71,72),direct:0,cap:7,bytes:576,vertices:4,
++        let s=Sample{closed38:None,pass38:0,road37:None,witness37:None,recovered33:false,trial32:false,input27:0,writer27:0,dynamic25:false,arena25:[0;4],va25:0,tail25:0,utc:1000,epoch:2,pair:(71,72),direct:0,cap:7,bytes:576,vertices:4,
+             short:true,stride:16,pos:512,source24:None};
+         let mut ids=[0u8;384];
+         ids[..6].copy_from_slice(&[1,2,3,3,2,1]);
+@@ -664,7 +664,7 @@ pub(crate) mod proof35 {
+     use super::*;
+     use std::{collections::HashSet,fs::File,io::BufReader};
+     const LEGACY:usize=32<<20;
+-    const CAP:usize=160<<20;
++    const CAP:usize=320<<20;
+     const ROWS:usize=32768;
+     const SESSION:usize=64<<20;
+     const BACKGROUND:usize=4<<20;
+@@ -811,6 +811,93 @@ pub(crate) mod proof35 {
+     const GROUP37:usize=512+128*STRIDE37;
+     const MAX_GPU37:usize=24<<20;
+ 
++    // Input proof is separate from a surface candidate. A descriptor address,
++    // repeated triangle strip or material can never promote a key. Only the
++    // closed-input resolver can supply a key, and only independently retired
++    // one-group samples with identical validated output can qualify it.
++    type Digest38=[u8;32];
++    type Lookup38=HashMap<Digest38,(u32,u32)>;
++    const JOURNAL38:u64=8<<20;
++    fn ledger38(append:bool)->Option<File>{
++        let mut options=File::options();
++        options.read(true).append(append).create(append);
++        #[cfg(windows)] {
++            use std::os::windows::fs::OpenOptionsExt;
++            options.share_mode(1).custom_flags(0x00200000);
++        }
++        let file=options.open(dir()?.join("pc-closure38.local")).ok()?;
++        let m=file.metadata().ok()?;
++        if !m.is_file() || m.len()>JOURNAL38 || m.len()%112!=0 {return None;}
++        #[cfg(windows)]
++        if std::os::windows::fs::MetadataExt::file_attributes(&m)&0x400!=0{return None;}
++        Some(file)
++    }
++    fn entry38(key:&Digest38,row:&[u8],epoch:u64,session:u64)->[u8;112]{
++        let mut b=[0u8;112];
++        b[..32].copy_from_slice(key);
++        b[32..64].copy_from_slice(blake3::hash(row).as_bytes());
++        b[64..72].copy_from_slice(&epoch.to_le_bytes());
++        b[72..80].copy_from_slice(&session.to_le_bytes());
++        let checksum=blake3::hash(&b[..80]);
++        b[80..].copy_from_slice(checksum.as_bytes());
++        b
++    }
++    fn approved38(buf:&[u8],resident:&Lookup38)->Option<Lookup38>{
++        if buf.len()%112!=0 || buf.len() as u64>JOURNAL38{return None;}
++        let mut seen=HashMap::<Digest38,(Digest38,[u8;16],bool,bool)>::new();
++        for b in buf.chunks_exact(112){
++            if &b[80..]!=blake3::hash(&b[..80]).as_bytes(){return None;}
++            let key:Digest38=b[..32].try_into().ok()?;
++            let out:Digest38=b[32..64].try_into().ok()?;
++            let stamp:[u8;16]=b[64..80].try_into().ok()?;
++            let v=seen.entry(key).or_insert((out,stamp,false,false));
++            v.2|=stamp!=v.1;
++            v.3|=out!=v.0; // A conflicting sample permanently vetoes the key.
++        }
++        Some(seen.into_iter().filter_map(|(key,(row,_,confirmed,conflict))|
++            (confirmed && !conflict).then(||resident.get(&row).map(|slot|(key,*slot))).flatten()
++        ).collect())
++    }
++    fn load38(resident:&Lookup38)->Option<Lookup38>{
++        let mut journal=ledger38(false)?;
++        let mut buf=Vec::new();
++        Read::by_ref(&mut journal).take(JOURNAL38+1).read_to_end(&mut buf).ok()?;
++        approved38(&buf,resident)
++    }
++    fn remember38(s:&Sample,row:&[u8]){
++        let Some(key)=s.closed38 else{return;};
++        if !manual(s.utc){return;}
++        static LOG:OnceLock<std::sync::Mutex<Option<(File,u64,u64)>>>=OnceLock::new();
++        let journal=LOG.get_or_init(||std::sync::Mutex::new(ledger38(true).and_then(|f|{
++            let size=f.metadata().ok()?.len();
++            Some((f,size,s.utc))
++        })));
++        if let Ok(mut guard)=journal.lock() && let Some((f,n,session))=guard.as_mut()
++            && *n+112<=JOURNAL38 {
++            if f.write_all(&entry38(&key,row,s.epoch,*session)).is_ok(){*n+=112;}
++            else{*guard=None;}
++        }
++    }
++    pub(crate) fn lookup38(key:&Digest38,pair:Pair37,stride:u32)->Option<(u32,u32)>{
++        let snapshot=snapshot37()?;
++        let &(offset,count)=snapshot.ready38.get(key)?;
++        (snapshot.slots.get(&offset)==Some(&(pair,stride)) && count>0 && count<=384 && count%3==0)
++            .then_some((offset,count))
++    }
++    #[test]
++    fn patrick38_requires_separate_retirements_and_exact_resident_row(){
++        let key=[17;32];let row=b"resident";
++        let a=entry38(&key,row,1,88);let b=entry38(&key,row,2,88);
++        let mut bank=Lookup38::new();bank.insert(*blake3::hash(row).as_bytes(),(256,84));
++        assert!(approved38(&[a,a].concat(),&bank).unwrap().is_empty());
++        assert_eq!(approved38(&[a,b].concat(),&bank).unwrap()[&key],(256,84));
++        assert!(approved38(&[a,b].concat(),&Lookup38::new()).unwrap().is_empty());
++        let conflict=entry38(&key,b"changed",3,88);
++        assert!(approved38(&[a,b,conflict,a,b].concat(),&bank).unwrap().is_empty());
++        let mut damaged=[a,b].concat();damaged[77]^=1;
++        assert!(approved38(&damaged,&bank).is_none());
++        assert!(approved38(&damaged[..200],&bank).is_none());
++    }
+     type Pair37=(u64,u64);
+     type Layout37=(Pair37,u32);
+     struct Snapshot37 {
+@@ -818,6 +905,7 @@ pub(crate) mod proof35 {
+         gpu:Vec<u8>,
+         pairs:HashSet<Layout37>,
+         slots:HashMap<u32,Layout37>,
++        ready38:Lookup38,
+     }
+     fn pair37(b:&[u8])->Pair37 {
+         (u64::from(word(b,0))|(u64::from(word(b,4))<<32),
+@@ -840,10 +928,12 @@ pub(crate) mod proof35 {
+             let append=std::env::var_os("PATRICK_PROOF35").is_some_and(|v|v=="1")
+                 && crate::cardzones::times();
+             let prior=open37(append)?;
+-            let gpu=build37(&prior.rows);
++            let mut resident=Lookup38::new();
++            let gpu=build38(&prior.rows,&mut resident);
++            let ready38=load38(&resident).unwrap_or_default();
+             let slots=records37(&gpu);
+             let pairs=slots.values().copied().collect();
+-            Some(Snapshot37{writer:std::sync::Mutex::new(append.then_some(prior)),gpu,slots,pairs})
++            Some(Snapshot37{writer:std::sync::Mutex::new(append.then_some(prior)),gpu,slots,pairs,ready38})
+         }).as_ref()
+     }
+     // Prioritize observed recurring indirect layouts, plus a bounded sample
+@@ -880,7 +970,9 @@ pub(crate) mod proof35 {
+         sum^=pair.0 as u32^(pair.0>>32) as u32^pair.1 as u32^(pair.1>>32) as u32^stride as u32;
+         sum^(sum>>16)
+     }
+-    fn build37(rows:&Archive37)->Vec<u8> {
++    #[cfg(test)]
++    fn build37(rows:&Archive37)->Vec<u8> {build38(rows,&mut Lookup38::new())}
++    fn build38(rows:&Archive37,resident:&mut Lookup38)->Vec<u8> {
+         let mut chosen=rows.iter().filter(|r|candidate37(r)).collect::<Vec<_>>();
+         if chosen.is_empty(){return Vec::new();}
+         // Stable admission regardless of HashSet order. Prefer larger draws.
+@@ -921,6 +1013,9 @@ pub(crate) mod proof35 {
+             // Slot -> IB -> raw vertex source. Both addresses are aligned
+             // to 256 bytes. The mask accelerates checks of sparse geometry.
+             seen.insert(hash);
++            if let Some(last)=ids.chunks_exact(3).rposition(|f|f[0]!=0) {
++                resident.insert(*blake3::hash(r).as_bytes(),(ib as u32,3*(last as u32+1)));
++            }
+             *count+=1;
+             for (i,n) in [ib as u32,hash,128,stride as u32|(512<<16)].into_iter().enumerate() {
+                 bytes[slot+i*4..slot+i*4+4].copy_from_slice(&n.to_le_bytes());
+@@ -1150,6 +1245,7 @@ pub(crate) mod proof35 {
+                 probe(882,1);return ("Payload",0);
+             };
+             probe(884,1);
++            remember38(s,&row);
+             if let Some(words)=self.words.as_mut() && words.observe(s,&row,&self.index).is_none() {
+                 self.words=None;
+             }
+@@ -1175,10 +1271,10 @@ pub(crate) mod proof35 {
+                 };
+                 (class,bytes)
+             } else {("NewShape",0)};
+-            self.retain37(row,manual(s.utc));
++            self.retain37(row,manual(s.utc),s);
+             result
+         }
+-        fn retain37(&mut self,row:Vec<u8>,in_route:bool) {
++        fn retain37(&mut self,row:Vec<u8>,in_route:bool,s:&Sample) {
+             if self.fresh.contains(&row){probe(878,1);return;}
+             // Reserve index space as well as bytes. Thousands of small
+             // menu draws must not consume the capacity for a later drive.
+@@ -1189,6 +1285,7 @@ pub(crate) mod proof35 {
+             }
+             let Some(file)=self.file.as_mut() else{return;};
+             if file.write_all(&row).is_err() {self.file=None;probe(875,1);return;}
++            crate::tiles23::geometry38(s,self.size,u64::from(word(&row,56))|(u64::from(word(&row,60))<<32));
+             self.size+=row.len();
+             self.written+=row.len();
+             if !in_route {self.background+=row.len();}
+@@ -1573,7 +1670,7 @@ pub(crate) mod proof35 {
+     }
+ }
+ 
+-pub(crate) use proof35::{eligible37,indices37,resident37,row_pair37,signature37,validate37};
++pub(crate) use proof35::{lookup38,eligible37,indices37,resident37,row_pair37,signature37,validate37};
+ #[cfg(test)]
+ pub(crate) use proof35::fixture37;
+ 
+diff --git a/crates/larp-gpu/src/tiles23.rs b/crates/larp-gpu/src/tiles23.rs
+index 735ac0a..bcd9228 100644
+--- a/crates/larp-gpu/src/tiles23.rs
++++ b/crates/larp-gpu/src/tiles23.rs
+@@ -115,6 +115,7 @@ pub(crate) fn generate(source:&str, blocks:&[Block], audit:bool)->String {
+ 
+ #[derive(Clone)]
+ pub(crate) struct Sample {
++    pub pass38:u64,pub closed38:Option<[u8;32]>,
+     pub road37:Option<[u64;3]>, pub witness37:Option<[u8;24]>,
+     pub va25:u64, pub tail25:u64,
+     pub input27:u64, pub writer27:u64,
+@@ -475,7 +476,7 @@ type Counts=HashMap<Pair,[u64;4]>;
+ // observations among the remaining original-path samples on both drives.
+ // That sample excludes successful substitutions. Capture BOTH streams below.
+ pub(crate) fn shortlist34(mesh:u64) -> bool {
+-    matches!(mesh,0x45f081396c2c59ba | 0x82585ef9bcdc4f9f)
++    matches!(mesh,0x45f081396c2c59ba | 0x82585ef9bcdc4f9f | 0xff2afa5e9a460ff0 | 0x0f50af1be3633c5d)
+ }
+ pub(crate) fn tracked34(mesh:u64) -> bool {
+     shortlist34(mesh) || matches!(mesh,0x0a2ea81ca59d6510 | 0xb7a81f5b96f4ca93
+@@ -573,7 +574,7 @@ fn send(msg:Event){
+                     Event::Route34{utc,epoch,pair,verdict}=>{
+                         route34(&mut routes34,&mut route_count34,utc,epoch,pair,true,verdict);
+                     }
+-                    Event::Tile(s,b)=>{
++                    Event::Tile(mut s,b)=>{
+                         if s.direct==0 && s.dynamic25 && tracked34(s.pair.0) {
+                             let verdict=retained34(s.cap,&b).unwrap_or(745);
+                             route34(&mut routes34,&mut route_count34,s.utc,s.epoch,s.pair,s.trial32,verdict);
+@@ -645,6 +646,9 @@ fn send(msg:Event){
+                             if full { probe(589,1); probe(590,u64::from(a.live)); }
+                             capture.collect(&s,raw,a.groups,&a.indices24);
+                             if a.groups==1 && let (Some(field),Some(study))=(fields.as_ref(),proof35.as_mut()) {
++                                if !s.dynamic25 || s.direct!=0 || s.trial32 ||
++                                    word(&b,b.len()-4)!=Some(0x2700_0001) {s.closed38=None;}
++                                gate38(s.utc,s.pair,if s.closed38.is_some() {"Sealed"}else{"Unsealed"},0);
+                                 let (class,bytes)=study.record(&s,raw,&a.indices24);
+                                 if proof_rows<16384 && let Some(out)=proof_log.as_mut() {
+                                     let row=format!("{},{},{:016x},{:016x},{},{:016x},{},{},{},{},{},{class},{bytes}\n",
+@@ -698,7 +702,7 @@ fn audit32(cap: u32, compact_count: u32, tail: &[u8]) -> Option<usize> {
+     if raw > 65536 { return None; }
+     let n = if (2..=65535).contains(&raw) { raw.min(cap) } else { 0 };
+     let draw = if raw == 1 { 384 } else { 0 };
+-    if compact_count != n * 384 || word(tail, 16)? != compact_count
++    if compact_count != n * 384 || word(tail, 16)? > compact_count || word(tail,16)?%3!=0
+         || word(tail, 20)? != 1 || word(tail, 28)? != 0 || word(tail, 32)? != 0
+         || word(tail, 36)? != n || word(tail, 40)? != 1 || word(tail, 44)? != 1
+         || word(tail, 52)? != draw || word(tail, 56)? != 1
+@@ -715,7 +719,8 @@ fn suppressed33(arena: [u32;4], header: &[u8], tail: &[u8]) -> bool {
+     let [lo,hi,size,offset] = arena;
+     let first = offset / 4;
+     (lo | hi) != 0 && lo % 4 == 0 && offset % 4 == 0 && offset < size
+-        && [0u32,1,first,0,0,0x2500_0000|42].into_iter().enumerate()
++        && matches!(word(header,20),Some(0x2500_002a|0x3600_002a))
++        && [0u32,1,first,0,0].into_iter().enumerate()
+             .all(|(i,w)| word(header,4*i) == Some(w))
+         && [lo,hi,size,42,0,1,first,0,0].into_iter().enumerate()
+             .all(|(i,w)| word(tail,4*i) == Some(w))
+@@ -750,6 +755,15 @@ pub(crate) fn retire(mut s:Sample,data:&[u8]){
+         s.witness37=meta.try_into().ok();
+         data=body;
+     }
++    // Class 3 is written only by PREP. Expanded output is stale.
++    if s.dynamic25 && !s.trial32 && s.road37.is_some() && data.len()==s.len()
++        && word(data,0)==Some(0) && word(data,data.len()-4)==Some(0x3800_0001) {
++        let cmd=&data[s.len()-TRAILER26..s.len()-TRAILER26+36];
++        let ok=word(data,data.len()-16)==Some(0) && s.witness37.as_ref().is_some_and(|h|
++            matches!(root37(s.pair,s.road37.unwrap(),h,cmd),Some((3,_))));
++        gate38(s.utc,s.pair,if ok {"StoredAudit"}else{"Invalid"},word(cmd,16).unwrap_or(0));
++        return;
++    }
+     if s.trial32 {
+         probe(740, 1);
+         let verdict = (|| {
+@@ -757,10 +771,12 @@ pub(crate) fn retire(mut s:Sample,data:&[u8]){
+             let tail = &data[s.len()-TRAILER26..];
+             let count = word(data,0)?;
+             let verdict = audit32(s.cap, count, tail)?;
++            if count>0 && word(data,20)?>>24!=0x36 && word(tail,16)?!=count{return None;}
+             if count == 0 && !suppressed33(s.arena25,data,tail) { return None; }
+             Some(verdict)
+         })().unwrap_or(745);
+         probe(verdict, 1);
++        gate38(s.utc,s.pair,match verdict{741=>"VertexAudit",742=>"Empty",743=>"Multi",744=>"Oversize",_=>"Invalid"},0);
+         if s.recovered33 {
+             probe(780, 1);
+             match verdict {
+@@ -847,7 +863,7 @@ mod tests {
+     }
+     #[test]
+     fn patrick26_empty_dispatch_needs_a_zero_count_and_a_valid_empty_draw(){
+-        let s=Sample{road37:None,witness37:None,recovered33:false,trial32:false,input27:0,writer27:0,va25:0,tail25:0,arena25:[16,0,4096,1024],dynamic25:true,source24:None,
++        let s=Sample{closed38:None,pass38:0,road37:None,witness37:None,recovered33:false,trial32:false,input27:0,writer27:0,va25:0,tail25:0,arena25:[16,0,4096,1024],dynamic25:true,source24:None,
+             utc:0,epoch:1,pair:(1,2),direct:0,cap:512,bytes:576,vertices:4,short:false,stride:16,pos:512};
+         let mut b=vec![0u8;s.len()];
+         b[8..12].copy_from_slice(&256u32.to_le_bytes());
+@@ -879,7 +895,7 @@ mod tests {
+     }
+     #[test]
+     fn patrick26_live_fields_ignore_inactive_slots_and_separate_changes(){
+-        let s=Sample{road37:None,witness37:None,recovered33:false,trial32:false,input27:0,writer27:0,va25:0,tail25:0,arena25:[0;4],dynamic25:false,source24:None,
++        let s=Sample{closed38:None,pass38:0,road37:None,witness37:None,recovered33:false,trial32:false,input27:0,writer27:0,va25:0,tail25:0,arena25:[0;4],dynamic25:false,source24:None,
+             utc:0,epoch:1,pair:(1,2),direct:1,cap:1,bytes:1120,vertices:4,short:true,stride:24,pos:516};
+         let mut a=Audit{indices24:[0;384],short:true,groups:1,live:1,hits:0,mismatch:0,
+             shape:String::new(),body:String::new(),patterns:Vec::new()};
+@@ -905,7 +921,7 @@ mod tests {
+     #[test]
+     fn patrick23_first_group_checks_live_r16_r32_and_culling(){
+         for short in [true,false] {
+-            let s=Sample{road37:None,witness37:None,recovered33:false,trial32:false,input27:0,writer27:0,va25:0,tail25:0,arena25:[0;4],dynamic25:false,source24:None,utc:0,epoch:1,pair:(1,2),direct:0,cap:1,bytes:640,vertices:8,short,stride:16,pos:512};
++            let s=Sample{closed38:None,pass38:0,road37:None,witness37:None,recovered33:false,trial32:false,input27:0,writer27:0,va25:0,tail25:0,arena25:[0;4],dynamic25:false,source24:None,utc:0,epoch:1,pair:(1,2),direct:0,cap:1,bytes:640,vertices:8,short,stride:16,pos:512};
+             let mut b=vec![0;s.len()];
+             assert_eq!(examine(&s,&b,true).unwrap().groups,0);
+             b[0..4].copy_from_slice(&384u32.to_le_bytes());
+@@ -961,6 +977,20 @@ mod tests {
+     }
+ }
+ 
++pub(crate) fn geometry38(s:&Sample,offset:usize,stamp:u64){
++    static LOG:OnceLock<std::sync::Mutex<Option<std::fs::File>>>=OnceLock::new();
++    if let Ok(mut lock)=LOG.get_or_init(||std::sync::Mutex::new(writer("patrick-geometry38.txt",
++        "Offset,Epoch,Pass,Mesh,Pixel,Stamp"))).lock() && let Some(f)=lock.as_mut(){
++        let _=writeln!(f,"{offset},{},{:016x},{:016x},{:016x},{stamp:016x}",s.epoch,s.pass38,s.pair.0,s.pair.1);
++    }
++}
++fn gate38(utc:u64,pair:Pair,kind:&str,count:u32){
++    static LOG:OnceLock<std::sync::Mutex<Option<std::fs::File>>>=OnceLock::new();
++    if let Ok(mut lock)=LOG.get_or_init(||std::sync::Mutex::new(writer("patrick-gates38.txt",
++        "UtcMs,Mesh,Pixel,Kind,Count"))).lock() && let Some(f)=lock.as_mut(){
++        let _=writeln!(f,"{utc},{:016x},{:016x},{kind},{count}",pair.0,pair.1);
++    }
++}
+ // Session files carry no VAs, game data, or GPU contents.
+ fn history37()->&'static std::sync::Mutex<Option<(std::fs::File,usize)>>{
+     static LOG:OnceLock<std::sync::Mutex<Option<(std::fs::File,usize)>>>=OnceLock::new();
+@@ -975,7 +1005,7 @@ pub(crate) fn start37(status:&str,rows:u32){
+ }
+ fn row37(utc:u64,pair:Pair,sample:&str,result:&str,indices:u32){
+     if let Ok(mut lock)=history37().lock() && let Some((f,n))=lock.as_mut()
+-        && *n<180000 {
++        && *n<360000 {
+         *n+=1;
+         let _=writeln!(f,"{utc},{:016x},{:016x},{sample},{result},{indices}",pair.0,pair.1);
+     }
+@@ -991,9 +1021,9 @@ fn root37(pair:Pair,va:[u64;3],head:&[u8],cmd:&[u8])->Option<(u32,u32)>{
+     if class==0 {
+         return (ib==0 && vb==0 && address==va[1] && word(head,12)?>0).then_some((0,0));
+     }
+-    if !matches!(class,1|2) || count>384 || word(head,12)?!=1 || word(cmd,24)?!=0 ||
++    if !matches!(class,1|2|3) || count>384 || word(head,12)?!=1 || word(cmd,24)?!=0 ||
+         ib.checked_add(768)?!=vb || crate::static24::row_pair37(ib)?!=pair {return None;}
+-    let expected=if class==2 {va[0].checked_add(u64::from(vb))?}else{va[2]};
++    let expected=if class>=2 {va[0].checked_add(u64::from(vb))?}else{va[2]};
+     let index=u64::from_le_bytes(cmd[..8].try_into().ok()?);
+     if address!=expected || index!=va[0].checked_add(u64::from(ib))? ||
+         word(cmd,8)?!=768 || word(cmd,12)?!=57 {return None;}
+@@ -1004,8 +1034,16 @@ pub(crate) fn receipt37(utc:u64,pair:Pair,va:[u64;3],b:&[u8]){
+     let count=word(b,40).unwrap_or(0);
+     // PREP leaves the prefix stale for an empty draw. Ignore it.
+     let label=if count==0 {"Empty"} else if va[0]==0 {"Reference"} else {match root37(pair,va,&b[..24],&b[24..]){
+-        Some((0,_))=>"Live",Some((1,_))=>"Attributes",Some((2,_))=>"Full",_=>"Invalid"
++        Some((0,_))=>"Live",Some((1,_))=>"Attributes",Some((2,_))=>"Full",
++        Some((3,ib)) if crate::static24::indices37(ib).is_some_and(|ids|
++            ids.chunks_exact(3).rposition(|f|f[0]!=0).map(|i|3*(i+1))==Some(count as usize))=>{
++            gate38(utc,pair,"StoredSkip",count); "Full"
++        },_=>"Invalid"
+     }};
++    if count==0 && va[0]!=0 && word(b,0)==Some(0x3800_0032)
++        && word(b,4)==Some(384) && word(b,8)==Some(0) && word(b,12)==Some(1) {
++        gate38(utc,pair,"VertexSkip",384);
++    }
+     row37(utc,pair,"Command",label,count);
+ }
+ #[test]

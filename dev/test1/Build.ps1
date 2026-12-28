@@ -1,9 +1,10 @@
 # Run in a clean Windows build environment with the 1.0.1 recipe checked out separately.
 [CmdletBinding()]
-param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[switch]$Test28,[switch]$Test29,[switch]$Test30,[switch]$Test31,[switch]$Test32,[switch]$Test33,[switch]$Test34,[switch]$Test35,[switch]$Test36,[switch]$Test37,[Parameter(Mandatory)][string]$Recipe,
+param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[switch]$Test28,[switch]$Test29,[switch]$Test30,[switch]$Test31,[switch]$Test32,[switch]$Test33,[switch]$Test34,[switch]$Test35,[switch]$Test36,[switch]$Test37,[switch]$Test38,[Parameter(Mandatory)][string]$Recipe,
       [Parameter(Mandatory)][string]$SourceRoot,
       [ValidateSet('Tests','Release','All')][string]$Phase='All')
 $ErrorActionPreference = 'Stop'
+if ($Test38) { $Test37 = $true }
 if ($Test37) { $Test36 = $true }
 if ($Test36) { $Test35 = $true }
 if ($Test35) { $Test34 = $true }
@@ -154,6 +155,16 @@ if ($env:PATRICK_PATCH -match 'test28[\\/]runtime\.patch') {
     }
     if ($env:PATRICK_PATCH -match 'test37[\\/]runtime\.patch') {
         # The selected Test 37 compute and pixel variants have private
+        # keys. The baseline and non-target shader keys remain shared.
+        $pins28['src/emit/bitcode.rs']='3544fe944adb3adf892d0d4d0ea3157d621903657c334bf5bce0bb28e7956746'
+        $pins28['src/emit/lower.rs']='0a0845e49e984e1e160aefc888220f4ee3d35d019b404483ff28010d76651c8a'
+        $pins28['src/emit/mesh_emu.rs']='62e209f1e57cf6a246b0a6d146d0854e5a01357d48353abb543bfda07ebb2dd4'
+        $pins28['src/emit/mod.rs']='c889f0f3500ebaa5ad84a48819284098fd8b41bcf52f77888a5212a744790f7c'
+        $pins28['src/emit/bary_gs.rs']='42c2bcf70a0e7f230fb01fafa450fbdab31eaf401c77f9f5c079b9add3b4656d'
+        $pins28['shader_cache.rs']='04d9e877c00bdef58f7c7fd79e8015d66f9d7d46790af0f23d896e6893ae31a1'
+    }
+    if ($env:PATRICK_PATCH -match 'test38[\\/]runtime\.patch') {
+        # The selected Test 38 compute and pixel variants have private
         # keys. The baseline and non-target shader keys remain shared.
         $pins28['src/emit/bitcode.rs']='3544fe944adb3adf892d0d4d0ea3157d621903657c334bf5bce0bb28e7956746'
         $pins28['src/emit/lower.rs']='0a0845e49e984e1e160aefc888220f4ee3d35d019b404483ff28010d76651c8a'
@@ -353,6 +364,10 @@ try {
         $thirtySeventh = (Resolve-Path "$PSScriptRoot/../test37/runtime.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $thirtySeventh
     }
+    if ($Test38) {
+        $thirtyEighth = (Resolve-Path "$PSScriptRoot/../test38/runtime.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $thirtyEighth
+    }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
     if ($Phase -ne 'Tests') {
@@ -368,6 +383,7 @@ try {
         if ($Test12) { Add-Content $report "PatrickTest12Patch=$((Get-FileHash $twelfth).Hash)" }
         if ($Test13) { Add-Content $report "PatrickTest13Patch=$((Get-FileHash $thirteenth).Hash)" }
         if ($Test14) { Add-Content $report "PatrickTest14Patch=$((Get-FileHash $fourteenth).Hash)" }
+        if ($Test38) { Add-Content $report "PatrickTest38Patch=$((Get-FileHash $thirtyEighth).Hash)" }
         if ($Test37) { Add-Content $report "PatrickTest37Patch=$((Get-FileHash $thirtySeventh).Hash)" }
         if ($Test36) { Add-Content $report "PatrickTest36Patch=$((Get-FileHash $thirtySixth).Hash)" }
         if ($Test35) { Add-Content $report "PatrickTest35Patch=$((Get-FileHash $thirtyFifth).Hash)" }
