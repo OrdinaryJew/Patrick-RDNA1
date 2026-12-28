@@ -1,8 +1,8 @@
 # Use the verified native schema for both the counter checks and window aggregation.
-param([ValidateSet(16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38)][int]$Generation=16)
+param([ValidateSet(16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39)][int]$Generation=16)
 $ErrorActionPreference='Stop'
 # Tests 37 and 38 keep the Test 36 native CSV intact. Its extra evidence uses sidecars.
-$schema = if ($Generation -in 37,38) { "$PSScriptRoot\..\test36\runtime.patch" } elseif ($Generation -ge 17) { "$PSScriptRoot\..\test$Generation\runtime.patch" } else { "$PSScriptRoot\assets.patch" }
+$schema = if ($Generation -in 37,38,39) { "$PSScriptRoot\..\test36\runtime.patch" } elseif ($Generation -ge 17) { "$PSScriptRoot\..\test$Generation\runtime.patch" } else { "$PSScriptRoot\assets.patch" }
 $header=(Select-String -LiteralPath $schema -Pattern '^\+.*"elapsed_us,window,frame_us' | Select-Object -First 1).Line
 $extra=[regex]::Match($header,'flags_extent_invalid_total,([a-z0-9_,]+?),shader_hits_total')
 if (!$extra.Success) { throw "Missing Test $Generation counter block." }

@@ -154,7 +154,8 @@ if ($Trial) {
     $runtimeVersion = if ($Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt")) {
         Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt"
     }
-    $test38 = $runtimeVersion -eq 'patrick-1.0.2-test38'
+    $test39 = $runtimeVersion -eq 'patrick-1.0.2-test39'
+    $test38 = $test39 -or $runtimeVersion -eq 'patrick-1.0.2-test38'
     $test37 = $test38 -or $runtimeVersion -eq 'patrick-1.0.2-test37'
     $test36 = $test37 -or $runtimeVersion -eq 'patrick-1.0.2-test36'
     $test35 = $test36 -or $runtimeVersion -eq 'patrick-1.0.2-test35'
@@ -185,7 +186,7 @@ if ($Trial) {
     }
     # All of these generations share the same repair, replay and blocking contract.
     $test17 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
-        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -in 'patrick-1.0.2-test17','patrick-1.0.2-test18','patrick-1.0.2-test19','patrick-1.0.2-test20','patrick-1.0.2-test21','patrick-1.0.2-test22','patrick-1.0.2-test23','patrick-1.0.2-test24','patrick-1.0.2-test25','patrick-1.0.2-test26','patrick-1.0.2-test27','patrick-1.0.2-test28','patrick-1.0.2-test29','patrick-1.0.2-test30','patrick-1.0.2-test31','patrick-1.0.2-test32','patrick-1.0.2-test33','patrick-1.0.2-test34','patrick-1.0.2-test35','patrick-1.0.2-test36','patrick-1.0.2-test37','patrick-1.0.2-test38'
+        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -in 'patrick-1.0.2-test17','patrick-1.0.2-test18','patrick-1.0.2-test19','patrick-1.0.2-test20','patrick-1.0.2-test21','patrick-1.0.2-test22','patrick-1.0.2-test23','patrick-1.0.2-test24','patrick-1.0.2-test25','patrick-1.0.2-test26','patrick-1.0.2-test27','patrick-1.0.2-test28','patrick-1.0.2-test29','patrick-1.0.2-test30','patrick-1.0.2-test31','patrick-1.0.2-test32','patrick-1.0.2-test33','patrick-1.0.2-test34','patrick-1.0.2-test35','patrick-1.0.2-test36','patrick-1.0.2-test37','patrick-1.0.2-test38','patrick-1.0.2-test39'
     $test16 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
         (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test16'
     $test15 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
@@ -405,7 +406,7 @@ try {
     $manifest = Join-Path $logDir "patrick-test16-profile-$stamp.txt"
     if ($values.ContainsKey('PATRICK_SEGMENTS')) {
         if ($Trial -eq 'PatrickUnified') {
-            $unified = if ($test38) { 38 } elseif ($test37) { 37 } elseif ($test36) { 36 } elseif ($test35) { 35 } elseif ($test34) { 34 } elseif ($test33) { 33 } elseif ($test32) { 32 } elseif ($test31) { 31 } elseif ($test30) { 30 } elseif ($test29) { 29 } elseif ($test28) { 28 } elseif ($test27) { 27 } elseif ($test26) { 26 } elseif ($test25) { 25 } elseif ($test24) { 24 } elseif ($test23) { 23 } elseif ($test22) { 22 } elseif ($test21) { 21 } elseif ($test20) { 20 } elseif ($test19) { 19 } elseif ($test18) { 18 } elseif ($test17) { 17 } elseif ($test16) { 16 } elseif ($test15) { 15 } elseif ($test14) { 14 } elseif ($test13) { 13 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test12') { 12 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test11') { 11 } else { 10 }
+            $unified = if ($test39) { 39 } elseif ($test38) { 38 } elseif ($test37) { 37 } elseif ($test36) { 36 } elseif ($test35) { 35 } elseif ($test34) { 34 } elseif ($test33) { 33 } elseif ($test32) { 32 } elseif ($test31) { 31 } elseif ($test30) { 30 } elseif ($test29) { 29 } elseif ($test28) { 28 } elseif ($test27) { 27 } elseif ($test26) { 26 } elseif ($test25) { 25 } elseif ($test24) { 24 } elseif ($test23) { 23 } elseif ($test22) { 22 } elseif ($test21) { 21 } elseif ($test20) { 20 } elseif ($test19) { 19 } elseif ($test18) { 18 } elseif ($test17) { 17 } elseif ($test16) { 16 } elseif ($test15) { 15 } elseif ($test14) { 14 } elseif ($test13) { 13 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test12') { 12 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test11') { 11 } else { 10 }
             $manifest = Join-Path $logDir "patrick-test$unified-profile-$stamp.txt"
             Write-Host "Patrick Unified | Test $unified | native 1920x1080"
         } elseif ($nine) {
@@ -455,7 +456,11 @@ try {
     Write-Host "Patrick $Tuning | output $($values.LARP_RESOLUTION) | texture drop $($values.LARP_TEXTURE_DETAIL) | draw scale $($values.LARP_DRAW_SCALE)"
     if ($Tuning -eq 'Reference') { Write-Host 'Reference: original Test 16 Release memory policy.' }
     if ($lowTargets) { Write-Host 'Graphics overrides apply to this run. In-game settings changes will be reverted on exit.' }
-    if ($env:PATRICK_BUILD38) {
+    if ($test39) {
+        $compute39=if ($env:PATRICK_COMPUTE39 -eq '1') { 'Candidate' } else { 'Control' }
+        Write-Host "Test 39    Compute $compute39    Shared rendering    Native 1080p    Full effects"
+    }
+    elseif ($env:PATRICK_BUILD38) {
         Write-Host "Test 38    Early selection $env:PATRICK_GATE38    Native 1080p    Full effects"
     }
     elseif ($env:PATRICK_COMPUTE37) {

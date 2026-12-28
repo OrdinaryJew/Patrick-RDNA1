@@ -3,7 +3,7 @@
 # build and publish atomically so an interruption retains the prior receipt.
 function Save-PatrickCompilerRows37 {
     param([string]$Cache,[ValidatePattern('^[0-9a-f]{40}$')][string]$Build,
-        [ValidateSet('patrick-compile36.txt','patrick-compute37.txt')][string]$File,
+        [ValidateSet('patrick-compile36.txt','patrick-compute37.txt','patrick-compute39.txt')][string]$File,
         [string]$Pattern,[string[]]$Rows)
     $path=Join-Path $Cache $File
     Assert-PlainPath $path
@@ -164,10 +164,15 @@ function Invoke-ShaderWarmup {
     }
     $pattern36='^Patrick (?:compute36|pixel36|body36) shader=[0-9a-f]{16} [0-9a-z_= ]+$'
     $pattern37='^Patrick compute37 shader=(?:39f0e9aeb156a61c|8bbcbda6008eaa37) wave=32 [0-9a-z_= ]+$'
+    $pattern39='^Patrick (?:compute39|body39) shader=[0-9a-f]{16} [0-9a-z_= ]+$'
+    $checks39 = [Collections.Generic.List[string]]::new()
     $checks37 = [Collections.Generic.List[string]]::new()
     $checks36 = [Collections.Generic.List[string]]::new()
     $checks32 = [Collections.Generic.List[string]]::new()
     $lines = @(Get-Content -LiteralPath $stdout,$stderr | Where-Object {
+        if ($env:PATRICK_COMPUTE39 -eq '1' -and $_.Length -le 1024 -and $_ -cmatch $pattern39 -and $checks39.Count -lt 1024) {
+            $checks39.Add([string]$_)
+        }
         if ($compute37 -and $_.Length -le 1024 -and $_ -cmatch $pattern37 -and $checks37.Count -lt 512) {
             $checks37.Add([string]$_)
         }
@@ -187,6 +192,12 @@ function Invoke-ShaderWarmup {
                 try {
                     Save-PatrickCompilerRows37 -Cache $env:LARP_CACHE_DIR -Build $env:PATRICK_BUILD36 -File 'patrick-compile36.txt' -Pattern $pattern36 -Rows $checks36.ToArray()
                     Write-Host "Patrick Compute    $($checks36.Count) full-rate compiler observations recorded."
+                } catch { Write-Warning "Compiler statistics unavailable. $($_.Exception.Message)" }
+            }
+            if ($checks39.Count) {
+                try {
+                    Save-PatrickCompilerRows37 -Cache $env:LARP_CACHE_DIR -Build $env:PATRICK_BUILD36 -File 'patrick-compute39.txt' -Pattern $pattern39 -Rows $checks39.ToArray()
+                    Write-Host "Patrick Compute 39    $($checks39.Count) translation observations."
                 } catch { Write-Warning "Compiler statistics unavailable. $($_.Exception.Message)" }
             }
             if ($compute37 -and $checks37.Count) {
