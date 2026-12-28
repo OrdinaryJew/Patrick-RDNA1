@@ -114,8 +114,12 @@ function Invoke-ShaderWarmup {
         if ($errFile) { $errFile.Dispose() }
         $proc.Dispose()
     }
+    $checks36 = [Collections.Generic.List[string]]::new()
     $checks32 = [Collections.Generic.List[string]]::new()
     $lines = @(Get-Content -LiteralPath $stdout,$stderr | Where-Object {
+        if ($env:PATRICK_BUILD36 -and $_.Length -le 2048 -and $_ -cmatch '^Patrick (?:compute36|pixel36|body36) shader=[0-9a-f]{16} [0-9a-z_= ]+$' -and $checks36.Count -lt 4096) {
+            $checks36.Add([string]$_)
+        }
         if ($_ -cmatch 'Patrick compute3[23] candidate ' -and $checks32.Count -lt 64) {
             $checks32.Add(($_ -replace '\x1B\[[0-9;]*m',''))
         }
@@ -124,6 +128,30 @@ function Invoke-ShaderWarmup {
     # Keep a small build-bound compiler receipt in the shared cache even
     # when the normal preload report is frozen during incremental replay.
     $saveMasks32 = {
+        if (!$code -and $env:PATRICK_BUILD36 -cmatch '^[a-f0-9]{40}$' -and $env:LARP_CACHE_DIR -and
+            $checks36.Count -and $Name -eq 'PatrickUnified') {
+            try {
+                $file36=Join-Path $env:LARP_CACHE_DIR 'patrick-compile36.txt'
+                Assert-PlainPath $file36
+                $all36=[Collections.Generic.List[string]]::new()
+                $all36.Add("Build=$env:PATRICK_BUILD36")
+                if ([IO.File]::Exists($file36) -and [IO.FileInfo]::new($file36).Length -le 2MB) {
+                    $old36=[IO.File]::ReadAllLines($file36)
+                    if ($old36.Length -and $old36[0] -ceq $all36[0]) {
+                        foreach ($l in $old36) {
+                            if ($l -cmatch '^Patrick (?:compute36|pixel36|body36) shader=[0-9a-f]{16} [0-9a-z_= ]+$' -and $all36.Count -lt 4097) {
+                                $all36.Add($l)
+                            }
+                        }
+                    }
+                }
+                foreach ($l in $checks36) {
+                    if ($all36.Count -lt 4097) { $all36.Add($l) }
+                }
+                [IO.File]::WriteAllLines($file36,$all36.ToArray(),[Text.Encoding]::ASCII)
+                Write-Host "Patrick Compute    $($checks36.Count) compiler observations recorded for Test 36."
+            } catch { Write-Warning "Test 36 compiler statistics unavailable. $($_.Exception.Message)" }
+        }
         if ($Name -eq 'PatrickUnified' -and ($lines -cmatch '^Patrick compute17 .* mask_pass=')) {
             try {
                 $phase = if ($Delta29) { 'Delta' } elseif ($replayOnly) { 'Replay' } elseif ($env:PATRICK_REFRESH22) { 'Pairs' } else { 'Full' }

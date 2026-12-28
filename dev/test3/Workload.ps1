@@ -48,7 +48,7 @@ foreach ($key in $first.PSObject.Properties.Name) {
     if ($d -lt 0) { $issues.Add("Counter reset $key") }
     $delta[$key.Replace('_total','')] = $d
 }
-if ((Test-Path -LiteralPath "$parent\active-profile.txt") -and (Get-Content -LiteralPath "$parent\active-profile.txt") -match '^Generation=(?:1[6789]|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35)$') {
+if ((Test-Path -LiteralPath "$parent\active-profile.txt") -and (Get-Content -LiteralPath "$parent\active-profile.txt") -match '^Generation=(?:1[6789]|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36)$') {
     foreach ($field in 'generated_present_ok','present_nonzero') {
         $wire=$field+'_total'
         $property=if ($field -eq 'generated_present_ok') { 'GeneratedPresents' } else { 'NonzeroPresents' }
@@ -76,7 +76,18 @@ if ($audit) {
     if ([math]::Abs($stats.ItemResidual) -gt 256 -or [math]::Abs($stats.BatchResidual) -gt 32 -or
         [math]::Abs($stats.ConflictResidual) -gt 32) { $issues.Add('Check inconsistent counter totals') }
     if ($delta.gpu_marks_lost -or $delta.gpu_stamp_alloc_failed) { $issues.Add('GPU timestamps incomplete') }
-    if ($delta.duplicate_slots -or $delta.direct_failed -or $delta.indirect_failed -or $delta.missing_mesh_pso -or $delta.shadow_skips) {
+    # T35 recorded its own experimental omissions. Only that exact match is
+    # intentional. Test 36 and every full-effects run still require zero.
+    $unexpectedShadows=$delta.shadow_skips
+    if ($unexpectedShadows -and $delta.speed35_shadows -eq $unexpectedShadows -and
+        $delta.speed35_combined -gt 0 -and (Test-Path -LiteralPath "$parent\active-profile.txt")) {
+        $meta35=Get-Content "$parent\active-profile.txt" -Raw | ConvertFrom-StringData
+        if ($meta35.Generation -eq '35' -and $meta35.SpeedMode -in 'Rotate','Combined') {
+            $stats.PlannedShadowCuts35=$unexpectedShadows
+            $unexpectedShadows=0
+        }
+    }
+    if ($delta.duplicate_slots -or $delta.direct_failed -or $delta.indirect_failed -or $delta.missing_mesh_pso -or $unexpectedShadows) {
         $issues.Add('Review mesh submission failures or skipped work')
     }
     foreach ($k in 'ring_full_conflict','limit_conflict','spare_conflict','limit_only_flush','external_flush','batch_full_slots',
