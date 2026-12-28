@@ -1670,3 +1670,69 @@ Eight compute programs together occupied 15.27 and 15.07 ms per timed frame on t
 - **Performance comparison** holds geometry, lighting, shadows, streaming and full rendering resolution constant across clean drives. It checks selected shader identities by program and variant, compares the same snapshot, and reports matched and full-drive results separately. The report now takes tail metrics from the complete interval when the frame summary has several rows. These two drives measure the incremental compute change. They cannot isolate the cost of the rendering or streaming changes common to both.
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52326768077) at `8a581db3dc03` passed 3,678 native tests with zero failures and 79 ignored. The archive, runtime and AMD helper have separate SHA-256 checks. The native checks cover shader validation, cache separation, upload ordering and replay guards. Driving frame time, headroom, visibility and replay coverage still need measurements on the RX 5500 XT.
+
+## Test 39 driving results
+
+[Driving procedure](../dev/test39/README.md) · [Build](../dev/test39/build.json)
+
+All four primary manual captures used the RX 5500 XT at native 1920 × 1080. FPS comes from the measured Present intervals over the three-minute drive. P99 is the frame duration that 99% of intervals met or beat. The last two columns count sampled commands, so they do not measure the fraction of the map rendered locally.
+
+| Dec 28 drive | FPS | Mean ms | P99 ms | Peak ms | Frames ≥100 ms | Min VRAM headroom MiB | Direct vertex skips | Stored skips before expansion |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Diagnostic 1 | 11.21 | 89.17 | 109.06 | 115.14 | 299 | 592.9 | 2,700 | 0 |
+| Diagnostic 2 | 11.16 | 89.58 | 113.54 | 126.59 | 303 | 483.0 | 2,569 | 0 |
+| Clean candidate | 11.12 | 89.90 | 118.24 | 132.73 | 397 | 593.2 | 2,822 | 0 |
+| Clean control | 11.36 | 88.03 | 110.11 | 121.43 | 238 | 560.5 | 2,858 | 0 |
+
+The Test 39 compute change lost 1.87 ms per frame across the clean pair. A separate comparison of the first manual segments found nine of 18 ten-second windows within 10% mesh demand. Three favored the candidate. The candidate took 2.28 ms longer on average and 1.37 ms longer at the median in those windows. One pair with varying traffic cannot establish a precise regression. The new emitter showed no repeatable advantage here.
+
+### GPU timing
+
+The second diagnostic covered 1,935 timed frames (96.32%). The main queue averaged 89.24 ms. Compute took 40.36 ms. The 26.37 ms mesh category included 7.83 ms of expansion, 14.08 ms of rasterization, 3.27 ms of compaction and 1.19 ms of preparation. Other draws took 13.26 ms, ambient work 1.60 ms and gaps 4.40 ms. Nested costs are already included in their parents.
+
+Eight compute programs accounted for 15.34 and 15.29 ms per timed frame across the two diagnostics. The two largest in the second diagnostic were `39f0` (6.85 ms) and `8bbc` (3.20 ms). Both clean runs had selection records for seven targets. Six selected shader bodies differed including both of the largest. Program `1171` matched the reference. Program `34fb` had GPU timing but lacked comparable selection evidence. The first manual intervals contained 427,990 global barriers across 8,064 native presents. Counts alone cannot establish a timing benefit from removing barriers.
+
+### Geometry and stalls
+
+The two diagnostic drives added 4,070 and 2,762 surface study records, with 536 and 1,003 fresh anchor checks passing respectively. Neither drive confirmed a moving perspective match. The `45f0 / 59b1` pair kept its topology in 49 repeated comparisons, while vertex attributes changed in all 49. The two diagnostics recorded three and four complete reuses after expansion. The clean drives recorded zero complete reuses after expansion and 204 and 237 attribute reuses. Direct vertex skips bypassed expansion with live inputs. No command proved that an entire road was replayed from storage before expansion.
+
+A second recording during the clean candidate launch averaged 8.40 FPS and peaked at 3,545 ms. Two workload windows were incomplete. The capture contained 169 pipeline builds and the six longest intervals overlapped pipeline work. Worker times overlap, so they cannot be summed into a frame-time estimate. The primary clean segments recorded zero builds. This extra recording prevented the previous single-record comparison from running automatically.
+
+Of 52 intervals at least 150 ms long in the extra capture, 22 overlapped pipeline builds. Those 22 intervals accounted for 22.05 seconds of elapsed time. The longest showed 135 ms of GPU busy time and 3,346 ms of GPU wait in PresentMon. The workload windows reported 113 first cold uses, 57 skipped blobs, 5 denied admissions, 171 RAM shader misses, 341 shader cache hits and zero shader cache misses. A shader can already be translated while its pipeline still needs work. These counters warrant a pipeline investigation without establishing causation. No primary drive had a 150 ms interval.
+
+## Test 40 implementation
+
+[Driving guide](../dev/test40/README.md) · [Native changes](../dev/test40/runtime.patch) · [Package identity](../dev/test40/build.json) · [Timing reference](../dev/test40/reference.csv)
+
+This prerelease uses the same renderer and geometry policy for both clean runs. Only the eight-program arithmetic experiment changes. Compare like-for-like route windows for that effect. Changes common to both runs need a separate comparison before assigning a frame-time saving.
+
+### Patrick Compute
+
+- The clean control selects the pre-Test 39 compiler. The candidate shares nearby zero comparisons within one block, discards proven redundant guards and simplifies eligible signed-zero min/max operations. A strict division can replace a compensated reciprocal sequence only after matching the operands, numerator scale flag, intermediate products and final correction. Exceptional-value handling remains in place.
+- Candidate translations use their own cache identity. A changed shader must pass interface and DXIL checks before selection. On failure the renderer can use the established compiler. These checks do not prove identical rounding on the GPU. Report any flashing, unusual highlights or missing effects.
+- For each target, distinguish compiler observations, runtime bytecode selection and GPU timings. A changed translation can be slower. An unchanged translation cannot establish an improvement from the proposed rewrite.
+
+### Patrick Render and Assets
+
+- Grouped indexing combines repeated root constant uploads. Clean runs omit three redundant writes covering 24 bytes in eligible draw headers. Diagnostic runs preserve the inspection fields. The compact path parallelizes the final primitive reduction. Global barriers remain in place with separate counters for the reasons they are required.
+- Verified matches from diagnostics give existing geometry records priority on subsequent launches. The local hint journal is bounded to 65,536 rows (4.25 MiB) and 4,096 new hints per diagnostic. It contains record identities, match type and integrity data. It cannot authorize a draw. A damaged journal stops receiving writes. The launcher can keep one rejected copy and start fresh without changing the main geometry archive.
+- The GPU bank remains capped at 2,048 entries. The residency report separates hints, uploads, observed attribute use, complete use after expansion and early stored draws. Each positive early count needs an admitted draw for that capture and shader pair. Only verified commands before mesh expansion count as stored bypasses.
+- The diagnostic compares topology and individual attribute words across epochs. It separates changing descriptor sites, equal constants and equal values that vary across vertices. The data can identify reusable fields alongside current transforms. It cannot certify that a mesh is a road or that all its future inputs will be static. No new blanket road substitution is enabled.
+
+### Cache and recording
+
+SharedCache retains the compatible pipeline history, shader entries and geometry archive. Valid C37 and C39 histories can refresh the eight targets along with changed inputs, then save a C40 receipt. Test 40 can read verified Test 39 discovery history without overwriting it. Missing or damaged inputs still require repair.
+
+The comparison accepts exactly one eligible clean route per launch and leaves incomplete extra captures in separate stall reports. Two eligible captures or duplicate identifiers prevent automatic pairing. Pipeline builds and shader misses are counted per window. Missing counts or concurrent pipeline builds prevent the comparison from crediting the compute trial with a 10 ms gain. The stall events include overlapping worker activity and PresentMon GPU busy and wait values when available.
+
+### RDNA1 project review and credits
+
+| Project | Decision |
+|---|---|
+| [Larp-Navi division](https://github.com/kazin1898/Larp-Navi/commit/0c055a06e530728dac4ae169c70015784b929928) and [legacy multiply](https://github.com/kazin1898/Larp-Navi/commit/c6b62cdb77ed401d95c13b3a62dc9c8517bd1d7e) | Adapted the arithmetic ideas with Patrick's pattern checks and per-program fallback. Retained buffer bounds checks. Upstream microbenchmarks do not predict drive FPS. |
+| [Vodka Legacy and blazn56ace](https://github.com/cgz12345/vodka-legacy/commit/c409127498134fad0b97e8fd3bac5bde6ce9ca9d) | Adapted segmented shader lookup inputs, avoiding a temporary container copy. Regression tests compare the result with the historical input for both key formats. |
+| [NoMesh LowSpec](https://github.com/sazory28/vodka-nomesh-lowspec/commit/88737c953b3f2ccf706ce1c56c895ea98718439f) | Reviewed mesh batching and synchronization. Patrick keeps ordering when predecessor writes could still feed a later draw. The new grouped preparation changes and barrier classification are Patrick implementations. |
+| [LMScenova RX 5500 XT](https://github.com/jrdev95/LMScenova-Larp-RX5500XT/blob/main/README.en.md) | Reviewed pipeline lists and readiness limits. Retained local replay, full effects and draw coverage for this test. |
+| [Vodka Legacy RDNA1](https://github.com/Fabrizio-Franco1405/Vodka-Legacy-RDNA1) and [larp-rdna1](https://github.com/ihateturtles41sigma/larp-rdna1) | Reviewed Linux defaults and AMD compatibility settings. Kept the Windows D3D12 baseline unchanged for the comparison. |
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52345233223) at `204ea0da081b` passed 3692 native tests with 79 ignored. The drive results on the RX 5500 XT remain to be measured.
