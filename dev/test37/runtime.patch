@@ -1,0 +1,2302 @@
+diff --git a/crates/larp-gpu/src/cardzones.rs b/crates/larp-gpu/src/cardzones.rs
+index 91397dd..8bf1ed2 100644
+--- a/crates/larp-gpu/src/cardzones.rs
++++ b/crates/larp-gpu/src/cardzones.rs
+@@ -249,6 +249,7 @@ unsafe impl Send for Marks {}
+ /// A host list's marks.
+ #[derive(Default)]
+ pub(crate) struct OnList {
++    road37:OnceLock<Mutex<Observations37>>,
+     /// What the last mark was for (0: none since the reset).
+     key: AtomicU64,
+     marks: Mutex<Marks>,
+@@ -261,6 +262,7 @@ impl OnList {
+ 
+     /// For a list taken into use again.
+     pub(crate) fn reset(&self) {
++        if let Some(r)=self.road37.get() {r.lock().unwrap_or_else(|e|e.into_inner()).pending.clear();}
+         if !on() {
+             return;
+         }
+@@ -432,7 +434,13 @@ fn close_on(list: &ID3D12GraphicsCommandList, zones: &OnList) {
+ const WINDOWS32: usize = 27;
+ const BYTES32: u64 = 256;
+ const SLOTS33: usize = crate::input27::SITES33.len();
+-fn start32(count:u32) -> u64 { input_offset33(count, SLOTS33) }
++// One spill range per recording. slot33 permits its sole owning site
++// (dword 40) only once, even on a recording with other sampled commands.
++fn spill37(count:u32) -> u64 { input_offset33(count,SLOTS33) }
++fn start32(count:u32) -> u64 { spill37(count) + crate::input27::WIDE37 as u64 }
++fn input_offset37(count:u32, index:usize, size:usize) -> u64 {
++    if size > crate::input27::GPU_BYTES31 { spill37(count) } else { input_offset33(count,index) }
++}
+ fn input_offset33(count: u32, index: usize) -> u64 {
+     start31(count) + (index * crate::input27::GPU_BYTES31) as u64
+ }
+@@ -461,7 +469,7 @@ fn patrick32_window_pairs_stay_in_range() {
+     assert_eq!(window32(0,11),None);
+     assert_eq!(window32(15,11),None);
+     assert_eq!(window32(655360,139),Some((655104,256)));
+-    assert_eq!(start32(37),start31(37)+5*crate::input27::GPU_BYTES31 as u64);
++    assert_eq!(spill37(37),start31(37)+5*crate::input27::GPU_BYTES31 as u64);
+ }
+ // On the large 39f0 table, compare one aligned page from each quarter
+ // in the same command. Step 137 is coprime with 640 pages per quarter.
+@@ -702,10 +710,24 @@ fn patrick33_gpu_pairs_are_same_draw_distinct_and_disjoint() {
+         assert_eq!(input_offset33(37, i) + 1024, input_offset33(37, i+1));
+     }
+     assert_eq!(input_offset33(37, 0), start31(37));
+-    assert_eq!(input_offset33(37, SLOTS33), start32(37));
++    assert_eq!(input_offset33(37, SLOTS33), spill37(37));
+     assert_eq!(slot33(&rows, 4, 48, true), Err(713));
+ }
+ 
++#[test]
++fn patrick37_large_indirect_view_does_not_alias_normal_or_compute_samples() {
++    use crate::input27::{WIDE37, GPU_BYTES31, max_gpu37};
++    for count in [2, 37, 65536] {
++        for i in 0..SLOTS33 {
++            assert!(input_offset37(count,i,GPU_BYTES31)+GPU_BYTES31 as u64 <= spill37(count));
++            assert_eq!(input_offset37(count,i,WIDE37)+WIDE37 as u64,start32(count));
++        }
++        assert_eq!(max_gpu37(40,false),GPU_BYTES31);
++        assert_eq!(max_gpu37(32,true),GPU_BYTES31);
++        assert_eq!(max_gpu37(40,true),WIDE37);
++    }
++}
++
+ pub(crate) fn input31(list: &HostList, shadow: &std::sync::Arc<crate::shadow::Shadow>,
+     address: u64, len: u64, id: u64, site: u32, targeted: bool)
+ {
+@@ -716,7 +738,7 @@ pub(crate) fn input31(list: &HostList, shadow: &std::sync::Arc<crate::shadow::Sh
+     if list.compute { unavailable(748); return; }
+     let Some(source) = input_source32(shadow.only_held(), shadow.direct_lease().is_some(),
+         shadow.fed(), shadow.has_uploaded()) else { unavailable(746); return; };
+-    if !times() || id == 0 || len == 0 || len > crate::input27::GPU_BYTES31 as u64
++    if !times() || id == 0 || len == 0 || len > crate::input27::max_gpu37(site,targeted) as u64
+         || address.checked_add(len).is_none() || crate::shadow::in_null_page(address)
+         || shadow.offset_in(address).and_then(|offset| offset.checked_add(len)).is_none()
+         || len > shadow.left(address)
+@@ -736,8 +758,14 @@ pub(crate) fn input31(list: &HostList, shadow: &std::sync::Arc<crate::shadow::Sh
+             }
+         }
+     };
+-    // Keep the original 16 MiB/session bound and reserve at least 3/4 of
+-    // the attempts for first views, including the untargeted population.
++    // Keep the original 16 MiB and 16,384-record session limits. Bound
++    // actual copy lengths independently when a wide probe is selected.
++    static BYTES37:AtomicU64=AtomicU64::new(0);
++    if BYTES37.fetch_update(Ordering::Relaxed,Ordering::Relaxed,
++        |n| n.checked_add(len).filter(|&end| end<=16<<20)).is_err() {
++        probe(719,1);
++        return;
++    }
+     if index > 0 && EXTRA.fetch_add(1, Ordering::Relaxed) >= crate::input27::GPU_COUNT31 as u64 / 4 {
+         probe(719, 1);
+         return;
+@@ -763,9 +791,10 @@ pub(crate) fn input31(list: &HostList, shadow: &std::sync::Arc<crate::shadow::Sh
+     if !m.on || slot33(&m.input31, id, site, targeted) != Ok(index) { probe(713, 1); return; }
+     let Some(s) = m.stamps.as_ref() else { probe(713, 1); return; };
+     access31(list, &slab, true);
+-    // SAFETY: each observation owns a disjoint 1024-byte readback slot.
++    // SAFETY: each observation owns a disjoint readback slot. The
++    // unique wide site is the only possible user of the spill range.
+     // The compute survey begins after the last slot. No CPU read here.
+-    unsafe { list.list.CopyBufferRegion(&s.back, input_offset33(s.count, index), &slab, offset, len); }
++    unsafe { list.list.CopyBufferRegion(&s.back, input_offset37(s.count, index, len as usize), &slab, offset, len); }
+     access31(list, &slab, false);
+     m.input31[index] = Some((id, site, len as usize));
+     if index > 0 { probe(787, 1); }
+@@ -796,6 +825,14 @@ pub(crate) fn tile23(list:&HostList, raw:&ID3D12Resource, raw_offset:u64,
+     let mut m=list.zones.marks();
+     if !m.on || m.tile23.is_some() {return;}
+     let Some(s)=m.stamps.as_ref() else{return;};
++    let road37=sample.road37.is_some();
++    let tag37=sample.len() + if sample.dynamic25 && sample.trial32 {16} else {0};
++    let need37=tag37 + if road37 {24} else {0};
++    if need37 != sample.read_len32() || need37 > crate::tiles23::READ_BYTES ||
++        (road37 && (!sample.dynamic25 || sample.tail25 < 24 ||
++                    index_offset.checked_add(sample.tail25).and_then(|v|v.checked_add(36)).is_none())) {
++        return;
++    }
+     let dest=u64::from(s.count)*16+512;
+     let header=crate::tiles23::HEADER as u64;
+     // SAFETY: copied sources are in COPY_SOURCE, and the dedicated destination
+@@ -812,6 +849,11 @@ pub(crate) fn tile23(list:&HostList, raw:&ID3D12Resource, raw_offset:u64,
+             // the adjacent DRAW for a trial. One bounded copy either way.
+             let len = if sample.trial32 { 32 } else { 16 };
+             list.list.CopyBufferRegion(&s.back,dest+payload+36,indirect,args_offset,len);
++            // Always append after the optional direct trial. Never include
++            // this trailer in the original live geometry or argument span.
++            if road37 {
++                list.list.CopyBufferRegion(&s.back,dest+tag37 as u64,compact,index_offset+sample.tail25-24,24);
++            }
+         }
+     }
+     m.tile23=Some(sample);
+@@ -1139,6 +1181,7 @@ fn row(queue: usize) -> Option<&'static larp_tracy::CardRow> {
+ /// ran them: the list's zones, to the profiler. `sent`: how the list's
+ /// submission was sent ([`sent_at`]).
+ pub(crate) fn landed(queue: usize, list: &HostList, sent: Sending) {
++    if let Some(r)=list.zones.road37.get() {r.lock().unwrap_or_else(|e|e.into_inner()).landed();}
+     if !on() {
+         return;
+     }
+@@ -1175,7 +1218,7 @@ fn landed_on(queue: usize, zones: &OnList, sent: Sending) {
+             // SAFETY: the queue fence retired this exact recording. The
+             // worker takes a private copy before the readback is recycled.
+             let bytes = unsafe { std::slice::from_raw_parts(
+-                stamps.at.cast::<u8>().add(input_offset33(stamps.count, index) as usize), len) };
++                stamps.at.cast::<u8>().add(input_offset37(stamps.count, index, len) as usize), len) };
+             let paired = m.tile23.as_ref().is_some_and(|sample| sample.input27 == id);
+             if paired && index > 0 { crate::benchmark::probe(788, 1); }
+             crate::benchmark::probe(if paired { 754 } else { 755 }, 1);
+@@ -1872,3 +1915,64 @@ fn patrick34_raster_readback_abi_and_pixel_attribution() {
+     assert_eq!(pixel34("mesh raster: [pixel 0123456789abcdef]"),None);
+     assert_eq!(pixel34("draws: pixel abc"),None);
+ }
++
++// A separate 60-byte sample from the executed indirect command. This path
++// requires no timestamps or full mesh readback, including in clean drives.
++// Never use a pointer, hash or submission counter as evidence of a draw.
++#[derive(Default)]
++struct Observations37 {
++    read:Option<ID3D12Resource>,
++    pending:Vec<(u64,(u64,u64),[u64;3])>,
++}
++const CAP37:usize=32;
++impl Observations37 {
++    fn alloc()->Option<ID3D12Resource>{
++        let h=crate::host::host()?;
++        let heap=D3D12_HEAP_PROPERTIES{Type:D3D12_HEAP_TYPE_READBACK,..Default::default()};
++        let desc=D3D12_RESOURCE_DESC{
++            Dimension:D3D12_RESOURCE_DIMENSION_BUFFER,Width:64*CAP37 as u64,Height:1,
++            DepthOrArraySize:1,MipLevels:1,Layout:D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
++            SampleDesc:DXGI_SAMPLE_DESC{Count:1,Quality:0},..Default::default()
++        };
++        let mut r:Option<ID3D12Resource>=None;
++        // SAFETY: list-owned buffer, always COPY_DEST and no aliasing.
++        unsafe{h.device.CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,
++            D3D12_RESOURCE_STATE_COPY_DEST,None,&mut r)}.ok()?;
++        r
++    }
++    fn landed(&mut self){
++        if self.pending.is_empty(){return;}
++        if let Some(r)=&self.read {
++            let mut p=std::ptr::null_mut();
++            // SAFETY: read only initialized subranges after this list's fence,
++            // without retaining mapped memory across submissions.
++            unsafe {
++                if r.Map(0,None,Some(&mut p)).is_ok() {
++                    if !p.is_null(){
++                        for (i,&(utc,pair,va)) in self.pending.iter().enumerate(){
++                            let b=std::slice::from_raw_parts(p.cast::<u8>().add(64*i),60);
++                            crate::tiles23::receipt37(utc,pair,va,b);
++                        }
++                    }
++                    r.Unmap(0,None);
++                }
++            }
++        }
++        self.pending.clear();
++    }
++}
++pub(crate) fn observe37(list:&HostList,resource:&ID3D12Resource,cmd:u64,pair:(u64,u64),va:[u64;3]){
++    static N:AtomicU64=AtomicU64::new(0);
++    if cmd<24 || N.fetch_add(1,Ordering::Relaxed)%31!=0 {return;}
++    let mut data=list.zones.road37.get_or_init(||Mutex::new(Observations37::default()))
++        .lock().unwrap_or_else(|e|e.into_inner());
++    let n=data.pending.len();
++    if n>=CAP37 {return;}
++    if data.read.is_none() {data.read=Observations37::alloc();}
++    let Some(read)=data.read.as_ref() else{return;};
++    let Ok(t)=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) else{return;};
++    // SAFETY: the 24-byte prefix and 36-byte command are in the same
++    // compact lane. COPY_SOURCE is included in its combined read state.
++    unsafe{list.list.CopyBufferRegion(read,64*n as u64,resource,cmd-24,60);}
++    data.pending.push((t.as_millis() as u64,pair,va));
++}
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 71aea72..6a50595 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -10882,7 +10882,29 @@ impl State {
+                 }
+                 // This is descriptor coverage only. Payload availability
+                 // is determined later by the retired CPU and GPU reports.
+-                if targeted32 { crate::benchmark::probe(if count == limit { 785 } else { 786 }, 1); }
++                if targeted32 {
++                    crate::benchmark::probe(if count == limit { 785 } else { 786 }, 1);
++                    // Keep a distinct identity for the declared root constants.
++                    // Count *other* dependencies as well. Even a five-site match
++                    // cannot establish a replay key for a dynamically indexed draw.
++                    let outside = t.used.iter().filter(|u| u.root == RootType::Table &&
++                        u.kind != ResourceType::Sampler &&
++                        (u.kind != ResourceType::Srv || u.slot != 1 ||
++                         !crate::input27::SITES33.contains(&u.table_offset_dwords))).count();
++                    let required = stage.root_srvs.iter().filter(|&&(slot,_)|
++                        slot < larp_shader::emit::sites::SLOT_RTAS).count();
++                    let flags = usize::from(plan.lists) | (usize::from(plan.memory) << 1)
++                        | (usize::from(plan.structures) << 2) | (usize::from(source16.path18[4]) << 3);
++                    crate::input27::context37(input27,
++                        [count, outside, required, roots_seen, stage.root_cbvs.len(), flags],
++                        t.host.user_data.iter().filter(|u| u.root == RootType::Constants).map(|u| {
++                            match roots.get(usize::from(u.slot)) {
++                                Some(Root::Constants(words)) => words.get(u.dword as usize)
++                                    .map(|&v| (u.slot, u.dword, v)),
++                                _ => None,
++                            }
++                        }));
++                }
+             }
+             source16.guest20(
+                 plan.tables.iter().map(|table| match roots.get(usize::from(table.slot)) {
+@@ -11262,6 +11284,7 @@ impl State {
+                 let fused = fused_for(total);
+                 let slot = bufs.next_slot();
+                 list.mesh_emu_push(crate::mesh_emu::PendingMeshDraw {
++                    road37: crate::mesh_emu::road37(&p.name),
+                     corner32: None,
+                     writer27: 0,
+                     slot_index: slot.index,
+@@ -11300,6 +11323,7 @@ impl State {
+                     let fused = fused_for(count);
+                     let slot = bufs.next_slot();
+                     list.mesh_emu_push(crate::mesh_emu::PendingMeshDraw {
++                        road37: crate::mesh_emu::road37(&p.name),
+                         corner32: None,
+                         writer27: 0,
+                         slot_index: slot.index,
+@@ -11813,6 +11837,7 @@ impl State {
+             }
+             let slot = bufs.next_slot();
+             list.mesh_emu_push(crate::mesh_emu::PendingMeshDraw {
++                road37: crate::mesh_emu::road37(&p.name),
+                 corner32,
+                 writer27: compute24::writer27(list,arguments),
+                 slot_index: slot.index,
+diff --git a/crates/larp-gpu/src/input27.rs b/crates/larp-gpu/src/input27.rs
+index 8fcc2a4..ca7c22c 100644
+--- a/crates/larp-gpu/src/input27.rs
++++ b/crates/larp-gpu/src/input27.rs
+@@ -108,8 +108,9 @@ pub(crate) fn capture(list: &HostList, id: u64, slot: u8, shadow: &Arc<Shadow>,
+     let payload = snapshot(list, shadow, address, size, &mut piece);
+     // Keep the CPU observation (including Guarded) independent. Read only an
+     // owned layer buffer, never a title pointer or an unverified CPU mirror.
+-    if matches!(&payload, Err("Guarded")) && slot == 1 && size <= GPU_BYTES31 as u64
++    if matches!(&payload, Err("Guarded")) && slot == 1
+         && let Some(dword) = site
++        && size <= max_gpu37(dword, targeted) as u64
+     {
+         crate::benchmark::probe(711, 1);
+         crate::cardzones::input31(list, shadow, address, size, id, dword, targeted);
+@@ -637,6 +638,13 @@ mod tests {
+ // bank RecordId are separate namespaces. Neither enables geometry replay.
+ pub(crate) const GPU_BYTES31: usize = 1024;
+ pub(crate) const GPU_COUNT31: usize = 16384;
++
++// Only this draw's known dword 40 may use the spill slot. The previous
++// 1 KiB bank and record formats stay unchanged across test versions.
++pub(crate) const WIDE37: usize = 32 << 10;
++pub(crate) fn max_gpu37(site: u32, targeted: bool) -> usize {
++    if targeted && site == 40 { WIDE37 } else { GPU_BYTES31 }
++}
+ struct Gpu31 { id: u64, site: u32, bytes: Vec<u8>, paired: bool }
+ 
+ fn identify31(seen: &mut HashMap<Vec<u8>, usize>, bytes: Vec<u8>) -> Option<(usize, bool)> {
+@@ -687,6 +695,17 @@ fn record31(rx: mpsc::Receiver<Gpu31>, path: PathBuf, mut bank: Option<Bank>) ->
+ pub(crate) fn retired31(id: u64, site: u32, bytes: &[u8], paired: bool) {
+     static CHANNEL: OnceLock<Option<mpsc::SyncSender<Gpu31>>> = OnceLock::new();
+     crate::benchmark::probe(715, 1);
++    if bytes.len() > GPU_BYTES31 {
++        // Never mark a partial or unpaired wide record as a legacy hit.
++        if !paired || site != 40 || bytes.len() > WIDE37 ||
++            !send37(Event37::Wide(id, bytes.to_vec())) {
++            crate::benchmark::probe(718,1);
++        }
++        return;
++    }
++    if paired && site == 32 && bytes.len() == 288 {
++        let _ = send37(Event37::Blocks(id, bytes.to_vec()));
++    }
+     let sender = CHANNEL.get_or_init(|| {
+         let path = PathBuf::from(std::env::var_os("LARP_BENCH_CSV")?)
+             .with_file_name("patrick-gpu31.txt");
+@@ -717,3 +736,115 @@ fn patrick31_gpu_identity_requires_whole_view_including_tail() {
+     assert_eq!(identify31(&mut seen, a), Some((3, false)));
+     assert_eq!(seen.len(), 3);
+ }
++
++// Test 37. Distinguish varying root constants and subranges of the
++// per-draw 288-byte table from recurring source data. No ordinal is reused
++// across launches, and neither the bytes nor a digest of them is logged.
++// These observations never enter a replay key or alter the original SRV.
++type Constants37 = Vec<(u8, u32, u32)>;
++enum Event37 {
++    Context(u64, [usize; 6], usize, Option<Constants37>),
++    Wide(u64, Vec<u8>),
++    Blocks(u64, Vec<u8>),
++}
++
++pub(crate) fn context37(id: u64, counts: [usize; 6],
++    words: impl Iterator<Item = Option<(u8, u32, u32)>>) {
++    static ROWS37: AtomicUsize = AtomicUsize::new(0);
++    if id == 0 || ROWS37.fetch_add(1, Relaxed) >= 4096 { return; }
++    let mut values = Some(Vec::new());
++    let mut required = 0;
++    for word in words {
++        required += 1;
++        if required <= 64 && let Some(v) = word {
++            if let Some(ref mut list) = values { list.push(v); }
++        } else {
++            values = None;
++        }
++    }
++    let _ = send37(Event37::Context(id, counts, required, values));
++}
++
++fn send37(event: Event37) -> bool {
++    static CHANNEL: OnceLock<Option<mpsc::SyncSender<Event37>>> = OnceLock::new();
++    let sender = CHANNEL.get_or_init(|| {
++        let path = PathBuf::from(std::env::var_os("LARP_BENCH_CSV")?)
++            .with_file_name("patrick-source37.txt");
++        let (tx, rx) = mpsc::sync_channel(128);
++        std::thread::Builder::new().name("Patrick source comparisons".into())
++            .spawn(move || {
++                if File::create_new(path).and_then(|out| record37(out, rx)).is_err() {
++                    crate::benchmark::probe(718, 1);
++                }
++            }).ok()?;
++        Some(tx)
++    });
++    sender.as_ref().is_some_and(|tx| tx.try_send(event).is_ok())
++}
++
++fn ordinal37<T: Eq + std::hash::Hash>(map: &mut HashMap<T, usize>, key: T) -> usize {
++    let next = map.len() + 1;
++    *map.entry(key).or_insert(next)
++}
++
++fn record37(mut out: impl Write, rx: impl IntoIterator<Item = Event37>) -> io::Result<()> {
++    // One map per block position. Cross-position equality is not disclosed.
++    let mut blocks: [HashMap<[u8;16], usize>; 18] = std::array::from_fn(|_| HashMap::new());
++    let mut wide = HashMap::new();
++    let mut constants = HashMap::new();
++    out.write_all(b"InputId,Kind,Bytes,Identity,Details\n")?;
++    for event in rx {
++        let row = match event {
++            Event37::Context(id, [seen, outside, roots, read, cbvs, flags], count, values) => {
++                let ordinal = values.map_or(0, |v| ordinal37(&mut constants, v));
++                format!("{id:016x},Context,0,{ordinal},{seen}:{outside}:{roots}:{read}:{cbvs}:{flags}:{count}\n")
++            }
++            Event37::Wide(id, bytes) if bytes.len() > GPU_BYTES31 && bytes.len() <= WIDE37 => {
++                // Exact byte equality, bounded by the session-wide GPU copy budget.
++                let len = bytes.len();
++                let n = wide.len();
++                let ordinal = ordinal37(&mut wide, bytes);
++                crate::benchmark::probe(if n == wide.len() {717} else {716}, 1);
++                format!("{id:016x},Wide,{len},{ordinal},0\n")
++            }
++            Event37::Blocks(id, bytes) if bytes.len() == 288 => {
++                let mut lanes = Vec::with_capacity(18);
++                for (block, part) in blocks.iter_mut().zip(bytes.chunks_exact(16)) {
++                    let mut value = [0; 16];
++                    value.copy_from_slice(part);
++                    lanes.push(ordinal37(block, value).to_string());
++                }
++                format!("{id:016x},Blocks,288,0,{}\n", lanes.join(":"))
++            }
++            _ => continue,
++        };
++        out.write_all(row.as_bytes())?;
++    }
++    Ok(())
++}
++
++#[test]
++fn patrick37_source_comparison_never_masks_a_changed_tail_or_missing_constant() {
++    let mut view = vec![23; WIDE37];
++    let mut events = vec![Event37::Wide(1, view.clone()), Event37::Wide(2, view.clone())];
++    view[WIDE37 - 1] += 1;
++    events.push(Event37::Wide(3, view));
++    events.push(Event37::Wide(4, vec![0; WIDE37 + 1]));
++    events.push(Event37::Context(1, [0; 6], 1, Some(vec![(2, 7, 98765)])));
++    events.push(Event37::Context(2, [0; 6], 1, None));
++    let mut table = vec![23; 288];
++    events.push(Event37::Blocks(1, table.clone()));
++    table[287] += 1;
++    events.push(Event37::Blocks(2, table));
++    let mut out = Vec::new();
++    record37(&mut out, events).unwrap();
++    let text = String::from_utf8(out).unwrap();
++    let rows: Vec<_> = text.lines().collect();
++    assert_eq!(rows.len(), 8);
++    assert!(rows[1].ends_with(",Wide,32768,1,0"));
++    assert!(rows[2].ends_with(",Wide,32768,1,0"));
++    assert!(rows[3].ends_with(",Wide,32768,2,0"));
++    assert!(rows[4].contains(",Context,0,1,") && !text.contains("98765"));
++    assert!(rows[5].contains(",Context,0,0,"));
++    assert!(rows[6].ends_with(":1:1") && rows[7].ends_with(":1:2"));
++}
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 5a7bd57..e8578d9 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -951,7 +951,8 @@ pub(crate) const COMPACT_IB_OFFSET: u64 = 32;
+ 
+ /// Combined read-only state for `Slot::compact` during Phase 3 (`IASetIndexBuffer` + `ExecuteIndirect`).
+ pub(crate) const COMPACT_READ_STATE: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATES(
+-    D3D12_RESOURCE_STATE_INDEX_BUFFER.0 | D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT.0,
++    D3D12_RESOURCE_STATE_INDEX_BUFFER.0 | D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT.0
++        | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE.0 | D3D12_RESOURCE_STATE_COPY_SOURCE.0,
+ );
+ 
+ /// Fallback per-slot sizes for the compacted index buffer (`Slot::compact`).
+@@ -1658,6 +1659,7 @@ pub(crate) struct PendingMeshDraw {
+     pub(crate) pre_om: Vec<OmChange>,
+     /// Pipeline name recorded only when `LARP_D3D12_DRED=1` (`None` during normal play).
+     pub(crate) dred_label: Option<String>,
++    pub(crate) road37:Option<(u64,u64)>,
+     pub(crate) profile_label: Option<String>,
+ }
+ 
+@@ -2463,7 +2465,7 @@ pub(crate) fn flush_batch(
+                 continue;
+             }
+             remaining &= !bit;
+-            let comp_before = batch_before(compact_before_mask, slot.arena, D3D12_RESOURCE_STATE_INDEX_BUFFER | D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
++            let comp_before = batch_before(compact_before_mask, slot.arena, COMPACT_READ_STATE);
+             if comp_before != D3D12_RESOURCE_STATE_UNORDERED_ACCESS && to_prep_uav.len() < RING * 2 {
+                 to_prep_uav.push(
+                     &slot.compact,
+@@ -2906,6 +2908,12 @@ pub(crate) fn flush_batch(
+                     let offset=slot.output_va.checked_sub(bufs.slot(slot.arena).output_va)?;
+                     let utc=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
+                     Some((slot,offset,crate::tiles23::Sample{
++                        road37:grouped19.as_ref().and_then(|(g,p)| {
++                            let r=g.road37.as_ref()?;
++                            p.routes37.iter().any(|v|v.0==d.slot_index)
++                                .then_some([r.base,slot.output_va,slot.compact_va+4096])
++                        }),
++                        witness37:None,
+                         recovered33:recovered33 & (1u64 << d.slot_index) != 0,
+                         trial32:route32(d),
+                         input27:d.cs_binding.input27,writer27:d.writer27,
+@@ -3067,8 +3075,33 @@ pub(crate) fn flush_batch(
+                     // Use the final GPU count for the empty-command predicate.
+                     // The separate PREP count still describes the input groups.
+                     let gate = if trim36 { cmd + 16 } else { slot.compact_offset };
+-                    l.ExecuteIndirect(signature, 1, &slot.compact, cmd,
+-                        enabled26.then_some(&slot.compact),if enabled26 {gate}else{0});
++                    let road=grouped19.as_ref().and_then(|(g,plan)| {
++                        let route=plan.routes37.iter().find(|row|row.0==item.slot_index)?;
++                        Some((&route.1,g.road37.as_ref()?))
++                    });
++                    if let Some((extended,r))=road {
++                        // GPU count gate nulls every empty draw, including
++                        // pre-transform trials. A zero count never reads SRV.
++                        l.ExecuteIndirect(extended,1,&slot.compact,cmd-8,Some(&slot.compact),gate);
++                        // Explicitly restore the parameter reset by ExecuteIndirect.
++                        l.SetGraphicsRootShaderResourceView(item.gfx_srv_param,slot.output_va);
++                        if let Some(pair)=item.road37 {
++                            crate::cardzones::observe37(list,&slot.compact,cmd,pair,
++                                [r.base,slot.output_va,slot.compact_va+4096]);
++                        }
++                    } else {
++                        l.ExecuteIndirect(signature, 1, &slot.compact, cmd,
++                            enabled26.then_some(&slot.compact),if enabled26 {gate}else{0});
++                        // Charge the same sampled readbacks to the clean control.
++                        // Its unused prefix is never interpreted as a selection.
++                        if let Some(pair)=item.road37 && roads_mode37()==Some(false)
++                            && item.max_vertices==128 && let Some((stride,512))=item.indexed_guard
++                            && (20..=248).contains(&stride) && item.group_bytes==512+128*stride
++                            && item.fused_index_param.is_none()
++                            && crate::static24::eligible37(pair,stride) {
++                            crate::cardzones::observe37(list,&slot.compact,cmd,pair,[0;3]);
++                        }
++                    }
+                     current_ib22 = None;
+                     width25_commands += 1;
+                     indices22[0] += 1;
+@@ -3752,7 +3785,132 @@ fn width_signature25(device: &ID3D12Device) -> Option<ID3D12CommandSignature> {
+     sig
+ }
+ 
++// A shader pair is a filter for the experiment. Never assume that a material
++// identifies a particular object. Match topology and every consumed word.
++pub(crate) fn road37(label:&str)->Option<(u64,u64)> {
++    if roads_mode37().is_none() { return None; }
++    pair21(label)
++}
++fn roads_mode37()->Option<bool>{
++    static ON:OnceLock<Option<bool>>=OnceLock::new();
++    *ON.get_or_init(|| match std::env::var("PATRICK_ROADS37").as_deref(){
++        Ok("1")=>Some(true),Ok("0")=>Some(false),_=>None
++    })
++}
++
++struct Road37 {
++    device:ID3D12Device,
++    bank:ID3D12Resource,
++    base:u64,
++    signatures:std::sync::Mutex<Vec<(ID3D12RootSignature,u32,ID3D12CommandSignature)>>,
++}
++impl Road37 {
++    fn signature(&self,d:&PendingMeshDraw)->Option<ID3D12CommandSignature> {
++        let mut cache=self.signatures.lock().ok()?;
++        if let Some((_,_,sig))=cache.iter().find(|(r,p,_)| r==&d.gfx_root && *p==d.gfx_srv_param) {
++            return Some(sig.clone());
++        }
++        if cache.len()>=64 {return None;}
++        let mut args=[
++            D3D12_INDIRECT_ARGUMENT_DESC{Type:D3D12_INDIRECT_ARGUMENT_TYPE_SHADER_RESOURCE_VIEW,..Default::default()},
++            D3D12_INDIRECT_ARGUMENT_DESC{Type:D3D12_INDIRECT_ARGUMENT_TYPE_INDEX_BUFFER_VIEW,..Default::default()},
++            D3D12_INDIRECT_ARGUMENT_DESC{Type:D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED,..Default::default()},
++        ];
++        // SAFETY: the union variant matches the tag. The SRV replaces exactly
++        // the raw vertex parameter written by SetGraphicsRootShaderResourceView.
++        unsafe { args[0].Anonymous.ShaderResourceView.RootParameterIndex=d.gfx_srv_param; }
++        let desc=D3D12_COMMAND_SIGNATURE_DESC{ByteStride:44,NumArgumentDescs:3,pArgumentDescs:args.as_ptr(),NodeMask:0};
++        let mut sig:Option<ID3D12CommandSignature>=None;
++        // SAFETY: the original graphics root is kept through list retirement.
++        unsafe{self.device.CreateCommandSignature(&desc,Some(&d.gfx_root),&mut sig)}.ok()?;
++        let sig=sig?;
++        cache.push((d.gfx_root.clone(),d.gfx_srv_param,sig.clone()));
++        Some(sig)
++    }
++}
++
++// Keep the stock IBV/DRAW at the original offset for independent validation.
++// A 24-byte prefix has the selection evidence and the additional root SRV.
++// Only one-group draws have room to stage the current position stream.
++// Never materialize a camera-dependent transform from an earlier frame.
++fn source37(src:&str)->Option<String> {
++    let mut s=src.to_owned();
++    let mut edit=|a:&str,b:&str|->Option<()>{
++        if s.matches(a).count()!=1 {return None;}
++        s=s.replacen(a,b,1);Some(())
++    };
++    edit("uint4 view25;","uint4 view25; uint4 addresses37; uint4 flags37; uint4 pairs37[4];")?;
++    edit("RWByteAddressBuffer indices : register(u0);",
++        &format!("RWByteAddressBuffer indices : register(u0);\n{}",crate::static24::source37()))?;
++    edit("    // Exactly one writer",r#"
++    uint3 road37=0u;
++    bool target37=flags37[draw]!=0u;
++    [branch] if (target37 && patrickCount25==1u && desc.x==512u+128u*strideBytes && vertices==128u &&
++                 strideBytes>=20u && strideBytes<=248u && posOffset==512u) {
++        road37=lookup37(lane,base,vertices,strideBytes,posOffset,
++            pairs37[draw],a,b,c,d);
++        if (road37.z!=0u) {
++            uint addr37=addresses37.z+road37.x;
++            patrickLocal25=uint2(addr37,addresses37.w+uint(addr37<addresses37.z));
++            local23=any(a!=0u)||any(b!=0u)||any(c!=0u)||any(d!=0u);
++        }
++        [branch] if (road37.z==1u) {
++            // Each lane owns four whole vertex records. The byte offset is
++            // disjoint from header, R16, topology scratch and the command.
++            uint stage37=destination[draw]+4096u;
++            indices.Store4(stage37+lane*16u,words);
++            [unroll] for(uint i37=0u;i37<4u;i37++) {
++                uint v37=512u+(lane+i37*32u)*strideBytes;
++                indices.Store4(stage37+v37,sourceMesh.Load4(base+v37));
++                [loop] for(uint k37=16u;k37<strideBytes;k37+=4u)
++                    indices.Store(stage37+v37+k37,patrickBank37.Load(road37.y+v37+k37));
++
++            }
++        }
++    }
++    // Exactly one writer"#)?;
++    edit("        indices.Store4(at25,ibv25);",r#"
++        if (target37) {
++            uint2 address37=addresses37.xy;
++            uint delta37=origin[draw];
++            if (road37.z==2u) { address37=addresses37.zw; delta37=road37.y; }
++            // view25 starts 32 bytes past the start of the compact arena.
++            if (road37.z==1u) { address37=view25.xy; delta37=destination[draw]+4064u; }
++            uint low37=address37.x+delta37;
++            indices.Store4(at25-24u,uint4(0x37000000u|road37.z,road37.x,road37.y,patrickCount25));
++            indices.Store2(at25-8u,uint2(low37,address37.y+uint(low37<address37.x)));
++        }
++        indices.Store4(at25,ibv25);"#)?;
++    edit("any(patrickLocal25!=0u)?(0x25300000u+row26):0x23544150u",
++         "road37.z!=0u?(0x37500000u|road37.z):(any(patrickLocal25!=0u)?(0x25300000u+row26):0x23544150u)")?;
++    Some(format!("#define PATRICK_BANK37 1\n{s}"))
++}
++
++#[test]
++fn patrick37_compile_live_bank_and_restore_on_missing_hook(){
++    assert!(source37("bad").is_none());
++    assert_eq!(WIDTH_STRIDE25+8,44);
++    assert_eq!(pair21("[mesh 45f081396c2c59ba, pixel 59b1ba494f18c894]"),Some((0x45f081396c2c59ba,0x59b1ba494f18c894)));
++    assert!(pair21("unknown").is_none());
++    for audit in [true,false] {
++        let raw=format!("#define PATRICK_RASTER36 1\n{}",width_source25(&grouped19_source()));
++        let src=crate::static24::source26(&raw,3,0x1fffffe00,audit).unwrap();
++        let source=source37(&src).unwrap();
++        let mut code=None;
++        let mut err=None;
++        // SAFETY: source is live throughout compilation.
++        let result=unsafe {D3DCompile(source.as_ptr().cast(),source.len(),s!("patrick37"),None,None,
++            s!("main"),s!("cs_5_1"),0,0,&mut code,Some(&mut err))};
++        if let Some(err)=err {
++            let data=unsafe{std::slice::from_raw_parts(err.GetBufferPointer().cast::<u8>(),err.GetBufferSize())};
++            assert!(result.is_ok(),"{}",String::from_utf8_lossy(data));
++        }
++        result.unwrap();
++    }
++}
++
+ struct Group19 {
++    road37:Option<Road37>,
+     prep: MeshProgram16,
+     index: MeshProgram16,
+     signature: ID3D12CommandSignature,
+@@ -3808,7 +3966,30 @@ impl Group19 {
+         } else {
+             (create_mesh_prep_root(device, PREP_GROUP19, 16, true)?, grouped19_source())
+         };
+-        let (index, _local25) = if live {
++        let mut road37=None;
++        let mode37=roads_mode37().filter(|_|live && trim36 && crate::static24::enabled());
++        let mut state37="Control";
++        let mut rows37=0;
++        let mut build37=|| {
++            state37="NoPages";
++            let (bank,base,rows)=crate::static24::resident37(device)?;
++            rows37=rows;
++            state37="NoTopology";
++            let (index_bank,index_base)=crate::static24::resident25(device)?;
++            state37="Unavailable";
++            let src=source37(&crate::static24::program25(&source,index_base)?)?;
++            // 56 constants and four 2-word root descriptors = 64 DWORDs.
++            let program=create_compact_pipeline(device,&src,56)?;
++            road37=Some(Road37{device:device.clone(),bank,base,signatures:Default::default()});
++            state37="Active";
++            crate::benchmark::probe(574,1);
++            crate::benchmark::probe(603,1);
++            crate::benchmark::probe(619,1);
++            Some((program,Some(index_bank)))
++        };
++        let selected=if mode37==Some(true) {build37()}else{None};
++        if mode37.is_some() {crate::tiles23::start37(state37,rows37);}
++        let (index, _local25) = if let Some(v)=selected {v} else if live {
+             create_live25(device, &source, 32)?
+         } else {
+             (create_tiles23(device, &source, 28)?, None)
+@@ -3828,7 +4009,7 @@ impl Group19 {
+         let mut sig: Option<ID3D12CommandSignature> = None;
+         // SAFETY: signature and root are created and installed as a unit.
+         unsafe { device.CreateCommandSignature(&desc, Some(&index.0), &mut sig) }.ok()?;
+-        Some(Self { prep, index, signature: sig?, draw25, _local25, trim36 })
++        Some(Self { prep, index, signature: sig?, draw25, _local25, trim36, road37 })
+     }
+ }
+ 
+@@ -3839,8 +4020,11 @@ struct GroupPack19 {
+     // argument sources. Offsets refer to physical slots, not pack order.
+     index: [u32; 24],
+     view25: [u32; 4],
++    flags37: [u32; 4],
++    pairs37: [u32;16],
+ }
+ struct Plan19 {
++    routes37: Vec<(usize,ID3D12CommandSignature)>,
+     packs: [GroupPack19; RING / 4],
+     leaders: u64,
+     records: u64,
+@@ -3848,7 +4032,7 @@ struct Plan19 {
+ 
+ impl Plan19 {
+     fn build(bufs: &Buffers, items: &[PendingMeshDraw], mask: u64, live: bool) -> Option<Self> {
+-        let mut plan = Self { packs: [GroupPack19::default(); RING / 4], leaders: 0, records: 0 };
++        let mut plan = Self { routes37:Vec::new(), packs: [GroupPack19::default(); RING / 4], leaders: 0, records: 0 };
+         for d in items {
+             let bit = 1u64 << d.slot_index;
+             if mask & bit == 0 { continue; }
+@@ -3886,6 +4070,21 @@ impl Plan19 {
+                     || s.compact_offset != lane * size
+                     || view != ArenaIndex22::new(leader.compact_va, 4, size, lane)?
+                     || !compact_fits(size - WIDTH_TAIL25, d.cap, 128) { return None; }
++                // The command prefix is disjoint from even the largest R32
++                // result. A signature is installed before the GPU can ever
++                // change its SRV. Rejection retains the normal command.
++                if let Some(pair)=d.road37 && v==128 && pos==512
++                    && (20..=248).contains(&stride) && stride%4==0 && d.group_bytes==512+128*stride
++                    && d.fused_index_param.is_none() && compact_fits(size-WIDTH_TAIL25-24,d.cap,128)
++                    && let Some(road)=bufs.arena16.as_ref().and_then(|a|a.grouped19.as_ref()).
++                        and_then(|p|p.road37.as_ref())
++                    && crate::static24::eligible37(pair,stride)
++                    && let Some(sig)=road.signature(d) {
++                    pack.flags37[i]=1;
++                    pack.pairs37[4*i..4*i+4].copy_from_slice(&[pair.0 as u32,(pair.0>>32) as u32,
++                        pair.1 as u32,(pair.1>>32) as u32]);
++                    plan.routes37.push((d.slot_index,sig));
++                }
+                 // pair128_layout caps v at 128. Only the live argument
+                 // protocol has both independent dispatch and draw gates.
+                 pack.prep.words[4*i] |= (v << 16) | (u32::from(d.corner32.is_some()) << 31);
+@@ -3938,8 +4137,15 @@ impl Plan19 {
+             if let Some(bank)=program._local25.as_ref(){
+                 l.SetComputeRootShaderResourceView(3,bank.GetGPUVirtualAddress());
+             }
++            if let Some(r)=&program.road37 { l.SetComputeRootShaderResourceView(4,r.bank.GetGPUVirtualAddress()); }
+             for i in arena_indices(self.leaders) {
+                 let s = bufs.slot(i);
++                if let Some(r)=&program.road37 {
++                    let addr=[s.output_va as u32,(s.output_va>>32) as u32,r.base as u32,(r.base>>32) as u32];
++                    l.SetComputeRoot32BitConstants(0,4,addr.as_ptr().cast(),32);
++                    l.SetComputeRoot32BitConstants(0,4,self.packs[i/4].flags37.as_ptr().cast(),36);
++                    l.SetComputeRoot32BitConstants(0,16,self.packs[i/4].pairs37.as_ptr().cast(),40);
++                }
+                 l.SetComputeRoot32BitConstants(0, 24, self.packs[i / 4].index.as_ptr().cast(), 4);
+                 if program.draw25.is_some() {
+                     l.SetComputeRoot32BitConstants(0, 4, self.packs[i / 4].view25.as_ptr().cast(), 28);
+@@ -5631,6 +5837,15 @@ fn create_compact_pipeline(
+             ShaderVisibility:D3D12_SHADER_VISIBILITY_ALL,
+         });
+     }
++    if source.contains("#define PATRICK_BANK37 1") {
++        params.push(D3D12_ROOT_PARAMETER {
++            ParameterType:D3D12_ROOT_PARAMETER_TYPE_SRV,
++            Anonymous:D3D12_ROOT_PARAMETER_0 {
++                Descriptor:D3D12_ROOT_DESCRIPTOR {ShaderRegister:2,RegisterSpace:0},
++            },
++            ShaderVisibility:D3D12_SHADER_VISIBILITY_ALL,
++        });
++    }
+     let root_desc = D3D12_ROOT_SIGNATURE_DESC {
+         NumParameters: params.len() as u32,
+         pParameters: params.as_ptr(),
+@@ -6302,6 +6517,51 @@ mod tests {
+                 list.CopyBufferRegion(&copy,0,&result,0,4096);
+                 checks36.push((groups,keep,bank,input,result,base,copy,wanted36));
+             }
++            // Run actual lookup, SRV selection, and fallback writes on WARP.
++            let pages37=crate::static24::fixture37();
++            let mk37=|bytes:&[u8]| {
++                let upload=make_size(D3D12_HEAP_TYPE_UPLOAD,D3D12_RESOURCE_STATE_GENERIC_READ,
++                    D3D12_RESOURCE_FLAG_NONE,bytes.len() as u64);
++                let mut ptr=std::ptr::null_mut();
++                upload.Map(0,None,Some(&mut ptr)).unwrap();
++                std::ptr::copy_nonoverlapping(bytes.as_ptr(),ptr.cast::<u8>(),bytes.len());
++                upload.Unmap(0,None);
++                upload
++            };
++            let store37=mk37(&pages37);
++            let gpu37=store37.GetGPUVirtualAddress();
++            let (root37,pso37)=create_compact_pipeline(&device,&source37(&bank36).unwrap(),56).unwrap();
++            list.SetComputeRootSignature(&root37);
++            list.SetPipelineState(&pso37);
++            list.SetComputeRootShaderResourceView(3,page_va);
++            list.SetComputeRootShaderResourceView(4,gpu37);
++            let mut checks37=Vec::new();
++            for class in [2u32,1,0] {
++                let mut raw=pages37[66560..].to_vec();
++                assert_eq!(raw.len(),19968);
++                if class==1 {raw[512]^=1;}
++                if class==0 {raw[512+2*152+48]^=1;}
++                let input=mk37(&raw);
++                let result=make_size(D3D12_HEAP_TYPE_DEFAULT,D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
++                    D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,65536);
++                let copy=make_size(D3D12_HEAP_TYPE_READBACK,D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_FLAG_NONE,65536);
++                let base=result.GetGPUVirtualAddress()+COMPACT_IB_OFFSET;
++                let live=input.GetGPUVirtualAddress();
++                let mut args=[0u32;56];
++                args[..4].fill(1);
++                args[12..16].copy_from_slice(&[19968,128,152,512]);
++                args[28..36].copy_from_slice(&[base as u32,(base>>32) as u32,65504,65472,
++                    live as u32,(live>>32) as u32,gpu37 as u32,(gpu37>>32) as u32]);
++                args[36]=1;
++                args[40..44].copy_from_slice(&[0x6c2c59ba,0x45f08139,0x4f18c894,0x59b1ba49]);
++                list.SetComputeRoot32BitConstants(0,56,args.as_ptr().cast(),0);
++                list.SetComputeRootShaderResourceView(1,live);
++                list.SetComputeRootUnorderedAccessView(2,result.GetGPUVirtualAddress());
++                list.Dispatch(1,1,1);
++                transition(&list,&result,D3D12_RESOURCE_STATE_UNORDERED_ACCESS,COMPACT_READ_STATE);
++                list.CopyBufferRegion(&copy,0,&result,0,65536);
++                checks37.push((class,input,result,copy,raw));
++            }
+             list.Close().unwrap();
+             let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE).unwrap();
+             let cmd: ID3D12CommandList = list.cast().unwrap();
+@@ -6431,6 +6691,21 @@ mod tests {
+                 assert_eq!(&row[9..],&[fmt,count,1,first,0,0]);
+             }
+             read36.Unmap(0,None);
++            for (class,input,result,copy,raw) in checks37 {
++                let mut ptr=std::ptr::null_mut();
++                copy.Map(0,None,Some(&mut ptr)).unwrap();
++                let b=std::slice::from_raw_parts(ptr.cast::<u8>(),65536);
++                let w=|i|u32::from_le_bytes(b[i..i+4].try_into().unwrap());
++                let va=|i|u64::from_le_bytes(b[i..i+8].try_into().unwrap());
++                assert_eq!(w(65448),0x3700_0000|class);
++                assert_eq!(w(65488),3);
++                assert_eq!(va(65464),match class {2=>gpu37+66560,1=>result.GetGPUVirtualAddress()+4096,
++                    _=>input.GetGPUVirtualAddress()});
++                if class!=0 {assert_eq!(va(65472),gpu37+65792);}
++                if class==1 {assert_eq!(&b[4096..4096+raw.len()],&raw);}
++                copy.Unmap(0,None);
++            }
++
+             for (groups,keep,bank,_input,_result,base,copy,want) in checks36 {
+                 let mut ptr=std::ptr::null_mut();
+                 copy.Map(0,None,Some(&mut ptr)).unwrap();
+diff --git a/crates/larp-gpu/src/shader_cache.rs b/crates/larp-gpu/src/shader_cache.rs
+index 7f2db18..f50e7fd 100644
+--- a/crates/larp-gpu/src/shader_cache.rs
++++ b/crates/larp-gpu/src/shader_cache.rs
+@@ -734,6 +734,22 @@ fn enabled36() -> bool {
+     static ON: OnceLock<bool> = OnceLock::new();
+     *ON.get_or_init(|| std::env::var("PATRICK_KERNEL36").as_deref()==Ok("1"))
+ }
++fn enabled37(id: u64) -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    emit::compute37_target(id) && *ON.get_or_init(|| {
++        std::env::var("PATRICK_COMPUTE37").as_deref() == Ok("1")
++    })
++}
++fn domain37(active: bool) -> &'static [u8] {
++    if active { b"patrick/37/validated-full-rate/v1" }
++    else { b"patrick/36/validated-full-rate/v1" }
++}
++#[test]
++fn patrick37_compute_domains_are_disjoint() {
++    assert_ne!(domain37(true),domain37(false));
++    assert_eq!(domain37(false),b"patrick/36/validated-full-rate/v1");
++    assert!(!enabled37(0));
++}
+ fn target36(c:&[u8])->Option<Target36> {
+     if !enabled36() || emit::shader_opt()==0 {return None;}
+     let id=u64::from_be_bytes(blake3::hash(c).as_bytes()[..8].try_into().ok()?);
+@@ -747,7 +763,8 @@ fn target36(c:&[u8])->Option<Target36> {
+ }
+ fn key36(state:&BuildState,c:&[u8],variant:Variant,strips:Strips) -> Lookup {
+     let mut h=blake3::Hasher::new();
+-    h.update(b"patrick/36/validated-full-rate/v1");
++    let id = u64::from_be_bytes(blake3::hash(c).as_bytes()[..8].try_into().unwrap());
++    h.update(domain37(enabled37(id)));
+     h.update(&state.compute33); // stamp of this build's actual emitter and settings
+     let rules=postfx_key(emit::rules_for(c),strips);
+     let key=cache_key(variant_id(variant),h.finalize().as_bytes(),state.settings.wave32,
+@@ -767,7 +784,10 @@ fn same_interface36(mut a: HostShader, b:&mut HostShader)->bool {
+ fn build36(c:&[u8],v:Variant,strips:Strips,t:Target36,base:HostShader)->Result<HostShader,String> {
+     let expected=if t.pixel {HwStage::Ps} else {HwStage::Cs};
+     if base.stage!=expected {return Err("unexpected shader stage".into());}
+-    let mut changed=emit::with_compute36(|| translate_standard32(c,v,strips))?;
++    let translate = || translate_standard32(c,v,strips);
++    let mut changed = if !t.pixel && enabled37(t.id) {
++        emit::with_compute37(translate)
++    } else { emit::with_compute36(translate) }?;
+     let before=base.dxil.len();
+     let same=base.dxil==changed.dxil;
+     if changed.stage!=expected || !same_interface36(base,&mut changed) {
+@@ -779,7 +799,26 @@ fn build36(c:&[u8],v:Variant,strips:Strips,t:Target36,base:HostShader)->Result<H
+ }
+ // Once per shader variant and result, outside frame submission. A translation
+ // receipt is distinct from timed execution, which is joined in the report.
++fn note37(t:Target36,v:Variant,s:&HostShader,selected:bool) {
++    use std::io::Write;
++    type State37 = (std::fs::File, std::collections::HashSet<(u64,u8,bool)>);
++    static OUT: OnceLock<Option<Mutex<State37>>> = OnceLock::new();
++    let Some(out) = OUT.get_or_init(|| {
++        let path = std::path::PathBuf::from(std::env::var_os("LARP_BENCH_CSV")?)
++            .with_file_name("patrick-kernel37.txt");
++        let mut f = std::fs::File::create(path).ok()?;
++        writeln!(f,"Program,Variant,Selected,Bytes,Body").ok()?;
++        Some(Mutex::new((f,Default::default())))
++    }) else {return;};
++    let v = match v {Variant::Base=>0,Variant::Quad=>1,Variant::BaseUnpromoted=>2,Variant::QuadUnpromoted=>3};
++    let Ok(mut x) = out.lock() else {return;};
++    if x.1.insert((t.id,v,selected)) {
++        let body = blake3::hash(&s.dxil).to_hex();
++        let _ = writeln!(x.0,"{:016x},{v},{selected},{},{}",t.id,s.dxil.len(),&body[..16]);
++    }
++}
+ fn note36(t:Target36,v:Variant,s:&HostShader,selected:bool) {
++    if !t.pixel && enabled37(t.id) { note37(t,v,s,selected); }
+     use std::io::Write;
+     type State36=(std::fs::File, std::collections::HashSet<(u64,u8,bool)>);
+     static OUT:OnceLock<Option<Mutex<State36>>>=OnceLock::new();
+diff --git a/crates/larp-gpu/src/static24.rs b/crates/larp-gpu/src/static24.rs
+index 73413df..d2d5eef 100644
+--- a/crates/larp-gpu/src/static24.rs
++++ b/crates/larp-gpu/src/static24.rs
+@@ -594,7 +594,7 @@ mod tests {
+     }
+     #[test]
+     fn patrick24_discovery_compact_pages_never_authorize_replay(){
+-        let s=Sample{recovered33:false,trial32:false,input27:0,writer27:0,dynamic25:false,arena25:[0;4],va25:0,tail25:0,utc:1000,epoch:2,pair:(71,72),direct:0,cap:7,bytes:576,vertices:4,
++        let s=Sample{road37:None,witness37:None,recovered33:false,trial32:false,input27:0,writer27:0,dynamic25:false,arena25:[0;4],va25:0,tail25:0,utc:1000,epoch:2,pair:(71,72),direct:0,cap:7,bytes:576,vertices:4,
+             short:true,stride:16,pos:512,source24:None};
+         let mut ids=[0u8;384];
+         ids[..6].copy_from_slice(&[1,2,3,3,2,1]);
+@@ -657,16 +657,20 @@ mod tests {
+     }
+ }
+ 
+-// Diagnostic proof only. This archive can never produce a source24 key or
+-// a live mesh substitution. The source audit runs AFTER the live GPU has
+-// computed the current output. Geometry stored here stays on this machine.
++// P35G contains post-transform outputs. No row is proof of the inputs to
++// a future dispatch. All geometry stays local. The depth proof and the
++// renderer's live checks have separate acceptance criteria and counters.
+ pub(crate) mod proof35 {
+     use super::*;
+-    use std::{collections::HashSet,fs::File};
+-    const CAP:usize=32<<20;
+-    const ROWS:usize=16384;
++    use std::{collections::HashSet,fs::File,io::BufReader};
++    const LEGACY:usize=32<<20;
++    const CAP:usize=160<<20;
++    const ROWS:usize=32768;
++    const SESSION:usize=64<<20;
++    const BACKGROUND:usize=4<<20;
++    const MAX_STRIDE:usize=256;
+     const HEAD:usize=64;
+-    const MAX_ROW:usize=HEAD+IB+128*256;
++    const MAX_ROW:usize=HEAD+IB+128*MAX_STRIDE;
+ 
+     // A P35G record contains one shader pair, layout, live-face mask, a
+     // contiguous U16 triangle list and actual referenced interleaved vertex
+@@ -675,7 +679,7 @@ pub(crate) mod proof35 {
+     fn pack(pair:(u64,u64), layout:[u32;3],raw:&[u8],ids:&[u8;384])->Option<Vec<u8>> {
+         let [vertices,stride,pos]=layout.map(|x|x as usize);
+         if pair.0==0 || pair.1==0 || !(1..=128).contains(&vertices)
+-            || !(16..=256).contains(&stride) || stride%4!=0 || pos%4!=0
++            || !(16..=MAX_STRIDE).contains(&stride) || stride%4!=0 || pos%4!=0
+             || pos<512 || pos-512+16>stride || raw.len()!=512+vertices*stride {return None;}
+         let mut data=vec![0u8;HEAD];
+         data[..4].copy_from_slice(b"P35G");
+@@ -717,7 +721,7 @@ pub(crate) mod proof35 {
+             || word(d,4) as usize!=d.len() || d[8..16]==[0;8] || d[16..24]==[0;8]
+             || d[56..64]!=stamp(d).to_le_bytes() {return false;}
+         let [vertices,stride,pos,n]=[24,28,32,36].map(|i|word(d,i) as usize);
+-        if !(1..=128).contains(&vertices) || !(16..=256).contains(&stride)
++        if !(1..=128).contains(&vertices) || !(16..=MAX_STRIDE).contains(&stride)
+             || stride%4!=0 || pos%4!=0 || pos<512 || pos-512+16>stride
+             || !(3..=384).contains(&n) || n!=3*d[40..56].iter().map(|b|b.count_ones() as usize).sum::<usize>() {return false;}
+         let start=(HEAD+n*2).next_multiple_of(4);
+@@ -735,19 +739,260 @@ pub(crate) mod proof35 {
+         }
+         true
+     }
+-    fn load(mut data:&[u8])->Option<HashSet<Vec<u8>>> {
+-        if data.len()>CAP {return None;}
+-        let mut rows=HashSet::new();
+-        while !data.is_empty() {
+-            if data.len()<HEAD || rows.len()>=ROWS {return None;}
+-            let n=word(data,4) as usize;
+-            let row=data.get(..n)?;
+-            if !valid(row) || !rows.insert(row.to_vec()) {return None;}
+-            data=&data[n..];
++    type Archive37=HashSet<Vec<u8>>;
++    // Validate a bounded stream. Never allocate a file-sized staging buffer
++    // or trust an on-disk length before the maximum record check.
++    fn read_rows(mut from:impl Read,mut len:usize,rows:&mut Archive37)->Option<()> {
++        if len>CAP {return None;}
++        while len!=0 {
++            if len<HEAD || rows.len()>=ROWS {return None;}
++            let mut header=[0u8;HEAD];
++            from.read_exact(&mut header).ok()?;
++            let n=word(&header,4) as usize;
++            if !(HEAD..=MAX_ROW).contains(&n) || n>len {return None;}
++            let mut row=vec![0;n];
++            row[..HEAD].copy_from_slice(&header);
++            from.read_exact(&mut row[HEAD..]).ok()?;
++            if !valid(&row) || !rows.insert(row) {return None;}
++            len-=n;
+         }
++        Some(())
++    }
++    #[cfg(test)]
++    fn load(data:&[u8])->Option<Archive37> {
++        let mut rows=Archive37::new();
++        read_rows(data,data.len(),&mut rows)?;
+         Some(rows)
+     }
+ 
++    // Preserve Test 35/36 rollback. Never append wide vertices to its file.
++    // The new archive uses the same validated, self-contained P35G records.
++    struct Prior37 {
++        rows:Archive37, file:Option<File>, size:usize,
++    }
++    fn open37(append:bool)->Option<Prior37> {
++        let root=dir()?;
++        let mut prior=Prior37{rows:Archive37::new(),file:None,size:0};
++        for (name,cap) in [("pc-proof35.local",LEGACY),("pc-proof37.local",CAP)] {
++            let write=append && cap==CAP;
++            let mut options=File::options();
++            options.read(true).append(write).create(write);
++            #[cfg(windows)] {
++                use std::os::windows::fs::OpenOptionsExt;
++                options.share_mode(1).custom_flags(0x00200000); // FILE_FLAG_OPEN_REPARSE_POINT
++            }
++            let file=match options.open(root.join(name)) {
++                Ok(f)=>f,
++                Err(err) if !write && err.kind()==std::io::ErrorKind::NotFound=>continue,
++                Err(_)=>return None,
++            };
++            let meta=file.metadata().ok()?;
++            if !meta.is_file() || meta.len()>cap as u64 {return None;}
++            #[cfg(windows)]
++            if std::os::windows::fs::MetadataExt::file_attributes(&meta)&0x400!=0{return None;}
++            let size=meta.len() as usize;
++            if read_rows(BufReader::with_capacity(128<<10,&file),size,&mut prior.rows).is_none() {
++                probe(873,1);
++                return None;
++            }
++            if write {prior.size=size;prior.file=Some(file);}
++        }
++        Some(prior)
++    }
++
++    // One immutable snapshot per process. Rendering and proof classification
++    // share it even if the telemetry worker starts before D3D initialization.
++    // Newly appended observations are eligible only on a subsequent launch.
++    const TARGET37:(u64,u64)=(0x45f081396c2c59ba,0x59b1ba494f18c894);
++    const DIRECTORY37:usize=4096*16;
++    #[cfg(test)]
++    const STRIDE37:usize=152;
++    #[cfg(test)]
++    const GROUP37:usize=512+128*STRIDE37;
++    const MAX_GPU37:usize=24<<20;
++
++    type Pair37=(u64,u64);
++    type Layout37=(Pair37,u32);
++    struct Snapshot37 {
++        writer:std::sync::Mutex<Option<Prior37>>,
++        gpu:Vec<u8>,
++        pairs:HashSet<Layout37>,
++        slots:HashMap<u32,Layout37>,
++    }
++    fn pair37(b:&[u8])->Pair37 {
++        (u64::from(word(b,0))|(u64::from(word(b,4))<<32),
++         u64::from(word(b,8))|(u64::from(word(b,12))<<32))
++    }
++    fn records37(gpu:&[u8])->HashMap<u32,Layout37>{
++        let mut slots=HashMap::new();
++        for entry in gpu[..gpu.len().min(DIRECTORY37)].chunks_exact(16) {
++            let offset=word(entry,0);
++            if offset!=0 {
++                let start=offset as usize-32;
++                slots.insert(offset,(pair37(&gpu[start..]),word(entry,12)&65535));
++            }
++        }
++        slots
++    }
++    fn snapshot37()->Option<&'static Snapshot37> {
++        static READY:OnceLock<Option<Snapshot37>>=OnceLock::new();
++        READY.get_or_init(||{
++            let append=std::env::var_os("PATRICK_PROOF35").is_some_and(|v|v=="1")
++                && crate::cardzones::times();
++            let prior=open37(append)?;
++            let gpu=build37(&prior.rows);
++            let slots=records37(&gpu);
++            let pairs=slots.values().copied().collect();
++            Some(Snapshot37{writer:std::sync::Mutex::new(append.then_some(prior)),gpu,slots,pairs})
++        }).as_ref()
++    }
++    // Prioritize observed recurring indirect layouts, plus a bounded sample
++    // of the 152-byte route candidate. A shader name never proves semantics.
++    fn priority37(r:&[u8])->u8 {
++        match pair37(&r[8..]) {
++            TARGET37=>0,
++            (0xff2afa5e9a460ff0,0x3084ebdc38f9b9ec)
++            |(0x65f77591e75b781c,0x32ecd968076143af)
++            |(0xe2bfb4680f41ceec,0x3c62430c3db42328)
++            |(0x39833fb27f99ac9e,0x19ef37d28ab98445)
++            |(0x7972997d15fd9e69,0x9f14b72117e2abec)
++            |(0x93b71ecaee341239,0x41a3abc010f0e04d)
++            |(0xcf43bdbfc75c9296,0x573d1857e903fab5)=>1,
++            _=>match word(r,28) {20..=56=>2,72|84|124=>3,_=>4},
++        }
++    }
++    fn candidate37(r:&[u8])->bool {
++        word(r,24)==128 && (20..=248).contains(&word(r,28)) && word(r,32)==512
++    }
++    fn hash37(ids:&[u8;384],vertices:&[u8],pair:Pair37,stride:usize)->u32 {
++        // Vary the sampled attribute block by lane. Clip positions are
++        // intentionally excluded. Full stream checks follow every hit.
++        let mut sum=lanes26(ids);
++        for (lane,chunk) in ids.chunks_exact(12).enumerate() {
++            let one=chunk[0].max(chunk[3]).max(chunk[6]).max(chunk[9]) as usize;
++            if one==0 {continue;}
++            let start=(one-1)*stride;
++            let at=start+16+4*(lane%((stride-16)/4));
++            let mut attr=lane as u32+1;
++            for i in [at,start+16,start+stride-4] {attr=(attr^word(vertices,i)).wrapping_mul(0x85ebca6b);}
++            sum=sum.wrapping_add(attr);
++        }
++        sum^=pair.0 as u32^(pair.0>>32) as u32^pair.1 as u32^(pair.1>>32) as u32^stride as u32;
++        sum^(sum>>16)
++    }
++    fn build37(rows:&Archive37)->Vec<u8> {
++        let mut chosen=rows.iter().filter(|r|candidate37(r)).collect::<Vec<_>>();
++        if chosen.is_empty(){return Vec::new();}
++        // Stable admission regardless of HashSet order. Prefer larger draws.
++        chosen.sort_unstable_by_key(|r|(priority37(r),std::cmp::Reverse(word(r,36)),word(r,56),word(r,60)));
++        let mut bytes=Vec::with_capacity((DIRECTORY37+chosen.len()*8192).min(MAX_GPU37));
++        bytes.resize(DIRECTORY37,0);
++        let mut seen=HashSet::new();
++        let mut counts=HashMap::<Pair37,usize>::new();
++        for r in chosen {
++            let pair=pair37(&r[8..]);
++            let stride=word(r,28) as usize;
++            let group=512+128*stride;
++            let ib=bytes.len().next_multiple_of(256)+256;
++            let end=ib+IB+group;
++            if end>MAX_GPU37 || seen.len()>=2048 {continue;}
++            let count=counts.entry(pair).or_default();
++            let limit=if pair==TARGET37 {256} else {128};
++            if *count>=limit {continue;}
++            let mut ids=[0u8;384];
++            let mut refs=[0u32;4];
++            let mut at=HEAD;
++            for (t,face) in ids.chunks_exact_mut(3).enumerate() {
++                if r[40+t/8]&(1<<(t%8))==0 {continue;}
++                for out in face {
++                    let i=r[at] as usize; // valid() has already checked both bytes
++                    *out=1+i as u8;
++                    refs[i/32]|=1u32<<(i%32);
++                    at+=2;
++                }
++            }
++            let vertices=&r[at.next_multiple_of(4)..];
++            let hash=hash37(&ids,vertices,pair,stride);
++            // One row per reachable key. A collision can only remove a
++            // candidate. Exact checks prevent it from accepting a mismatch.
++            if seen.contains(&hash) {continue;}
++            let Some(slot)=(0..12).map(|n|((hash as usize+n)&4095)*16)
++                .find(|&p|word(&bytes,p)==0) else {continue;};
++            // Slot -> IB -> raw vertex source. Both addresses are aligned
++            // to 256 bytes. The mask accelerates checks of sparse geometry.
++            seen.insert(hash);
++            *count+=1;
++            for (i,n) in [ib as u32,hash,128,stride as u32|(512<<16)].into_iter().enumerate() {
++                bytes[slot+i*4..slot+i*4+4].copy_from_slice(&n.to_le_bytes());
++            }
++            bytes.resize(ib-32,0);
++            bytes.extend_from_slice(&r[8..24]);
++            for m in refs {bytes.extend_from_slice(&m.to_le_bytes());}
++            for &id in &ids {bytes.extend_from_slice(&[id,0]);}
++            // Canonical face words preserve all 128 primitive slots. Only
++            // the R16 list and referenced interleaved records are drawn.
++            for face in ids.chunks_exact(3) {
++                let f=if face[0]==0 {0x80000000u32} else {
++                    u32::from(face[0]-1)|(u32::from(face[1]-1)<<10)|(u32::from(face[2]-1)<<20)
++                };
++                bytes.extend_from_slice(&f.to_le_bytes());
++            }
++            bytes.extend_from_slice(vertices);
++            debug_assert_eq!(bytes.len(),end);
++        }
++        bytes
++    }
++    pub(crate) fn signature37()->u64 {
++        static SIG:OnceLock<u64>=OnceLock::new();
++        *SIG.get_or_init(||snapshot37().filter(|s|!s.gpu.is_empty()).map_or(0,|s|
++            s.gpu.iter().fold(14695981039346656037u64,|h,b|(h^u64::from(*b)).wrapping_mul(1099511628211))))
++    }
++    pub(crate) fn resident37(device:&ID3D12Device)->Option<(ID3D12Resource,u64,u32)> {
++        let snapshot=snapshot37()?;
++        let bytes=&snapshot.gpu;
++        let n=snapshot.slots.len();
++        if n==0 {return None;}
++        let upload=upload_bytes(device,bytes)?;
++        let local=crate::host::host_if_initialized().is_some_and(|h|h.device==*device
++            && h.video_memory_groups().is_some_and(|g|room36(g[0][0],g[0][1],bytes.len() as u64)));
++        let (buffer,base)=if local {promote36(device,&upload.0,None).unwrap_or(upload)} else {upload};
++        Some((buffer,base,n as u32))
++    }
++    pub(crate) fn eligible37(pair:Pair37,stride:u32)->bool {
++        snapshot37().is_some_and(|s|s.pairs.contains(&(pair,stride)))
++    }
++    pub(crate) fn row_pair37(ib:u32)->Option<Pair37> {
++        Some(snapshot37()?.slots.get(&ib)?.0)
++    }
++    pub(crate) fn indices37(ib:u32)->Option<[u8;384]> {
++        let s=snapshot37()?;
++        s.slots.get(&ib)?;
++        Some(std::array::from_fn(|i|s.gpu[ib as usize+2*i]))
++    }
++    fn check37(bytes:&[u8],slots:&HashMap<u32,Layout37>,ib:u32,raw:&[u8])->Option<u32>{
++        let (_,stride)=*slots.get(&ib)?;
++        if raw.len()!=512+128*stride as usize {return None;}
++        let p=ib as usize;
++        let region=bytes.get(p..p.checked_add(IB+raw.len())?)?;
++        let (indices,stored)=region.split_at(IB);
++        let live=page([128,stride,512],raw,indices)?;
++        let stride=stride as usize;
++        let mut refs=[false;128];
++        for &id in &live.ids {if id!=0 {refs[usize::from(id-1)]=true;}}
++        let mut class=2;
++        for (v,used) in refs.into_iter().enumerate() {
++            if !used {continue;}
++            let at=512+v*stride;
++            if raw[at+16..at+stride]!=stored[at+16..at+stride] {return None;}
++            if raw[at..at+16]!=stored[at..at+16] {class=1;}
++        }
++        Some(class)
++    }
++    pub(crate) fn validate37(ib:u32,selected:&[u8])->Option<u32> {
++        let s=snapshot37()?;
++        check37(&s.gpu,&s.slots,ib,selected)
++    }
++
+     // A complete transformed vertex is often different even though the
+     // triangle list and every non-position attribute are unchanged. Match
+     // these streams independently, strictly against previous launches. This
+@@ -755,7 +1000,7 @@ pub(crate) mod proof35 {
+     #[derive(Default)]
+     struct Parts36 {
+         positions: HashSet<Vec<u8>>,
+-        attributes: HashSet<Vec<u8>>,
++        attributes: std::collections::BTreeSet<Vec<u8>>,
+     }
+     type Shapes36 = HashMap<Vec<u8>, Parts36>;
+ 
+@@ -810,10 +1055,69 @@ pub(crate) mod proof35 {
+         })
+     }
+ 
++    // Column agreement is an investigation, never a substitution rule.
++    // Each bit requires agreement for every referenced vertex. The second
++    // mask excludes columns that were constant across all those vertices.
++    // No raw geometry or attribute values are written to the result ZIP.
++    fn columns37(a:&[u8],b:&[u8],width:usize)->Option<(u64,u64)> {
++        if !(4..=232).contains(&width) || width%4!=0 || a.is_empty() || a.len()!=b.len()
++            || a.len()%width!=0 || a.len()>128*width {return None;}
++        let mut equal=(1u64<<(width/4))-1;
++        let mut varied=0u64;
++        for (v,w) in a.chunks_exact(width).zip(b.chunks_exact(width)) {
++            for at in (0..width).step_by(4) {
++                let bit=1u64<<(at/4);
++                if word(v,at)!=word(w,at) {equal&=!bit;}
++                if word(v,at)!=word(a,at) {varied|=bit;}
++            }
++        }
++        Some((equal,equal&varied))
++    }
++    struct Words37 {
++        log:File, count:usize, size:usize,
++        earlier:HashMap<(u64,Vec<u8>),Vec<u8>>,
++    }
++    impl Words37 {
++        fn open()->Option<Self> {
++            let path=PathBuf::from(std::env::var_os("LARP_BENCH_CSV")?).with_file_name("patrick-words37.txt");
++            let mut log=File::create(path).ok()?;
++            writeln!(log,"Segment,Epoch,Mesh,Pixel,Stride,Reference,LiveVertices,EqualMask,VariedMask").ok()?;
++            Some(Self{log,count:0,size:0,earlier:HashMap::new()})
++        }
++        fn observe(&mut self,s:&Sample,row:&[u8],index:&Shapes36)->Option<()> {
++            if self.count>=8192 || s.direct!=0 || !manual(s.utc) || !candidate37(row) {return Some(());}
++            let segment=LAST.load(Relaxed);
++            if segment==0 {return Some(());}
++            let key=topology36(row);
++            let (_,attr)=streams36(row);
++            let width=s.stride as usize-16;
++            let prior=index.get(&key).and_then(|p|p.attributes.get(&attr).or_else(||p.attributes.first()));
++            let (reference,other)=if let Some(p)=prior {
++                ("Prior",p)
++            } else {
++                let k=(segment,key);
++                if let Some(p)=self.earlier.get(&k) {("Earlier",p)}
++                else {
++                    let cost=k.1.len()+attr.len();
++                    if self.size+cost<=8<<20 && self.earlier.len()<2048 {
++                        self.earlier.insert(k,attr);
++                        self.size+=cost;
++                    }
++                    return Some(());
++                }
++            };
++            let (equal,varied)=columns37(&attr,other,width)?;
++            writeln!(self.log,"{segment},{},{:016x},{:016x},{},{reference},{},{equal},{varied}",
++                s.epoch,s.pair.0,s.pair.1,s.stride,attr.len()/width).ok()?;
++            self.count+=1;
++            Some(())
++        }
++    }
+     pub(crate) struct Study {
+         prior:HashSet<Vec<u8>>, index:Shapes36,
+         fresh:HashSet<Vec<u8>>,
+         file:Option<File>, size:usize, exact:bool,
++        written:usize, background:usize, words:Option<Words37>,
+     }
+     impl Study {
+         pub(crate) fn open()->Option<Self>{
+@@ -824,44 +1128,31 @@ pub(crate) mod proof35 {
+             out
+         }
+         fn start()->Option<Self>{
+-            let path=dir()?.join("pc-proof35.local");
+-            let mut options=File::options();
+-            options.read(true).append(true).create(true);
+-            #[cfg(windows)] {
+-                use std::os::windows::fs::OpenOptionsExt;
+-                options.share_mode(1).custom_flags(0x00200000); // FILE_FLAG_OPEN_REPARSE_POINT
+-            }
+-            let mut file=options.open(&path).ok()?;
+-            let meta=file.metadata().ok()?;
+-            if !meta.is_file() || meta.len()>CAP as u64 {return None;}
+-            #[cfg(windows)]
+-            if std::os::windows::fs::MetadataExt::file_attributes(&meta)&0x400!=0{return None;}
+-            let mut bytes=Vec::new();
+-            std::io::Seek::rewind(&mut file).ok()?;
+-            Read::by_ref(&mut file).take(CAP as u64+1).read_to_end(&mut bytes).ok()?;
+-            let Some(prior)=load(&bytes) else {probe(873,1);return None;};
++            let Prior37{rows:prior,file,size}=snapshot37()?.writer.lock().ok()?.take()?;
+             probe(866,prior.len() as u64);
+             // Independent archive playback exercises the renderer even on a
+             // different route. It does not count as a match with this scene.
+             if let Some(row)=prior.iter().min_by_key(|d|word(d,56)) {
+                 submit(row,false);
+             }
+-            let size=bytes.len();
+-            drop(bytes);
+             let index=index36(&prior);
+-            Some(Self{prior,index,fresh:HashSet::new(),file:Some(file),size,exact:false})
++            Some(Self{prior,index,fresh:HashSet::new(),file,size,exact:false,written:0,background:0,
++                words:Words37::open()})
+         }
+         pub(crate) fn record(&mut self,s:&Sample,raw:&[u8],ids:&[u8;384])->(&'static str,usize) {
+-            // All 14 recurring T34 single-group bodies used 16..72-byte
+-            // vertices. Wider layouts consumed >80 MiB on the first route
+-            // without a recurrence. Preserve room for subsequent launches.
++            // T36 observed 128 x 152-byte groups with 512 bytes of face
++            // words and no trailing primitive stream. Enforce that shape
++            // equation in pack() for all widths. Never truncate a payload.
+             probe(880,1);
+             if s.source24.is_none() {probe(883,1);}
+-            if s.stride>72 {probe(881,1);return ("Wide",0);}
++            if s.stride>MAX_STRIDE as u32 {probe(881,1);return ("Wide",0);}
+             let Some(row)=pack(s.pair,[s.vertices,s.stride,s.pos],raw,ids) else {
+                 probe(882,1);return ("Payload",0);
+             };
+             probe(884,1);
++            if let Some(words)=self.words.as_mut() && words.observe(s,&row,&self.index).is_none() {
++                self.words=None;
++            }
+             // HashSet compares every byte, not just hashes. Reissue the disk
+             // copy once and never promote same-launch duplicates into evidence.
+             if let Some(prior)=self.prior.get(&row) {
+@@ -884,17 +1175,23 @@ pub(crate) mod proof35 {
+                 };
+                 (class,bytes)
+             } else {("NewShape",0)};
+-            self.retain36(row);
++            self.retain37(row,manual(s.utc));
+             result
+         }
+-        fn retain36(&mut self,row:Vec<u8>) {
++        fn retain37(&mut self,row:Vec<u8>,in_route:bool) {
+             if self.fresh.contains(&row){probe(878,1);return;}
+-            if self.size+row.len()>CAP || self.fresh.len()+self.prior.len()>=ROWS {
++            // Reserve index space as well as bytes. Thousands of small
++            // menu draws must not consume the capacity for a later drive.
++            if self.size+row.len()>CAP || self.fresh.len()+self.prior.len()>=ROWS
++                || self.written+row.len()>SESSION || self.fresh.len()>=8192
++                || (!in_route && (self.background+row.len()>BACKGROUND || self.fresh.len()>=512)) {
+                 probe(874,1);return;
+             }
+             let Some(file)=self.file.as_mut() else{return;};
+             if file.write_all(&row).is_err() {self.file=None;probe(875,1);return;}
+             self.size+=row.len();
++            self.written+=row.len();
++            if !in_route {self.background+=row.len();}
+             probe(864,1);probe(865,row.len() as u64);
+             self.fresh.insert(row);
+         }
+@@ -1067,6 +1364,137 @@ pub(crate) mod proof35 {
+         raw[572..].fill(1); // unused vertex must be erased
+         pack((11,12),[4,20,512],&raw,&ids).unwrap()
+     }
++    #[cfg(test)]
++    fn triangle37()->Vec<u8>{
++        let mut ids=[0u8;384];
++        ids[..3].copy_from_slice(&[1,2,3]);
++        let mut raw=vec![0u8;GROUP37];
++        for v in 0..3 {
++            let start=512+v*STRIDE37;
++            raw[start..start+16].copy_from_slice(&triangle()[72+20*v..88+20*v]);
++            raw[start+16..start+STRIDE37].fill((v+1) as u8);
++        }
++        pack(TARGET37,[128,152,512],&raw,&ids).unwrap()
++    }
++    #[cfg(test)]
++    pub(crate) fn fixture37()->Vec<u8>{
++        build37(&load(&triangle37()).unwrap())
++    }
++    #[test]
++    fn patrick37_wide_archive_requires_complete_interleaved_records(){
++        let mut ids=[0u8;384];
++        ids[381..].copy_from_slice(&[1,127,128]);
++        for (stride,pos) in [(76,512),(100,596),(152,512),(256,752)] {
++            let mut raw=vec![0u8;512+128*stride];
++            let layout=[128,stride as u32,pos];
++            let row=pack(TARGET37,layout,&raw,&ids).unwrap();
++            assert_eq!(load(&row).unwrap().len(),1);
++            assert!(pack(TARGET37,layout,&raw[1..],&ids).is_none());
++            raw.resize(raw.len()+512,0);
++            assert!(pack(TARGET37,layout,&raw,&ids).is_none());
++        }
++        assert!(pack(TARGET37,[128,260,512],&vec![0;512+128*260],&ids).is_none());
++        let mut row=triangle37();
++        row[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
++        assert!(load(&row).is_none());
++        let mut loaded=load(&triangle()).unwrap();
++        let fresh=triangle37();
++        assert!(read_rows(&fresh[..],fresh.len(),&mut loaded).is_some());
++        assert_eq!(loaded.len(),2);
++        assert_eq!(build37(&loaded),fixture37());
++    }
++    #[test]
++    fn patrick37_word_masks_require_every_referenced_vertex() {
++        let a=[1u32,2,3,1,4,5].into_iter().flat_map(u32::to_le_bytes).collect::<Vec<_>>();
++        let mut b=a.clone();
++        assert_eq!(columns37(&a,&b,12),Some((7,6)));
++        b[16]^=1;
++        assert_eq!(columns37(&a,&b,12),Some((5,4)));
++        assert_eq!(columns37(&a,&b[..16],12),None);
++        assert_eq!(columns37(&a,&b,0),None);
++        let mut wide=[0u8;464];
++        wide[463]=1;
++        assert_eq!(columns37(&wide,&wide,232),Some(((1u64<<58)-1,1u64<<57)));
++    }
++    #[test]
++    fn patrick37_variable_bank_preserves_word_tails_and_offsets(){
++        let mut ids=[0u8;384];
++        ids[63..66].copy_from_slice(&[1,2,128]);
++        let mut rows=Archive37::new();
++        for stride in [16usize,20,24,28,32,56,72,84,124,152,248,252,256] {
++            let mut raw=vec![0u8;512+128*stride];
++            if stride>16 {*raw.last_mut().unwrap()=123;}
++            let row=pack((stride as u64*107,9),[128,stride as u32,512],&raw,&ids).unwrap();
++            rows.insert(row);
++        }
++        let gpu=build37(&rows);
++        let slots=records37(&gpu);
++        assert_eq!(slots.len(),10);
++        for (&ib,&(pair,stride)) in &slots {
++            assert_eq!(pair,(stride as u64*107,9));
++            assert_eq!(ib%256,0);
++            let base=ib as usize+IB;
++            let mut raw=gpu[base..base+512+128*stride as usize].to_vec();
++            assert_eq!(check37(&gpu,&slots,ib,&raw),Some(2));
++            *raw.last_mut().unwrap()^=1;
++            assert_eq!(check37(&gpu,&slots,ib,&raw),None);
++        }
++    }
++    #[test]
++    fn patrick37_exact_live_stream_validation_and_collision_rejection(){
++        let bank=fixture37();
++        let p=DIRECTORY37+256;
++        let raw=&bank[p+IB..];
++        assert_eq!(raw.len(),GROUP37);
++        assert_eq!(&bank[p..p+6],&[1,0,2,0,3,0]);
++        assert_eq!(word(&bank,p-16),7);
++        assert_eq!(word(raw,0),1<<10|2<<20);
++        assert_eq!(word(raw,4),0x80000000);
++        assert_eq!(check37(&bank,&records37(&bank),p as u32,raw),Some(2));
++        assert!(check37(&bank,&records37(&bank),p as u32+256,raw).is_none());
++        assert!(check37(&bank,&records37(&bank),p as u32,&raw[1..]).is_none());
++        let mut ids=[0u8;384];
++        ids[..3].copy_from_slice(&[1,2,3]);
++        let hash=hash37(&ids,&raw[512..],TARGET37,152);
++        let slot=(hash as usize&4095)*16;
++        assert_eq!(word(&bank,slot),p as u32);
++        assert_eq!(word(&bank,slot+4),hash);
++        let mut changed=raw.to_vec();
++        changed[512+STRIDE37]^=1;
++        assert_eq!(check37(&bank,&records37(&bank),p as u32,&changed),Some(1));
++        changed[512+3*STRIDE37-1]^=1; // final word, unsampled by hash
++        assert_eq!(hash37(&ids,&changed[512..],TARGET37,152),hash);
++        assert_eq!(check37(&bank,&records37(&bank),p as u32,&changed),None);
++        changed=raw.to_vec();
++        changed[512+3*STRIDE37+16]^=1; // unreferenced
++        assert_eq!(check37(&bank,&records37(&bank),p as u32,&changed),Some(2));
++        changed[0]^=1;
++        assert_eq!(check37(&bank,&records37(&bank),p as u32,&changed),None);
++        let mut ids2=[0u8;384];
++        ids2[381..].copy_from_slice(&[128,127,1]);
++        let r=pack(TARGET37,[128,152,512],raw,&ids2).unwrap();
++        let b=build37(&load(&r).unwrap());
++        assert_eq!(word(&b,p-4),3<<30);
++        assert_eq!(check37(&b,&records37(&b),p as u32,&b[p+IB..]),Some(2));
++    }
++    #[test]
++    fn patrick37_warp_loads_private_wide_vertices_and_device_bank(){
++        use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
++        use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1,IDXGIAdapter,IDXGIFactory4};
++        let device=unsafe{
++            let adapter:IDXGIAdapter=CreateDXGIFactory1::<IDXGIFactory4>().unwrap().EnumWarpAdapter().unwrap();
++            let mut device=None::<ID3D12Device>;
++            D3D12CreateDevice(&adapter,D3D_FEATURE_LEVEL_12_0,&mut device).unwrap();
++            device.unwrap()
++        };
++        let bytes=fixture37();
++        let (upload,_)=upload_bytes(&device,&bytes).unwrap();
++        let (_device_bank,base)=promote36(&device,&upload,Some(&bytes)).expect("complete device bank readback");
++        assert_ne!(base,0);
++        let stats=issue(&device,&triangle37()).expect("152 byte interleaved proof");
++        assert_eq!((stats.IAVertices,stats.IAPrimitives),(3,1));
++        assert!(stats.VSInvocations>0);
++    }
+     #[test]
+     fn patrick35_archive_binds_referenced_vertices_not_just_the_shape(){
+         let a=triangle();
+@@ -1145,6 +1573,96 @@ pub(crate) mod proof35 {
+     }
+ }
+ 
++pub(crate) use proof35::{eligible37,indices37,resident37,row_pair37,signature37,validate37};
++#[cfg(test)]
++pub(crate) use proof35::fixture37;
++
++// Include after sourceMesh. All 32 lanes of exactly one live group must
++// call together. No lookup result is a reason to skip the source dispatch.
++// Returned offsets are relative to patrickBank37. z = 0 reject, 1 attributes
++// only (all positions must be taken live), 2 complete referenced stream.
++pub(crate) fn source37()->&'static str {
++    r#"
++ByteAddressBuffer patrickBank37 : register(t2);
++groupshared uint keys37[32];
++groupshared uint selected37;
++groupshared uint4 active37;
++groupshared uint mismatch37;
++uint mix37(uint h, uint3 t) {
++    return (h ^ (t.x | (t.y<<8u) | (t.z<<16u))) * 0x01000193u;
++}
++uint3 lookup37(uint lane, uint base, uint vertices37, uint stride37, uint pos37,
++               uint4 pair37, uint3 a, uint3 b, uint3 c, uint3 d) {
++    uint h = mix37(mix37(mix37(mix37((lane+1u)*0x9e3779b9u,a),b),c),d);
++    uint one = max(max(a.x,b.x),max(c.x,d.x));
++    uint sum = h^(h>>16u);
++    bool layout37 = vertices37==128u && pos37==512u && stride37>=20u &&
++                    stride37<=248u && (stride37&3u)==0u;
++    [branch] if (layout37 && one>0u && one<=128u) {
++        uint start37=base+512u+(one-1u)*stride37;
++        uint varying37=start37+16u+4u*(lane%max(1u,(stride37-16u)/4u));
++        uint attr37=((lane+1u)^sourceMesh.Load(varying37))*0x85ebca6bu;
++        attr37=(attr37^sourceMesh.Load(start37+16u))*0x85ebca6bu;
++        attr37=(attr37^sourceMesh.Load(start37+stride37-4u))*0x85ebca6bu;
++        sum+=attr37;
++    }
++    keys37[lane]=sum;
++    GroupMemoryBarrierWithGroupSync();
++    if (lane==0u) {
++        uint total=0u;
++        [unroll] for (uint j=0u;j<32u;++j) total+=keys37[j];
++        total^=pair37.x^pair37.y^pair37.z^pair37.w^stride37;
++        uint key=total^(total>>16u);
++        uint pick=0u;
++        uint4 mask=0u;
++        [loop] for (uint step37=0u;step37<12u && layout37;++step37) {
++            uint4 slot=patrickBank37.Load4(((key+step37)&4095u)*16u);
++            if (slot.x==0u) break;
++            if (slot.y==key && slot.z==vertices37 && slot.w==(stride37|(pos37<<16u))) {
++                if (all(patrickBank37.Load4(slot.x-32u)==pair37)) {
++                    pick=slot.x;
++                    mask=patrickBank37.Load4(slot.x-16u);
++                    break;
++                }
++            }
++        }
++        selected37=pick;
++        active37=mask;
++        mismatch37=0u;
++    }
++    GroupMemoryBarrierWithGroupSync();
++    uint ib37=selected37;
++    uint vb37=ib37+768u;
++    [branch] if (ib37!=0u) {
++        uint at37=ib37+lane*24u;
++        uint4 lo37=uint4(a.x|(a.y<<16u),a.z|(b.x<<16u),b.y|(b.z<<16u),c.x|(c.y<<16u));
++        uint2 hi37=uint2(c.z|(d.x<<16u),d.y|(d.z<<16u));
++        bool bad37=any(patrickBank37.Load4(at37)!=lo37) ||
++                   any(patrickBank37.Load2(at37+16u)!=hi37);
++        bool moved37=false;
++        // The first four words are the current clip position. Compare
++        // all remaining words including any short tail bit for bit.
++        [loop] for (uint k=0u;k<4u;++k) {
++            [branch] if ((active37[k]&(1u<<lane))!=0u) {
++                uint off37=512u+(lane+32u*k)*stride37;
++                uint dst37=vb37+off37;
++                uint src37=base+off37;
++                moved37=moved37 || any(patrickBank37.Load4(dst37)!=sourceMesh.Load4(src37));
++                uint x37=16u;
++                [loop] for (;x37+16u<=stride37;x37+=16u)
++                    bad37=bad37 || any(patrickBank37.Load4(dst37+x37)!=sourceMesh.Load4(src37+x37));
++                [loop] for (;x37<stride37;x37+=4u)
++                    bad37=bad37 || patrickBank37.Load(dst37+x37)!=sourceMesh.Load(src37+x37);
++            }
++        }
++        if (bad37 || moved37) InterlockedOr(mismatch37,bad37?2u:1u);
++    }
++    GroupMemoryBarrierWithGroupSync();
++    uint failure37=mismatch37;
++    return ib37!=0u && failure37<2u ? uint3(ib37,vb37,2u-failure37) : uint3(0,0,0);
++}
++"#
++}
+ 
+ // The compact directory and all hot R16 rows are read-only after pc25().
+ // Prefer one local allocation so the index shader and the input assembler
+diff --git a/crates/larp-gpu/src/tiles23.rs b/crates/larp-gpu/src/tiles23.rs
+index bcb528f..735ac0a 100644
+--- a/crates/larp-gpu/src/tiles23.rs
++++ b/crates/larp-gpu/src/tiles23.rs
+@@ -14,7 +14,7 @@ pub(crate) const MAX_RAW: usize = 32768;
+ // independent source-count witness in the spare fourth DWORD.
+ pub(crate) const TRAILER26: usize = 36 + 16;
+ // Optional direct DRAW follows the regular diagnostic trailer.
+-pub(crate) const READ_BYTES: usize = HEADER + MAX_RAW + TRAILER26 + 16;
++pub(crate) const READ_BYTES: usize = HEADER + MAX_RAW + TRAILER26 + 16 + 24;
+ type Block = [u8;12];
+ type Pair = (u64,u64);
+ const SEEDS: [Block;2] = [[0,1,2,2,1,3,2,3,4,4,3,5],[0,1,2,0,2,3,4,5,6,4,6,7]];
+@@ -115,6 +115,7 @@ pub(crate) fn generate(source:&str, blocks:&[Block], audit:bool)->String {
+ 
+ #[derive(Clone)]
+ pub(crate) struct Sample {
++    pub road37:Option<[u64;3]>, pub witness37:Option<[u8;24]>,
+     pub va25:u64, pub tail25:u64,
+     pub input27:u64, pub writer27:u64,
+     pub source24:Option<std::sync::Arc<Vec<u8>>>,
+@@ -127,7 +128,7 @@ pub(crate) struct Sample {
+ }
+ impl Sample {
+     pub fn read_len32(&self) -> usize {
+-        self.len() + if self.trial32 && self.dynamic25 { 16 } else { 0 }
++        self.len() + if self.trial32 && self.dynamic25 { 16 } else { 0 } + if self.road37.is_some() {24} else {0}
+     }
+     pub fn len(&self)->usize { HEADER + (self.bytes as usize).min(MAX_RAW) + if self.dynamic25 {TRAILER26}else{0} }
+ }
+@@ -228,7 +229,15 @@ fn examine(s:&Sample,b:&[u8],local:bool)->Option<Audit>{
+     // Empty draws have no indexing pass, so ignore any prior audit stamp.
+     let tag=if groups==0 {0}else{word(b,24)?};
+     let draw=if s.dynamic25 { draw_count36(b,cmd,groups)? } else {0};
+-    let bound=if s.dynamic25 && tag&0xffff_0000==0x2530_0000 {
++    let road_ids;
++    let bound=if s.dynamic25 && tag&0xffff_0000==0x3750_0000 {
++        if !local || !short || groups!=1 || draw==0 {return None;}
++        let (class,ib)=root37(s.pair,s.road37?,&s.witness37?,cmd)?;
++        if class==0 || tag!=0x3750_0000+class || crate::static24::validate37(ib,&b[HEADER..])?!=class {return None;}
++        road_ids=crate::static24::indices37(ib)?;
++        if road_ids[draw as usize..].iter().any(|&v|v!=0){return None;}
++        Some(&road_ids)
++    } else if s.dynamic25 && tag&0xffff_0000==0x2530_0000 {
+         if !local || !short || groups!=1 {return None;}
+         // The bank always stores and verifies a full page. Reconstruct its
+         // full-width command only after checking the live count independently.
+@@ -286,7 +295,10 @@ fn examine(s:&Sample,b:&[u8],local:bool)->Option<Audit>{
+             if enabled() || cfg!(test) {a.patterns.extend(ids.chunks_exact(12).filter_map(block));}
+         }
+     }
+-    if bound.is_some(){
++    if tag&0xffff_0000==0x3750_0000 {
++        row37(s.utc,s.pair,"Payload",if a.mismatch!=0 || a.live==0 {"Invalid"}
++            else if tag==0x3750_0002 {"Full"} else {"Attributes"},draw);
++    } else if bound.is_some(){
+         if a.mismatch==0 && a.live!=0 {
+             probe(604,1);
+             let row=tag&0xffff;
+@@ -577,6 +589,9 @@ fn send(msg:Event){
+                                 probe(642,1);
+                                 if gated {probe(616,1);}
+                             }
++                            if s.road37.is_some() && word(&b,0).is_some_and(|n|n>0) {
++                                row37(s.utc,s.pair,"Payload","Invalid",0);
++                            }
+                             if s.dynamic25 {probe(598,1); if word(&b,24).is_some_and(|v|v&0xffff_0000==0x2530_0000){probe(605,1);} }
+                             probe(572,1);continue;
+                         };
+@@ -727,11 +742,18 @@ fn patrick33_reject_stale_suppressed_headers_and_wrong_arena_offsets() {
+     }
+ }
+ 
+-pub(crate) fn retire(s:Sample,data:&[u8]){
++pub(crate) fn retire(mut s:Sample,data:&[u8]){
++    let mut data=data;
++    if s.road37.is_some(){
++        if data.len()!=s.read_len32() {return;}
++        let (body,meta)=data.split_at(data.len()-24);
++        s.witness37=meta.try_into().ok();
++        data=body;
++    }
+     if s.trial32 {
+         probe(740, 1);
+         let verdict = (|| {
+-            if !s.dynamic25 || s.direct != 0 || data.len() != s.read_len32() { return None; }
++            if !s.dynamic25 || s.direct != 0 || data.len() != s.len()+16 { return None; }
+             let tail = &data[s.len()-TRAILER26..];
+             let count = word(data,0)?;
+             let verdict = audit32(s.cap, count, tail)?;
+@@ -825,7 +847,7 @@ mod tests {
+     }
+     #[test]
+     fn patrick26_empty_dispatch_needs_a_zero_count_and_a_valid_empty_draw(){
+-        let s=Sample{recovered33:false,trial32:false,input27:0,writer27:0,va25:0,tail25:0,arena25:[16,0,4096,1024],dynamic25:true,source24:None,
++        let s=Sample{road37:None,witness37:None,recovered33:false,trial32:false,input27:0,writer27:0,va25:0,tail25:0,arena25:[16,0,4096,1024],dynamic25:true,source24:None,
+             utc:0,epoch:1,pair:(1,2),direct:0,cap:512,bytes:576,vertices:4,short:false,stride:16,pos:512};
+         let mut b=vec![0u8;s.len()];
+         b[8..12].copy_from_slice(&256u32.to_le_bytes());
+@@ -857,7 +879,7 @@ mod tests {
+     }
+     #[test]
+     fn patrick26_live_fields_ignore_inactive_slots_and_separate_changes(){
+-        let s=Sample{recovered33:false,trial32:false,input27:0,writer27:0,va25:0,tail25:0,arena25:[0;4],dynamic25:false,source24:None,
++        let s=Sample{road37:None,witness37:None,recovered33:false,trial32:false,input27:0,writer27:0,va25:0,tail25:0,arena25:[0;4],dynamic25:false,source24:None,
+             utc:0,epoch:1,pair:(1,2),direct:1,cap:1,bytes:1120,vertices:4,short:true,stride:24,pos:516};
+         let mut a=Audit{indices24:[0;384],short:true,groups:1,live:1,hits:0,mismatch:0,
+             shape:String::new(),body:String::new(),patterns:Vec::new()};
+@@ -883,7 +905,7 @@ mod tests {
+     #[test]
+     fn patrick23_first_group_checks_live_r16_r32_and_culling(){
+         for short in [true,false] {
+-            let s=Sample{recovered33:false,trial32:false,input27:0,writer27:0,va25:0,tail25:0,arena25:[0;4],dynamic25:false,source24:None,utc:0,epoch:1,pair:(1,2),direct:0,cap:1,bytes:640,vertices:8,short,stride:16,pos:512};
++            let s=Sample{road37:None,witness37:None,recovered33:false,trial32:false,input27:0,writer27:0,va25:0,tail25:0,arena25:[0;4],dynamic25:false,source24:None,utc:0,epoch:1,pair:(1,2),direct:0,cap:1,bytes:640,vertices:8,short,stride:16,pos:512};
+             let mut b=vec![0;s.len()];
+             assert_eq!(examine(&s,&b,true).unwrap().groups,0);
+             b[0..4].copy_from_slice(&384u32.to_le_bytes());
+@@ -938,3 +960,65 @@ mod tests {
+         }
+     }
+ }
++
++// Session files carry no VAs, game data, or GPU contents.
++fn history37()->&'static std::sync::Mutex<Option<(std::fs::File,usize)>>{
++    static LOG:OnceLock<std::sync::Mutex<Option<(std::fs::File,usize)>>>=OnceLock::new();
++    LOG.get_or_init(||std::sync::Mutex::new(writer("patrick-replay37.txt",
++        "UtcMs,Mesh,Pixel,Sample,Result,Indices").map(|v|(v,0))))
++}
++pub(crate) fn start37(status:&str,rows:u32){
++    let bank=crate::static24::signature37();
++    if let Some(mut f)=writer("patrick-bank37.txt","Mode,Rows,Snapshot"){
++        let _=writeln!(f,"{status},{rows},{bank:016x}");
++    }
++}
++fn row37(utc:u64,pair:Pair,sample:&str,result:&str,indices:u32){
++    if let Ok(mut lock)=history37().lock() && let Some((f,n))=lock.as_mut()
++        && *n<180000 {
++        *n+=1;
++        let _=writeln!(f,"{utc},{:016x},{:016x},{sample},{result},{indices}",pair.0,pair.1);
++    }
++}
++fn root37(pair:Pair,va:[u64;3],head:&[u8],cmd:&[u8])->Option<(u32,u32)>{
++    if head.len()!=24 || cmd.len()!=36 {return None;}
++    let class=word(head,0)?.checked_sub(0x3700_0000)?;
++    let count=word(cmd,16)?;
++    if count==0 || count%3!=0 || word(cmd,20)?!=1 || word(cmd,28)?!=0 || word(cmd,32)?!=0 {return None;}
++    let address=u64::from_le_bytes(head[16..24].try_into().ok()?);
++    let ib=word(head,4)?;
++    let vb=word(head,8)?;
++    if class==0 {
++        return (ib==0 && vb==0 && address==va[1] && word(head,12)?>0).then_some((0,0));
++    }
++    if !matches!(class,1|2) || count>384 || word(head,12)?!=1 || word(cmd,24)?!=0 ||
++        ib.checked_add(768)?!=vb || crate::static24::row_pair37(ib)?!=pair {return None;}
++    let expected=if class==2 {va[0].checked_add(u64::from(vb))?}else{va[2]};
++    let index=u64::from_le_bytes(cmd[..8].try_into().ok()?);
++    if address!=expected || index!=va[0].checked_add(u64::from(ib))? ||
++        word(cmd,8)?!=768 || word(cmd,12)?!=57 {return None;}
++    Some((class,ib))
++}
++pub(crate) fn receipt37(utc:u64,pair:Pair,va:[u64;3],b:&[u8]){
++    if b.len()!=60 {return;}
++    let count=word(b,40).unwrap_or(0);
++    // PREP leaves the prefix stale for an empty draw. Ignore it.
++    let label=if count==0 {"Empty"} else if va[0]==0 {"Reference"} else {match root37(pair,va,&b[..24],&b[24..]){
++        Some((0,_))=>"Live",Some((1,_))=>"Attributes",Some((2,_))=>"Full",_=>"Invalid"
++    }};
++    row37(utc,pair,"Command",label,count);
++}
++#[test]
++fn patrick37_reject_mismatched_root_and_stale_zero_count(){
++    let pair=(7,9);
++    let mut h=[0u8;24];let mut c=[0u8;36];
++    h[..4].copy_from_slice(&0x3700_0000u32.to_le_bytes());
++    h[12]=1; h[16]=17;c[20]=1;
++    assert_eq!(root37(pair,[8,17,25],&h,&c),None);
++    c[16]=3;
++    assert_eq!(root37(pair,[8,17,25],&h,&c),Some((0,0)));
++    h[0]=2;
++    assert_eq!(root37(pair,[8,17,25],&h,&c),None);
++    h[0]=0;h[16]=16;
++    assert_eq!(root37(pair,[8,17,25],&h,&c),None);
++}
+diff --git a/crates/larp-shader/src/emit/bitcode.rs b/crates/larp-shader/src/emit/bitcode.rs
+index 1664799..2972936 100644
+--- a/crates/larp-shader/src/emit/bitcode.rs
++++ b/crates/larp-shader/src/emit/bitcode.rs
+@@ -3262,6 +3262,366 @@ impl Module {
+ }
+ 
+ 
++// Test 37 runs after the full-rate T36 simplifier, before generic DCE.
++// Count static IR sites, never dynamic invocations or time saved. Tagged
++// outcomes partition into invalid, unique, changed, fenced, distant,
++// exact and components. Cross-block and texture hits are subsets.
++#[derive(Default)]
++pub(super) struct Kernel37 {
++    pub reads: usize, pub metadata: usize, pub tagged: usize, pub untagged: usize,
++    pub invalid: usize, pub unique: usize, pub changed: usize, pub fenced: usize,
++    pub distant: usize, pub exact: usize, pub components: usize, pub cross: usize,
++    pub texture: usize, pub descriptor: usize, pub constants: usize, pub address: usize,
++    pub guard: usize, pub phi: usize, pub barriers: usize,
++}
++
++impl Module {
++    // A dominating equality pins the selected address bits. Subsets may be
++    // constant even if the other bits, and thus the full address, vary.
++    fn mask37(&self, i: usize, facts: &[(V,u32,u32)]) -> Option<u32> {
++        let (Bin::And, base, mask) = self.immediate36(&self.insts[i].op)? else {return None};
++        facts.iter().find_map(|&(x,known,value)| {
++            (x == base && mask & !known == 0).then_some(value & mask)
++        })
++    }
++
++    pub(super) fn kernel37(&mut self, host: &HashMap<u32,u8>, srv: &HashSet<u32>) -> Kernel37 {
++        let mut k = Kernel37::default();
++        if self.blocks.is_empty() {return k;}
++        let (rpo,preds,idom) = self.analyze();
++        let mut aliases: Vec<Option<V>> = vec![None;self.insts.len()];
++        let resolve = |v: &mut V, table: &[Option<V>]| {
++            if let V::Inst(i) = *v && let Some(value) = table[i as usize] { *v = value; }
++        };
++        // A different DXIL raw load mask is legal only for direct component
++        // consumers. Never substitute status, a whole result, or an omitted
++        // component. The earlier load is never widened.
++        let mut lanes = vec![0u8;self.insts.len()];
++        for inst in &self.insts {
++            if let Op::Extract(V::Inst(i),lane) = inst.op && lane < 4 {
++                lanes[i as usize] |= 1u8 << lane;
++            } else {
++                for_each_operand(&inst.op,|v| {
++                    if let V::Inst(i) = v { lanes[i as usize] |= 16; }
++                });
++            }
++        }
++        for &v in &self.class_inputs {
++            if let V::Inst(i) = v { lanes[i as usize] |= 16; }
++        }
++        // Descriptor identities are keys only. Do not replace a handle in
++        // the IR, speculate an access, or lift a guard. Preserve descriptor
++        // kind, binding, resource properties and non-uniform indexing.
++        let mut handles: FxHashMap<(u32,Vec<V>),V> = FxHashMap::default();
++        let mut identity: FxHashMap<V,V> = FxHashMap::default();
++        let mut seen = HashSet::new();
++        let mut reads: FxHashMap<(u32,Vec<V>),(V,usize,usize,usize,u8)> = FxHashMap::default();
++        let mut values: FxHashMap<(Ty,Key36),(V,usize,usize)> = FxHashMap::default();
++        let mut epochs = vec![0usize;self.blocks.len()];
++        let mut serial = 0usize;
++        let mut pos = 0usize;
++        let yes = self.bool(true);
++        let no = self.bool(false);
++        for &b in &rpo {
++            // Carry a read through a merge only if every incoming path
++            // preserved its memory state. Pending backedges force a new
++            // epoch. An equal epoch alone never proves dominance.
++            let mut epoch = preds[b].first().map_or(0,|&p| epochs[p]);
++            if epoch == 0 || preds[b].iter().any(|&p| epochs[p] != epoch) {
++                serial += 1;
++                epoch = serial;
++            }
++            let mut path = Vec::new();
++            let mut guards = Vec::new();
++            let mut bits = Vec::new();
++            let mut block = b;
++            loop {
++                path.push(block);
++                if block == 0 || path.len() == 48 {break;}
++                if let [p] = preds[block].as_slice()
++                    && let Some(Term::CondBr(c @ V::Inst(g),t,f)) = self.blocks[*p].term
++                    && t != f && (block == t || block == f)
++                {
++                    let truth = block == t;
++                    guards.push((c,if truth {yes} else {no}));
++                    if let Op::Cmp(pred,a,d) = self.insts[g as usize].op
++                        && ((truth && pred == pred::EQ) || (!truth && pred == pred::NE))
++                    {
++                        for (x,y) in [(a,d),(d,a)] {
++                            if let V::Inst(j) = x && let Some(n) = self.int_value(y)
++                                && Some(self.insts[j as usize].ty) == self.ty_i32
++                            {
++                                bits.push((x,u32::MAX,n as u32));
++                                if let Some((Bin::And,base,mask)) = self.immediate36(&self.insts[j as usize].op)
++                                    && n as u32 & !mask == 0
++                                { bits.push((base,mask,n as u32)); }
++                            }
++                        }
++                    }
++                }
++                block = idom[block];
++            }
++            if preds[b].iter().all(|&p| epochs[p] != 0) {
++                for &phi in &self.blocks[b].phis {
++                    let i = phi as usize;
++                    let ty = self.insts[i].ty;
++                    if Some(ty) != self.ty_i32 && Some(ty) != self.ty_i1 {continue;}
++                    map_operands(&mut self.insts[i].op,|v| resolve(v,&aliases));
++                    if let Op::Phi(ref entries) = self.insts[i].op
++                        && let Some(&(x,_)) = entries.first()
++                        && x != V::Inst(phi) && entries.iter().all(|&(v,_)| v == x)
++                        && (!matches!(x,V::Const(_)) || self.int_value(x).is_some())
++                    { aliases[i] = Some(x); k.phi += 1; }
++                }
++            }
++            for j in 0..self.blocks[b].body.len() {
++                pos += 1;
++                let id = self.blocks[b].body[j];
++                let i = id as usize;
++                let current = V::Inst(id);
++                map_operands(&mut self.insts[i].op,|v| {
++                    resolve(v,&aliases);
++                    if let Some(&(_,x)) = guards.iter().find(|&&(g,_)| g == *v) {
++                        *v = x;
++                        k.guard += 1;
++                    }
++                });
++                let ty = self.insts[i].ty;
++                let word = Some(ty) == self.ty_i32;
++                if word && let Some(n) = self.mask37(i,&bits) {
++                    aliases[i] = Some(self.i32(n));
++                    k.guard += 1;
++                    continue;
++                }
++                if (word || Some(ty) == self.ty_i1)
++                    && let Op::Select(c,t,f) = self.insts[i].op && (c == yes || c == no || t == f)
++                {
++                    aliases[i] = Some(if c == no {f} else {t});
++                    k.guard += 1;
++                    continue;
++                }
++                let inst = &self.insts[i];
++                let mut key = None;
++                let canonical = |v: V| identity.get(&v).copied().unwrap_or(v);
++                if let Op::Call(f,ref args) = inst.op {
++                    let call = &self.funcs[f as usize];
++                    let name = call.name.as_str();
++                    let readonly = call.attr == Some(Attr::ReadOnly);
++                    if !matches!(call.attr,Some(Attr::ReadOnly | Attr::ReadNone))
++                        || name.starts_with("dx.op.barrier") || name.starts_with("dx.op.atomic")
++                    {
++                        serial += 1;
++                        epoch = serial;
++                        k.barriers += 1;
++                    }
++                    let annotation = name == "dx.op.annotateHandle" && args.len() == 3;
++                    let index = match name {
++                        "dx.op.createHandleFromHeap" if args.len() == 4 => Some(1),
++                        "dx.op.createHandleFromBinding" if args.len() == 4 => Some(2),
++                        "dx.op.createHandle" if args.len() == 5 => Some(3),
++                        _ => None,
++                    };
++                    if annotation || index.is_some_and(|n| {
++                        self.int_value(args[n]).is_some() || self.int_value(args[args.len()-1]) == Some(-1)
++                    }) {
++                        let mut a = args.clone();
++                        if annotation { a[1] = canonical(a[1]); }
++                        let first = *handles.entry((f,a)).or_insert(current);
++                        if first != current { identity.insert(current,first); k.descriptor += 1; }
++                        continue;
++                    }
++                    if readonly && name == "dx.op.cbufferLoadLegacy.i32" && args.len() == 3
++                        && self.int_value(args[0]) == Some(59)
++                        && (!matches!(args[2],V::Const(_)) || self.int_value(args[2]).is_some())
++                    { key = Some(Key36::Constants(canonical(args[1]),args[2])); }
++                    let raw = name.starts_with("dx.op.rawBufferLoad.");
++                    let buffer = raw || name.starts_with("dx.op.bufferLoad.");
++                    let tex = name.starts_with("dx.op.textureLoad.") || name.starts_with("dx.op.sample")
++                        || name.starts_with("dx.op.textureGather");
++                    if buffer || tex {
++                        k.reads += 1;
++                        if host.contains_key(&id) { k.metadata += 1; continue; }
++                        if !srv.contains(&id) { k.untagged += 1; continue; }
++                        k.tagged += 1;
++                        let explicit = name.starts_with("dx.op.textureLoad.") || name.starts_with("dx.op.sampleLevel.");
++                        if !readonly || args.len() < 3 || (tex && !explicit) {
++                            k.invalid += 1;
++                            continue;
++                        }
++                        let mut a = args.clone();
++                        a[1] = canonical(a[1]);
++                        if name.starts_with("dx.op.sampleLevel.") { a[2] = canonical(a[2]); }
++                        let fresh = seen.insert((f,a[1]));
++                        let mut mask = 0u8;
++                        if raw && a.len() == 6 && self.int_value(a[0]) == Some(139)
++                            && let Some(m @ (1 | 3 | 7 | 15)) = self.int_value(a[4])
++                            && lanes[i] != 0 && lanes[i] & !(m as u8) == 0
++                        {
++                            mask = m as u8;
++                            // The opcode is i32, so cannot collide with a real i8 mask.
++                            a[4] = a[0];
++                        }
++                        let read = (f,a);
++                        if let Some(&(prior,owner,stamp,at,old_mask)) = reads.get(&read) {
++                            if stamp != epoch { k.fenced += 1; }
++                            else if pos-at > 256 || !path.contains(&owner) { k.distant += 1; }
++                            else if mask & !old_mask != 0 { k.changed += 1; }
++                            else {
++                                aliases[i] = Some(prior);
++                                if mask == old_mask {k.exact += 1;} else {k.components += 1;}
++                                k.cross += usize::from(owner != b);
++                                k.texture += usize::from(tex);
++                                continue;
++                            }
++                        } else if fresh {k.unique += 1;} else {k.changed += 1;}
++                        reads.insert(read,(current,b,epoch,pos,mask));
++                        continue;
++                    }
++                } else if matches!(inst.op,Op::Store(..) | Op::AtomicRmw(..) | Op::CmpXchg(..)) {
++                    serial += 1;
++                    epoch = serial;
++                    k.barriers += 1;
++                }
++                if let Some(flow) = self.flow_key33(inst,host) {
++                    key = Some(Key36::Pure(match flow {
++                        Flow33::Metadata(slot,h,byte) => Flow33::Metadata(slot,canonical(h),byte),
++                        x => x,
++                    }));
++                } else if word && let Op::Extract(x,lane) = inst.op {
++                    key = Some(Key36::Component(x,lane));
++                }
++                let Some(key) = key else {continue};
++                let constant = matches!(key,Key36::Constants(..) | Key36::Pure(Flow33::Metadata(..)));
++                if let Some(&(prior,owner,at)) = values.get(&(ty,key))
++                    && pos-at <= (if constant {1536} else {320}) && path.contains(&owner)
++                {
++                    aliases[i] = Some(prior);
++                    if constant {k.constants += 1;} else {k.address += 1;}
++                } else { values.insert((ty,key),(current,b,pos)); }
++            }
++            if let Some(Term::CondBr(c,_,_)) = &mut self.blocks[b].term {
++                resolve(c,&aliases);
++                if let Some(&(_,x)) = guards.iter().find(|&&(g,_)| g == *c) {
++                    *c = x;
++                    k.guard += 1;
++                }
++            }
++            epochs[b] = epoch;
++        }
++        for inst in &mut self.insts { map_operands(&mut inst.op,|v| resolve(v,&aliases)); }
++        for v in &mut self.class_inputs { resolve(v,&aliases); }
++        k
++    }
++}
++
++#[cfg(test)]
++mod kernel37_tests {
++    use super::*;
++    use crate::emit::shader::Shader;
++
++    fn read(s:&mut Shader,b:usize,mask:u8,lane:u32, tags:&mut HashSet<u32>) -> (V,u32) {
++        let h = s.m.undef(s.t.handle);
++        let unused = s.m.undef(s.t.i32);
++        let off = s.m.i32(0);
++        let mask = s.m.i8(mask);
++        let align = s.m.i32(4);
++        let raw = s.op(b,"rawBufferLoad.f32",Attr::ReadOnly,s.t.res_ret,
++            139,&[h,off,unused,mask,align]);
++        let V::Inst(id) = raw else {unreachable!()};
++        tags.insert(id);
++        let V::Inst(used) = s.m.extract(b,raw,lane) else {unreachable!()};
++        (raw,used)
++    }
++
++    #[test]
++    fn patrick37_dominating_mask_reuse_never_issues_wider_accesses() {
++        for (old,new,lane,allowed) in [(15,3,1,true),(3,15,1,false),(3,1,4,false),(1,1,0,true)] {
++            let mut s = Shader::new(false);
++            let first = s.entry;
++            let next = s.m.new_block();
++            s.m.terminate(first,Term::Br(next));
++            s.m.terminate(next,Term::Ret);
++            let mut tags = HashSet::new();
++            let (a,_) = read(&mut s,first,old,0,&mut tags);
++            let (b,i) = read(&mut s,next,new,lane,&mut tags);
++            let (_,j) = read(&mut s,next,new,lane,&mut HashSet::new());
++            let k = s.m.kernel37(&HashMap::new(),&tags);
++            let expected = if allowed {a} else {b};
++            assert!(matches!(s.m.insts[i as usize].op,Op::Extract(x,_) if x == expected));
++            assert!(matches!(s.m.insts[j as usize].op,Op::Extract(x,_) if x != a && x != b));
++            assert_eq!((k.reads,k.untagged,k.tagged),(3,1,2));
++            assert_eq!(k.cross,usize::from(allowed));
++            assert_eq!(k.components,usize::from(allowed && old != new));
++            assert_eq!(k.exact,usize::from(allowed && old == new));
++        }
++    }
++
++    #[test]
++    fn patrick37_rejects_siblings_and_a_write_on_either_side_of_a_join() {
++        for write in [None,Some(false),Some(true)] {
++            let mut s = Shader::new(false);
++            let b = s.entry;
++            let t = s.m.new_block();
++            let f = s.m.new_block();
++            let join = s.m.new_block();
++            let mut tags = HashSet::new();
++            let ptr = s.m.private_global("s",s.t.i32);
++            let input = s.m.load(b,ptr);
++            let zero = s.m.i32(0);
++            let c = s.m.cmp(b,pred::EQ,input,zero);
++            s.m.terminate(b,Term::CondBr(c,t,f));
++            s.m.terminate(t,Term::Br(join));
++            s.m.terminate(f,Term::Br(join));
++            s.m.terminate(join,Term::Ret);
++            if let Some(side) = write {
++                read(&mut s,b,1,0,&mut tags);
++                s.m.store(if side {t} else {f},ptr,zero);
++            } else {
++                read(&mut s,t,1,0,&mut tags);
++                read(&mut s,f,1,0,&mut tags);
++            }
++            let (fresh,i) = read(&mut s,join,1,0,&mut tags);
++            let k = s.m.kernel37(&HashMap::new(),&tags);
++            assert_eq!((k.exact,k.components),(0,0));
++            assert_eq!(k.fenced,usize::from(write.is_some()));
++            if write.is_none() { assert_eq!(k.distant,2); }
++            assert!(matches!(s.m.insts[i as usize].op,Op::Extract(x,_) if x == fresh));
++        }
++    }
++
++    #[test]
++    fn patrick37_guard_masks_are_scoped_and_phi_requires_agreement() {
++        let mut m = Module::default();
++        let b = m.new_block();
++        let t = m.new_block();
++        let f = m.new_block();
++        let join = m.new_block();
++        let ty = m.int(32);
++        let ptr = m.private_global("s",ty);
++        let value = m.load(b,ptr);
++        let mask = m.i32(15);
++        let subset = m.i32(3);
++        let known = m.i32(6);
++        let two = m.i32(2);
++        let word = m.bin(b,Bin::And,value,mask);
++        let c = m.cmp(b,pred::EQ,word,known);
++        m.terminate(b,Term::CondBr(c,t,f));
++        m.terminate(t,Term::Br(join));
++        m.terminate(f,Term::Br(join));
++        m.terminate(join,Term::Ret);
++        let edge = m.bin(t,Bin::And,value,subset);
++        let other = m.bin(f,Bin::And,value,subset);
++        let same = m.phi(join,ty);
++        m.set_phi(same,vec![(edge,t),(two,f)]);
++        let different = m.phi(join,ty);
++        m.set_phi(different,vec![(edge,t),(other,f)]);
++        let V::Inst(out) = m.bin(join,Bin::Add,same,different) else {unreachable!()};
++        let k = m.kernel37(&HashMap::new(),&HashSet::new());
++        assert_eq!((k.guard,k.phi),(1,1));
++        assert!(matches!(m.insts[out as usize].op,Op::Bin(Bin::Add,a,d) if a==two && d==different));
++    }
++}
++
+ #[cfg(test)]
+ mod kernel36_tests {
+     use super::*;
+diff --git a/crates/larp-shader/src/emit/lower.rs b/crates/larp-shader/src/emit/lower.rs
+index bfbdef5..6a546fd 100644
+--- a/crates/larp-shader/src/emit/lower.rs
++++ b/crates/larp-shader/src/emit/lower.rs
+@@ -6019,7 +6019,20 @@ impl<'a> Lower<'a> {
+                 let count = self.s.m.inst_count();
+                 (count, self.s.m.kernel36(&self.compute17.metadata33, &self.compute17.srv36, pixel36))
+             });
++            let id37 = super::by_hash::current_hash();
++            let research = (super::COMPUTE37.get() && self.compute17.kernel36 && !pixel36
++                && !self.x.p.wave64 && !LANE_PAIRS.get() && super::compute37_target(id37))
++                .then(|| self.s.m.kernel37(&self.compute17.metadata33,&self.compute17.srv36));
+             let data = self.s.finish();
++            if let Some(k) = research {
++                use std::io::Write;
++                let _ = writeln!(std::io::stdout().lock(),
++                    "Patrick compute37 shader={:016x} wave=32 reads={} metadata={} tagged={} untagged={} invalid={} unique={} changed={} fenced={} distant={} exact={} components={} cross={} texture={} descriptor={} constants={} address={} guard={} phi={} barriers={}",
++                    id37, k.reads, k.metadata, k.tagged, k.untagged, k.invalid, k.unique,
++                    k.changed, k.fenced, k.distant, k.exact, k.components, k.cross,
++                    k.texture, k.descriptor, k.constants, k.address, k.guard, k.phi,
++                    k.barriers);
++            }
+             if let Some((ir, k)) = kernel {
+                 use std::io::Write;
+                 // This describes static IR decisions before DCE, not GPU time.
+@@ -19488,6 +19501,9 @@ impl<'a> Lower<'a> {
+                         139,
+                         &[h, at, iu, mask, align],
+                     );
++                    if !uav && super::COMPUTE37.get() && let V::Inst(id) = r {
++                        l.compute17.srv36.insert(id);
++                    }
+                     let f = l.s.m.extract(c, r, 0);
+                     l.as_int(f)
+                 };
+@@ -23392,6 +23408,11 @@ mod s_buffer_load_tests {
+         inspect_raw_f32_loads(&shader.dxil)
+     }
+ 
++    #[test]
++    fn patrick37_dynamic_cbv_spans_validate_for_both_binding_layouts() {
++        crate::emit::with_compute37(compute17_dynamic_cbv_spans_emit_valid_dxil);
++    }
++
+     #[test]
+     fn patrick36_dynamic_cbv_spans_validate_for_both_binding_layouts() {
+         crate::emit::with_compute36(compute17_dynamic_cbv_spans_emit_valid_dxil);
+diff --git a/crates/larp-shader/src/emit/mod.rs b/crates/larp-shader/src/emit/mod.rs
+index 39b8b4d..74a2c2c 100644
+--- a/crates/larp-shader/src/emit/mod.rs
++++ b/crates/larp-shader/src/emit/mod.rs
+@@ -114,6 +114,7 @@ pub use by_hash::{classifier_uint, code_key, rules_for};
+ thread_local! {
+     static COMPUTE32: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+     static COMPUTE36: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++    static COMPUTE37: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+     static COMPUTE33: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+ }
+ 
+@@ -157,6 +158,32 @@ pub fn with_compute36<R>(f: impl FnOnce() -> R) -> R {
+     with_compute32(|| crate::with_translation_setting(&COMPUTE36, true, f))
+ }
+ 
++/// Test 37 is a nested translation scope. Do not apply it to unrelated
++/// stages or to a cached Test 36 fallback. Selection does not authorize
++/// reuse of an earlier frame's outputs, bindings or indirect arguments.
++pub fn compute37_target(id: u64) -> bool {
++    matches!(id, 0x39f0_e9ae_b156_a61c | 0x8bbc_bda6_008e_aa37)
++}
++
++pub fn with_compute37<R>(f: impl FnOnce() -> R) -> R {
++    with_compute36(|| crate::with_translation_setting(&COMPUTE37, true, f))
++}
++
++#[test]
++fn patrick37_scope_is_thread_local_and_includes_prior_folds() {
++    assert_eq!(TARGETS36.iter().filter(|&&id| compute37_target(id)).count(), 2);
++    for id in [0x39f0_e9ae_b156_a61c,0x8bbc_bda6_008e_aa37] {
++        assert!(compute37_target(id));
++        assert!(!compute37_target(id ^ 1));
++    }
++    with_compute36(|| {
++        assert!(!COMPUTE37.get());
++        with_compute37(|| assert!(COMPUTE32.get() && COMPUTE36.get() && COMPUTE37.get()));
++        assert!(!COMPUTE37.get() && COMPUTE36.get());
++    });
++    assert!(!COMPUTE37.get() && !COMPUTE36.get());
++}
++
+ #[test]
+ fn compute36_ranked_programs_and_scope() {
+     assert_eq!(TARGETS36.len(), 96);
+diff --git a/crates/larp-shader/tests/key.rs b/crates/larp-shader/tests/key.rs
+index fd12478..38fdb5d 100644
+--- a/crates/larp-shader/tests/key.rs
++++ b/crates/larp-shader/tests/key.rs
+@@ -746,6 +746,7 @@ const GLOBALS: &[(&str, &str, &str, Class)] = &[
+     ("emit/mod.rs", "tls", "COMPUTE32", ThreadScope),
+     ("emit/mod.rs", "tls", "COMPUTE33", ThreadScope),
+     ("emit/mod.rs", "tls", "COMPUTE36", ThreadScope),
++    ("emit/mod.rs", "tls", "COMPUTE37", ThreadScope),
+     ("emit/mod.rs", "kept_text", "KEPT", Memo),
+     (
+         "emit/mod.rs",
