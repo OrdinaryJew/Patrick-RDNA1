@@ -14,6 +14,11 @@ namespace Patrick.Test37 {
             public int Projectable { get; set; }
             public int CenterHits { get; set; }
             public int BroadSurfaces { get; set; }
+            public int BroadReplayFormat { get; set; }
+            public int UniqueCenterKeys { get; set; }
+            public int PriorCenterKeys { get; set; }
+            public int PriorBroadKeys { get; set; }
+            public int PriorBroadReplayKeys { get; set; }
             public int PeakGridHits { get; set; }
             public bool ConfirmedRoad { get { return false; } }
         }
@@ -21,7 +26,27 @@ namespace Patrick.Test37 {
         static int Int(byte[] b,int offset) { return BitConverter.ToInt32(b,offset); }
         static void Require(bool x) { if(!x) throw new InvalidDataException("Invalid local vertex record."); }
         static bool Finite(float f) { return !Single.IsNaN(f) && !Single.IsInfinity(f); }
-        static void Inspect(byte[] b,Dictionary<string,Summary> rows) {
+        // Only new center hits are retained in memory. Normalize away the
+        // position stream and checksum. Compare all remaining bytes including
+        // the two shader IDs, face slots, ordered indices and attribute data.
+        // No new-to-new match can count as a return from an earlier drive.
+        sealed class KeyComparer : IEqualityComparer<byte[]> {
+            public int GetHashCode(byte[] b) {
+                uint h=2166136261u;
+                foreach(byte word in b) h=unchecked((h^word)*16777619u);
+                return unchecked((int)h);
+            }
+            public bool Equals(byte[] a,byte[] b) {
+                if(a.Length!=b.Length) return false;
+                for(int i=0;i<a.Length;i++) if(a[i]!=b[i]) return false;
+                return true;
+            }
+        }
+        sealed class Hit {
+            public Summary Owner;
+            public bool Broad,Replay,Prior,PriorBroad;
+        }
+        static void Inspect(byte[] b,Dictionary<string,Summary> rows,Dictionary<byte[],Hit> hitsByKey,bool earlier) {
             Require(b[0]==80 && b[1]==51 && b[2]==53 && b[3]==71 && Int(b,4)==b.Length);
             ulong stamp=14695981039346656037UL;
             for(int i=0;i<b.Length;i++) if(i<56 || i>=64) stamp=unchecked((stamp^b[i])*1099511628211UL);
@@ -39,10 +64,11 @@ namespace Patrick.Test37 {
             string key=mesh.ToString("x16")+pixel.ToString("x16")+stride;
             Summary line;
             if(!rows.TryGetValue(key,out line)) {
+                if(earlier) return;
                 line=new Summary { Mesh=mesh.ToString("x16"), Pixel=pixel.ToString("x16"), Stride=stride };
                 rows.Add(key,line);
             }
-            line.Records++;
+            if(!earlier) line.Records++;
             Vertex[] v=new Vertex[n];
             for(int i=0;i<n;i++) {
                 int p=start+i*stride+pos-512;
@@ -75,7 +101,7 @@ namespace Patrick.Test37 {
                         grid[jg]=Math.Max(grid[jg],u*a.Q+t*c.Q+(1-u-t)*d.Q);
                 }
             }
-            if(visible) line.Projectable++;
+            if(!earlier && visible) line.Projectable++;
             int hits=0,wide=0,slope=0;
             for(int y=0;y<5;y++) {
                 int j=5*y;
@@ -83,9 +109,44 @@ namespace Patrick.Test37 {
                 if(y>0 && grid[j-3]>0 && grid[j+2]>grid[j-3]*1.01 && grid[j+2]<grid[j-3]*4) slope++;
                 for(int x=0;x<5;x++) if(grid[j+x]>0) hits++;
             }
-            if(grid[12]>0) line.CenterHits++;
-            if(grid[12]>0 && wide>=2 && slope>=2) line.BroadSurfaces++;
-            line.PeakGridHits=Math.Max(line.PeakGridHits,hits);
+            if(!earlier) line.PeakGridHits=Math.Max(line.PeakGridHits,hits);
+            if(grid[12]<=0) return;
+            bool broad=wide>=2 && slope>=2;
+            bool replay=n==128 && stride>=20 && stride<=248 && pos==512;
+            if(!earlier) {
+                line.CenterHits++;
+                if(broad) line.BroadSurfaces++;
+                if(broad && replay) line.BroadReplayFormat++;
+            }
+            if(stride==16) return;
+            Array.Clear(b,56,8);
+            for(int i=0;i<n;i++) Array.Clear(b,start+i*stride+pos-512,16);
+            Hit item;
+            if(!hitsByKey.TryGetValue(b,out item)) {
+                if(earlier) return;
+                item=new Hit { Owner=line,Replay=replay };
+                hitsByKey.Add(b,item);
+            }
+            if(earlier) {
+                item.Prior=true;
+                item.PriorBroad|=broad;
+            } else item.Broad|=broad;
+        }
+        static void Scan(BinaryReader reader,long lo,long hi,int limit,Dictionary<string,Summary> rows,
+                         Dictionary<byte[],Hit> hitsByKey,bool earlier) {
+            Stream fs=reader.BaseStream;
+            fs.Position=lo;
+            int n=0;
+            while(fs.Position<hi) {
+                Require(++n<=limit && hi-fs.Position>=64);
+                fs.Position+=4;
+                int bytes=reader.ReadInt32();
+                fs.Position-=8;
+                Require(bytes>=64 && bytes<=33600 && bytes<=hi-fs.Position);
+                byte[] b=reader.ReadBytes(bytes);
+                Require(b.Length==bytes);
+                Inspect(b,rows,hitsByKey,earlier);
+            }
         }
         public static Summary[] Read(string path,long start) {
             Require(BitConverter.IsLittleEndian && start>=0);
@@ -93,17 +154,15 @@ namespace Patrick.Test37 {
             using(FileStream fs=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read))
             using(BinaryReader reader=new BinaryReader(fs)) {
                 Require(fs.Length<=160L*1024*1024 && start<=fs.Length && fs.Length-start<=64L*1024*1024);
-                fs.Position=start;
-                int n=0;
-                while(fs.Position<fs.Length) {
-                    Require(++n<=8192 && fs.Length-fs.Position>=64);
-                    fs.Position+=4;
-                    int bytes=reader.ReadInt32();
-                    fs.Position-=8;
-                    Require(bytes>=64 && bytes<=33600 && bytes<=fs.Length-fs.Position);
-                    byte[] b=reader.ReadBytes(bytes);
-                    Require(b.Length==bytes);
-                    Inspect(b,rows);
+                var byKey=new Dictionary<byte[],Hit>(new KeyComparer());
+                Scan(reader,start,fs.Length,8192,rows,byKey,false);
+                if(byKey.Count>0 && start>0) Scan(reader,0,start,32768,rows,byKey,true);
+                foreach(Hit h in byKey.Values) {
+                    h.Owner.UniqueCenterKeys++;
+                    if(h.Prior) h.Owner.PriorCenterKeys++;
+                    if(!h.Broad || !h.PriorBroad) continue;
+                    h.Owner.PriorBroadKeys++;
+                    if(h.Replay) h.Owner.PriorBroadReplayKeys++;
                 }
             }
             return new List<Summary>(rows.Values).ToArray();

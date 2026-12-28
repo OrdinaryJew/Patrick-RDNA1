@@ -173,7 +173,15 @@ $results=foreach ($i in 0..($names.Count-1)) {
         $p.Label=if ($p.Mesh -ceq '45f081396c2c59ba') { 'Unclassified 45f0' } else { 'Unclassified' }
         $pairRows.Add([pscustomobject]$p)
     }
-    if ($i) { Write-Host "Patrick Render    $segment    $($row.Status)    Full $($v[0])    Attributes $($v[1])    Reference $($v[3])    Invalid in session $sessionInvalid" }
+    if ($i) {
+        Write-Host "Patrick Render    $segment    $($row.Status)    Invalid in session $sessionInvalid"
+        Write-Host "  Draw samples    Stored vertices and indices $($v[0])    Live positions with stored attributes $($v[1])    Live $($v[2])    Control $($v[3])"
+        if ($meta.CaptureMode -ceq 'Diagnostic') {
+            Write-Host "  Independent buffer checks    Full $($v[6])    Attributes $($v[7])"
+        }
+        if (!$good) { Write-Warning 'No valid replay comparison. See test37-replay-details.csv.' }
+        elseif (!$control -and !($v[0]+$v[1])) { Write-Host '  No stored draws sampled during the manual drive. No replay gain can be attributed.' }
+    }
     [pscustomobject]$row
 }
 if ($pairRows.Count) { $pairRows | Export-Csv -LiteralPath $byPair -NoTypeInformation -Encoding UTF8 }

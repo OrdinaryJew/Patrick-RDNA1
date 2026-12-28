@@ -280,7 +280,8 @@ try {
             }
             $archiveCount=if ($gen -ge 27) { $r.ArchivedFullMeshDispatches } else { $r.FullMeshDispatchesBypassed }
             if ($archiveCount -match '^\d+$') {
-                $label=if ($gen -in 26,27,28,29,30,31,32,33,34,35,36,37) { 'Full dispatches replaced by archived vertex and index buffers' }
+                $label=if ($gen -eq 37) { 'Mesh dispatches skipped before expansion (stored draws are counted separately)' }
+                    elseif ($gen -in 26,27,28,29,30,31,32,33,34,35,36) { 'Full dispatches replaced by archived vertex and index buffers' }
                     else { 'Complete mesh dispatches bypassed' }
                 Write-Host "  $label    $archiveCount"
             }

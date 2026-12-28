@@ -25,6 +25,7 @@ while ($true) {
     Write-Host ''
     Write-Host '  5   Recover an interrupted run'
     Write-Host '  6   Exit'
+    Write-Host '  Run 1, 2, 2, 3, 4 in order. Exit the game normally between drives.' -ForegroundColor Cyan
     Write-Host '  Both clean drives use identical compute, lighting, shadows and existing index reuse.'
     $action=(Read-Host '  Choose 1-6').Trim()
     try {
