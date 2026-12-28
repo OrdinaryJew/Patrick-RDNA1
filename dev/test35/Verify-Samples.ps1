@@ -38,6 +38,14 @@ $reportPages="$out\test35-compute-pages.csv"
 $pages=Import-Csv $reportPages
 if ($pages.CompletePairs -ne '1' -or $pages.PartialPairs -ne '1' -or $pages.DistinctPages -ne '5' -or
     $pages.AllFourUnchanged -ne '0' -or $pages.SecondQuarterChanges -ne '1' -or $pages.AuthorizesSkip -ne 'False') { throw 'Mixed pages or partial observations.' }
+# A consecutive epoch without a device comparison must leave the other program intact.
+$unpaired=$data.Clone()
+$unpaired[12]='234,12,776d835da5ffa646,Argument,0,0,12,0,12,0,0,0,0,1,1'
+$unpaired | Set-Content "$out\patrick-compute32.txt"
+& "$PSScriptRoot\Samples.ps1" -Output $out
+$r=@(Import-Csv $report)
+if ($r.Count -ne 2 -or $r[0].AdjacentPairs -ne '5' -or $r[1].AdjacentPairs -ne '0' -or
+    $r[1].ChangedBytes -ne '0') { throw 'Invented or dropped a GPU comparison.' }
 $data[2]=$data[2].Replace('655360,0','655360,256')
 $data | Set-Content "$out\patrick-compute32.txt"
 & "$PSScriptRoot\Samples.ps1" -Output $out

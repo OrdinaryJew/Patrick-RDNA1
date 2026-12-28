@@ -440,6 +440,7 @@ try {
         "StreamBudgetMiB=$(if($StreamBudget){$StreamBudget}else{'automatic'})"
         "CardBudgetMiB=$(if($CardBudget){$CardBudget}else{'automatic'})"
         'ShadowMode=0'
+        $(if ($env:PATRICK_SPEED35) { "SpeedMode=$env:PATRICK_SPEED35" })
         'LARP_PS_KEEP_WATERFALL=1 (RDNA1 pixel-shader waterfall preservation; included in shader-cache switch fingerprint)'
         "SettingsPath=$(if($settings){$settings.FullName}else{'first launch; no existing settings'})"
         "SettingsSHA256=$(if($settings){(Get-FileHash $settings.FullName -Algorithm SHA256).Hash}else{'unavailable'})"
@@ -451,7 +452,8 @@ try {
     Write-Host "Patrick $Tuning | output $($values.LARP_RESOLUTION) | texture drop $($values.LARP_TEXTURE_DETAIL) | draw scale $($values.LARP_DRAW_SCALE)"
     if ($Tuning -eq 'Reference') { Write-Host 'Reference: original Test 16 Release memory policy.' }
     if ($lowTargets) { Write-Host 'Graphics overrides apply to this run. In-game settings changes will be reverted on exit.' }
-    if ($fit) { Write-Host "Upload admission ceiling $($values.PATRICK_SPILL_MB) MiB. Full shadow mesh draws retained." }
+    if ($env:PATRICK_SPEED35) { Write-Host "Test 35    $env:PATRICK_SPEED35    Combined mode reduces selected shadow draws." }
+    elseif ($fit) { Write-Host "Upload admission ceiling $($values.PATRICK_SPILL_MB) MiB. Full shadow mesh draws retained." }
     Write-Host "GPU timestamp timing: $(if($GpuTiming){'enabled (diagnostic overhead; use only for a separate timing run)'}else{'off for the primary performance run'})"
     Write-Host "Profile manifest: $manifest" -ForegroundColor Yellow
     $launchArgs = @{ Console=$Console; ShadowMode='0' }

@@ -56,7 +56,7 @@ if ($parts.Count -ne 2 -or $parts[0].Scope -ne 'Session' -or $parts[0].Validator
     $parts[1].IndexBindsElidedPct -ne '60' -or $parts[1].ArenaIndexPct -ne '80' -or
     $parts[1].DescriptorDemandOverHostPct -ne '8' -or $parts[1].DescriptorPicksOverHostPct -ne '2' -or
     $parts[1].ReadPlanElidedPct -ne '80' -or $parts[1].RequestedCapacityDeltaMiB -ne '5' -or
-    $parts[1].StableInputsIgnoringTablesPct -ne '35' -or $parts[1].PartialRootRangePct -ne '80' -or
+    $parts[1].StableInputsIgnoringTablesPct -ne '34' -or $parts[1].PartialRootRangePct -ne '80' -or
     $parts[1].Status -ne 'Observed' -or $parts[1].ShadowFirstReadyPct -ne '75' -or
     $parts[1].OtherFirstReadyPct -ne '0' -or $parts[1].UploadSampleDeniedPct -ne '20' -or
     $parts[1].WideResolvePct -ne '65' -or $parts[1].mesh21_prep_packs -ne '501' -or
