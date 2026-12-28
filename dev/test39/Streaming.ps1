@@ -121,7 +121,7 @@ foreach ($cap in $segments) {
                 $local.Add([pscustomobject][ordered]@{
                     Segment=$id;Mode=$cap.Mode;PresentOrdinal=$ordinal;OffsetMs=$times[$j];FrameMs=$dur[$j]
                     NativeCounters=($null -ne $mip);MipSendMs=$mip;Ops=$ops;PipelineBuildMs=$pso
-                    AtLeast150ms=$isLate;MipAtLeast50ms=if ($null -ne $mip) { $mip -ge 50 }
+                    AtLeast150ms=$isLate;MipAtLeast50ms=if ($null -ne $mip) { $mip -ge 50 };
                     MaxContainedBatchUs=$null;DominantStage=$null;DominantStageUs=$null
                     Scope='Present interval. CPU counters can overlap GPU work. Timestamp proximity does not establish a stall.'
                 })
@@ -231,14 +231,14 @@ foreach ($cap in $segments) {
     }
     $results.Add([pscustomobject][ordered]@{
         Segment=$id;Mode=$cap.Mode;PacingStatus=$status;PresentIntervals=$drive.Count;AlignedMipFrames=$matched
-        FrameAtLeast150ms=if ($paced) { $late }
-        MipAtLeast50ms=if ($matched) { $slow }
-        Coincident150And50=if ($matched) { $coincident }
+        FrameAtLeast150ms=if ($paced) { $late };
+        MipAtLeast50ms=if ($matched) { $slow };
+        Coincident150And50=if ($matched) { $coincident };
         MedianMipMs=$median;P99MipMs=$p99;PeakMipMs=$peak
-        DiagnosticStatus=$state;FileRows=if ($fileOK) { $seq };FileDropped=if ($fileOK) { $lost }
-        PossibleRowLimit=if ($fileOK) { $cut };BoundaryCalls=if ($fileOK) { $crossing }
-        Batches=if ($fileOK) { $calls };Coalesced=if ($hasRows) { $coalesced };BatchTotalUs=if ($hasRows) { $total }
-        FirstOffsetMs=if ($hasRows) { $first };LastOffsetMs=if ($hasRows) { $final }
+        DiagnosticStatus=$state;FileRows=if ($fileOK) { $seq };FileDropped=if ($fileOK) { $lost };
+        PossibleRowLimit=if ($fileOK) { $cut };BoundaryCalls=if ($fileOK) { $crossing };
+        Batches=if ($fileOK) { $calls };Coalesced=if ($hasRows) { $coalesced };BatchTotalUs=if ($hasRows) { $total };
+        FirstOffsetMs=if ($hasRows) { $first };LastOffsetMs=if ($hasRows) { $final };
         Scope='Frame deltas require native alignment. Diagnostic calls cover nonempty batches and slow empty calls during marker polling. No guaranteed full coverage or causal timing.'
     })
     Write-Host "Patrick Streaming    $id    Aligned mip counters $matched/$($drive.Count)    Diagnostic stages $state"
