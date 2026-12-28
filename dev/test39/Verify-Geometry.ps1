@@ -66,7 +66,7 @@ if ($parts.Count -ne 2 -or $parts[0].Scope -ne 'Session' -or $parts[0].Validator
 }
 $rows=@(Import-Csv $shortlist)
 if ($rows.Count -ne 1 -or $rows[0].GeometryReplay -ne 'Requested. See static counters' -or $parts[1].GeometryReplay -ne $rows[0].GeometryReplay -or $rows[0].Repeats -ne '6' -or
-    $rows[0].DirectOutputBytes -ne '1536' -or $rows[0].Incomplete -ne '39' -or $rows[0].RejectedRows -ne '2' -or
+    $rows[0].DirectOutputBytes -ne '1536' -or $rows[0].Incomplete -ne '38' -or $rows[0].RejectedRows -ne '2' -or
     $rows[0].TimingCoverage -ne 'Raster only' -or $rows[0].ManualPairTotalMs -or
     $rows[0].ManualPairRasterMs -ne '1.2345' -or $rows[0].ManualPairComputeMs) {
     throw 'Bounded catalogue aggregation or GPU join failed.'

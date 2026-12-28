@@ -50,73 +50,76 @@ function Read-Descriptor39 {
     try {
         if ($detail.ReadLine() -cne $siteHeader) { return 'Malformed' }
         $first=$true
-        foreach ($line in [IO.File]::ReadLines($raw)) {
-            if ($first) {
-                if ($line -cne $header) { return 'Malformed' }
-                $first=$false
-                continue
-            }
-            if ($seen.Count -ge 16384 -or $line.Length -gt 320 -or
-                $line -cnotmatch '\A[1-9][0-9]{12},[0-9]{1,20},(?:[0-9a-f]{16},){3}(?:[0-9]{1,8},){9}(?:[01],){4}[A-Za-z]+,[A-Za-z]+\z') { return 'Malformed' }
-            $f=$line.Split(',')
-            $key=$f[2]
-            if ($key -eq '0000000000000000' -or $seen.ContainsKey($key)) { return 'Duplicate or invalid input' }
-            $seen[$key]=$true
-            $mesh=$f[3]; $pixel=$f[4]; $stride=[int]$f[5]
-            $declared=[int]$f[6]; $mapped=[int]$f[7]; $cpu=[int]$f[8]; $gpu=[int]$f[9]; $missing=[int]$f[10]
-            if ($stride -lt 20 -or $stride -gt 248 -or $stride%4 -or !$declared -or
-                $mapped -gt $declared -or ($cpu+$gpu) -gt $mapped -or ($cpu+$gpu+$missing) -ne $declared -or
-                ($f[15] -eq '0' -and ($missing -or [int]$f[11] -or [int]$f[12] -or $f[14] -eq '0')) -or
-                $f[18] -cnotin $predictions -or $f[19] -cnotin $predictions) { return 'Inconsistent totals' }
-
-            # The native writer emits each sample's sorted sites in the same
-            # order as the summary. Detect shifted, repeated and missing joins.
-            $last=-1L; $gotCpu=0; $gotGpu=0; $resolved=0; $selected=0; $available=0
-            $family="$mesh,$pixel,$stride"
-            for ($i=0;$i -lt [math]::Min(32,$declared);$i++) {
-                $row=$detail.ReadLine()
-                if ($null -eq $row -or $row -cnotmatch '\A([0-9a-f]{16}),([0-9]{1,10}),(Declared|Indexed|Half),([0-9]{1,20}),(Unresolved|Unobserved|CpuSnapshot|PairedGpu),(Unknown|First|Same|DifferentSource|Resized|ChangedInPlace|Relocated|Rebound)\z') { return 'Malformed site' }
-                $site=[long]$Matches[2]; $origin=$Matches[3]; $bytes=$Matches[4]; $status=$Matches[5]; $change=$Matches[6]
-                if ($Matches[1] -cne $key -or $site -le $last -or $site -gt 4294967295L -or $site%8) { return 'Unmatched site' }
-                $last=$site
-                $sampled=$status -in 'CpuSnapshot','PairedGpu'
-                if (($status -eq 'Unresolved') -ne ($bytes -eq '0') -or (!$sampled -and $change -ne 'Unknown') -or
-                    ($sampled -and [decimal]$bytes -gt 65536)) { return 'Invalid site status' }
-                if ($status -ne 'Unresolved') { $resolved++ }
-                if ($status -eq 'CpuSnapshot') { $gotCpu++ }
-                if ($status -eq 'PairedGpu') { $gotGpu++ }
-                $use=if ($mesh -ceq $target) { $site -in 16,40 } else { $site -ne 32 }
-                if ($use) { $selected++; if ($sampled) { $available++ } }
-                $k="$family,$site,$origin"
-                if (!$lanes.ContainsKey($k)) {
-                    # Bound site aggregation separately from the native row cap.
-                    if ($lanes.Count -ge 65536) { return 'Detail cap' }
-                    $lanes[$k]=[ordered]@{ Mesh=$mesh; Pixel=$pixel; Stride=$stride; Dword=$site; Origin=$origin
-                        StaticMember=$use; Views=0; Unresolved=0; Unobserved=0; CpuSnapshot=0; PairedGpu=0
-                        Unknown=0; First=0; Same=0; DifferentSource=0; Resized=0; ChangedInPlace=0; Relocated=0; Rebound=0 }
+        $reader39=[IO.File]::OpenText($raw)
+        try {
+            while ($null -ne ($line=$reader39.ReadLine())) {
+                if ($first) {
+                    if ($line -cne $header) { return 'Malformed' }
+                    $first=$false
+                    continue
                 }
-                $lane=$lanes[$k]
-                $lane.Views++; $lane[$status]++; $lane[$change]++
-            }
-            $subset=$declared -le 32 -and $selected -gt 0 -and $selected -eq $available -and ($mesh -cne $target -or $selected -eq 2)
-            $full=$declared -le 32 -and !$missing -and $f[14] -eq '1'
-            if ($resolved -ne $mapped -or $gotCpu -ne $cpu -or $gotGpu -ne $gpu -or
-                $subset -ne ($f[16] -eq '1') -or $subset -ne ($f[18] -cne 'Incomplete') -or
-                $full -ne ($f[17] -eq '1') -or $full -ne ($f[19] -cne 'Incomplete')) { return 'Inconsistent inputs' }
+                if ($seen.Count -ge 16384 -or $line.Length -gt 320 -or
+                    $line -cnotmatch '\A[1-9][0-9]{12},[0-9]{1,20},(?:[0-9a-f]{16},){3}(?:[0-9]{1,8},){9}(?:[01],){4}[A-Za-z]+,[A-Za-z]+\z') { return 'Malformed' }
+                $f=$line.Split(',')
+                $key=$f[2]
+                if ($key -eq '0000000000000000' -or $seen.ContainsKey($key)) { return 'Duplicate or invalid input' }
+                $seen[$key]=$true
+                $mesh=$f[3]; $pixel=$f[4]; $stride=[int]$f[5]
+                $declared=[int]$f[6]; $mapped=[int]$f[7]; $cpu=[int]$f[8]; $gpu=[int]$f[9]; $missing=[int]$f[10]
+                if ($stride -lt 20 -or $stride -gt 248 -or $stride%4 -or !$declared -or
+                    $mapped -gt $declared -or ($cpu+$gpu) -gt $mapped -or ($cpu+$gpu+$missing) -ne $declared -or
+                    ($f[15] -eq '0' -and ($missing -or [int]$f[11] -or [int]$f[12] -or $f[14] -eq '0')) -or
+                    $f[18] -cnotin $predictions -or $f[19] -cnotin $predictions) { return 'Inconsistent totals' }
 
-            if (!$pairs.ContainsKey($family)) { $pairs[$family]=New-Count39 }
-            foreach ($r in @($all,$pairs[$family])) {
-                $r.Samples++; $r.OtherRisk+=[int]$f[15]; $r.MissingViews+=$missing
-                $r.CpuViews+=$cpu; $r.PairedGpuViews+=$gpu
-                if ([int]$f[11]) { $r.OtherTablesPresent++ }
-                if ([int]$f[12]) { $r.RootViewsPresent++ }
-                if ([int]$f[13]) { $r.DynamicPicksPresent++ }
-                if ($f[14] -eq '0') { $r.UnknownConstants++ }
-                $r['Static'+$f[18]]++; $r['Full'+$f[19]]++
-                if ($f[18] -cin $heldOut) { $r.StaticCompared++ }
-                if ($f[19] -cin $heldOut) { $r.FullCompared++ }
+                # The native writer emits each sample's sorted sites in the same
+                # order as the summary. Detect shifted, repeated and missing joins.
+                $last=-1L; $gotCpu=0; $gotGpu=0; $resolved=0; $selected=0; $available=0
+                $family="$mesh,$pixel,$stride"
+                for ($i=0;$i -lt [math]::Min(32,$declared);$i++) {
+                    $row=$detail.ReadLine()
+                    if ($null -eq $row -or $row -cnotmatch '\A([0-9a-f]{16}),([0-9]{1,10}),(Declared|Indexed|Half),([0-9]{1,20}),(Unresolved|Unobserved|CpuSnapshot|PairedGpu),(Unknown|First|Same|DifferentSource|Resized|ChangedInPlace|Relocated|Rebound)\z') { return 'Malformed site' }
+                    $site=[long]$Matches[2]; $origin=$Matches[3]; $bytes=$Matches[4]; $status=$Matches[5]; $change=$Matches[6]
+                    if ($Matches[1] -cne $key -or $site -le $last -or $site -gt 4294967295L -or $site%8) { return 'Unmatched site' }
+                    $last=$site
+                    $sampled=$status -in 'CpuSnapshot','PairedGpu'
+                    if (($status -eq 'Unresolved') -ne ($bytes -eq '0') -or (!$sampled -and $change -ne 'Unknown') -or
+                        ($sampled -and [decimal]$bytes -gt 65536)) { return 'Invalid site status' }
+                    if ($status -ne 'Unresolved') { $resolved++ }
+                    if ($status -eq 'CpuSnapshot') { $gotCpu++ }
+                    if ($status -eq 'PairedGpu') { $gotGpu++ }
+                    $use=if ($mesh -ceq $target) { $site -in 16,40 } else { $site -ne 32 }
+                    if ($use) { $selected++; if ($sampled) { $available++ } }
+                    $k="$family,$site,$origin"
+                    if (!$lanes.ContainsKey($k)) {
+                        # Bound site aggregation separately from the native row cap.
+                        if ($lanes.Count -ge 65536) { return 'Detail cap' }
+                        $lanes[$k]=[ordered]@{ Mesh=$mesh; Pixel=$pixel; Stride=$stride; Dword=$site; Origin=$origin
+                            StaticMember=$use; Views=0; Unresolved=0; Unobserved=0; CpuSnapshot=0; PairedGpu=0
+                            Unknown=0; First=0; Same=0; DifferentSource=0; Resized=0; ChangedInPlace=0; Relocated=0; Rebound=0 }
+                    }
+                    $lane=$lanes[$k]
+                    $lane.Views++; $lane[$status]++; $lane[$change]++
+                }
+                $subset=$declared -le 32 -and $selected -gt 0 -and $selected -eq $available -and ($mesh -cne $target -or $selected -eq 2)
+                $full=$declared -le 32 -and !$missing -and $f[14] -eq '1'
+                if ($resolved -ne $mapped -or $gotCpu -ne $cpu -or $gotGpu -ne $gpu -or
+                    $subset -ne ($f[16] -eq '1') -or $subset -ne ($f[18] -cne 'Incomplete') -or
+                    $full -ne ($f[17] -eq '1') -or $full -ne ($f[19] -cne 'Incomplete')) { return 'Inconsistent inputs' }
+
+                if (!$pairs.ContainsKey($family)) { $pairs[$family]=New-Count39 }
+                foreach ($r in @($all,$pairs[$family])) {
+                    $r.Samples++; $r.OtherRisk+=[int]$f[15]; $r.MissingViews+=$missing
+                    $r.CpuViews+=$cpu; $r.PairedGpuViews+=$gpu
+                    if ([int]$f[11]) { $r.OtherTablesPresent++ }
+                    if ([int]$f[12]) { $r.RootViewsPresent++ }
+                    if ([int]$f[13]) { $r.DynamicPicksPresent++ }
+                    if ($f[14] -eq '0') { $r.UnknownConstants++ }
+                    $r['Static'+$f[18]]++; $r['Full'+$f[19]]++
+                    if ($f[18] -cin $heldOut) { $r.StaticCompared++ }
+                    if ($f[19] -cin $heldOut) { $r.FullCompared++ }
+                }
             }
-        }
+        } finally { $reader39.Dispose() }
         if ($first -or !$detail.EndOfStream) { return 'Unmatched site' }
         if (!$seen.Count) { return 'No samples' }
         if ($seen.Count -eq 16384) { return 'Capped' }
