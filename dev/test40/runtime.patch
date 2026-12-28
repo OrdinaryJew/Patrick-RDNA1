@@ -663,14 +663,15 @@ index 7f28595..33a2e4d 100644
      fn patrick39_separates_targeted_shaders_and_preserves_both_controls() {
          let (mut state,_)=matched_fixture();
 diff --git a/crates/larp-gpu/src/static24.rs b/crates/larp-gpu/src/static24.rs
-index ca1489e..7835425 100644
+index ca1489e..d486eb7 100644
 --- a/crates/larp-gpu/src/static24.rs
 +++ b/crates/larp-gpu/src/static24.rs
-@@ -912,8 +912,12 @@ pub(crate) mod proof35 {
+@@ -912,8 +912,13 @@ pub(crate) mod proof35 {
          gpu:Vec<u8>,
          pairs:HashSet<Layout37>,
          slots:HashMap<u32,Layout37>,
 +        hinted:HashSet<u32>,
++        valid_hints:bool,
          ready38:Lookup38,confirmed38:usize,
      }
 +    pub(crate) fn hinted40(ib:u32)->bool {
@@ -679,7 +680,7 @@ index ca1489e..7835425 100644
      fn pair37(b:&[u8])->Pair37 {
          (u64::from(word(b,0))|(u64::from(word(b,4))<<32),
           u64::from(word(b,8))|(u64::from(word(b,12))<<32))
-@@ -929,6 +933,93 @@ pub(crate) mod proof35 {
+@@ -929,6 +934,93 @@ pub(crate) mod proof35 {
          }
          slots
      }
@@ -773,7 +774,7 @@ index ca1489e..7835425 100644
      fn snapshot37()->Option<&'static Snapshot37> {
          static READY:OnceLock<Option<Snapshot37>>=OnceLock::new();
          READY.get_or_init(||{
-@@ -939,11 +1030,17 @@ pub(crate) mod proof35 {
+@@ -939,11 +1031,17 @@ pub(crate) mod proof35 {
              let proofs=load38().unwrap_or_default();
              let confirmed38=proofs.len();
              let preferred=proofs.values().copied().collect::<HashSet<_>>();
@@ -789,11 +790,11 @@ index ca1489e..7835425 100644
 +                hot.votes.contains_key(row).then_some(ib)).collect();
              let pairs=slots.values().copied().collect();
 -            Some(Snapshot37{writer:std::sync::Mutex::new(append.then_some(prior)),gpu,slots,pairs,ready38,confirmed38})
-+            Some(Snapshot37{writer:std::sync::Mutex::new(append.then_some(prior)),gpu,slots,pairs,hinted,ready38,confirmed38})
++            Some(Snapshot37{writer:std::sync::Mutex::new(append.then_some(prior)),gpu,slots,pairs,hinted,valid_hints:valid,ready38,confirmed38})
          }).as_ref()
      }
      // Prioritize observed recurring indirect layouts, plus a bounded sample
-@@ -982,7 +1079,11 @@ pub(crate) mod proof35 {
+@@ -982,7 +1080,11 @@ pub(crate) mod proof35 {
      }
      #[cfg(test)]
      fn build37(rows:&Archive37)->Vec<u8> {build38(rows,&mut Lookup38::new(),&HashSet::new())}
@@ -805,7 +806,7 @@ index ca1489e..7835425 100644
          let mut chosen=rows.iter().filter(|r|candidate37(r)).collect::<Vec<_>>();
          if chosen.is_empty(){return Vec::new();}
          // Stable admission regardless of HashSet order. Prefer larger draws.
-@@ -990,7 +1091,12 @@ pub(crate) mod proof35 {
+@@ -990,7 +1092,12 @@ pub(crate) mod proof35 {
          // complete rows first and allow them separate directory slots.
          // Keep every shader-side full check for unsealed candidates.
          let wanted=|r:&[u8]|!preferred.is_empty() && preferred.contains(blake3::hash(r).as_bytes());
@@ -819,7 +820,7 @@ index ca1489e..7835425 100644
          let mut bytes=Vec::with_capacity((DIRECTORY37+chosen.len()*8192).min(MAX_GPU37));
          bytes.resize(DIRECTORY37,0);
          let mut seen=HashSet::new();
-@@ -1122,7 +1228,7 @@ pub(crate) mod proof35 {
+@@ -1122,7 +1229,7 @@ pub(crate) mod proof35 {
      #[derive(Default)]
      struct Parts36 {
          positions: HashSet<Vec<u8>>,
@@ -828,7 +829,7 @@ index ca1489e..7835425 100644
      }
      type Shapes36 = HashMap<Vec<u8>, Parts36>;
  
-@@ -1158,7 +1264,12 @@ pub(crate) mod proof35 {
+@@ -1158,7 +1265,12 @@ pub(crate) mod proof35 {
              let bucket=index.entry(topology36(row)).or_default();
              let (p,a)=streams36(row);
              bucket.positions.insert(p);
@@ -842,7 +843,7 @@ index ca1489e..7835425 100644
          }
          index
      }
-@@ -1169,7 +1280,7 @@ pub(crate) mod proof35 {
+@@ -1169,7 +1281,7 @@ pub(crate) mod proof35 {
          let bucket=index.get(&topology36(row))?;
          let (p,a)=streams36(row);
          if a.is_empty() { return Some((890,0)); }
@@ -851,7 +852,7 @@ index ca1489e..7835425 100644
              (false,true)=>(886,a.len()),
              (true,false)=>(887,0),
              (false,false)=>(888,0),
-@@ -1181,7 +1292,7 @@ pub(crate) mod proof35 {
+@@ -1181,7 +1293,7 @@ pub(crate) mod proof35 {
      // Each bit requires agreement for every referenced vertex. The second
      // mask excludes columns that were constant across all those vertices.
      // No raw geometry or attribute values are written to the result ZIP.
@@ -860,7 +861,7 @@ index ca1489e..7835425 100644
          if !(4..=232).contains(&width) || width%4!=0 || a.is_empty() || a.len()!=b.len()
              || a.len()%width!=0 || a.len()>128*width {return None;}
          let mut equal=(1u64<<(width/4))-1;
-@@ -1213,7 +1324,8 @@ pub(crate) mod proof35 {
+@@ -1213,7 +1325,8 @@ pub(crate) mod proof35 {
              let key=topology36(row);
              let (_,attr)=streams36(row);
              let width=s.stride as usize-16;
@@ -870,7 +871,7 @@ index ca1489e..7835425 100644
              let (reference,other)=if let Some(p)=prior {
                  ("Prior",p)
              } else {
-@@ -1240,6 +1352,7 @@ pub(crate) mod proof35 {
+@@ -1240,6 +1353,7 @@ pub(crate) mod proof35 {
          fresh:HashSet<Vec<u8>>,
          file:Option<File>, size:usize, exact:bool,
          written:usize, background:usize, words:Option<Words37>,
@@ -878,16 +879,18 @@ index ca1489e..7835425 100644
      }
      impl Study {
          pub(crate) fn open()->Option<Self>{
-@@ -1259,7 +1372,7 @@ pub(crate) mod proof35 {
+@@ -1259,7 +1373,9 @@ pub(crate) mod proof35 {
              }
              let index=index36(&prior);
              Some(Self{prior,index,fresh:HashSet::new(),file,size,exact:false,written:0,background:0,
 -                words:Words37::open()})
-+                words:Words37::open(),heat:Writer40::open()})
++                // Never append observations to an invalid or partially written
++                // journal. It remains available to the launcher for repair.
++                words:Words37::open(),heat:if snapshot37()?.valid_hints {Writer40::open()} else {None}})
          }
          pub(crate) fn record(&mut self,s:&Sample,raw:&[u8],ids:&[u8;384])->(&'static str,usize) {
              // T36 observed 128 x 152-byte groups with 512 bytes of face
-@@ -1279,12 +1392,21 @@ pub(crate) mod proof35 {
+@@ -1279,12 +1395,21 @@ pub(crate) mod proof35 {
              // HashSet compares every byte, not just hashes. Reissue the disk
              // copy once and never promote same-launch duplicates into evidence.
              if let Some(prior)=self.prior.get(&row) {
@@ -909,7 +912,7 @@ index ca1489e..7835425 100644
                  probe(885,1);probe(reason,1);
                  // Live referenced bytes excluding position and duplicate IDs.
                  // Potential reuse only. No GPU work has been eliminated.
-@@ -1541,6 +1663,39 @@ pub(crate) mod proof35 {
+@@ -1541,6 +1666,39 @@ pub(crate) mod proof35 {
          assert_eq!(columns37(&wide,&wide,232),Some(((1u64<<58)-1,1u64<<57)));
      }
      #[test]
@@ -1180,10 +1183,10 @@ index 40f37ad..c8b031e 100644
 +    }
 +}
 diff --git a/crates/larp-shader/src/emit/lower.rs b/crates/larp-shader/src/emit/lower.rs
-index 9d60b83..a3d26f0 100644
+index 9d60b83..bc865de 100644
 --- a/crates/larp-shader/src/emit/lower.rs
 +++ b/crates/larp-shader/src/emit/lower.rs
-@@ -1545,6 +1545,155 @@ impl Work19 {
+@@ -1545,6 +1545,179 @@ impl Work19 {
      }
  }
  
@@ -1194,7 +1197,7 @@ index 9d60b83..a3d26f0 100644
 +    enabled: bool,
 +    zeros: HashMap<(usize,V),(V,usize)>,
 +    scaled: HashMap<(usize,V,V),[Option<V>;2]>,
-+    flags: HashMap<(usize,Value),(V,V)>,
++    flags: HashMap<(usize,Value),(V,V,V)>,
 +    quotients: HashMap<(usize,V),(V,V)>,
 +    legacy: usize,
 +    shared: usize,
@@ -1206,6 +1209,13 @@ index 9d60b83..a3d26f0 100644
 +}
 +
 +impl Math40 {
++    fn operands(&self,c:usize,d:V,n:V,source:V) -> Option<(V,V)> {
++        match self.scaled.get(&(c,d,n)) {
++            Some(&[Some(sd),Some(sn)]) if sn==source => Some((sd,sn)),
++            _ => None,
++        }
++    }
++
 +    // An ordered compare selects the literal on NaN or equality. These two
 +    // polarities are exactly the signed-zero tie winners. Keep MIN(+0) and
 +    // MAX(-0) on the full path as ties there depend on the other sign.
@@ -1260,6 +1270,23 @@ index 9d60b83..a3d26f0 100644
 +            None=>product,
 +        }
 +    }
++}
++
++#[test]
++fn patrick40_scale_requires_the_same_numerator_writer_and_block() {
++    let mut m=Module::default();
++    let d=m.f32(1.0f32.to_bits());
++    let n=m.f32(2.0f32.to_bits());
++    let sd=m.f32(3.0f32.to_bits());
++    let sn=m.f32(4.0f32.to_bits());
++    let other=m.f32(5.0f32.to_bits());
++    let mut k=Math40::default();
++    k.scaled.insert((0,d,n),[Some(sd),Some(sn)]);
++    assert!(k.operands(0,d,n,sn)==Some((sd,sn)));
++    assert!(k.operands(0,d,n,sd).is_none());
++    assert!(k.operands(1,d,n,sn).is_none());
++    k.scaled.insert((0,d,n),[Some(sd),Some(other)]);
++    assert!(k.operands(0,d,n,sn).is_none());
 +}
 +
 +#[test]
@@ -1339,7 +1366,7 @@ index 9d60b83..a3d26f0 100644
  /// Test 17 keeps specializations local to one candidate translation. Neither
  /// a failed retry nor a second worker can supply values to this program.
  #[derive(Default)]
-@@ -1587,6 +1736,7 @@ struct Compute17 {
+@@ -1587,6 +1760,7 @@ struct Compute17 {
      kernel36: bool,
      srv36: HashSet<u32>,
      raw39: HashSet<u32>,
@@ -1347,7 +1374,7 @@ index 9d60b83..a3d26f0 100644
  }
  
  impl Compute17 {
-@@ -5001,6 +5151,12 @@ impl<'a> Lower<'a> {
+@@ -5001,6 +5175,12 @@ impl<'a> Lower<'a> {
              mesh_writes: Vec::new(),
              f16_sites: Default::default(),
              compute17: Compute17 {
@@ -1360,7 +1387,7 @@ index 9d60b83..a3d26f0 100644
                  kernel36: super::COMPUTE36.get() && super::shader_opt() != 0
                      && matches!(x.native.stage, HwStage::Cs | HwStage::Ps),
                  enabled: matches!(x.native.stage, HwStage::Cs)
-@@ -6033,6 +6189,13 @@ impl<'a> Lower<'a> {
+@@ -6033,6 +6213,13 @@ impl<'a> Lower<'a> {
                      self.s.m.kernel39(&self.compute17.metadata33, &self.compute17.raw39)
                  });
              let data = self.s.finish();
@@ -1374,7 +1401,7 @@ index 9d60b83..a3d26f0 100644
              if let Some(k) = trial39 {
                  use std::io::Write;
                  let _ = writeln!(std::io::stdout().lock(),
-@@ -7361,6 +7524,17 @@ impl<'a> Lower<'a> {
+@@ -7361,6 +7548,17 @@ impl<'a> Lower<'a> {
      /// FMax/FMin, but -0 orders below +0 (RDNA2 ISA, `v_max_f32`), where
      /// the compare and select DXIL specifies gives either zero.
      fn max_min(&mut self, max: bool, a: V, b: V) -> V {
@@ -1392,7 +1419,7 @@ index 9d60b83..a3d26f0 100644
          let r = self.binary(if max { 35 } else { 36 }, a, b);
          // The following signed-zero fix is unreachable if either operand
          // is a known normal. Preserve the same FMax/FMin instruction.
-@@ -8025,6 +8199,9 @@ impl<'a> Lower<'a> {
+@@ -8025,6 +8223,9 @@ impl<'a> Lower<'a> {
              && self.s.m.bounded(b, 5).is_some()
              && !self.s.m.may_be_non_finite(a, 3)
              && !self.s.m.may_be_non_finite(b, 3);
@@ -1402,7 +1429,7 @@ index 9d60b83..a3d26f0 100644
          if self.compute17.enabled && !fast {
              // Drop only a statically false zero test. In particular, keep
              // comparing the other factor even if it may be subnormal.
-@@ -15585,6 +15762,21 @@ impl<'a> Lower<'a> {
+@@ -15585,6 +15786,23 @@ impl<'a> Lower<'a> {
                  let r = self.s.m.select(c, up, a_up, r);
                  let qnan = self.s.m.f32(0x7FC0_0000);
                  let r = self.s.m.select(c, any_zero, qnan, r);
@@ -1414,25 +1441,27 @@ index 9d60b83..a3d26f0 100644
 +                    if d!=n && (a==d || a==n) {
 +                        let k=&mut self.compute17.math40;
 +                        k.scaled.entry((c,d,n)).or_default()[usize::from(a==n)]=Some(r);
-+                        if let Some(Operand::Scalar {code,..})=v.carry
++                        // DEN and NUM can produce different predicates. Tie the
++                        // VCC writer to the exact scaled numerator used by FMAS.
++                        if a==n && let Some(Operand::Scalar {code,..})=v.carry
 +                            && let Some(w)=inst.write(Reg::S(code))
 +                        {
-+                            k.flags.insert((c,w),(d,n));
++                            k.flags.insert((c,w),(d,n,r));
 +                        }
 +                    }
 +                }
                  float(self, r)?;
                  if let Some(Operand::Scalar { code, .. }) = v.carry
                      && let Some(w) = inst.write(Reg::S(code))
-@@ -15615,10 +15807,36 @@ impl<'a> Lower<'a> {
+@@ -15615,10 +15833,36 @@ impl<'a> Lower<'a> {
                  let scale = self.s.m.select(c, exp_ge, k_up, k_dn);
                  let scaled = self.s.m.bin(c, Bin::Mul, tmp, scale);
                  let r = self.s.m.select(c, vcc, scaled, tmp);
 +                if self.compute17.math40.enabled && guard.is_none() && v.omod==0 && !v.clamp
 +                    && v.dpp.is_none() && v.sdwa.is_none() && v.neg==0 && v.abs==0 && self.src0.is_none()
 +                    && let Some(w)=inst.read(Reg::S(crate::ir::VCC))
-+                    && let Some(&(d,n))=self.compute17.math40.flags.get(&(c,w))
-+                    && let Some(&[Some(sd),Some(sn)])=self.compute17.math40.scaled.get(&(c,d,n))
++                    && let Some(&(d,n,source))=self.compute17.math40.flags.get(&(c,w))
++                    && let Some((sd,sn))=self.compute17.math40.operands(c,d,n,source)
 +                    && (self.s.m.quotient40(sd,sn,a,bb,cc) || self.s.m.quotient40(sd,sn,bb,a,cc))
 +                {
 +                    self.compute17.math40.matched+=1;
@@ -1461,7 +1490,7 @@ index 9d60b83..a3d26f0 100644
                  let (qi, di, ni) = (self.as_int(q), self.as_int(den), self.as_int(num));
                  let (ksign, kabs, kinf) = (
                      self.s.m.i32(0x8000_0000),
-@@ -23442,6 +23660,11 @@ mod s_buffer_load_tests {
+@@ -23442,6 +23686,11 @@ mod s_buffer_load_tests {
          inspect_raw_f32_loads(&shader.dxil)
      }
  
@@ -1510,3 +1539,15 @@ index 9327abf..e4c0f3b 100644
  #[test]
  fn patrick39_targeted_and_nested_scopes_restore_controls() {
      assert_eq!(TARGETS36.iter().filter(|&&x| compute39_target(x)).count(), 8);
+diff --git a/crates/larp-shader/tests/key.rs b/crates/larp-shader/tests/key.rs
+index 6b085d3..747ebdf 100644
+--- a/crates/larp-shader/tests/key.rs
++++ b/crates/larp-shader/tests/key.rs
+@@ -748,6 +748,7 @@ const GLOBALS: &[(&str, &str, &str, Class)] = &[
+     ("emit/mod.rs", "tls", "COMPUTE36", ThreadScope),
+     ("emit/mod.rs", "tls", "COMPUTE37", ThreadScope),
+     ("emit/mod.rs", "tls", "COMPUTE39", ThreadScope),
++    ("emit/mod.rs", "tls", "COMPUTE40", ThreadScope),
+     ("emit/mod.rs", "kept_text", "KEPT", Memo),
+     (
+         "emit/mod.rs",
