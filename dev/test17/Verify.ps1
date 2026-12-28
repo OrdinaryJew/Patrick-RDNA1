@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Root,[ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39)][int]$Generation=17)
+param([Parameter(Mandatory)][string]$Root,[ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40)][int]$Generation=17)
 $ErrorActionPreference='Stop'
 if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike "Patrick Test$Generation *") { throw 'Expected isolated fixture' }
 $fixtureDir="$PSScriptRoot\..\test$Generation"
@@ -35,7 +35,7 @@ $f | Export-Csv "$dir\scene-summary.csv" -NoTypeInformation
 @('DiagnosticCounters,Checks,ObsKnownSamples,indirect_records_clipped','True,OK,175,0') | Set-Content "$dir\workload-summary.csv"
 @('Profile,Matched,Internal,Output','PatrickUnified,True,1920x1080,1920x1080') | Set-Content "$out\resolution.csv"
 @("Patrick Test $Generation native sizing from first query",'title renders at 1920x1080 of a 1920x1080 output') | Set-Content "$out\larp-test.log"
-$counterPatch=if ($Generation -in 37,38,39) { "$PSScriptRoot\..\test36\runtime.patch" } else { "$fixtureDir\runtime.patch" }
+$counterPatch=if ($Generation -in 37,38,39,40) { "$PSScriptRoot\..\test36\runtime.patch" } else { "$fixtureDir\runtime.patch" }
 $header=(Select-String -LiteralPath $counterPatch -Pattern '^\+.*"elapsed_us,window,frame_us' | Select-Object -First 1).Line
 $keys=[regex]::Match($header,'broad_dispatches_total,(.*?),shader_hits_total').Groups[1].Value.Split(',')
 $new=@(& "$PSScriptRoot\..\test16\Counters.ps1" -Generation $Generation)
