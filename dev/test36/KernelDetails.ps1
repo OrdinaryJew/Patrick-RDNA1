@@ -41,7 +41,7 @@ if ($mode -ceq 'Control') {
         if ([IO.FileInfo]::new($raw).Length -gt 12MB) { throw 'Oversized compiler receipt.' }
         $native=@([IO.File]::ReadAllLines($meta) | Where-Object { $_ -cmatch '^Native=' })
         $first=$true
-        foreach ($line in [IO.File]::ReadLines($raw)) {
+        foreach ($line in [IO.File]::ReadAllLines($raw)) {
             if ($first) {
                 $first=$false
                 if ($line -cmatch '^Build=([0-9a-f]{40})$') {

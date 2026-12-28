@@ -23,6 +23,11 @@ try {
     Set-Content $existing 'keep'
     $run = Join-Path $runs $interrupted
     $session = Join-Path $run 'Capture'
+    if ($Generation -ge 36) {
+        $public36='patrick-kernel36.txt','patrick-dispatch36.txt','patrick-proof36.txt'
+        foreach ($name in $public36) { Set-Content "$run\Runtime\logs\$name" 'sample' }
+        Set-Content "$run\Runtime\logs\patrick-proof36.bin" 'private'
+    }
     if ($Generation -ge 23) {
         Set-Content "$run\Runtime\logs\patrick-tiles23.txt" 'test'
         if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36) {
@@ -106,6 +111,11 @@ try {
             }
             if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36 -and ($names -notcontains 'patrick-static24.txt' -or $names -contains 'active24.bin' -or $names -contains 'study-100-101.bin')) { throw 'Test 24 recovery selection' }
             if ($names -notcontains 'patrick-tiles23.txt'  -or $names -contains 'patrick-patterns23.bin') { throw 'Incorrect geometry recovery selection' }
+        }
+        if ($Generation -ge 36) {
+            $expected+=$public36.Count
+            foreach ($name in $public36) { if ($names -notcontains $name) { throw "Missing recovered $name" } }
+            if ($names -contains 'patrick-proof36.bin') { throw 'Unexpected recovery of private buffer.' }
         }
         if ($names.Count -ne $expected -or $names -notcontains 'native.assets.csv' -or
             $names -notcontains 'patrick-assets16.csv' -or $names -contains 'shader.bin' -or $names -notcontains 'native.csv' -or $names -notcontains 'continuous.csv' -or

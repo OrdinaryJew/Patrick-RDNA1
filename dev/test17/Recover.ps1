@@ -98,6 +98,7 @@ try {
         if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36) { $sources[$logs] += 'patrick-probe26.txt','patrick-geometry26.txt' }
         if ($Generation -ge 29) { $sources[$logs] += 'patrick-assets29.txt' }
         if ($Generation -ge 28) { $sources[$logs] += 'patrick-vertex28.txt' }
+        if ($Generation -ge 36) { $sources[$logs] += @('patrick-kernel36.txt','patrick-dispatch36.txt','patrick-proof36.txt') }
         if ($Generation -ge 34) { $sources[$logs] += @('patrick-route34.txt','patrick-raster34.txt') }
         if ($Generation -ge 32) { $sources[$logs] += @('patrick-gpu32.txt','patrick-compute32.txt') }
         if ($Generation -ge 31) { $sources[$logs] += 'patrick-gpu31.txt' }
