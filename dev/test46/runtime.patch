@@ -1122,10 +1122,10 @@ index 1c578f6..506f4ae 100644
 +    }
 +}
 diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
-index 7cf0138..d4f8164 100644
+index 7cf0138..b04e68e 100644
 --- a/crates/larp-gpu/src/mesh_emu.rs
 +++ b/crates/larp-gpu/src/mesh_emu.rs
-@@ -3084,6 +3084,42 @@ pub(crate) fn flush_batch(
+@@ -3084,6 +3084,44 @@ pub(crate) fn flush_batch(
                  }
              }
          }
@@ -1158,8 +1158,10 @@ index 7cf0138..d4f8164 100644
 +                let n=crate::tiles23::HEADER as u64;
 +                // SAFETY: same source offsets and transitions as tile23, with
 +                // dedicated bounded readback stored on this list until landing.
-+                l.CopyBufferRegion(&back,0,&slot.compact,slot.compact_offset,n);
-+                l.CopyBufferRegion(&back,n,&slot.output,offset,u64::from(d.group_bytes));
++                unsafe {
++                    l.CopyBufferRegion(&back,0,&slot.compact,slot.compact_offset,n);
++                    l.CopyBufferRegion(&back,n,&slot.output,offset,u64::from(d.group_bytes));
++                }
 +                pre_cs_buf.push(&slot.output,copy,srv);
 +                pre_cs_buf.push(&slot.compact,copy,COMPACT_READ_STATE);
 +                pre_cs_buf.record(l);
