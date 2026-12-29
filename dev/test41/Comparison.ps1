@@ -100,6 +100,12 @@ if ($verified.Count -ne 1 -or $verified[0].ReceiptsValid -cne 'True' -or $verifi
     $verified[0].FullStored -cne $w.StoredCommandSkips -or $verified[0].StoredTriangleSlots -cne $w.SampledStoredTriangles) { return }
 $stored=$w.StoredCommandSkips
 $vertex=$w.DirectVertexCommandSkips
+$indexedCount=$verified[0].IndexedWithLiveAttributes
+$indexedBins=@($verified[0].IndexedByWindow -split ':')
+if ($indexedCount -notmatch '^\d{1,6}$' -or [int]$indexedCount -gt [int]$vertex -or
+    ($arm -ceq 'Control' -and [int]$indexedCount) -or $indexedBins.Count -ne 18 -or
+    @($indexedBins | Where-Object { $_ -notmatch '^\d{1,6}$' }).Count -or
+    ($indexedBins | Measure-Object -Sum).Sum -ne [int]$indexedCount) { return }
 $triangles=[long]$w.SampledStoredTriangles
 if ([int]$stored -gt [int]$ev.FullCommands -or $triangles -lt [int]$stored -or $triangles -gt (128*[int]$stored)) { return }
 if ([int]$w.StoredDispatchAudits -and $arm -cne 'Candidate') { return }
@@ -172,6 +178,7 @@ $latest=@(foreach ($key in $load.Keys) {
         PipelineBuilds=$(if ($measured40) { [string]$builds40 } else { 'Missing' })
         ExcludedCaptures=($receipt.Count-1)
         Bodies=$vector39; Offers=$offers; StoredSkips=$stored; VertexSkips=$vertex
+        IndexedCount=$indexedCount; IndexedSamples=$indexedBins[[int]([int]$key/10)]
         StoredTriangles=$triangles; EarlySamples=$early[[int]([int]$key/10)]
         P99ms=$p99; AtLeast100ms=$late; MinHeadroomMiB=$minimum
         Snapshot=$ev.Snapshot; BankMode=$ev.BankMode; BankRows=$ev.BankRows
@@ -196,7 +203,7 @@ function Read-Opposite37 {
     $prior=@($all | Where-Object Arm -CEQ $other)
     if ($prior.Count -ne 18) { return }
     if ($null -eq (Read-Bodies39 $prior[0].Bodies) -or $prior[0].BankRows -cne $ev.BankRows) { return }
-    $seen=@{}; $total=0; $evidenceCount=0; $earlyCount=0
+    $seen=@{}; $total=0; $evidenceCount=0; $earlyCount=0; $indexedTotal=0
     foreach ($r in $prior) {
         foreach ($field in 'Native','RuntimeHash','CacheGeneration','CachePrefix','GeometryHash','PCIndexHash','PCIndexRows') {
             if ($r.$field -cne $meta.$field) { return }
@@ -207,17 +214,20 @@ function Read-Opposite37 {
             $r.ExcludedCaptures -notmatch '^([0-9]|1[0-5])$' -or $r.Offers -notmatch '^\d{1,14}$' -or
             $r.StoredSkips -notmatch '^\d{1,6}$' -or [int]$r.StoredSkips -gt [int]$r.FullCommands -or
             ($other -ceq 'Control' -and [int]$r.StoredSkips -ne 0) -or
+            $r.IndexedCount -notmatch '^\d{1,6}$' -or $r.IndexedSamples -notmatch '^\d{1,6}$' -or
+            [int]$r.IndexedCount -gt [int]$r.VertexSkips -or ($other -ceq 'Control' -and [int]$r.IndexedCount) -or
             $r.EarlySamples -notmatch '^\d{1,6}$' -or [int]$r.EarlySamples -gt [int]$r.Evidence -or
             $r.StoredTriangles -notmatch '^\d{1,8}$' -or [int]$r.StoredTriangles -lt [int]$r.StoredSkips -or
             [int]$r.StoredTriangles -gt (128*[int]$r.StoredSkips) -or $r.VertexSkips -notmatch '^\d{1,6}$' -or
             ($r.P99ms -and $r.P99ms -notmatch $number) -or
             ($r.AtLeast100ms -and $r.AtLeast100ms -notmatch '^\d{1,7}$') -or
             ($r.MinHeadroomMiB -and $r.MinHeadroomMiB -notmatch '^-?\d{1,8}(\.\d{1,9})?$')) { return }
-        foreach ($field in 'PipelineBuilds','ExcludedCaptures','Bodies','BankMode','BankRows','FullCommands','AttributeCommands','ReferenceCommands','Offers','StoredSkips','StoredTriangles','VertexSkips','P99ms','AtLeast100ms','MinHeadroomMiB') {
+        foreach ($field in 'PipelineBuilds','ExcludedCaptures','Bodies','BankMode','BankRows','FullCommands','AttributeCommands','ReferenceCommands','Offers','StoredSkips','StoredTriangles','VertexSkips','IndexedCount','P99ms','AtLeast100ms','MinHeadroomMiB') {
             if ($r.$field -cne $prior[0].$field) { return }
         }
         $evidenceCount+=[int]$r.Evidence
         $earlyCount+=[int]$r.EarlySamples
+        $indexedTotal+=[int]$r.IndexedSamples
         if ($r.Segment -cnotmatch $id -or $r.Segment -cne $prior[0].Segment -or $r.Segment -eq $drive.Segment -or
             $r.Rows -notmatch '^[1-9]\d{0,7}$' -or $r.Rows -ne $prior[0].Rows -or
             $r.Window -notmatch $grid -or $seen.ContainsKey($r.Window) -or $r.Frames -notmatch '^[1-9]\d{0,6}$' -or
@@ -226,7 +236,7 @@ function Read-Opposite37 {
         $seen[$r.Window]=$true
         $total+=[int]$r.Frames
     }
-    if ($total -eq [int]$prior[0].Rows -and $earlyCount -eq [int]$prior[0].StoredSkips -and
+    if ($indexedTotal -eq [int]$prior[0].IndexedCount -and $total -eq [int]$prior[0].Rows -and $earlyCount -eq [int]$prior[0].StoredSkips -and
         $evidenceCount -eq ([int]$prior[0].FullCommands+[int]$prior[0].AttributeCommands+[int]$prior[0].ReferenceCommands)) { $prior }
 }
 $priorRows=@(Read-Opposite37)
@@ -256,6 +266,7 @@ $pairs=@(foreach ($i in 0..17) {
     [pscustomobject][ordered]@{
         StartSecond=$k; ControlDemand=$a.Demand; CandidateDemand=$b.Demand
         CandidateLocalSamples=$b.Evidence; ControlLocalSamples=$a.Evidence
+        CandidateIndexedWithLiveAttributes=$b.IndexedSamples
         CandidateStoredSkips=$b.EarlySamples; ControlStoredSkips=$a.EarlySamples
         DemandDeltaPct=[math]::Round(100*$diff,4)
         ControlMeanMs=$a.MeanMs; CandidateMeanMs=$b.MeanMs
@@ -282,6 +293,7 @@ $changedPrograms39=@($changed39 | ForEach-Object { $_.Split('/')[0] } | Sort-Obj
 $status39=if (!$shared39.Count) { 'No comparable runtime bodies' } elseif (!$changed39.Count) { 'Identical selected bodies' } else { 'Different selected bodies' }
 Write-Host "Patrick Compute    $status39    $($changed39.Count)/$($shared39.Count) variants    $($changedPrograms39.Count)/8 programs"
 $withSkips=@($pairs | Where-Object { [int]$_.CandidateStoredSkips -gt 0 })
+$withIndex=@($pairs | Where-Object { [int]$_.CandidateIndexedWithLiveAttributes -gt 0 })
 $equalCompute=($shared39.Count -gt 0 -and !$changed39.Count -and $old39.Count -eq $new39.Count -and $old39.Count -eq $shared39.Count)
 $result=[ordered]@{
     ControlFullMs=[math]::Round($fullA,4); CandidateFullMs=[math]::Round($fullB,4)
@@ -297,6 +309,12 @@ $result=[ordered]@{
     RecordedVertexOffers=$candidate['0'].Offers
     SampledStoredSkips=$candidate['0'].StoredSkips; SampledVertexSkips=$candidate['0'].VertexSkips
     SampledStoredTriangles=$candidate['0'].StoredTriangles; MatchedWindowsWithStoredSkips=$withSkips.Count
+    SampledIndexedWithLiveAttributes=$candidate['0'].IndexedCount; MatchedWindowsWithIndex=$withIndex.Count
+    MatchedIndexedSamples=if ($withIndex.Count) { ($withIndex | Measure-Object CandidateIndexedWithLiveAttributes -Sum).Sum } else { 0 }
+    ObservedCombinedDeltaMs=if ($equalCompute -and $pairs.Count -ge 9 -and ($withSkips.Count -or $withIndex.Count) -and
+        $candidate['0'].PipelineBuilds -eq '0' -and $control['0'].PipelineBuilds -eq '0') {
+        [math]::Round(($pairs | Measure-Object SavedMs -Average).Average,4)
+    } else { $null }
     MatchedStoredSkips=if ($withSkips.Count) { ($withSkips | Measure-Object CandidateStoredSkips -Sum).Sum } else { 0 }
     ComputeSelectionsEqual=$equalCompute; ComparisonReady=$false
     CandidateP99ms=$candidate['0'].P99ms; ControlP99ms=$control['0'].P99ms
@@ -339,6 +357,10 @@ if ($pairs.Count -and (($pairs | Measure-Object CandidateLocalSamples -Sum).Sum 
 }
 Write-Host "Full drive    Control $($result.ControlFullMs) ms    Candidate $($result.CandidateFullMs) ms    Difference $($result.FullDriveDeltaMs) ms"
 Write-Host "Stored skips in matched intervals    $($result.MatchedStoredSkips) across $($result.MatchedWindowsWithStoredSkips) windows"
+Write-Host "Indexed selections with live attributes in matched intervals    $($result.MatchedIndexedSamples) across $($withIndex.Count) windows"
+if ($null -ne $result.ObservedCombinedDeltaMs -and !$withSkips.Count) {
+    Write-Host "Matched drive difference    $($result.ObservedCombinedDeltaMs) ms    Indexed selections observed. Full stored savings unproven."
+}
 Write-Host "10 ms target    $($result.Target10Ms)"
 if ($pairs.Count -lt 9) { Write-Warning 'Few comparable workloads. Repeat both drives along the same route.' }
 [pscustomobject]$result | Export-Csv -LiteralPath $summary -NoTypeInformation -Encoding UTF8

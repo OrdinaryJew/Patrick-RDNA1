@@ -20,8 +20,8 @@ $PSBoundParameters['Test41']=$true
 $PSBoundParameters['ProfileGpu']=!$Clean
 if ($PreloadAll) { $PSBoundParameters['AllGeneration']=41 }
 
-# Both clean profiles keep the same compiler, bank, indexing and live vertex path.
-# The control disables only the new stored geometry substitution.
+# Both arms keep the same compiler, bank and original live vertex fallback.
+# The control disables early stored substitution and the new template path.
 $old=@{}
 foreach ($key in 'PATRICK_REFRESH22','PATRICK_TOPOLOGY17','PATRICK_ASSET16_DISABLE','LARP_D3D12_DRED') {
     $old[$key]=[Environment]::GetEnvironmentVariable($key,'Process')

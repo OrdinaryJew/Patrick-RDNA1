@@ -29,8 +29,8 @@ if ([IO.File]::Exists($bank) -and [IO.FileInfo]::new($bank).Length -le 256 -and
     }
 }
 $codes=@{Stored=0; Family=1; Locator=2; Extended=3}
-$bins=@{}; $pairs=@{}
-foreach ($id in $windows.Keys) { $bins[$id]=[int[]]::new(5); $pairs[$id]=@{} }
+$bins=@{}; $pairs=@{}; $indexedWindows=@{}
+foreach ($id in $windows.Keys) { $bins[$id]=[int[]]::new(5); $pairs[$id]=@{}; $indexedWindows[$id]=[int[]]::new(18) }
 $want=[Collections.Generic.Dictionary[string,int]]::new([StringComparer]::Ordinal)
 $raw=Join-Path $Output 'patrick-witness41.txt'
 $valid=$gates[0].ReceiptsPaired -ceq 'True' -and $gates[0].Evidence -cin 'Stored skip','Stored audit only','Direct vertex only','No confirmed skip'
@@ -53,6 +53,10 @@ if ([IO.File]::Exists($raw)) {
             foreach ($id in $windows.Keys) {
                 if ($id -cne 'Session' -and ($t -lt $windows[$id] -or $t -ge $windows[$id]+180000)) { continue }
                 if (!$pairs[$id].ContainsKey($key)) { $pairs[$id][$key]=[int[]]::new(5) }
+                if ($id -cne 'Session' -and $kind) {
+                    $window=[int][math]::Floor(($t-$windows[$id])/10000.0)
+                    $indexedWindows[$id][$window]++
+                }
                 $bins[$id][$kind]++
                 $pairs[$id][$key][$kind]++
                 if (!$kind) { $bins[$id][4]+=($v/3); $pairs[$id][$key][4]+=($v/3) }
@@ -110,6 +114,7 @@ $results=foreach ($g in $gates) {
         elseif ($a[0]) { 'Stored mesh bypass confirmed' } elseif ($indexed) { 'Indexed only' } else { 'No sampled replacement' }
     $r=[ordered]@{Segment=$id;StaticArm=$g.StaticArm;Evidence=$status;ReceiptsValid=$valid
         FullStored=$a[0];StoredTriangleSlots=$a[4];IndexedWithLiveAttributes=$indexed;Family=$a[1];Locator=$a[2];Extended=$a[3]
+        IndexedByWindow=if ($valid -and $id -cne 'Session') { $indexedWindows[$id] -join ':' } else { $null }
         OtherDirectSamples=if ($valid) { [long]$g.DirectVertexCommandSkips-$indexed } else { $null }
         Templates=$templates;Locators=$locators;Conflicts=$conflicts;ResidentLocators=$resident;RecurringFamilies=$families
         QualifiedKeys=$g.QualifiedKeys;RoadIdentityVerified=$false}

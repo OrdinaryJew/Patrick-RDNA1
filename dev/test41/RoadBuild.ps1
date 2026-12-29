@@ -57,6 +57,34 @@ if ($rows.Count) {
             if ($r.ManualPairRasterMs -cmatch '^[0-9]+(\.[0-9]+)?$') { $raster[$key]=$r.ManualPairRasterMs }
         }
     }
+    # These are pair-level leads, not links between a draw and a chart.
+    # Keep session-only rejection sites separate from manual draw evidence.
+    $uses=@{}
+    $why=@{}
+    $usesPath=Join-Path $Output 'test41-static-pairs.csv'
+    $sourcePath=Join-Path $Output 'patrick-source41.txt'
+    foreach ($path in $usesPath,$sourcePath) { Assert-PlainPath $path }
+    if ([IO.File]::Exists($usesPath) -and [IO.FileInfo]::new($usesPath).Length -lt 16MB) {
+        Import-Csv -LiteralPath $usesPath | ForEach-Object {
+            $key="$($_.Mesh)/$($_.Pixel)"
+            if (!$pairs.ContainsKey($key) -or $_.Segment -cnotmatch '^Manual[0-9]+-[0-9]+$') { return }
+            if (!$uses.ContainsKey($key)) { $uses[$key]=[long[]]::new(2) }
+            $uses[$key][0]+=[long]$_.FullStored
+            $uses[$key][1]+=([long]$_.Family+[long]$_.Locator+[long]$_.Extended)
+        }
+    }
+    if ([IO.File]::Exists($sourcePath) -and [IO.FileInfo]::new($sourcePath).Length -lt 1MB) {
+        Import-Csv -LiteralPath $sourcePath | ForEach-Object {
+            $key="$($_.Mesh)/$($_.Pixel)"
+            if (!$pairs.ContainsKey($key) -or $_.Reason -cnotmatch '^[a-zA-Z0-9]{1,48}$' -or
+                $_.Slot -notmatch '^[0-9]{0,3}$' -or $_.Dword -notmatch '^[0-9]{0,10}$') { return }
+            if (!$why.ContainsKey($key)) { $why[$key]=@{} }
+            $site=$_.Reason
+            if ($_.Slot -ne '') { $site+='/s'+$_.Slot }
+            if ($_.Dword -ne '') { $site+='/d'+$_.Dword }
+            $why[$key][$site]=$true
+        }
+    }
     $wholePairCompute=@{e={
         $value=$compute["$($_.Mesh)/$($_.Pixel)"]
         if ($null -eq $value) { -1.0 } else { [double]::Parse($value,[Globalization.CultureInfo]::InvariantCulture) }
@@ -64,7 +92,10 @@ if ($rows.Count) {
     $rows | Sort-Object BroadMovingMatches,MovingPerspectiveMatches,RepeatedPerspectiveCandidates,CandidateCharts,$wholePairCompute,VerifiedFreshAnchors,JoinedCharts,BroadCandidates,PeakLowerCenterPixels -Descending |
         Select-Object *,@{n='ManualWholePairComputeMs';e={$compute["$($_.Mesh)/$($_.Pixel)"]}},
             @{n='ManualWholePairRasterMs';e={$raster["$($_.Mesh)/$($_.Pixel)"]}},
-            @{n='Scope';e={'Motion requires two projected anchors shifted at least 8 pixels at 1080p. Areas before occlusion. Timings include every use of the shader pair and can repeat across layouts.'}} |
+            @{n='ManualPairFullStored';e={$u=$uses["$($_.Mesh)/$($_.Pixel)"]; if ($u) { $u[0] }}},
+            @{n='ManualPairLiveIndexed';e={$u=$uses["$($_.Mesh)/$($_.Pixel)"]; if ($u) { $u[1] }}},
+            @{n='SessionInputChecks';e={$w=$why["$($_.Mesh)/$($_.Pixel)"]; if ($w) { ($w.Keys | Sort-Object) -join ' ' }}},
+            @{n='Scope';e={'Shared pair only. No chart or road attribution. Pair totals repeat across layouts. Motion requires two projected anchors shifted at least 8 pixels at 1080p. Areas before occlusion. Timings include every use of the shader pair and can repeat across layouts.'}} |
         Export-Csv -LiteralPath $detail -NoTypeInformation -Encoding UTF8
 }
 Write-Host "Patrick Assets    Local planar meshes $($counts.CheckedCharts)    Joined $($totals.JoinedCharts)    Prior shape and attributes with new anchors $($totals.VerifiedFreshAnchors)"

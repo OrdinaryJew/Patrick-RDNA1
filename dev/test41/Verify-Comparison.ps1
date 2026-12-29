@@ -89,7 +89,11 @@ function Invoke-Drive41([string]$Arm,[string]$Case='Valid') {
     @('ResidentRows,QualifiedKeys,Requested,ConfirmedKeys','7,2,1,3') | Set-Content "$folder\patrick-closure38.txt" -Encoding ASCII
     @('UtcMs,Mesh,Pixel,Kind,Count',"$time,$pair,VertexSkip,384") | Set-Content "$folder\patrick-gates38.txt" -Encoding ASCII
     [IO.File]::Delete("$folder\patrick-witness41.txt")
-    if (($isCandidate -and $Case -notin 'NoSkip','AuditOnly') -or $Case -eq 'ControlSkip') {
+    if ($Case -eq 'IndexedOnly') {
+        @('Templates,Bytes,Locators,Conflicts,ResidentKeys,RecurringFamilies','1,1536,0,0,0,1') | Set-Content "$folder\patrick-static41.txt" -Encoding ASCII
+        @('UtcMs,Mesh,Pixel,Kind,Indices',"$time,$pair,Family,384") | Set-Content "$folder\patrick-witness41.txt" -Encoding ASCII
+    }
+    if (($isCandidate -and $Case -notin 'NoSkip','AuditOnly','IndexedOnly') -or $Case -eq 'ControlSkip') {
         @('UtcMs,Mesh,Pixel,Kind,Indices',"$time,$pair,Stored,96") | Set-Content "$folder\patrick-witness41.txt" -Encoding ASCII
         Add-Content "$folder\patrick-gates38.txt" "$time,$pair,StoredSkip,96" -Encoding ASCII
     }
@@ -157,6 +161,10 @@ foreach ($lost in 'NoSkip','AuditOnly') {
         throw 'Scored ordinary late reuse or an independent audit as a stored command skip.'
     }
 }
+Invoke-Drive41 Candidate IndexedOnly
+$indexedResult=Import-Csv -LiteralPath $summary
+if ($indexedResult.MatchedIndexedSamples -ne '1' -or $indexedResult.MatchedStoredSkips -ne '0' -or
+    !$indexedResult.ObservedCombinedDeltaMs -or $indexedResult.ComparisonReady -ne 'False') { throw 'Conflated indexed and stored evidence' }
 foreach ($identical in 'BodyChange','Ambiguous') {
     Invoke-Drive41 Candidate $identical
     if ((Import-Csv -LiteralPath $summary).Target10Ms -ne 'Shared compute selections unverified') { throw 'Claimed a gain with mismatched compute' }

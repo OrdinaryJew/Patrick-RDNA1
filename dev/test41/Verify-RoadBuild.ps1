@@ -45,12 +45,22 @@ Add-SurfaceObservation 0 100
 Add-SurfaceObservation 1 100
 @('Mesh,Pixel,ManualPairComputeMs,ManualPairRasterMs','0000000000000005,0000000000000006,0.31,0.02') |
     Set-Content "$report\test41-hybrid-pairs.csv" -Encoding ASCII
+@('Segment,Mesh,Pixel,FullStored,Family,Locator,Extended',
+    'Session,0000000000000005,0000000000000006,81,6,2,4',
+    'Manual01-100,0000000000000005,0000000000000006,3,5,2,1',
+    'Manual01-100,0000000000000005,0000000000000007,33,15,5,2') |
+    Set-Content "$report\test41-static-pairs.csv" -Encoding ASCII
+@('Mesh,Pixel,Epoch,Result,Reason,Slot,Dword,Bytes,Locator,Tables,RootViews',
+    '0000000000000005,0000000000000006,1,Guarded,TableOwnership,1,0,128,0,1,1') |
+    Set-Content "$report\patrick-source41.txt" -Encoding ASCII
 & $scriptPath -Output $report -Cache $cache
 $rows=@(Import-Csv $detail)
 $stats=Import-Csv $summary
 if ($rows.Count -ne 1 -or $rows[0].JoinedCharts -ne 1 -or $rows[0].BroadCandidates -ne 1 -or
     [int]$rows[0].CandidateCenterX1080p -ne 960 -or [int]$rows[0].CandidateCenterY1080p -ne 821 -or
     [int]$rows[0].PeakLowerCenterPixels -ne 315187 -or $rows[0].ConfirmedRoad -ne 'False' -or
+    $rows[0].ManualPairFullStored -ne '3' -or $rows[0].ManualPairLiveIndexed -ne '8' -or
+    $rows[0].SessionInputChecks -cne 'TableOwnership/s1/d0' -or
     $rows[0].ManualWholePairComputeMs -ne '0.31' -or $rows[0].ManualWholePairRasterMs -ne '0.02' -or
     $stats.PriorCharts -ne 0 -or $stats.RepeatedShape -ne 0 -or $stats.StoredCharts -ne 1 -or
     $stats.AuthorizesReplay -ne 'False') { throw 'Incorrect first-drive surface assembly.' }
