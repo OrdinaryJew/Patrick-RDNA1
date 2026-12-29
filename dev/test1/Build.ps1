@@ -1,9 +1,10 @@
 # Run in a clean Windows build environment with the 1.0.1 recipe checked out separately.
 [CmdletBinding()]
-param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[switch]$Test28,[switch]$Test29,[switch]$Test30,[switch]$Test31,[switch]$Test32,[switch]$Test33,[switch]$Test34,[switch]$Test35,[switch]$Test36,[switch]$Test37,[switch]$Test38,[switch]$Test39,[switch]$Test40,[switch]$Test41,[Parameter(Mandatory)][string]$Recipe,
+param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[switch]$Test28,[switch]$Test29,[switch]$Test30,[switch]$Test31,[switch]$Test32,[switch]$Test33,[switch]$Test34,[switch]$Test35,[switch]$Test36,[switch]$Test37,[switch]$Test38,[switch]$Test39,[switch]$Test40,[switch]$Test41,[switch]$Test42,[Parameter(Mandatory)][string]$Recipe,
       [Parameter(Mandatory)][string]$SourceRoot,
       [ValidateSet('Tests','Release','All')][string]$Phase='All')
 $ErrorActionPreference = 'Stop'
+if ($Test42) { $Test41 = $true }
 if ($Test41) { $Test40 = $true }
 if ($Test40) { $Test39 = $true }
 if ($Test39) { $Test38 = $true }
@@ -413,6 +414,10 @@ try {
         $fortyFirst = (Resolve-Path "$PSScriptRoot/../test41/runtime.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $fortyFirst
     }
+    if ($Test42) {
+        $fortySecond = (Resolve-Path "$PSScriptRoot/../test42/runtime.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $fortySecond
+    }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
     if ($Phase -ne 'Tests') {
@@ -428,6 +433,7 @@ try {
         if ($Test12) { Add-Content $report "PatrickTest12Patch=$((Get-FileHash $twelfth).Hash)" }
         if ($Test13) { Add-Content $report "PatrickTest13Patch=$((Get-FileHash $thirteenth).Hash)" }
         if ($Test14) { Add-Content $report "PatrickTest14Patch=$((Get-FileHash $fourteenth).Hash)" }
+        if ($Test42) { Add-Content $report "PatrickTest42Patch=$((Get-FileHash $fortySecond).Hash)" }
         if ($Test41) { Add-Content $report "PatrickTest41Patch=$((Get-FileHash $fortyFirst).Hash)" }
         if ($Test40) { Add-Content $report "PatrickTest40Patch=$((Get-FileHash $fortieth).Hash)" }
         if ($Test39) { Add-Content $report "PatrickTest39Patch=$((Get-FileHash $thirtyNinth).Hash)" }
