@@ -1,4 +1,4 @@
-param([ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47)][int]$Generation=17)
+param([ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48)][int]$Generation=17)
 # Exercise the menu action against synthetic runs without touching a real Desktop or runtime.
 $ErrorActionPreference = 'Stop'
 $original = $env:LOCALAPPDATA
@@ -40,15 +40,19 @@ try {
         if ($Generation -eq 45) { $public42+='patrick-device43.txt','patrick-transform44.txt','patrick-direct44.txt','patrick-test45-profile-20261229-043812-100.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt' }
         if ($Generation -eq 46) { $public42+='patrick-device43.txt','patrick-transform44.txt','patrick-direct44.txt','patrick-test46-profile-20261229-044812-100.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt' }
         if ($Generation -eq 47) { $public42+='patrick-device43.txt','patrick-transform44.txt','patrick-direct44.txt','patrick-test47-profile-20261229-045812-100.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt','patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt' }
+        if ($Generation -eq 48) { $public42+='patrick-device43.txt','patrick-transform44.txt','patrick-direct44.txt','patrick-test48-profile-20261229-060812-100.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt','patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt','patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt' }
         $private42='patrick-pages42.bin','pc-surface38.local','patrick-private42.txt'
+        if ($Generation -eq 48) {
+            $private42+='pc-pose48.local','pc-root47.local','pc-templates46.local','patrick-pose48.bin','patrick-pose48-private.txt'
+        }
         foreach ($name in $public42) { Set-Content "$run\Runtime\logs\$name" 'sample' }
         foreach ($name in $private42) { Set-Content "$run\Runtime\logs\$name" 'private' }
     }
     if ($Generation -ge 23) {
         Set-Content "$run\Runtime\logs\patrick-tiles23.txt" 'test'
-        if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47) {
-            if ($Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47) {
-                if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47) {
+        if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48) {
+            if ($Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48) {
+                if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48) {
                     if ($Generation -ge 27) {
                         Set-Content "$run\Runtime\logs\patrick-input27.txt" 'input'
                         Set-Content "$run\Runtime\logs\patrick-indirect27.txt" 'dispatch'
@@ -105,10 +109,10 @@ try {
         $names = @($zip.Entries | Select-Object -ExpandProperty FullName)
         $expected=8
         if ($Generation -ge 23) {
-            $expected=if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47) { 10 } else { 9 }
-            if ($Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47) {
+            $expected=if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48) { 10 } else { 9 }
+            if ($Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48) {
                 $expected+=2
-                if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47) {
+                if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48) {
                     $expected+=2
                     if ($Generation -ge 27) {
                         $expected+=3
@@ -125,7 +129,7 @@ try {
                     throw 'Test 25 recovery must isolate private fingerprints.'
                 }
             }
-            if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47 -and ($names -notcontains 'patrick-static24.txt' -or $names -contains 'active24.bin' -or $names -contains 'study-100-101.bin')) { throw 'Test 24 recovery selection' }
+            if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48 -and ($names -notcontains 'patrick-static24.txt' -or $names -contains 'active24.bin' -or $names -contains 'study-100-101.bin')) { throw 'Test 24 recovery selection' }
             if ($names -notcontains 'patrick-tiles23.txt'  -or $names -contains 'patrick-patterns23.bin') { throw 'Incorrect geometry recovery selection' }
         }
         if ($Generation -ge 36) {
