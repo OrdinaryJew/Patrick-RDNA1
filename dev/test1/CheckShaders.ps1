@@ -69,6 +69,7 @@ $patches += "$PSScriptRoot/../test39/runtime.patch"
 $patches += "$PSScriptRoot/../test40/runtime.patch"
 $patches += "$PSScriptRoot/../test41/runtime.patch"
 $patches += "$PSScriptRoot/../test42/runtime.patch"
+$patches += "$PSScriptRoot/../test43/runtime.patch"
 foreach ($patch in $patches) {
     git -C $target apply --whitespace=nowarn --include=crates/larp-gpu/src/ambient.rs --include=crates/larp-gpu/src/mesh_emu.rs $patch
     if ($LASTEXITCODE) { throw "Shader reconstruction failed: $patch" }
