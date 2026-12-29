@@ -24,6 +24,7 @@ public static class Highlight42 {
         public string Identity;
         public int Matches;
         public byte[] Page;
+        public int ExpectedStride;
     }
     // Both archives can populate the same immutable bank. Count duplicate
     // stamp matches across both before selecting a single page to render.
@@ -159,6 +160,30 @@ public static class Highlight42 {
                 }
             }
         }
+        return ProjectVerified(requests,hits,ambiguous,dir,temp,"Indirect");
+    }
+    // Called only by Direct.ps1 after matching both receipt rows, validating
+    // the manual window and rejecting conflicting IDs. Never infer an offer.
+    public static string Direct(string[] lines,string dir,string temp) {
+        Require(lines.Length>0 && lines.Length<=128);
+        var requests=new List<Hit>();
+        var hits=new Dictionary<ulong,Hit>();
+        var events=new HashSet<string>();
+        foreach(string line in lines) {
+            var r=line.Split(',');
+            Require(r.Length==13 && r[3]=="Verified" && events.Add(r[2]));
+            ulong stamp=Id(r[7]);
+            if(Number(r[0])==0 || Number(r[1])==0 || Number(r[2])==0 || Id(r[4])==0 || Id(r[5])==0 ||
+                stamp==0 || Number(r[10])==0 || Number(r[11])==0 || Number(r[11])>Number(r[12])) continue;
+            string[] f={r[0],r[1],r[2],r[4],r[5],r[8],r[3],r[7],r[9],r[10],r[11],r[12]};
+            var h=new Hit{ Fields=f,Identity=r[2],ExpectedStride=checked((int)Number(r[6])) };
+            requests.Add(h);
+            if(!hits.ContainsKey(stamp)) hits.Add(stamp,h);
+        }
+        return ProjectVerified(requests,hits,new HashSet<string>(),dir,temp,"Direct");
+    }
+    static string ProjectVerified(List<Hit> requests,Dictionary<ulong,Hit> hits,HashSet<string> ambiguous,
+                                  string dir,string temp,string kind) {
         if(requests.Count==0) return null;
         int rows=0;
         Scan(Path.Combine(dir,"pc-proof35.local"),32L<<20,hits,ref rows);
@@ -167,7 +192,7 @@ public static class Highlight42 {
             if(ambiguous.Contains(h.Identity)) continue;
             var f=h.Fields;
             var record=hits[Id(f[7])];
-            if(record.Matches!=1) continue;
+            if(record.Matches!=1 || (kind=="Direct" && I(record.Page,28)!=h.ExpectedStride)) continue;
             h.Page=record.Page;
             var polys=Triangles(h);
             if(polys==null || polys.Count==0) continue;
@@ -182,7 +207,7 @@ public static class Highlight42 {
                 foreach(var p in polys) { g.FillPolygon(fill,p); g.DrawPolygon(edge,p); }
                 g.ResetClip();
                 g.FillRectangle(Brushes.Black,0,540,960,96);
-                g.DrawString("Patrick 42   /   Stored draw with passing depth samples   /   Triangle projection",title,Brushes.White,16,550);
+                g.DrawString("Patrick 44   /   "+kind+" stored draw with passing depth samples   /   Triangle projection",title,Brushes.White,16,550);
                 string when=new DateTime(1970,1,1).AddMilliseconds(Number(f[0])).ToString("yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture);
                 g.DrawString(when+" UTC     Stamp "+f[7]+"     Epoch "+f[1]+"     Passed samples "+f[9],font,fill,16,579);
                 g.DrawString("Projected triangles before occlusion. Screenshot, visible pixel coverage and road identity unavailable.",font,Brushes.LightGray,16,606);

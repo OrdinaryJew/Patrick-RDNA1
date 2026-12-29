@@ -18,6 +18,7 @@ Test-Sizing44 "$label renders at 1280x720 of a 1920x1080 output $size" $false
 Test-Sizing44 "$label $size renders at 1280x720 of a 1920x1080 output" $false
 Test-Sizing44 ($label.Replace('44','26')+' '+$size) $false
 Test-Sizing44 ($label.Replace('44','25')+' '+$size) $false
+Test-Sizing44 ($label.Replace('44','43')+' '+$size) $false
 Test-Sizing44 ($label.Replace('44','42')+' '+$size) $false
 Test-Sizing44 ($label.Replace('44','40')+' '+$size) $false
 Write-Host 'Verified Test 44 sizing and rejection of mixed sizes.'

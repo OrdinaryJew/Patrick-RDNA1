@@ -1843,3 +1843,30 @@ December 29, 2026. The [two-drive test](../dev/test43/README.md) keeps the Patri
 - **Evidence** distinguishes verified inputs, offers, confirmed skips and passing depth samples. The readiness summary checks the time window and reconciles the command gate with the stored draw reports. A missing report cannot count as a zero or a successful bypass. A projected surface remains a candidate until independently identified.
 
 The [Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52465754557) at `9617da429315` recorded 3,715 passes, 0 failures and 79 ignored across the native test invocations. All eight new Test 43 checks passed. The [shader checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52465754472), [cache checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52466198421) and [isolated Windows checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52466479083) passed. These checks use synthetic inputs. The first hardware captures will determine whether the new path skips expansion on this route.
+
+## Test 43 driving results
+
+December 29, 2026. The RX 5500 XT completed both manual three-minute drives at native 1920 × 1080. Both used the candidate renderer.
+
+| Drive | Average FPS | Mean frame time | P99 frame time | Input checks | Complete keys | Full stored skips | Indexed draws with live attributes |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Diagnostic | 11.03 | 90.6443 ms | 114.44 ms | 25,151 | 0 | 0 | 3,368 |
+| Clean | 11.25 | 88.8986 ms | 111.47 ms | 25,567 | 0 | 0 | 3,460 |
+
+The input checks stopped at descriptor tables 44,919 times and guarded inputs 5,799 times. The independent diagnostic sample of 60 failure records contained 42 non-raw views, 11 device-only inputs, five moved tables and two shifted buffers. These examples guided the next implementation. The sampling policy does not establish the distribution across all draws.
+
+The diagnostic CPU input archive opened with 24 bytes free out of 192 MiB. It accepted zero new payload bytes and recorded 807 targeted capacity failures. The wider session manifest recorded 9,430 full-view events. The two counters overlap. Geometry rotation reclaimed 95,168,152 bytes in a separate archive. The 96 candidate surface charts do not establish road identity.
+
+GPU timestamps covered 1,908 frames in 33 windows. Main-queue work averaged 90.473 ms, including 40.4327 ms of general compute and 27.6553 ms of mesh work. Mesh expansion accounted for 8.1436 ms within the mesh category. The compute programs starting with `39f0` and `8bbc` took about 6.92 and 3.05 ms per timed frame. Neither cost is a demonstrated saving. Both profiles had replay enabled, so their timing difference cannot isolate a replay effect.
+
+## Test 44 implementation
+
+[Run two drives](../dev/test44/README.md) on the prerelease branch. This experiment keeps native 1080p, existing lighting and the permanent SharedCache. It tests whether an exact input can select an already resident indexed draw before mesh expansion.
+
+- Validate eligible typed and structured buffer views, including their bounds, offsets and layout. Keep immutable views separate from incomplete hints. Give `7eef`, `4438`, `674b` and `f526` independent verification and observation budgets.
+- Compact the CPU input archive under pressure, verify a staged replacement and preserve retained record IDs. On CPU rollover, Test 44 upgrades that archive to SRV2. Older Test 43 readers skip the upgraded CPU archive and input atlas. The GPU input archive keeps its existing format.
+- Require two independent observations of the same complete vertex and index record and reject conflicts. For an eligible one-group direct draw, bind the immutable geometry, skip both expansion and index generation, and use the existing raster pass. Independently verify a bounded sample after queue completion. Draw a local green projection for a depth-passing direct receipt only when its unique geometry record and draw layout also match.
+- Investigate changing vertex positions with translation, both matrix conventions and a fitted transform evaluated on later observations. No inferred transform can authorize a draw. Keep direct receipts, indirect receipts and surface candidates separate.
+- Track whether 14 previously unresolved image binding sites recur in the two expensive main-queue programs. Subtract root constants from the view denominator. Keep both dispatches live while resource lifetimes and consumers remain uncertain.
+
+The [Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52473143522) at `7a3f872ef305` recorded 3,726 passes, 0 failures and 79 ignored across the native test summaries. The [manifest](../dev/test44/build.json) pins the package, renderer and sensor helper. A hardware drive is still required to measure actual replay and performance.

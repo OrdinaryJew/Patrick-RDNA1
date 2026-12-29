@@ -252,7 +252,11 @@ try {
     }
     if ($metadata.Generation -eq '44') {
         foreach ($step44 in 'Readiness','Direct','Transform') {
-            try { & "$repo\dev\test44\$step44.ps1" -Output $Output }
+            try {
+                $args44=@{Output=$Output}
+                if ($step44 -eq 'Direct' -and $CacheRoot) { $args44.Cache=$CacheRoot }
+                & "$repo\dev\test44\$step44.ps1" @args44
+            }
             catch { Add-Content $status "Test 44 $step44 report unavailable. $($_.Exception.Message)" }
         }
         if (Test-Path -LiteralPath "$Output\test44-direct.csv") {

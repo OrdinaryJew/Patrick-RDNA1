@@ -1,7 +1,7 @@
 # Only joined, retired direct draws count as bypasses. Captures and
 # sampled submissions alone cannot establish a completed replacement.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Output)
+param([Parameter(Mandatory)][string]$Output,[string]$Cache)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Off
 . "$PSScriptRoot\..\test1\Storage.ps1"
@@ -65,8 +65,9 @@ foreach ($segment in $starts.Keys) {
     $windows[$segment]=[ordered]@{
         Segment=$segment; Capture=$meta.CaptureMode; ReceiptStatus='Missing'
         Captured=$null; Submitted=$null; Verified=$null; Visible=$null; Invalid=$null; Unmatched=$null
-        VerifiedOnline=$null; VerifiedPrior=$null; VerifiedTriangles=$null; VerifiedPairs=$null
-        Scope='Sampled direct draws. Visibility counts draws with passing samples. No frame time savings or road identity inferred.'
+        VerifiedOnline=$null; VerifiedPrior=$null; VerifiedTriangleSlots=$null; VerifiedPairs=$null
+        TimedDraws=$null; MeanDrawUs=$null; SavedMs=$null
+        Scope='Sampled direct draws. Mean draw time includes query overhead. Visibility counts draws with passing samples. No frame time savings or road identity inferred.'
     }
 }
 if (!$windows.Count) { return }
@@ -114,7 +115,7 @@ function Read-Direct44 {
             $identity=$v[0,1,4,5,6,7,8,9] -join '/'
             if (!$commands.ContainsKey($key)) {
                 $commands[$key]=@{Identity=$identity; Time=[long]$v[0]; Pair=$v[4]+'/'+$v[5]; Online=[int]$v[8]
-                    Triangles=[int]([int]$v[9]/3); Submitted=$false; End=''; Conflict=$false; Visible=$false}
+                    Triangles=[int]([int]$v[9]/3); Submitted=$false; End=''; Conflict=$false; Visible=$false; DrawUs=$null; Receipt=$null}
             }
             $cmd=$commands[$key]
             if ($identity -cne $cmd.Identity) { $cmd.Conflict=$true }
@@ -124,7 +125,11 @@ function Read-Direct44 {
             } else {
                 if (!$cmd.Submitted -or $cmd.End) { $cmd.Conflict=$true }
                 $cmd.End=$kind
+                $cmd.Receipt=$line
                 $cmd.Visible=$v[10] -cne '0'
+                if ($kind -ceq 'Verified' -and $v[12] -cne '0' -and $v[11] -cne '0') {
+                    $cmd.DrawUs=1000000.0*[double]$v[11]/[double]$v[12]
+                }
             }
         }
         if (!$rows) { return 'Empty' }
@@ -133,6 +138,7 @@ function Read-Direct44 {
 }
 
 $status=Read-Direct44
+$preview=[Collections.Generic.List[string]]::new()
 $report=foreach ($segment in ($windows.Keys | Sort-Object)) {
     $row=$windows[$segment]
     $row.ReceiptStatus=$status
@@ -140,26 +146,37 @@ $report=foreach ($segment in ($windows.Keys | Sort-Object)) {
         $start=$starts[$segment]
         $end=$start+180000
         $pairs=@{}
-        foreach ($column in 'Captured','Submitted','Verified','Visible','Invalid','Unmatched','VerifiedOnline','VerifiedPrior','VerifiedTriangles') {
+        $elapsed=0.0
+        $row.TimedDraws=0
+        foreach ($column in 'Captured','Submitted','Verified','Visible','Invalid','Unmatched','VerifiedOnline','VerifiedPrior','VerifiedTriangleSlots') {
             $row[$column]=0
         }
         foreach ($time in $originals.Values) {
             if ($time -ge $start -and $time -lt $end) { $row.Captured++ }
         }
-        foreach ($cmd in $commands.Values) {
+        foreach ($cmd in ($commands.Values | Sort-Object Time,Identity)) {
             if ($cmd.Time -lt $start -or $cmd.Time -ge $end) { continue }
             if ($cmd.Conflict -or !$cmd.Submitted) { $row.Unmatched++; continue }
             $row.Submitted++
             if ($cmd.End -ceq 'Invalid') { $row.Invalid++; continue }
             if ($cmd.End -cne 'Verified') { $row.Unmatched++; continue }
             $row.Verified++
-            if ($cmd.Visible) { $row.Visible++ }
+            if ($null -ne $cmd.DrawUs) { $elapsed+=$cmd.DrawUs; $row.TimedDraws++ }
+            if ($cmd.Visible) {
+                $row.Visible++
+                if ($cmd.DrawUs -and $preview.Count -lt 128) { $preview.Add($cmd.Receipt) }
+            }
             if ($cmd.Online) { $row.VerifiedOnline++ } else { $row.VerifiedPrior++ }
             $pairs[$cmd.Pair]=$true
-            $row.VerifiedTriangles+=$cmd.Triangles
+            $row.VerifiedTriangleSlots+=$cmd.Triangles
         }
         $row.VerifiedPairs=$pairs.Count
+        if ($row.TimedDraws) { $row.MeanDrawUs=[math]::Round($elapsed/$row.TimedDraws,4) }
     }
     [pscustomobject]$row
 }
 $report | Export-Csv -LiteralPath $summary -NoTypeInformation
+if ($Cache -and $preview.Count) {
+    try { & "$PSScriptRoot\Highlight42.ps1" -Output $Output -Cache $Cache -DirectRows ($preview.ToArray()) }
+    catch { Write-Warning "Direct projection unavailable. The receipt report was saved. $($_.Exception.Message)" }
+}

@@ -36,7 +36,8 @@ $late=$second.Replace('1767225779999,40,2','1767225780000,41,3')
 $x=Get-Receipts44
 if ($x.ReceiptStatus -cne 'Sampled' -or $x.Captured -cne '1' -or $x.Submitted -cne '2' -or $x.Verified -cne '2' -or
     $x.Visible -cne '1' -or $x.VerifiedPrior -cne '1' -or $x.VerifiedOnline -cne '1' -or
-    $x.VerifiedTriangles -cne '3' -or $x.VerifiedPairs -cne '1') { throw 'Direct receipts failed time bounds, pairing or visibility' }
+    $x.TimedDraws -cne '1' -or [double]$x.MeanDrawUs -ne 29000 -or $x.SavedMs -or
+    $x.VerifiedTriangleSlots -cne '3' -or $x.VerifiedPairs -cne '1') { throw 'Direct receipts failed time bounds, pairing or visibility' }
 foreach ($other in $ok,$sent,$ok.Replace('13,1','14,1'),$ok.Replace('abcdef0','abcdef1'),$ok.Replace(',1,6,',',0,6,'),
     $ok.Replace('152','156'),$ok.Replace('d56b','d56c'),$ok.Replace('0001,13','0002,13'),$ok.Replace(',1,6,',',1,3,')) {
     @($head,$sent,$other,$second,$retired,$ok) | Set-Content $raw -Encoding ASCII
@@ -69,3 +70,29 @@ if ((Get-Receipts44).Verified -cne '1') { throw 'Verified Clean draw ignored' }
 @('Segment,Mode,ManualEnded,ManualComplete,BenchmarkEligible,Status',"$id,Clean,False,False,False,Incomplete") | Set-Content $capture
 & "$PSScriptRoot\Direct.ps1" -Output $out
 if ([IO.File]::Exists($dest)) { throw 'Incomplete run retained stale proof' }
+
+# Prove the same receipt can be projected from its unique local page.
+$cache=Join-Path $Root 'direct projection cache'
+$dir=Join-Path $cache 'PatrickGeometry24'
+[void][IO.Directory]::CreateDirectory($dir)
+$archive=Join-Path $dir 'pc-proof37.local'
+$image=Join-Path $dir 'patrick-direct44.png'
+$source=[IO.MemoryStream]::new([Convert]::FromBase64String('CzA2dffhYmBgZYAANijdAMQiIAYTRAwmDwPFdz9Hl/UXXGZgYAQqYWRgBilkYNhvbGxsD9RtB8T2jECBWTMl7ZHFmCDa9wPF98PEmKHqkMVYGEbBKBgFo2AUjIJRMApGwWAHAA=='))
+$inflate=[IO.Compression.DeflateStream]::new($source,[IO.Compression.CompressionMode]::Decompress)
+$buffer=[IO.MemoryStream]::new()
+try { $inflate.CopyTo($buffer); $bytes=$buffer.ToArray() }
+finally { $buffer.Dispose(); $inflate.Dispose(); $source.Dispose() }
+[IO.File]::WriteAllBytes($archive,$bytes)
+Set-Arm44 Clean
+$pair='0000000000000005,0000000000000006'
+$send44="1767225600001,13,1,Submitted,$pair,20,d3708f765bf3dd73,0,9,0,0,0"
+$end44="1767225600001,13,1,Verified,$pair,20,d3708f765bf3dd73,0,9,57,300,100000000"
+foreach ($events in (,$end44),@($send44,$end44,$end44),@($send44.Replace(',20,',',24,'),$end44.Replace(',20,',',24,'))) {
+    (@($head)+$events) | Set-Content $raw -Encoding ASCII
+    & "$PSScriptRoot\Direct.ps1" -Output $out -Cache $cache
+    if (Test-Path $image) { throw 'Ambiguous or wrong-stride direct draw generated an image' }
+}
+@($head,$send44,$end44) | Set-Content $raw -Encoding ASCII
+& "$PSScriptRoot\Direct.ps1" -Output $out -Cache $cache
+if (!(Test-Path $image) -or (Get-ChildItem -LiteralPath $out -Filter '*.png' -Recurse)) { throw 'Direct local projection missing or leaked' }
+Write-Host 'Test 44 verified direct submission, retirement, visibility and private projection.'

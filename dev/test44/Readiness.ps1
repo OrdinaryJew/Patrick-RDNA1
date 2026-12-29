@@ -166,7 +166,7 @@ $rows=foreach ($id in $windows.Keys) {
         DescriptorTable=$null;Guarded=$null;WriteRisk=$null;MissingRoot=$null;Limit=$null;ResidentKeysAtLaunch=$null
         PriorOffers=$null;SessionOffers=$null;StoredQueriesPassingDepthStencil=$null
         DeviceFile=$status;DeviceSitePairs=$null;SessionCandidateCharts=$charts;RoadIdentityVerified=$false
-        Scope='Sampled commands. Input checks and chart candidates are independent. No frame time savings measured.'}
+        Scope='FullStored covers indirect commands. Check test44-direct.csv for direct skips. No savings inferred.'}
     if ($status -in 'Sampled','AtLimit','Empty') {
         $r.DeviceSitePairs=0
         foreach ($site in $buckets[$id].Values) { $r.DeviceSitePairs+=$site.Paired }
@@ -191,7 +191,7 @@ $rows=foreach ($id in $windows.Keys) {
             elseif ($r.ResidentKeysAtLaunch -eq 0) { 'No eligible key at launch' }
             else { 'No confirmed stored sample' }
     }
-    Write-Host "  $id    $($r.Finding)    GPU input observations    $status"
+    Write-Host "  $id    Indirect replay    $($r.Finding)    GPU input observations    $status"
     [pscustomobject]$r
 }
 $rows | Export-Csv -LiteralPath $summary -NoTypeInformation
