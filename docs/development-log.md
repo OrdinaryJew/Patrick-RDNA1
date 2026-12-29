@@ -1736,3 +1736,54 @@ The comparison accepts exactly one eligible clean route per launch and leaves in
 | [Vodka Legacy RDNA1](https://github.com/Fabrizio-Franco1405/Vodka-Legacy-RDNA1) and [larp-rdna1](https://github.com/ihateturtles41sigma/larp-rdna1) | Reviewed Linux defaults and AMD compatibility settings. Kept the Windows D3D12 baseline unchanged for the comparison. |
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52345233223) at `204ea0da081b` passed 3692 native tests with 79 ignored. The drive results on the RX 5500 XT remain to be measured.
+
+## Test 40 driving results
+
+RX 5500 XT 8 GB · native 1920 × 1080 · build `204ea0da081b` · December 28, 2026. Each result uses the three-minute manual drive. The automatic eight-minute recordings include startup and are excluded.
+
+| Drive | Frames | FPS | Mean ms | P99 ms | Frames ≥100 ms | Early stored skips |
+|---|---:|---:|---:|---:|---:|---:|
+| Diagnostic 1 | 2,056 | 11.43 | 87.48 | 108.73 | 229 | 0 |
+| Diagnostic 2 | 2,029 | 11.28 | 88.67 | 110.29 | 266 | 0 |
+| Clean candidate | 2,050 | 11.39 | 87.80 | 110.42 | 246 | 0 |
+| Clean control | 2,011 | 11.18 | 89.47 | 111.89 | 329 | 0 |
+
+Both clean runs used the same geometry snapshot. Five of seven compared compute programs changed. The candidate finished 1.67 ms faster overall and averaged 0.82 ms faster in 10 of 18 comparable windows, winning seven. One pipeline built in the control. The minimum remaining video memory budget was 634 MiB on the candidate and 570 MiB on the control. Traffic and the cold pipeline limit attribution.
+
+The geometry archive had just 916 bytes available under its 320 MiB cap. Of 14,169 accepted one-group samples across the two diagnostic sessions, 29 matched existing records and 14,140 reached retention limits. No fresh record was saved. The separate topology store grew to 48,584 pages. Across four manual segments, 896 attribute uses and 12 complete records were observed after expansion. The earlier direct vertex path skipped expansion in 11,171 sampled commands. None of these counts verified an early stored replacement.
+
+All 38,807,341 early offers in diagnostics encountered the resource-list and descriptor-table restrictions. No stable source identity was available for the 14,169 one-group samples. In the source study, the two-block combination at sites 16 and 40 repeated across epochs in 16 and 27 sets. Every recurring set kept its triangle shape, while no set consistently kept the full body. This motivated separate paths for exact inputs and for predicted triangle connectivity.
+
+General compute occupied 40.21 and 40.22 ms per timed main-queue frame. Expansion occupied 7.38 and 7.66 ms, preparation and compaction 4.31 and 4.40 ms, and mesh rasterization 13.49 and 14.16 ms. Among 43 and 44 possible main-queue writers of mesh inputs or arguments, 30 had non-mesh readers on each drive. The whole writer programs cost 1.55 and 1.63 ms respectively. Sampled dependencies did not link the expensive `39f0` and `8bbc` programs directly to these meshes. None of these figures establishes removable general compute time.
+
+## Test 41 implementation
+
+[Driving instructions](../dev/test41/README.md) · [Native changes](../dev/test41/runtime.patch) · [Package identity](../dev/test41/build.json)
+
+The development priorities are 60% full static geometry generation, 20% general compute and 20% cache, validation and other work. Defer a broader compute rebuild while measuring the cost of substituting real draw inputs. Both clean profiles retain Test 40 candidate arithmetic, full effects, native resolution and the same geometry bank.
+
+### Patrick Assets and Render
+
+- Diagnostic launches can compact the full observation archive. Validate and stage retained records, favor verified and frequently used data, reserve room for future observations and rebase valid surface offsets. Failures leave an explicit deferred or unavailable state. Clean drives use an immutable snapshot.
+- Resolve a bounded subset of read-only descriptor lists and root views. Private snapshots and canonical constants establish content identity. Unsupported or mutable data stay live. The exact path also requires agreement across independent observations, the same build and layout, a resident vertex and index record and an original unclipped group count of one. A successful selection writes an indexed command and removes the original expansion from the grouped work list.
+- Test all five mesh families with late complete matches for the bounded source path. Two low-cost families (`4131` and `bd8e`) accounted for seven of the twelve late samples, so they receive dedicated exact-input attempts in addition to the 35 template families. The full source search covers 37 families. The argument readback prioritizes a selected stored offer, retaining the 32-readback limit per command list. Other draws keep their prior sampling cadence. Samples are intentionally biased toward these opportunities, so the hit ratio cannot estimate the percentage of the world replaced.
+- Generate up to 2,048 local index templates of 1,536 bytes each. A source hint can prioritize a template. Conflicting hints lose their mapping. The vertex shader recomputes the current primitive and checks the predicted lanes, preserving live attributes and culling. This path still has vertex work and cannot prove an entire stored object. The original nine families and 26 additional candidates account for 3.27 and 3.31 ms of pair-attributed expansion on the two previous drives. Those figures include all uses of the timed pairs, including draws that cannot qualify.
+- The full replay counter requires agreement between a nonempty retired command, the corresponding bank draw and the stored selection, with matching time, shader pair and index count. Keep independent audits, later matches, indexed predictions and live vertex draws separate. Missing or contradictory evidence stays inconclusive.
+- Connect recurring projected surfaces to the same pair's input rejection sites and sampled selections. A shared pair can cover many objects. Confirming visible roads, extracting general object-space geometry and eliminating independent compute producers remain open work.
+
+### Compute and validation
+
+The dependency report deduplicates candidate writers per queue, records other consumers and separates unresolved binding evidence. Keep unproven general compute work enabled. Clean comparisons require compatible snapshots and settings. Report matched 10-second intervals within 10% of control mesh demand and retain full-route means. A warm comparison needs at least nine matched intervals and matching compute selections. The combined delta includes template selection, lookups and validation. Scoring a stored replay also requires an early stored command in a matched interval.
+
+### RDNA1 references
+
+- [Larp-Navi mesh emulation](https://github.com/kazin1898/Larp-Navi/blob/f7912d02cf36eab9bb2606d9777ccef5782d343b/crates/larp-gpu/src/mesh_emu.rs) informed the review of fast paths, batching and arena sizing. Retain bounded memory on the 8 GB target.
+- [LumeGX mesh records](https://github.com/gabztoo/LumeGX-RDNA1/blob/4575040541baa717f51a892ee1c7875b045b5ab6/crates/larp-gpu/src/meshrecords.rs) provided a comparison for grouped indirect execution and scratch storage. Transient GPU records alone cannot validate cross-launch reuse.
+- [VIctory RDNA1 Hybrid](https://github.com/frojo2211-ctrl/VIctory-RDNA1-Hybrid/blob/f8297c2fef85424bc4bb9d939188932514dfd221/crates/victory-gpu/src/host/sync_repro.rs) provided a reference for isolated compute and graphics validation. Patrick's own D3D12 WARP test feeds a synthetic stored triangle into the production argument preparation shader and checks pipeline statistics and depth samples.
+- [Vodka Legacy](https://github.com/cgz12345/vodka-legacy) provided background on resource lifetime, indirect arguments and workload sizing. Keep the original dispatch count and reject clipped inputs. No third-party mesh engine or game assets were imported for this test.
+
+### Validation and next step
+
+The [Windows build and tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52443889491) at `5fec1cc0474d` recorded 3,700 passes, zero failures and 79 ignored. This includes the two early scanner checks. The [shader checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52443889481) and [reporting tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52442807869) passed. On D3D12 WARP, a synthetic stored triangle produced positive depth coverage, one input primitive and zero marker compute invocations. Empty inputs produced no draw. Multi-group and clipped inputs retained their expansion work. This checks the GPU selection and drawing mechanism with a known valid offer. Gameplay qualification, road identity and frame-time savings require separate measurements.
+
+Test 41 freezes its active bank at launch. Same-session reuse is a follow-up goal. Discover candidates from draw inputs, verify them off the rendering thread, upload a new batch and publish it after the copy fence completes. Retain older buffers until the last draw retires. Recheck object identity, transform, pass, material and detail level before substitution. Keep the across-launch store as the durable source. Identify any upstream producer with no remaining consumers before testing its removal separately.
