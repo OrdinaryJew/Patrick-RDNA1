@@ -27,8 +27,36 @@ index 8a39b20..d210ca7 100644
 -    assert_eq!(PROBES[0].0.len(),908);
 +    assert_eq!(PROBES[0].0.len(),928);
  }
+diff --git a/crates/larp-gpu/src/cardzones.rs b/crates/larp-gpu/src/cardzones.rs
+index bb8d5ca..594d38b 100644
+--- a/crates/larp-gpu/src/cardzones.rs
++++ b/crates/larp-gpu/src/cardzones.rs
+@@ -2033,8 +2033,22 @@ impl Observations37 {
+     }
+ }
+ pub(crate) fn observe37(list:&HostList,resource:&ID3D12Resource,cmd:u64,pair:(u64,u64),va:[u64;3]){
++    observe41(list,resource,cmd,pair,va,false)
++}
++
++fn take41(seq:u64,stored_offer:bool)->bool {stored_offer || seq%103==0}
++
++#[test]
++fn patrick41_prioritize_sparse_offers_without_resampling_other_draws(){
++    assert_eq!((0..206).filter(|&i|take41(i,false)).collect::<Vec<_>>(),vec![0,103]);
++    assert_eq!((0..206).filter(|&i|take41(i,i==4 || i==103)).collect::<Vec<_>>(),vec![0,4,103]);
++}
++
++// A CPU offer changes readback priority only. Keep the same memory
++// bound and validate the GPU-produced command after its fence retires.
++pub(crate) fn observe41(list:&HostList,resource:&ID3D12Resource,cmd:u64,pair:(u64,u64),va:[u64;3],stored_offer:bool){
+     static N:AtomicU64=AtomicU64::new(0);
+-    if cmd<24 || N.fetch_add(1,Ordering::Relaxed)%103!=0 {return;}
++    if cmd<24 || !take41(N.fetch_add(1,Ordering::Relaxed),stored_offer) {return;}
+     let mut data=list.zones.road37.get_or_init(||Mutex::new(Observations37::default()))
+         .lock().unwrap_or_else(|e|e.into_inner());
+     let n=data.pending.len();
 diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
-index 18f6920..89f0ec3 100644
+index 18f6920..35c03e2 100644
 --- a/crates/larp-gpu/src/draw.rs
 +++ b/crates/larp-gpu/src/draw.rs
 @@ -10772,7 +10772,7 @@ impl State {
@@ -181,7 +209,7 @@ index 18f6920..89f0ec3 100644
                  if cs_binding.input27 != 0 {
                      // Preserve discovery of real mesh outputs for this sample.
                      probe(735, 1);
-@@ -23940,3 +23986,449 @@ fn patrick27_bounded_per_present() {
+@@ -23940,3 +23986,461 @@ fn patrick27_bounded_per_present() {
      assert_eq!(budget27(0,u64::MAX),None);
      assert_eq!(reserve30(8,0,8),None);
  }
@@ -222,6 +250,13 @@ index 18f6920..89f0ec3 100644
 +            "321d411b20a35ef9"=>Some(3),
 +            "f2b41c6914a39f9f"=>Some(4),
 +            "1e4d3db9636a3a58"=>Some(5),
++            // These low-volume families supplied seven of the twelve
++            // complete, post-expansion T40 samples. Give each a private
++            // exact-input budget. They do not authorize an indexed trial.
++            "413144fb9d62e37e"=>Some(8),
++            "bd8e842330d28b30"=>Some(9),
++            // Do not let higher-volume templates consume its only attempt.
++            "7972997d15fd9e69"=>Some(10),
 +            _=>{
 +                if shader.len()!=16{return None;}
 +                let id=u64::from_str_radix(shader,16).ok()?;
@@ -252,6 +287,8 @@ index 18f6920..89f0ec3 100644
 +    }
 +
 +    pub(super) fn locator(state:&State,list:&HostList,stage:&Stage,index:usize,survey:bool)->Option<Digest>{
++        if index==8 || index==9 {return None;}
++        let index=if index==10 {7} else {index};
 +        static ROWS:[AtomicU64;8]=[const {AtomicU64::new(0)};8];
 +        static EXTRA:[AtomicU64;8]=[const {AtomicU64::new(0)};8];
 +        if !(survey && take(&EXTRA[index],2)) && !take(&ROWS[index],[10,8,5,3,3,3,4,4][index]) {
@@ -409,7 +446,7 @@ index 18f6920..89f0ec3 100644
 +    #[allow(clippy::too_many_arguments)]
 +    pub(super) fn attempt(state:&mut State,list:&HostList,stage:&Stage,ctx:Option<ListContext<'_>>,
 +        name:&str,index:usize,user:&mut User,views:&mut [Binding],locator:bool)->Option<Arc<str>> {
-+        static READS:[AtomicU64;8]=[const {AtomicU64::new(0)};8];
++        static READS:[AtomicU64;11]=[const {AtomicU64::new(0)};11];
 +        if mode()!=2 || !take(&READS[index],1) {return None;}
 +        probe(908,1);
 +        let mut detail=Detail::at("MissingHeap");
@@ -613,6 +650,9 @@ index 18f6920..89f0ec3 100644
 +        assert_eq!(family(shader),Some(0));
 +        assert_eq!(family("b7a81f5b96f4ca93"),Some(6));
 +        assert_eq!(family("8f690b0f5dbbce02"),Some(7));
++        assert_eq!(family("413144fb9d62e37e"),Some(8));
++        assert_eq!(family("bd8e842330d28b30"),Some(9));
++        assert_eq!(family("7972997d15fd9e69"),Some(10));
 +        assert_eq!(family("bad"),None);
 +        assert_eq!(family("45f081396c2c59bb"),None);
 +        assert_ne!(a,image.identity(2,&[0,8]));
@@ -657,7 +697,7 @@ index 207a400..6c149dc 100644
      })?;
      *piece = source.1;
 diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
-index 5c56df1..e4b50cc 100644
+index 5c56df1..ca2e44f 100644
 --- a/crates/larp-gpu/src/mesh_emu.rs
 +++ b/crates/larp-gpu/src/mesh_emu.rs
 @@ -1287,6 +1287,7 @@ impl<T: Copy + Default, const N: usize> InlineList<T, N> {
@@ -719,7 +759,20 @@ index 5c56df1..e4b50cc 100644
                          recovered33:recovered33 & (1u64 << d.slot_index) != 0,
                          trial32:route32(d),
                          input27:d.cs_binding.input27,writer27:d.writer27,
-@@ -3308,7 +3315,19 @@ pub(crate) fn flush_batch(
+@@ -3186,8 +3193,10 @@ pub(crate) fn flush_batch(
+                         // Explicitly restore the parameter reset by ExecuteIndirect.
+                         l.SetGraphicsRootShaderResourceView(item.gfx_srv_param,slot.output_va);
+                         if let Some(pair)=item.road37 {
+-                            crate::cardzones::observe37(list,&slot.compact,cmd,pair,
+-                                [r.base,slot.output_va,slot.compact_va+4096]);
++                            let offer=grouped19.as_ref().is_some_and(|(_,plan)|
++                                plan.early41 & (1u64 << item.slot_index) != 0);
++                            crate::cardzones::observe41(list,&slot.compact,cmd,pair,
++                                [r.base,slot.output_va,slot.compact_va+4096],offer);
+                         }
+                     } else {
+                         l.ExecuteIndirect(signature, 1, &slot.compact, cmd,
+@@ -3308,7 +3317,19 @@ pub(crate) fn flush_batch(
                  // A zero count consumes no substitute draw on the fallback.
                  let pos = slot.args_offset + INDIRECT_DRAW_OFFSET;
                  bind_corner32(l, corner, None, Some(item));
@@ -740,7 +793,7 @@ index 5c56df1..e4b50cc 100644
                  count(739, 1);
                  gfx_switches += 1;
                  cur_gfx_root = 0;
-@@ -3838,6 +3857,9 @@ void record21(uint4 r, inout uint n, uint original27, uint lane38) {
+@@ -3838,6 +3859,9 @@ void record21(uint4 r, inout uint n, uint original27, uint lane38) {
          // the prefix prevents the index shader touching stale geometry.
          bool one32 = original27 == 1u && n == 1u;
          dispatches.Store4(r.z + 16u, uint4(one32 ? 384u : 0u, 1u, 0u, 0u));
@@ -750,7 +803,7 @@ index 5c56df1..e4b50cc 100644
          if (one32) n = 0u;
          witness = 0x32000000u;
      }
-@@ -3854,7 +3876,7 @@ void record21(uint4 r, inout uint n, uint original27, uint lane38) {
+@@ -3854,7 +3878,7 @@ void record21(uint4 r, inout uint n, uint original27, uint lane38) {
  #ifdef PATRICK_LIVE25
      // Keep an independent witness of the selected width in the usual
      // first-group readback. Number of vertices shares the cap word.
@@ -759,7 +812,7 @@ index 5c56df1..e4b50cc 100644
      if (narrow25) first *= 2u; // source was encoded in R32 elements
  #if defined(PATRICK_TAIL40) && defined(PATRICK_RASTER36) && !defined(PATRICK_ARGUMENT27)
      // The count gate is at the final IBV + 16. No diagnostic header
-@@ -3877,7 +3899,7 @@ void record21(uint4 r, inout uint n, uint original27, uint lane38) {
+@@ -3877,7 +3901,7 @@ void record21(uint4 r, inout uint n, uint original27, uint lane38) {
          // the same reservation and explicit reset even after a ring wrap.
          if (sel38.z!=0u || sel38.x==1u || sel38.x==2u) {
              bool corner38=trial32 && original27==1u;
@@ -768,7 +821,7 @@ index 5c56df1..e4b50cc 100644
          }
          [branch] if (skip38) {
              uint vb38=sel38.z+768u;
-@@ -3945,7 +3967,21 @@ fn roads_mode37()->Option<bool>{
+@@ -3945,7 +3969,21 @@ fn roads_mode37()->Option<bool>{
      })
  }
  
@@ -790,7 +843,7 @@ index 5c56df1..e4b50cc 100644
      device:ID3D12Device,
      bank:ID3D12Resource,
      base:u64,
-@@ -4157,7 +4193,7 @@ impl Group19 {
+@@ -4157,7 +4195,7 @@ impl Group19 {
              let src=source37(&crate::static24::program25(&source,index_base)?)?;
              // 56 constants and four 2-word root descriptors = 64 DWORDs.
              let program=create_compact_pipeline(device,&src,56)?;
@@ -799,24 +852,25 @@ index 5c56df1..e4b50cc 100644
              state37="Active";
              crate::benchmark::probe(574,1);
              crate::benchmark::probe(603,1);
-@@ -4278,6 +4314,7 @@ fn patrick40_compact_compiles_with_receipts_and_without() {
+@@ -4278,6 +4316,8 @@ fn patrick40_compact_compiles_with_receipts_and_without() {
  
  struct Plan19 {
      routes37: Vec<(usize,ID3D12CommandSignature)>,
 +    corners41:[u64;RING],
++    early41:u64,
      packs: [GroupPack19; RING / 4],
      leaders: u64,
      records: u64,
-@@ -4308,7 +4345,7 @@ fn patrick39_receipt_mode_cannot_encode_a_stored_command() {
+@@ -4308,7 +4348,7 @@ fn patrick39_receipt_mode_cannot_encode_a_stored_command() {
  impl Plan19 {
      fn build(bufs: &Buffers, items: &[PendingMeshDraw], mask: u64, live: bool) -> Option<Self> {
          let lean39=live && bufs.arena16.as_ref().and_then(|a|a.grouped19.as_ref()).is_some_and(|p|p.lean39);
 -        let mut plan = Self { routes37:Vec::new(), packs: [GroupPack19::default(); RING / 4], leaders: 0, records: 0 };
-+        let mut plan = Self { routes37:Vec::new(), corners41:[0;RING], packs: [GroupPack19::default(); RING / 4], leaders: 0, records: 0 };
++        let mut plan = Self { routes37:Vec::new(), corners41:[0;RING], early41:0, packs: [GroupPack19::default(); RING / 4], leaders: 0, records: 0 };
          for d in items {
              let bit = 1u64 << d.slot_index;
              if mask & bit == 0 { continue; }
-@@ -4351,7 +4388,16 @@ impl Plan19 {
+@@ -4351,7 +4391,16 @@ impl Plan19 {
                  // change its SRV. Rejection retains the normal command.
                  if d.corner32.is_some() && compact_fits(size-WIDTH_TAIL25-24,d.cap,128) {
                      pack.choice38[i]=[2,0,0,0];
@@ -833,18 +887,19 @@ index 5c56df1..e4b50cc 100644
                  if let Some(pair)=d.road37 && v==128 && pos==512
                      && (20..=248).contains(&stride) && stride%4==0 && d.group_bytes==512+128*stride
                      && d.fused_index_param.is_none() && compact_fits(size-WIDTH_TAIL25-24,d.cap,128)
-@@ -4361,7 +4407,9 @@ impl Plan19 {
+@@ -4361,7 +4410,10 @@ impl Plan19 {
                      && let Some(sig)=road.signature(d) {
                      pack.flags37[i]=1;
                      pack.choice38[i]=[1,0,0,0];
 -                    if !lean39 && let Some(key)=closed38(d) && let Some((ib,count))=crate::static24::lookup38(&key,pair,stride){
 +                    if !lean39 && (!crate::static24::proof35::experiment41() || crate::static24::proof35::active41())
 +                        && let Some(key)=closed38(d) && let Some((ib,count))=crate::static24::lookup38(&key,pair,stride){
++                        plan.early41|=bit;
 +                        crate::benchmark::probe(922,1);
                          pack.choice38[i]=[road.base as u32,(road.base>>32) as u32,ib,count];
                      }
                      pack.pairs37[4*i..4*i+4].copy_from_slice(&[pair.0 as u32,(pair.0>>32) as u32,
-@@ -6364,6 +6412,7 @@ fn create_command_signature(
+@@ -6364,6 +6416,7 @@ fn create_command_signature(
  mod tests {
      use super::*;
      use crate::host::host;
@@ -852,7 +907,7 @@ index 5c56df1..e4b50cc 100644
  
      #[test]
      fn warp_prep_binding_replay() {
-@@ -7092,7 +7141,7 @@ mod tests {
+@@ -7092,7 +7145,7 @@ mod tests {
  
      #[test]
      fn mesh_root_binding_comparison_requires_exact_match() {
@@ -861,7 +916,7 @@ index 5c56df1..e4b50cc 100644
          a.views.push((1, 0, 256));
          let mut b = a.clone();
          assert!(same_stage_bindings(&a, &b));
-@@ -7110,7 +7159,7 @@ mod tests {
+@@ -7110,7 +7163,7 @@ mod tests {
  
      #[test]
      fn patrick34_corner_root_delta_requires_disjoint_complete_layouts() {
