@@ -169,7 +169,7 @@ index 2b3c061..7fe34f5 100644
          pin
      })
 diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
-index c93b1e2..315b216 100644
+index c93b1e2..1b0ec63 100644
 --- a/crates/larp-gpu/src/draw.rs
 +++ b/crates/larp-gpu/src/draw.rs
 @@ -11192,7 +11192,7 @@ impl State {
@@ -408,7 +408,7 @@ index c93b1e2..315b216 100644
              for &v in &s.outputs { remember27(s.epoch,s.list,s.shader,v); }
          }
 -        census38::snapshot(state,list,&s,argument);
-+        census38::snapshot(state,list,&s,argument,if detailed {Some(&stage.shader.container)}else{None});
++        census38::snapshot(state,list,&s,argument,if detailed {stage.probe_source47()}else{None});
          // The five-program legacy survey has its own per-program quotas.
          if detailed && !detail_target(shader) {s.details.clear();}
          if legacy {emit(s);}
@@ -1336,6 +1336,23 @@ index b04e68e..b47541e 100644
              user_data:Some((0,InlineList::with_zeros(4))),views:InlineList::new() };
          a.views.push((1,0,256));
          let mut b=a.clone();
+diff --git a/crates/larp-gpu/src/pipeline/host.rs b/crates/larp-gpu/src/pipeline/host.rs
+index 1474dcd..0965962 100644
+--- a/crates/larp-gpu/src/pipeline/host.rs
++++ b/crates/larp-gpu/src/pipeline/host.rs
+@@ -1000,6 +1000,12 @@ pub(crate) fn promoted_slots(
+ }
+ 
+ impl Stage {
++    // Borrow the container only for bounded diagnostic instruction analysis.
++    pub(crate) fn probe_source47(&self) -> Option<&[u8]> {
++        let bytes = self.shader.container.as_slice();
++        (1..=(2 << 20)).contains(&bytes.len()).then_some(bytes)
++    }
++
+     // Only reached on a sampled exact-input attempt. A weak key keeps
+     // allocation identity unambiguous without retaining the shader. Cache
+     // both successful and unsupported analyses, never a draw's live bytes.
 diff --git a/crates/larp-gpu/src/root47.rs b/crates/larp-gpu/src/root47.rs
 new file mode 100644
 index 0000000..296bb9a
