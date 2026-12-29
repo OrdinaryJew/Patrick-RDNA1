@@ -1,9 +1,10 @@
 # Run in a clean Windows build environment with the 1.0.1 recipe checked out separately.
 [CmdletBinding()]
-param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[switch]$Test28,[switch]$Test29,[switch]$Test30,[switch]$Test31,[switch]$Test32,[switch]$Test33,[switch]$Test34,[switch]$Test35,[switch]$Test36,[switch]$Test37,[switch]$Test38,[switch]$Test39,[switch]$Test40,[switch]$Test41,[switch]$Test42,[switch]$Test43,[switch]$Test44,[switch]$Test45,[Parameter(Mandatory)][string]$Recipe,
+param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[switch]$Test28,[switch]$Test29,[switch]$Test30,[switch]$Test31,[switch]$Test32,[switch]$Test33,[switch]$Test34,[switch]$Test35,[switch]$Test36,[switch]$Test37,[switch]$Test38,[switch]$Test39,[switch]$Test40,[switch]$Test41,[switch]$Test42,[switch]$Test43,[switch]$Test44,[switch]$Test45,[switch]$Test46,[Parameter(Mandatory)][string]$Recipe,
       [Parameter(Mandatory)][string]$SourceRoot,
       [ValidateSet('Tests','Release','All')][string]$Phase='All')
 $ErrorActionPreference = 'Stop'
+if ($Test46) { $Test45 = $true }
 if ($Test45) { $Test44 = $true }
 if ($Test44) { $Test43 = $true }
 if ($Test43) { $Test42 = $true }
@@ -209,6 +210,11 @@ if ($env:PATRICK_PATCH -match 'test28[\\/]runtime\.patch') {
         $pins28['src/emit/mod.rs']='f01eff308f67d4716e26ce11ce0e83251c8a76b51d9584669f6366c4789e9c4f'
         $pins28['src/emit/bary_gs.rs']='42c2bcf70a0e7f230fb01fafa450fbdab31eaf401c77f9f5c079b9add3b4656d'
         $pins28['shader_cache.rs']='2bc085b99594bc1ebe62c6d5a4519dddf154a9a979e11f7a91c76c53c17b5ba5'
+    }
+    if ($env:PATRICK_PATCH -match 'test46[\\/]runtime\.patch') {
+        # Read-only constant-extent analysis. Preserve translation and layout keys.
+        $pins28['src/emit/lower.rs']='811658a9fa11b42ae6ddeddfd30c9694a0899977a2d1eb5ec03176d08c01ceaf'
+        $pins28['src/emit/mod.rs']='ae08dac810ac846606b360c8a8751a850fc195c0e2315d7f0d06532559dc3050'
     }
     $shaderRoot=Join-Path $Candidate 'crates/larp-shader'
     $source=@(Get-ChildItem "$shaderRoot/src" -File -Recurse)
@@ -433,6 +439,10 @@ try {
         $fortyFifth = (Resolve-Path "$PSScriptRoot/../test45/runtime.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $fortyFifth
     }
+    if ($Test46) {
+        $fortySixth = (Resolve-Path "$PSScriptRoot/../test46/runtime.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $fortySixth
+    }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
     if ($Phase -ne 'Tests') {
@@ -448,6 +458,7 @@ try {
         if ($Test12) { Add-Content $report "PatrickTest12Patch=$((Get-FileHash $twelfth).Hash)" }
         if ($Test13) { Add-Content $report "PatrickTest13Patch=$((Get-FileHash $thirteenth).Hash)" }
         if ($Test14) { Add-Content $report "PatrickTest14Patch=$((Get-FileHash $fourteenth).Hash)" }
+        if ($Test46) { Add-Content $report "PatrickTest46Patch=$((Get-FileHash $fortySixth).Hash)" }
         if ($Test45) { Add-Content $report "PatrickTest45Patch=$((Get-FileHash $fortyFifth).Hash)" }
         if ($Test44) { Add-Content $report "PatrickTest44Patch=$((Get-FileHash $fortyFourth).Hash)" }
         if ($Test43) { Add-Content $report "PatrickTest43Patch=$((Get-FileHash $fortyThird).Hash)" }
