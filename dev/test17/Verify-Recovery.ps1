@@ -1,4 +1,4 @@
-param([ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40)][int]$Generation=17)
+param([ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41)][int]$Generation=17)
 # Exercise the menu action against synthetic runs without touching a real Desktop or runtime.
 $ErrorActionPreference = 'Stop'
 $original = $env:LOCALAPPDATA
@@ -28,11 +28,16 @@ try {
         foreach ($name in $public36) { Set-Content "$run\Runtime\logs\$name" 'sample' }
         Set-Content "$run\Runtime\logs\patrick-proof36.bin" 'private'
     }
+    if ($Generation -ge 41) {
+        $public41='patrick-rotation41.txt','patrick-static41.txt','patrick-witness41.txt','patrick-source41.txt'
+        foreach ($name in $public41) { Set-Content "$run\Runtime\logs\$name" 'sample' }
+        Set-Content "$run\Runtime\logs\patrick-static41.bin" 'private'
+    }
     if ($Generation -ge 23) {
         Set-Content "$run\Runtime\logs\patrick-tiles23.txt" 'test'
-        if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40) {
-            if ($Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40) {
-                if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40) {
+        if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41) {
+            if ($Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41) {
+                if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41) {
                     if ($Generation -ge 27) {
                         Set-Content "$run\Runtime\logs\patrick-input27.txt" 'input'
                         Set-Content "$run\Runtime\logs\patrick-indirect27.txt" 'dispatch'
@@ -89,10 +94,10 @@ try {
         $names = @($zip.Entries | Select-Object -ExpandProperty FullName)
         $expected=8
         if ($Generation -ge 23) {
-            $expected=if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40) { 10 } else { 9 }
-            if ($Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40) {
+            $expected=if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41) { 10 } else { 9 }
+            if ($Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41) {
                 $expected+=2
-                if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40) {
+                if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41) {
                     $expected+=2
                     if ($Generation -ge 27) {
                         $expected+=3
@@ -109,13 +114,18 @@ try {
                     throw 'Test 25 recovery must isolate private fingerprints.'
                 }
             }
-            if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40 -and ($names -notcontains 'patrick-static24.txt' -or $names -contains 'active24.bin' -or $names -contains 'study-100-101.bin')) { throw 'Test 24 recovery selection' }
+            if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41 -and ($names -notcontains 'patrick-static24.txt' -or $names -contains 'active24.bin' -or $names -contains 'study-100-101.bin')) { throw 'Test 24 recovery selection' }
             if ($names -notcontains 'patrick-tiles23.txt'  -or $names -contains 'patrick-patterns23.bin') { throw 'Incorrect geometry recovery selection' }
         }
         if ($Generation -ge 36) {
             $expected+=$public36.Count
             foreach ($name in $public36) { if ($names -notcontains $name) { throw "Missing recovered $name" } }
             if ($names -contains 'patrick-proof36.bin') { throw 'Unexpected recovery of private buffer.' }
+        }
+        if ($Generation -ge 41) {
+            $expected+=$public41.Count
+            foreach ($name in $public41) { if ($names -notcontains $name) { throw "Missing recovered $name" } }
+            if ($names -contains 'patrick-static41.bin') { throw 'Unexpected recovery of local geometry.' }
         }
         if ($names.Count -ne $expected -or $names -notcontains 'native.assets.csv' -or
             $names -notcontains 'patrick-assets16.csv' -or $names -contains 'shader.bin' -or $names -notcontains 'native.csv' -or $names -notcontains 'continuous.csv' -or

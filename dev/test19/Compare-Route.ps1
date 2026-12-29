@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Off
 $meta=Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
-if ($meta.Generation -notin '19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40') { return }
+if ($meta.Generation -notin '19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41') { return }
 $gen=[int]$meta.Generation
 $folder="$PSScriptRoot\..\test$gen"
 $prev=$gen-1
@@ -76,7 +76,8 @@ if ($meta.ProfileGpu -ne 'True' -or $mode -notin 'Diagnostic','AMD Profile') { r
 $prior=@(Import-Csv -LiteralPath "$folder\reference.csv" | Where-Object Mode -eq $mode)
 if ($gen -ge 21 -and $mode -ne 'Diagnostic') { return } # Test 20 AMD hung before the drive ended.
 $eligibility=if ($gen -ge 21) { @(Read-Table19 "$Output\test$gen-capture.csv") }
-$note=if ($gen -eq 40) { "T39 second diagnostic is a timing reference. Compare Test 40 clean drives with matched rendering for compute impact." }
+$note=if ($gen -eq 41) { "T40 second diagnostic is a timing reference. Use both Test 41 clean drives for the stored mesh comparison." }
+    elseif ($gen -eq 40) { "T39 second diagnostic is a timing reference. Compare Test 40 clean drives with matched rendering for compute impact." }
     elseif ($gen -eq 39) { "T38 second diagnostic is a timing reference. Compare Test 39 clean drives with matched rendering for compute impact." }
     elseif ($gen -eq 38) { "T37 second diagnostic is a timing reference. Use the paired T38 clean drives for the combined replay and early path cost." }
     elseif ($gen -eq 37) { "T36 full-rate diagnostic. Use the matched Test 37 clean drives to measure the net effect of stored geometry." }
