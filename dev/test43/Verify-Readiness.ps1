@@ -43,7 +43,12 @@ $d=@(Import-Csv $sites)
 if ($x.FullStored -cne '0' -or $x.SessionCandidateCharts -cne '52' -or $x.RoadIdentityVerified -cne 'False' -or
     $x.DeviceSitePairs -cne '1' -or $x.Finding -cne 'No verified source key' -or $d.Count -ne 1 -or
     $d[0].Attempts -cne '2' -or $d[0].Missing -cne '1' -or $d[0].PriorAllMatched -cne '1' -or
-    $d[0].ChangedWordUnion -cne '24') { throw 'Diagnostic observations, time bounds or receipt isolation' }
+    $d[0].ChangedWordUnion -cne '24' -or $d[0].AuthorizesReplay -cne 'False') { throw 'Diagnostic observations, time bounds or receipt isolation' }
+$more=$end.Replace('1767225780000','1767225779999').Replace('1,0,0,0','1,1,0,0')
+@($head,$one,$more) | Set-Content $raw -Encoding ASCII
+$x=Get-Rollup43
+$d=@(Import-Csv $sites)
+if ($d.Count -ne 2 -or $x.DeviceSitePairs -cne '2' -or $x.FullStored -cne '0') { throw 'Direct and indirect observations mixed' }
 foreach ($bad in $one,$two.Replace('Missing,0,0','Paired,1,1'),$one.Replace('65535,24','0,24').Replace('abcdef','abcde2')) {
     @($head,$one,$bad) | Set-Content $raw -Encoding ASCII
     $x=Get-Rollup43
@@ -62,6 +67,9 @@ $good="$id,Candidate,True,Stored mesh bypass confirmed,1,28,7,42,2"
 $x=Get-Rollup43
 if ($x.DeviceFile -cne 'Disabled' -or $x.SessionCandidateCharts -or $x.FullStored -cne '1' -or
     $x.TriangleSlots -cne '28' -or $x.PriorOffers -cne '1') { throw 'Clean command lost or diagnostic data leaked' }
+@($g,"$id,Clean,Candidate,Candidate,True,0,Stored skip,1,True,28,1,21,0,True") | Set-Content "$out\test43-gates.csv"
+if ((Get-Rollup43).FullStored) { throw 'An unqualified clean bank used a diagnostic-only admission' }
+@($g,"$id,Clean,Candidate,Candidate,True,0,Stored skip,1,True,28,1,21,1,False") | Set-Content "$out\test43-gates.csv"
 foreach ($bad in $good.Replace(',28,',',27,'),$good.Replace(',True,',',False,'),$good.Replace(',1,28,',',2,28,'),"$good`n$good") {
     @($s,$bad) | Set-Content $receipt
     $x=Get-Rollup43
