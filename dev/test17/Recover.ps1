@@ -1,6 +1,6 @@
 # Keep interrupted captures separate from the scored reports. Never rerun -Split on a live session.
 [CmdletBinding()]
-param([ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51)][int]$Generation=17,[string]$Desktop = [Environment]::GetFolderPath('Desktop'))
+param([ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52)][int]$Generation=17,[string]$Desktop = [Environment]::GetFolderPath('Desktop'))
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\..\test1\Storage.ps1"
 Add-Type -AssemblyName System.IO.Compression
@@ -90,14 +90,15 @@ try {
             $runtime = 'active-profile.txt','BUILD-ID.txt','test16-runtime-build.txt','patrick-preload.txt','patrick-assets16.csv'
             $logs = 'native.csv','native.cpu.csv','native.phases.csv','native.assets.csv','native.bindings.csv','shader-misses.csv','patrick-previous.txt'
         }
-        if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51) {
+        if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52) {
             $sources[$logs] += 'patrick-catalog24.csv','patrick-catalog24.txt','patrick-bake24.csv','patrick-discoveries24.csv','patrick-static24.txt',
                 'patrick-objects23.txt','patrick-sources24.txt','patrick-compute24.txt','patrick-pairs23.txt','patrick-tiles23.txt'
         }
-        if ($Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51) { $sources[$logs] += 'patrick-render25.txt','patrick-inputs25.txt' }
-        if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51) { $sources[$logs] += 'patrick-probe26.txt','patrick-geometry26.txt' }
+        if ($Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52) { $sources[$logs] += 'patrick-render25.txt','patrick-inputs25.txt' }
+        if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52) { $sources[$logs] += 'patrick-probe26.txt','patrick-geometry26.txt' }
         if ($Generation -ge 29) { $sources[$logs] += 'patrick-assets29.txt' }
         if ($Generation -ge 28) { $sources[$logs] += 'patrick-vertex28.txt' }
+        if ($Generation -eq 52) { $sources[$logs] += 'patrick-device43.txt','patrick-direct44.txt','patrick-transform44.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt','patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt','patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt','patrick-proof49.txt','patrick-compute49.txt','patrick-stream50.txt','patrick-compute50.txt','patrick-device51.txt','patrick-path51.txt','patrick-clip51.txt','patrick-attrs51.txt','patrick-compute51.txt','patrick-queue52.txt','patrick-bias52.txt','patrick-raster52.txt','patrick-surface52.txt' }
         if ($Generation -eq 51) { $sources[$logs] += 'patrick-device43.txt','patrick-direct44.txt','patrick-transform44.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt','patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt','patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt','patrick-proof49.txt','patrick-compute49.txt','patrick-stream50.txt','patrick-compute50.txt','patrick-device51.txt','patrick-path51.txt','patrick-clip51.txt','patrick-attrs51.txt','patrick-compute51.txt' }
         if ($Generation -eq 50) { $sources[$logs] += 'patrick-device43.txt','patrick-direct44.txt','patrick-transform44.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt','patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt','patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt','patrick-proof49.txt','patrick-compute49.txt','patrick-stream50.txt','patrick-compute50.txt' }
         if ($Generation -eq 49) { $sources[$logs] += 'patrick-device43.txt','patrick-direct44.txt','patrick-transform44.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt','patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt','patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt','patrick-proof49.txt','patrick-compute49.txt' }
@@ -126,7 +127,7 @@ try {
         Assert-PlainPath $logs
         if (Test-Path -LiteralPath $logs -PathType Container) {
             $sources[$logs] += @(Get-ChildItem -LiteralPath $logs -File | Where-Object {
-                $_.Name -match '^(larp-\d{8}-\d{6}\.log|patrick-test(?:1[789]|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49|50|51)-profile-\d{8}-\d{6}-\d{3}\.txt)$'
+                $_.Name -match '^(larp-\d{8}-\d{6}\.log|patrick-test(?:1[789]|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49|50|51|52)-profile-\d{8}-\d{6}-\d{3}\.txt)$'
             } | Select-Object -ExpandProperty Name)
         }
         foreach ($folder in $sources.Keys) {
