@@ -13,7 +13,7 @@ if ($Pin.sha256 -notmatch '^[a-f0-9]{64}$' -or $Pin.commit -notmatch '^[a-f0-9]{
 function Confirm-Archive([string]$Path) {
     return (Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-FileHash -LiteralPath $Path).Hash -eq $Pin.sha256
 }
-$generation = if ($Pin.generation -in 2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41) { [int]$Pin.generation } else { 1 }
+$generation = if ($Pin.generation -in 2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42) { [int]$Pin.generation } else { 1 }
 $audit = $generation -eq 3 -and $Pin.kind -eq 'Profile'
 $tag = if ($audit) { '-Profile' } else { '' }
 $name = "Patrick-102-T$generation$tag-$($Pin.commit).zip"
@@ -40,7 +40,8 @@ if ($generation -ge 2 -and $metadata.PatrickTest2Patch -ne (Get-FileHash "$PSScr
     throw 'Test 2 source patch differs from the pinned Windows build. Update the branch.'
 }
 if ($generation -ge 3) {
-    if ($generation -eq 41 -and $metadata.PatrickTest41Patch -ne (Get-FileHash "$PSScriptRoot\..\test41\runtime.patch").Hash) { throw 'Test 41 patch mismatch' }
+    if ($generation -eq 42 -and $metadata.PatrickTest42Patch -ne (Get-FileHash "$PSScriptRoot\..\test42\runtime.patch").Hash) { throw 'Test 42 patch mismatch' }
+    if ($generation -ge 41 -and $metadata.PatrickTest41Patch -ne (Get-FileHash "$PSScriptRoot\..\test41\runtime.patch").Hash) { throw 'Test 41 patch mismatch' }
     if ($generation -ge 40 -and $metadata.PatrickTest40Patch -ne (Get-FileHash "$PSScriptRoot\..\test40\runtime.patch").Hash) { throw 'Test 40 patch mismatch' }
     if ($generation -ge 39 -and $metadata.PatrickTest39Patch -ne (Get-FileHash "$PSScriptRoot\..\test39\runtime.patch").Hash) { throw 'Test 39 patch mismatch' }
     if ($generation -ge 38 -and $metadata.PatrickTest38Patch -ne (Get-FileHash "$PSScriptRoot\..\test38\runtime.patch").Hash) { throw 'Test 38 patch mismatch' }

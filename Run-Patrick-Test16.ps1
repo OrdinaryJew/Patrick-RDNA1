@@ -38,14 +38,14 @@ $buildManifest = Join-Path $RuntimeRoot 'test16-runtime-build.txt'
 $buildIdFile = Join-Path $RuntimeRoot 'BUILD-ID.txt'
 if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Runtime missing: $exe" }
 if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { throw "Launcher missing: $launcher" }
-if (-not (Test-Path -LiteralPath $buildManifest -PathType Leaf)) { throw "Test 16 build manifest missing: $buildManifest" }
-if (-not (Test-Path -LiteralPath $buildIdFile -PathType Leaf)) { throw "Test 16 BUILD-ID missing: $buildIdFile" }
+if (-not (Test-Path -LiteralPath $buildManifest -PathType Leaf)) { throw "Patrick build manifest missing at $buildManifest" }
+if (-not (Test-Path -LiteralPath $buildIdFile -PathType Leaf)) { throw "Patrick BUILD-ID missing at $buildIdFile" }
 if (-not (Test-Path -LiteralPath $marker -PathType Leaf) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne 'supported') {
-    throw 'Test 16 marker missing. Reinstall Patrick from the published release.'
+    throw 'Patrick runtime marker missing. Run shader preparation again.'
 }
 $manifestText = Get-Content -LiteralPath $buildManifest -Raw
 $expectedHashLine = [regex]::Match($manifestText, '(?m)^ExeSHA256=([A-Fa-f0-9]{64})\s*$')
-if (-not $expectedHashLine.Success) { throw 'Build manifest does not contain a valid ExeSHA256. Rebuild Test 16 before launching.' }
+if (-not $expectedHashLine.Success) { throw 'Build manifest does not contain a valid ExeSHA256. Prepare the runtime again before launching.' }
 $expectedHash = $expectedHashLine.Groups[1].Value.ToUpperInvariant()
 $actualHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToUpperInvariant()
 if ($actualHash -ne $expectedHash) { throw "Installed runtime hash mismatch. Expected $expectedHash; found $actualHash. Refusing to launch." }
@@ -70,7 +70,7 @@ if ($settings -and (Test-Path -LiteralPath $backup)) {
 if (!$ReleaseUserDataRoot) {
 $textureLines = @(Get-Content $settings.FullName | Where-Object { $_ -match '^\s*texture_detail\s*=' })
 if ($textureLines.Count -ne 1 -or $textureLines[0] -notmatch '^\s*texture_detail\s*=\s*1 level down\s*$') {
-    throw 'Test 16 requires the Test 6 baseline: exactly one texture_detail = 1 level down setting. No settings were changed.'
+    throw 'The Patrick runtime requires exactly one texture_detail = 1 level down setting. No settings were changed.'
 }
 }
 
@@ -154,7 +154,8 @@ if ($Trial) {
     $runtimeVersion = if ($Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt")) {
         Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt"
     }
-    $test41 = $runtimeVersion -eq 'patrick-1.0.2-test41'
+    $test42 = $runtimeVersion -eq 'patrick-1.0.2-test42'
+    $test41 = $test42 -or $runtimeVersion -eq 'patrick-1.0.2-test41'
     $test40 = $test41 -or $runtimeVersion -eq 'patrick-1.0.2-test40'
     $test39 = $test40 -or $runtimeVersion -eq 'patrick-1.0.2-test39'
     $test38 = $test39 -or $runtimeVersion -eq 'patrick-1.0.2-test38'
@@ -188,7 +189,7 @@ if ($Trial) {
     }
     # All of these generations share the same repair, replay and blocking contract.
     $test17 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
-        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -in 'patrick-1.0.2-test17','patrick-1.0.2-test18','patrick-1.0.2-test19','patrick-1.0.2-test20','patrick-1.0.2-test21','patrick-1.0.2-test22','patrick-1.0.2-test23','patrick-1.0.2-test24','patrick-1.0.2-test25','patrick-1.0.2-test26','patrick-1.0.2-test27','patrick-1.0.2-test28','patrick-1.0.2-test29','patrick-1.0.2-test30','patrick-1.0.2-test31','patrick-1.0.2-test32','patrick-1.0.2-test33','patrick-1.0.2-test34','patrick-1.0.2-test35','patrick-1.0.2-test36','patrick-1.0.2-test37','patrick-1.0.2-test38','patrick-1.0.2-test39','patrick-1.0.2-test40','patrick-1.0.2-test41'
+        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -in 'patrick-1.0.2-test17','patrick-1.0.2-test18','patrick-1.0.2-test19','patrick-1.0.2-test20','patrick-1.0.2-test21','patrick-1.0.2-test22','patrick-1.0.2-test23','patrick-1.0.2-test24','patrick-1.0.2-test25','patrick-1.0.2-test26','patrick-1.0.2-test27','patrick-1.0.2-test28','patrick-1.0.2-test29','patrick-1.0.2-test30','patrick-1.0.2-test31','patrick-1.0.2-test32','patrick-1.0.2-test33','patrick-1.0.2-test34','patrick-1.0.2-test35','patrick-1.0.2-test36','patrick-1.0.2-test37','patrick-1.0.2-test38','patrick-1.0.2-test39','patrick-1.0.2-test40','patrick-1.0.2-test41','patrick-1.0.2-test42'
     $test16 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
         (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test16'
     $test15 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
@@ -408,7 +409,7 @@ try {
     $manifest = Join-Path $logDir "patrick-test16-profile-$stamp.txt"
     if ($values.ContainsKey('PATRICK_SEGMENTS')) {
         if ($Trial -eq 'PatrickUnified') {
-            $unified = if ($test41) { 41 } elseif ($test40) { 40 } elseif ($test39) { 39 } elseif ($test38) { 38 } elseif ($test37) { 37 } elseif ($test36) { 36 } elseif ($test35) { 35 } elseif ($test34) { 34 } elseif ($test33) { 33 } elseif ($test32) { 32 } elseif ($test31) { 31 } elseif ($test30) { 30 } elseif ($test29) { 29 } elseif ($test28) { 28 } elseif ($test27) { 27 } elseif ($test26) { 26 } elseif ($test25) { 25 } elseif ($test24) { 24 } elseif ($test23) { 23 } elseif ($test22) { 22 } elseif ($test21) { 21 } elseif ($test20) { 20 } elseif ($test19) { 19 } elseif ($test18) { 18 } elseif ($test17) { 17 } elseif ($test16) { 16 } elseif ($test15) { 15 } elseif ($test14) { 14 } elseif ($test13) { 13 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test12') { 12 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test11') { 11 } else { 10 }
+            $unified = if ($test42) { 42 } elseif ($test41) { 41 } elseif ($test40) { 40 } elseif ($test39) { 39 } elseif ($test38) { 38 } elseif ($test37) { 37 } elseif ($test36) { 36 } elseif ($test35) { 35 } elseif ($test34) { 34 } elseif ($test33) { 33 } elseif ($test32) { 32 } elseif ($test31) { 31 } elseif ($test30) { 30 } elseif ($test29) { 29 } elseif ($test28) { 28 } elseif ($test27) { 27 } elseif ($test26) { 26 } elseif ($test25) { 25 } elseif ($test24) { 24 } elseif ($test23) { 23 } elseif ($test22) { 22 } elseif ($test21) { 21 } elseif ($test20) { 20 } elseif ($test19) { 19 } elseif ($test18) { 18 } elseif ($test17) { 17 } elseif ($test16) { 16 } elseif ($test15) { 15 } elseif ($test14) { 14 } elseif ($test13) { 13 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test12') { 12 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test11') { 11 } else { 10 }
             $manifest = Join-Path $logDir "patrick-test$unified-profile-$stamp.txt"
             Write-Host "Patrick Unified | Test $unified | native 1920x1080"
         } elseif ($nine) {
@@ -458,7 +459,11 @@ try {
     Write-Host "Patrick $Tuning | output $($values.LARP_RESOLUTION) | texture drop $($values.LARP_TEXTURE_DETAIL) | draw scale $($values.LARP_DRAW_SCALE)"
     if ($Tuning -eq 'Reference') { Write-Host 'Reference: original Test 16 Release memory policy.' }
     if ($lowTargets) { Write-Host 'Graphics overrides apply to this run. In-game settings changes will be reverted on exit.' }
-    if ($test41) {
+    if ($test42) {
+        $arm42=if ($env:PATRICK_STORED42 -eq '1') { 'Candidate' } elseif ($env:PATRICK_STORED42 -eq '0') { 'Control' } else { 'Prepare' }
+        Write-Host "Test 42    Stored meshes $arm42    Shared indexing and compute    Native 1080p"
+    }
+    elseif ($test41) {
         $static41=if ($env:PATRICK_STATIC41 -eq '1') { 'Candidate' } elseif ($env:PATRICK_STATIC41 -eq '0') { 'Control' } else { 'Prepare' }
         Write-Host "Test 41    Stored geometry $static41    Shared compute    Native 1080p    Full effects"
     }
@@ -521,7 +526,8 @@ try {
     if ($exitCode -ne 0 -and $values.ContainsKey('PATRICK_SEGMENTS')) {
         throw "Patrick $Trial exited with code $exitCode. Keep the Desktop ZIP for diagnosis."
     }
-    if ($exitCode -ne 0) { throw "Test 16 exited with code $exitCode. Run Collect for diagnostics." }
+    if ($exitCode -ne 0) { if ($RuntimeRoot -match '[\\/]Test42[\\/]') { throw "Test 42 exited with code $exitCode. Check the Desktop ZIP or use option 5 to recover the run." }
+        throw "Patrick exited with code $exitCode. Check the session logs." }
 }
 finally {
     foreach ($name in $envNames) { [Environment]::SetEnvironmentVariable($name,$old[$name],'Process') }
