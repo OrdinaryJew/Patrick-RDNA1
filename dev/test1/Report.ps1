@@ -18,7 +18,7 @@ try {
     }
     if (Test-Path "$runtime\patrick-preload.txt") { Copy-Item "$runtime\patrick-preload.txt" -Destination $Output }
     if (Test-Path "$runtime\patrick-assets16.csv") { Copy-Item "$runtime\patrick-assets16.csv" -Destination $Output }
-    if ($CacheRoot -and ((Get-Content "$Output\active-profile.txt") -match '^Generation=(?:3[789]|40|41|42|43|44|45|46|47|48|49)$')) {
+    if ($CacheRoot -and ((Get-Content "$Output\active-profile.txt") -match '^Generation=(?:3[789]|40|41|42|43|44|45|46|47|48|49|50)$')) {
         foreach ($name37 in 'patrick-compile36.txt','patrick-compute37.txt','patrick-compute39.txt','patrick-compute40.txt') {
         $receipt36=Join-Path $CacheRoot $name37
         if ([IO.File]::Exists($receipt36) -and [IO.FileInfo]::new($receipt36).Length -le 2MB) {
@@ -40,7 +40,7 @@ try {
     }
     if (Test-Path "$runtime\logs") {
         $generationFlags=Get-Content "$Output\active-profile.txt"
-        $test29=($generationFlags -contains 'Generation=29') -or ($generationFlags -contains 'Generation=30') -or ($generationFlags -contains 'Generation=31') -or ($generationFlags -contains 'Generation=32') -or ($generationFlags -contains 'Generation=33') -or ($generationFlags -contains 'Generation=34') -or ($generationFlags -contains 'Generation=35') -or ($generationFlags -contains 'Generation=36') -or ($generationFlags -contains 'Generation=37') -or ($generationFlags -contains 'Generation=38') -or ($generationFlags -contains 'Generation=39') -or ($generationFlags -contains 'Generation=40') -or (($generationFlags -contains 'Generation=41' -or ($generationFlags -contains 'Generation=42' -or ($generationFlags -contains 'Generation=43' -or ($generationFlags -contains 'Generation=44' -or ($generationFlags -contains 'Generation=45' -or ($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or $generationFlags -contains 'Generation=49')))))))))
+        $test29=($generationFlags -contains 'Generation=29') -or ($generationFlags -contains 'Generation=30') -or ($generationFlags -contains 'Generation=31') -or ($generationFlags -contains 'Generation=32') -or ($generationFlags -contains 'Generation=33') -or ($generationFlags -contains 'Generation=34') -or ($generationFlags -contains 'Generation=35') -or ($generationFlags -contains 'Generation=36') -or ($generationFlags -contains 'Generation=37') -or ($generationFlags -contains 'Generation=38') -or ($generationFlags -contains 'Generation=39') -or ($generationFlags -contains 'Generation=40') -or (($generationFlags -contains 'Generation=41' -or ($generationFlags -contains 'Generation=42' -or ($generationFlags -contains 'Generation=43' -or ($generationFlags -contains 'Generation=44' -or ($generationFlags -contains 'Generation=45' -or ($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or ($generationFlags -contains 'Generation=49' -or $generationFlags -contains 'Generation=50'))))))))))
         $test28=$test29 -or ($generationFlags -contains 'Generation=28')
         $test27=$test28 -or ($generationFlags -contains 'Generation=27')
         $test26=$test27 -or ($generationFlags -contains 'Generation=26')
@@ -49,16 +49,17 @@ try {
             if ($automatic -and $_.Name -like 'patrick-*.txt') {
                 if ($test29 -and $_.Name -eq 'patrick-assets29.txt') { return $true }
                 if ($test28 -and $_.Name -eq 'patrick-vertex28.txt') { return $true }
-                if ($generationFlags -contains 'Generation=49' -and $_.Name -in 'patrick-proof49.txt','patrick-compute49.txt') { return $true }
-                if (($generationFlags -contains 'Generation=48' -or $generationFlags -contains 'Generation=49') -and $_.Name -in 'patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt') { return $true }
-                if (($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or $generationFlags -contains 'Generation=49')) -and $_.Name -in 'patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt') { return $true }
-                if (($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or $generationFlags -contains 'Generation=49'))) -and $_.Name -in 'patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt') { return $true }
-                if (($generationFlags -contains 'Generation=45' -or ($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or $generationFlags -contains 'Generation=49')))) -and $_.Name -in 'patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt') { return $true }
-                if (($generationFlags -contains 'Generation=44' -or ($generationFlags -contains 'Generation=45' -or ($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or $generationFlags -contains 'Generation=49'))))) -and $_.Name -in 'patrick-direct44.txt','patrick-transform44.txt') { return $true }
-                if (($generationFlags -contains 'Generation=43' -or ($generationFlags -contains 'Generation=44' -or ($generationFlags -contains 'Generation=45' -or ($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or $generationFlags -contains 'Generation=49')))))) -and $_.Name -eq 'patrick-device43.txt') { return $true }
-                if (($generationFlags -contains 'Generation=42' -or ($generationFlags -contains 'Generation=43' -or ($generationFlags -contains 'Generation=44' -or ($generationFlags -contains 'Generation=45' -or ($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or $generationFlags -contains 'Generation=49'))))))) -and $_.Name -in 'patrick-pages42.txt','patrick-lineage42.txt','patrick-visibility42.txt') { return $true }
-                if (($generationFlags -contains 'Generation=41' -or ($generationFlags -contains 'Generation=42' -or ($generationFlags -contains 'Generation=43' -or ($generationFlags -contains 'Generation=44' -or ($generationFlags -contains 'Generation=45' -or ($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or $generationFlags -contains 'Generation=49')))))))) -and $_.Name -in 'patrick-rotation41.txt','patrick-static41.txt','patrick-witness41.txt','patrick-source41.txt') { return $true }
-                if (($generationFlags -contains 'Generation=40' -or ($generationFlags -contains 'Generation=41' -or ($generationFlags -contains 'Generation=42' -or ($generationFlags -contains 'Generation=43' -or ($generationFlags -contains 'Generation=44' -or ($generationFlags -contains 'Generation=45' -or ($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or $generationFlags -contains 'Generation=49'))))))))) -and $_.Name -in 'patrick-gpu31.txt','patrick-gpu32.txt','patrick-compute32.txt','patrick-raster34.txt','patrick-kernel36.txt','patrick-dispatch36.txt','patrick-proof36.txt','patrick-source37.txt','patrick-words37.txt','patrick-kernel37.txt','patrick-bank37.txt','patrick-replay37.txt','patrick-residency40.txt','patrick-lanes40.txt','patrick-hot-hits40.txt','patrick-compact40.txt','patrick-mips39.txt','patrick-descriptors39.txt','patrick-descriptor-sites39.txt','patrick-closure38.txt','patrick-queues38.txt','patrick-census38.txt','patrick-bindings38.txt','patrick-edges38.txt','patrick-geometry38.txt','patrick-gates38.txt','patrick-route34.txt') { return $true }
+                if ($generationFlags -contains 'Generation=50' -and $_.Name -in 'patrick-stream50.txt','patrick-compute50.txt') { return $true }
+                if (($generationFlags -contains 'Generation=49' -or $generationFlags -contains 'Generation=50') -and $_.Name -in 'patrick-proof49.txt','patrick-compute49.txt') { return $true }
+                if (($generationFlags -contains 'Generation=48' -or ($generationFlags -contains 'Generation=49' -or $generationFlags -contains 'Generation=50')) -and $_.Name -in 'patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt') { return $true }
+                if (($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or ($generationFlags -contains 'Generation=49' -or $generationFlags -contains 'Generation=50'))) -and $_.Name -in 'patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt') { return $true }
+                if (($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or ($generationFlags -contains 'Generation=49' -or $generationFlags -contains 'Generation=50')))) -and $_.Name -in 'patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt') { return $true }
+                if (($generationFlags -contains 'Generation=45' -or ($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or ($generationFlags -contains 'Generation=49' -or $generationFlags -contains 'Generation=50'))))) -and $_.Name -in 'patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt') { return $true }
+                if (($generationFlags -contains 'Generation=44' -or ($generationFlags -contains 'Generation=45' -or ($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or ($generationFlags -contains 'Generation=49' -or $generationFlags -contains 'Generation=50')))))) -and $_.Name -in 'patrick-direct44.txt','patrick-transform44.txt') { return $true }
+                if (($generationFlags -contains 'Generation=43' -or ($generationFlags -contains 'Generation=44' -or ($generationFlags -contains 'Generation=45' -or ($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or ($generationFlags -contains 'Generation=49' -or $generationFlags -contains 'Generation=50'))))))) -and $_.Name -eq 'patrick-device43.txt') { return $true }
+                if (($generationFlags -contains 'Generation=42' -or ($generationFlags -contains 'Generation=43' -or ($generationFlags -contains 'Generation=44' -or ($generationFlags -contains 'Generation=45' -or ($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or ($generationFlags -contains 'Generation=49' -or $generationFlags -contains 'Generation=50')))))))) -and $_.Name -in 'patrick-pages42.txt','patrick-lineage42.txt','patrick-visibility42.txt') { return $true }
+                if (($generationFlags -contains 'Generation=41' -or ($generationFlags -contains 'Generation=42' -or ($generationFlags -contains 'Generation=43' -or ($generationFlags -contains 'Generation=44' -or ($generationFlags -contains 'Generation=45' -or ($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or ($generationFlags -contains 'Generation=49' -or $generationFlags -contains 'Generation=50'))))))))) -and $_.Name -in 'patrick-rotation41.txt','patrick-static41.txt','patrick-witness41.txt','patrick-source41.txt') { return $true }
+                if (($generationFlags -contains 'Generation=40' -or ($generationFlags -contains 'Generation=41' -or ($generationFlags -contains 'Generation=42' -or ($generationFlags -contains 'Generation=43' -or ($generationFlags -contains 'Generation=44' -or ($generationFlags -contains 'Generation=45' -or ($generationFlags -contains 'Generation=46' -or ($generationFlags -contains 'Generation=47' -or ($generationFlags -contains 'Generation=48' -or ($generationFlags -contains 'Generation=49' -or $generationFlags -contains 'Generation=50')))))))))) -and $_.Name -in 'patrick-gpu31.txt','patrick-gpu32.txt','patrick-compute32.txt','patrick-raster34.txt','patrick-kernel36.txt','patrick-dispatch36.txt','patrick-proof36.txt','patrick-source37.txt','patrick-words37.txt','patrick-kernel37.txt','patrick-bank37.txt','patrick-replay37.txt','patrick-residency40.txt','patrick-lanes40.txt','patrick-hot-hits40.txt','patrick-compact40.txt','patrick-mips39.txt','patrick-descriptors39.txt','patrick-descriptor-sites39.txt','patrick-closure38.txt','patrick-queues38.txt','patrick-census38.txt','patrick-bindings38.txt','patrick-edges38.txt','patrick-geometry38.txt','patrick-gates38.txt','patrick-route34.txt') { return $true }
                 if ($generationFlags -contains 'Generation=39' -and $_.Name -in 'patrick-gpu31.txt','patrick-gpu32.txt','patrick-compute32.txt','patrick-raster34.txt','patrick-kernel36.txt','patrick-dispatch36.txt','patrick-proof36.txt','patrick-source37.txt','patrick-words37.txt','patrick-kernel37.txt','patrick-bank37.txt','patrick-replay37.txt','patrick-mips39.txt','patrick-descriptors39.txt','patrick-descriptor-sites39.txt','patrick-closure38.txt','patrick-queues38.txt','patrick-census38.txt','patrick-bindings38.txt','patrick-edges38.txt','patrick-geometry38.txt','patrick-gates38.txt','patrick-route34.txt') { return $true }
                 if ($generationFlags -contains 'Generation=38' -and $_.Name -in 'patrick-gpu31.txt','patrick-gpu32.txt','patrick-compute32.txt','patrick-raster34.txt','patrick-kernel36.txt','patrick-dispatch36.txt','patrick-proof36.txt','patrick-source37.txt','patrick-words37.txt','patrick-kernel37.txt','patrick-bank37.txt','patrick-replay37.txt','patrick-closure38.txt','patrick-queues38.txt','patrick-census38.txt','patrick-bindings38.txt','patrick-edges38.txt','patrick-geometry38.txt','patrick-gates38.txt','patrick-route34.txt') { return $true }
                 if ($generationFlags -contains 'Generation=37' -and $_.Name -in 'patrick-gpu31.txt','patrick-gpu32.txt','patrick-compute32.txt','patrick-raster34.txt','patrick-kernel36.txt','patrick-dispatch36.txt','patrick-proof36.txt','patrick-source37.txt','patrick-words37.txt','patrick-kernel37.txt','patrick-bank37.txt','patrick-replay37.txt') { return $true }
@@ -69,16 +70,16 @@ try {
                 if ($generationFlags -contains 'Generation=31' -and $_.Name -eq 'patrick-gpu31.txt') { return $true }
                 if ($test27 -and $_.Name -in 'patrick-indirect27.txt','patrick-input27.txt','patrick-compute27.txt') { return $true }
                 if ($test26 -and $_.Name -in 'patrick-probe26.txt','patrick-geometry26.txt') { return $true }
-                $_.Name -match '^patrick-(?:catalog24|static24|objects23|sources24|compute24|pairs23|tiles23|render25|inputs25|history|previous|preload|test(?:25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49)-profile-\d{8}-\d{6}-\d{3})\.txt$'
+                $_.Name -match '^patrick-(?:catalog24|static24|objects23|sources24|compute24|pairs23|tiles23|render25|inputs25|history|previous|preload|test(?:25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49|50)-profile-\d{8}-\d{6}-\d{3})\.txt$'
             } else {
                 $_.Name -match '^(shader-misses\.csv|native(\.cpu|\.bindings|\.phases|\.assets)?\.csv|larp-.*\.log|patrick-catalog23\.csv|patrick-(catalog|bake|discoveries)24\.csv|patrick-.*\.txt)$'
             }
         } | Copy-Item -Destination $Output
     }
-    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=(?:1[123456789]|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49)$' -and (Test-Path "$Output\native.csv")) {
+    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=(?:1[123456789]|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49|50)$' -and (Test-Path "$Output\native.csv")) {
         & "$repo\dev\test11\Validate.ps1" -Output $Output
     }
-    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=(?:1[789]|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49)$') {
+    if ((Get-Content "$Output\active-profile.txt") -match '^Generation=(?:1[789]|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49|50)$') {
         . "$repo\dev\test17\Fast.ps1"
         Write-Host 'Report    Reading frame and CPU counters once...'
         $PatrickReport17 = New-PatrickReport17 -Output $Output
@@ -154,23 +155,23 @@ try {
             Copy-Item -LiteralPath $mask32 -Destination $Output
         }
     }
-    if ($metadata.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49') {
+    if ($metadata.Generation -in '3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50') {
         & "$PSScriptRoot\..\test3\Analyze.ps1" -Output $Output
     } elseif ($metadata.Generation -eq '2') {
         & "$PSScriptRoot\..\test2\Analyze.ps1" -Output $Output
     }
     if ($PatrickReport17) { Write-PatrickStage17 $PatrickReport17 'GPU and workload' }
-    if ($metadata.Generation -in '4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
-    if ($metadata.Generation -in '8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49') {
+    if ($metadata.Generation -in '4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50') { & "$PSScriptRoot\..\test4\Audit.ps1" -Output $Output }
+    if ($metadata.Generation -in '8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50') {
         & "$PSScriptRoot\..\test7\Analyze.ps1" -Output $Output
         & "$PSScriptRoot\..\test8\Analyze.ps1" -Output $Output -Session $session
-        if ($metadata.Generation -in '9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
+        if ($metadata.Generation -in '9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50') { & "$PSScriptRoot\..\test9\Analyze.ps1" -Output $Output }
     }
     if ($PatrickReport17) {
         Write-PatrickStage17 $PatrickReport17 'Timeline and memory'
         Write-Host 'Report    Matching frames to assets and compute passes...'
     }
-    if ($metadata.Generation -in '13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49') {
+    if ($metadata.Generation -in '13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50') {
         & "$PSScriptRoot\..\test$($metadata.Generation)\Analyze.ps1" -Output $Output
     }
     if ($metadata.Generation -eq '12') {
@@ -193,12 +194,12 @@ try {
 } finally {
     if (Test-Path "$Output\active-profile.txt") {
         $flags=Get-Content "$Output\active-profile.txt"
-        if (($flags -contains 'Generation=19' -or $flags -contains 'Generation=20' -or $flags -contains 'Generation=21' -or $flags -contains 'Generation=22' -or $flags -contains 'Generation=23' -or $flags -contains 'Generation=24' -or $flags -contains 'Generation=25' -or $flags -contains 'Generation=26' -or $flags -contains 'Generation=27' -or $flags -contains 'Generation=28' -or $flags -contains 'Generation=29' -or $flags -contains 'Generation=30' -or $flags -contains 'Generation=31' -or $flags -contains 'Generation=32' -or $flags -contains 'Generation=33' -or $flags -contains 'Generation=34' -or $flags -contains 'Generation=35' -or $flags -contains 'Generation=36' -or $flags -contains 'Generation=37' -or $flags -contains 'Generation=38' -or $flags -contains 'Generation=39' -or $flags -contains 'Generation=40' -or ($flags -contains 'Generation=41' -or ($flags -contains 'Generation=42' -or ($flags -contains 'Generation=43' -or ($flags -contains 'Generation=44' -or ($flags -contains 'Generation=45' -or ($flags -contains 'Generation=46' -or ($flags -contains 'Generation=47' -or ($flags -contains 'Generation=48' -or $flags -contains 'Generation=49'))))))))) -and $CacheRoot) {
-            $priorityOwner=if ($metadata.Generation -in 31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49 -and $flags -contains 'ShaderCacheOwner=30') { 30 }
-                elseif ($metadata.Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49 -and $flags -contains 'ShaderCacheOwner=24') { 24 }
-                elseif ($metadata.Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49 -and $flags -contains 'ShaderCacheOwner=25') { 25 }
-                elseif ($metadata.Generation -in 27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49 -and $flags -contains 'ShaderCacheOwner=26') { 26 }
-                elseif ($metadata.Generation -in 28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49 -and $flags -contains 'ShaderCacheOwner=27') { 27 }
+        if (($flags -contains 'Generation=19' -or $flags -contains 'Generation=20' -or $flags -contains 'Generation=21' -or $flags -contains 'Generation=22' -or $flags -contains 'Generation=23' -or $flags -contains 'Generation=24' -or $flags -contains 'Generation=25' -or $flags -contains 'Generation=26' -or $flags -contains 'Generation=27' -or $flags -contains 'Generation=28' -or $flags -contains 'Generation=29' -or $flags -contains 'Generation=30' -or $flags -contains 'Generation=31' -or $flags -contains 'Generation=32' -or $flags -contains 'Generation=33' -or $flags -contains 'Generation=34' -or $flags -contains 'Generation=35' -or $flags -contains 'Generation=36' -or $flags -contains 'Generation=37' -or $flags -contains 'Generation=38' -or $flags -contains 'Generation=39' -or $flags -contains 'Generation=40' -or ($flags -contains 'Generation=41' -or ($flags -contains 'Generation=42' -or ($flags -contains 'Generation=43' -or ($flags -contains 'Generation=44' -or ($flags -contains 'Generation=45' -or ($flags -contains 'Generation=46' -or ($flags -contains 'Generation=47' -or ($flags -contains 'Generation=48' -or ($flags -contains 'Generation=49' -or $flags -contains 'Generation=50')))))))))) -and $CacheRoot) {
+            $priorityOwner=if ($metadata.Generation -in 31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50 -and $flags -contains 'ShaderCacheOwner=30') { 30 }
+                elseif ($metadata.Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50 -and $flags -contains 'ShaderCacheOwner=24') { 24 }
+                elseif ($metadata.Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50 -and $flags -contains 'ShaderCacheOwner=25') { 25 }
+                elseif ($metadata.Generation -in 27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50 -and $flags -contains 'ShaderCacheOwner=26') { 26 }
+                elseif ($metadata.Generation -in 28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50 -and $flags -contains 'ShaderCacheOwner=27') { 27 }
                 elseif ($metadata.Generation -eq 29 -and $flags -contains 'ShaderCacheOwner=28') { 28 }
                 else { $metadata.Generation }
             try { & "$repo\dev\test19\Priority.ps1" -CacheRoot $CacheRoot -Output $Output -Generation $priorityOwner }
@@ -213,7 +214,7 @@ try {
             }
         }
     }
-    if ($flags -contains 'Generation=21' -or $flags -contains 'Generation=22' -or $flags -contains 'Generation=23' -or $flags -contains 'Generation=24' -or $flags -contains 'Generation=25' -or $flags -contains 'Generation=26' -or $flags -contains 'Generation=27' -or $flags -contains 'Generation=28' -or $flags -contains 'Generation=29' -or $flags -contains 'Generation=30' -or $flags -contains 'Generation=31' -or $flags -contains 'Generation=32' -or $flags -contains 'Generation=33' -or $flags -contains 'Generation=34' -or $flags -contains 'Generation=35' -or $flags -contains 'Generation=36' -or $flags -contains 'Generation=37' -or $flags -contains 'Generation=38' -or $flags -contains 'Generation=39' -or $flags -contains 'Generation=40' -or ($flags -contains 'Generation=41' -or ($flags -contains 'Generation=42' -or ($flags -contains 'Generation=43' -or ($flags -contains 'Generation=44' -or ($flags -contains 'Generation=45' -or ($flags -contains 'Generation=46' -or ($flags -contains 'Generation=47' -or ($flags -contains 'Generation=48' -or $flags -contains 'Generation=49'))))))))) {
+    if ($flags -contains 'Generation=21' -or $flags -contains 'Generation=22' -or $flags -contains 'Generation=23' -or $flags -contains 'Generation=24' -or $flags -contains 'Generation=25' -or $flags -contains 'Generation=26' -or $flags -contains 'Generation=27' -or $flags -contains 'Generation=28' -or $flags -contains 'Generation=29' -or $flags -contains 'Generation=30' -or $flags -contains 'Generation=31' -or $flags -contains 'Generation=32' -or $flags -contains 'Generation=33' -or $flags -contains 'Generation=34' -or $flags -contains 'Generation=35' -or $flags -contains 'Generation=36' -or $flags -contains 'Generation=37' -or $flags -contains 'Generation=38' -or $flags -contains 'Generation=39' -or $flags -contains 'Generation=40' -or ($flags -contains 'Generation=41' -or ($flags -contains 'Generation=42' -or ($flags -contains 'Generation=43' -or ($flags -contains 'Generation=44' -or ($flags -contains 'Generation=45' -or ($flags -contains 'Generation=46' -or ($flags -contains 'Generation=47' -or ($flags -contains 'Generation=48' -or ($flags -contains 'Generation=49' -or $flags -contains 'Generation=50')))))))))) {
         try { & "$repo\dev\test$($metadata.Generation)\Profile.ps1" -Session $session -Output $Output }
         catch { Add-Content $status "Capture validation unavailable. $($_.Exception.Message)" }
     }
@@ -223,26 +224,26 @@ try {
             Write-PatrickStage17 $PatrickReport17 'Trace and comparison'
         } catch { Add-Content $status "Comparison unavailable. $($_.Exception.Message)" }
     }
-    if ($metadata.Generation -in 28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49 -and $flags -contains 'ProfileGpu=True') {
+    if ($metadata.Generation -in 28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50 -and $flags -contains 'ProfileGpu=True') {
         try { & "$repo\dev\test$($metadata.Generation)\Inputs.ps1" -Output $Output -Cache $CacheRoot }
         catch { Add-Content $status "Input comparison unavailable. $($_.Exception.Message)" }
     }
-    if ($CacheRoot -and ($flags -contains 'Generation=24' -or $flags -contains 'Generation=25' -or $flags -contains 'Generation=26' -or $flags -contains 'Generation=27' -or $flags -contains 'Generation=28' -or $flags -contains 'Generation=29' -or $flags -contains 'Generation=30' -or $flags -contains 'Generation=31' -or $flags -contains 'Generation=32' -or $flags -contains 'Generation=33' -or $flags -contains 'Generation=34' -or $flags -contains 'Generation=35' -or $flags -contains 'Generation=36' -or $flags -contains 'Generation=37' -or $flags -contains 'Generation=38' -or $flags -contains 'Generation=39' -or $flags -contains 'Generation=40' -or ($flags -contains 'Generation=41' -or ($flags -contains 'Generation=42' -or ($flags -contains 'Generation=43' -or ($flags -contains 'Generation=44' -or ($flags -contains 'Generation=45' -or ($flags -contains 'Generation=46' -or ($flags -contains 'Generation=47' -or ($flags -contains 'Generation=48' -or $flags -contains 'Generation=49'))))))))) -and $flags -contains 'ProfileGpu=True') {
+    if ($CacheRoot -and ($flags -contains 'Generation=24' -or $flags -contains 'Generation=25' -or $flags -contains 'Generation=26' -or $flags -contains 'Generation=27' -or $flags -contains 'Generation=28' -or $flags -contains 'Generation=29' -or $flags -contains 'Generation=30' -or $flags -contains 'Generation=31' -or $flags -contains 'Generation=32' -or $flags -contains 'Generation=33' -or $flags -contains 'Generation=34' -or $flags -contains 'Generation=35' -or $flags -contains 'Generation=36' -or $flags -contains 'Generation=37' -or $flags -contains 'Generation=38' -or $flags -contains 'Generation=39' -or $flags -contains 'Generation=40' -or ($flags -contains 'Generation=41' -or ($flags -contains 'Generation=42' -or ($flags -contains 'Generation=43' -or ($flags -contains 'Generation=44' -or ($flags -contains 'Generation=45' -or ($flags -contains 'Generation=46' -or ($flags -contains 'Generation=47' -or ($flags -contains 'Generation=48' -or ($flags -contains 'Generation=49' -or $flags -contains 'Generation=50')))))))))) -and $flags -contains 'ProfileGpu=True') {
         try {
             $studyArgs=@{}
-            if ($metadata.Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49) { $studyArgs.RanksPath=Join-Path $runtime 'logs\patrick-ranks25.csv' }
+            if ($metadata.Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50) { $studyArgs.RanksPath=Join-Path $runtime 'logs\patrick-ranks25.csv' }
             & "$repo\dev\test$($metadata.Generation)\Discovery.ps1" -Cache $CacheRoot -Output $Output @studyArgs
         }
         catch { Add-Content $status "Cross-drive comparison unavailable. $($_.Exception.Message)" }
     }
-    if (($flags -contains 'Generation=25' -or $flags -contains 'Generation=26' -or $flags -contains 'Generation=27' -or $flags -contains 'Generation=28' -or $flags -contains 'Generation=29' -or $flags -contains 'Generation=30' -or $flags -contains 'Generation=31' -or $flags -contains 'Generation=32' -or $flags -contains 'Generation=33' -or $flags -contains 'Generation=34' -or $flags -contains 'Generation=35' -or $flags -contains 'Generation=36' -or $flags -contains 'Generation=37' -or $flags -contains 'Generation=38' -or $flags -contains 'Generation=39' -or $flags -contains 'Generation=40' -or ($flags -contains 'Generation=41' -or ($flags -contains 'Generation=42' -or ($flags -contains 'Generation=43' -or ($flags -contains 'Generation=44' -or ($flags -contains 'Generation=45' -or ($flags -contains 'Generation=46' -or ($flags -contains 'Generation=47' -or ($flags -contains 'Generation=48' -or $flags -contains 'Generation=49'))))))))) -and $flags -contains 'ProfileGpu=True') {
+    if (($flags -contains 'Generation=25' -or $flags -contains 'Generation=26' -or $flags -contains 'Generation=27' -or $flags -contains 'Generation=28' -or $flags -contains 'Generation=29' -or $flags -contains 'Generation=30' -or $flags -contains 'Generation=31' -or $flags -contains 'Generation=32' -or $flags -contains 'Generation=33' -or $flags -contains 'Generation=34' -or $flags -contains 'Generation=35' -or $flags -contains 'Generation=36' -or $flags -contains 'Generation=37' -or $flags -contains 'Generation=38' -or $flags -contains 'Generation=39' -or $flags -contains 'Generation=40' -or ($flags -contains 'Generation=41' -or ($flags -contains 'Generation=42' -or ($flags -contains 'Generation=43' -or ($flags -contains 'Generation=44' -or ($flags -contains 'Generation=45' -or ($flags -contains 'Generation=46' -or ($flags -contains 'Generation=47' -or ($flags -contains 'Generation=48' -or ($flags -contains 'Generation=49' -or $flags -contains 'Generation=50')))))))))) -and $flags -contains 'ProfileGpu=True') {
         try { & "$repo\dev\test$($metadata.Generation)\Bindings.ps1" -Output $Output }
         catch { Add-Content $status "Binding analysis unavailable. $($_.Exception.Message)" }
     }
-    if ($metadata.Generation -in '41','42','43','44','45','46','47','48','49' -and $CacheRoot -and $flags -contains 'ProfileGpu=True') {
+    if ($metadata.Generation -in '41','42','43','44','45','46','47','48','49','50' -and $CacheRoot -and $flags -contains 'ProfileGpu=True') {
         # Do not interpret old offsets if the archive was rewritten and the new start is unavailable.
         $steps41=@('Rotation','Roads','RoadBuild')
-        if ($metadata.Generation -in '42','43','44','45','46','47','48','49') { $steps41+='Highlight42' }
+        if ($metadata.Generation -in '42','43','44','45','46','47','48','49','50') { $steps41+='Highlight42' }
         foreach ($step41 in $steps41) {
             try { & "$repo\dev\test$($metadata.Generation)\$step41.ps1" -Output $Output -Cache $CacheRoot }
             catch {
@@ -367,6 +368,26 @@ try {
             }
         }
     }
+    if ($metadata.Generation -eq '50') {
+        # Stream50 runs Proof49 once and reuses its validated draw IDs and windows.
+        foreach ($step50 in 'Readiness','Direct','Transform','Coverage','Motion','Witness','Templates','Follow','Fit','Join','Roots','Pose48','Stream50') {
+            try {
+                $args50=@{Output=$Output}
+                if ($step50 -eq 'Direct' -and $CacheRoot) { $args50.Cache=$CacheRoot }
+                & "$repo\dev\test50\$step50.ps1" @args50
+            }
+            catch { Add-Content $status "Test 50 $step50 report unavailable. $($_.Exception.Message)" }
+        }
+        if (Test-Path -LiteralPath "$Output\test50-direct.csv") {
+            foreach ($direct50 in @(Import-Csv -LiteralPath "$Output\test50-direct.csv")) {
+                if ($direct50.Verified -match '^\d+$') {
+                    Write-Host "Patrick Render    $($direct50.Segment)    Verified direct skips sampled $($direct50.Verified)    Passed depth $($direct50.Visible)    Unmatched $($direct50.Unmatched)"
+                    Write-Host "  Verified from a prior launch    $($direct50.VerifiedPrior)    Verified this session    $($direct50.VerifiedOnline)    Rejected    $($direct50.Invalid)"
+                    if ([int]$direct50.Invalid -gt 0) { Write-Warning 'Direct geometry validation failed. Keep the ZIP and report any visual issues.' }
+                } else { Write-Host "Patrick Render    Direct evidence $($direct50.ReceiptStatus)" }
+            }
+        }
+    }
     if ($metadata.Generation -eq '40' -and $CacheRoot -and $flags -contains 'ProfileGpu=True') {
         foreach ($step40 in 'Roads','RoadBuild') {
             try { & "$repo\dev\test40\$step40.ps1" -Output $Output -Cache $CacheRoot }
@@ -404,7 +425,7 @@ try {
             } finally { $archive.Dispose() }
         }
         [IO.File]::Move($partial,"$Output.zip")
-        if ($flags -match '^Generation=(?:1[3456789]|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49)$') {
+        if ($flags -match '^Generation=(?:1[3456789]|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49|50)$') {
             Set-Content -LiteralPath (Join-Path $session 'report-complete.txt') -Value 'Published' -Encoding ASCII -ErrorAction Continue
         }
     } finally {
@@ -412,7 +433,7 @@ try {
     }
     Write-Host "Upload the finished ZIP at $Output.zip"
     if (Test-Path $status) { Get-Content $status | Write-Host }
-    $gen = if ($flags -contains 'Generation=49') { 49 } elseif ($flags -contains 'Generation=48') { 48 } elseif ($flags -contains 'Generation=47') { 47 } elseif ($flags -contains 'Generation=46') { 46 } elseif ($flags -contains 'Generation=45') { 45 } elseif ($flags -contains 'Generation=44') { 44 } elseif ($flags -contains 'Generation=43') { 43 } elseif ($flags -contains 'Generation=42') { 42 } elseif ($flags -contains 'Generation=41') { 41 } elseif ($flags -contains 'Generation=40') { 40 } elseif ($flags -contains 'Generation=39') { 39 } elseif ($flags -contains 'Generation=38') { 38 } elseif ($flags -contains 'Generation=37') { 37 } elseif ($flags -contains 'Generation=36') { 36 } elseif ($flags -contains 'Generation=35') { 35 } elseif ($flags -contains 'Generation=34') { 34 } elseif ($flags -contains 'Generation=33') { 33 } elseif ($flags -contains 'Generation=32') { 32 } elseif ($flags -contains 'Generation=31') { 31 } elseif ($flags -contains 'Generation=30') { 30 } elseif ($flags -contains 'Generation=29') { 29 } elseif ($flags -contains 'Generation=28') { 28 } elseif ($flags -contains 'Generation=27') { 27 } elseif ($flags -contains 'Generation=26') { 26 } elseif ($flags -contains 'Generation=25') { 25 } elseif ($flags -contains 'Generation=24') { 24 } elseif ($flags -contains 'Generation=23') { 23 } elseif ($flags -contains 'Generation=22') { 22 } elseif ($flags -contains 'Generation=21') { 21 } elseif ($flags -contains 'Generation=20') { 20 } elseif ($flags -contains 'Generation=19') { 19 } elseif ($flags -contains 'Generation=18') { 18 } elseif ($flags -contains 'Generation=17') { 17 } elseif ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } else { 13 }
+    $gen = if ($flags -contains 'Generation=50') { 50 } elseif ($flags -contains 'Generation=49') { 49 } elseif ($flags -contains 'Generation=48') { 48 } elseif ($flags -contains 'Generation=47') { 47 } elseif ($flags -contains 'Generation=46') { 46 } elseif ($flags -contains 'Generation=45') { 45 } elseif ($flags -contains 'Generation=44') { 44 } elseif ($flags -contains 'Generation=43') { 43 } elseif ($flags -contains 'Generation=42') { 42 } elseif ($flags -contains 'Generation=41') { 41 } elseif ($flags -contains 'Generation=40') { 40 } elseif ($flags -contains 'Generation=39') { 39 } elseif ($flags -contains 'Generation=38') { 38 } elseif ($flags -contains 'Generation=37') { 37 } elseif ($flags -contains 'Generation=36') { 36 } elseif ($flags -contains 'Generation=35') { 35 } elseif ($flags -contains 'Generation=34') { 34 } elseif ($flags -contains 'Generation=33') { 33 } elseif ($flags -contains 'Generation=32') { 32 } elseif ($flags -contains 'Generation=31') { 31 } elseif ($flags -contains 'Generation=30') { 30 } elseif ($flags -contains 'Generation=29') { 29 } elseif ($flags -contains 'Generation=28') { 28 } elseif ($flags -contains 'Generation=27') { 27 } elseif ($flags -contains 'Generation=26') { 26 } elseif ($flags -contains 'Generation=25') { 25 } elseif ($flags -contains 'Generation=24') { 24 } elseif ($flags -contains 'Generation=23') { 23 } elseif ($flags -contains 'Generation=22') { 22 } elseif ($flags -contains 'Generation=21') { 21 } elseif ($flags -contains 'Generation=20') { 20 } elseif ($flags -contains 'Generation=19') { 19 } elseif ($flags -contains 'Generation=18') { 18 } elseif ($flags -contains 'Generation=17') { 17 } elseif ($flags -contains 'Generation=16') { 16 } elseif ($flags -contains 'Generation=15') { 15 } elseif ($flags -contains 'Generation=14') { 14 } else { 13 }
     if ($gen -ge 21 -and (Test-Path "$Output\test$gen-capture.csv")) {
         foreach ($c in (Import-Csv "$Output\test$gen-capture.csv")) {
             Write-Host "Recording    $($c.Segment)    $($c.Status)    $($c.PresentSpanSeconds) seconds"
@@ -422,15 +443,15 @@ try {
         foreach ($draw in (Import-Csv "$Output\test$gen-draws.csv")) {
             Write-Host "Patrick Assets    $($draw.Segment)    $($draw.Status)" -ForegroundColor Cyan
             if ($draw.RecordedCommands) {
-                $label=if ($gen -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49) { 'Generated shader layouts on' } else { 'Generated assets on' }
+                $label=if ($gen -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50) { 'Generated shader layouts on' } else { 'Generated assets on' }
                 Write-Host "  $label $($draw.WithGenerated) of $($draw.RecordedCommands) mesh commands ($($draw.WithGeneratedPct)%)    Paired $($draw.Paired)"
             }
         }
     }
-    if ($gen -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49 -and (Test-Path "$Output\test$gen-render.csv")) {
+    if ($gen -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50 -and (Test-Path "$Output\test$gen-render.csv")) {
         foreach ($r in (Import-Csv "$Output\test$gen-render.csv")) {
             Write-Host "Patrick Render    $($r.Segment)    $($r.Status)" -ForegroundColor Cyan
-            if ($gen -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49 -and $r.ResidentIndexPages -match '^\d+$') {
+            if ($gen -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50 -and $r.ResidentIndexPages -match '^\d+$') {
                 Write-Host "  Resident index pages    $($r.ResidentIndexPages)    Archive records    $($r.ArchiveRows)"
             }
             if ($r.SampledLocalIndexCommands -match '^\d+$') {
@@ -438,7 +459,7 @@ try {
             }
             $archiveCount=if ($gen -ge 27) { $r.ArchivedFullMeshDispatches } else { $r.FullMeshDispatchesBypassed }
             if ($archiveCount -match '^\d+$') {
-                $label=if ($gen -in 44,45,46,47,48,49) { 'Direct cache selections (see receipts for verified draws)' }
+                $label=if ($gen -in 44,45,46,47,48,49,50) { 'Direct cache selections (see receipts for verified draws)' }
                     elseif ($gen -in 41,42,43) { "Legacy direct skips (see the Test $gen gate report for indirect skips)" }
                     elseif ($gen -eq 40) { 'Legacy direct skips (see the Test 40 gate report for indirect skips)' }
                     elseif ($gen -eq 39) { 'Legacy direct skips (see the Test 39 gate report for indirect skips)' }
@@ -453,7 +474,7 @@ try {
             }
         }
     }
-    if ($gen -ge 17 -and $gen -notin 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49 -and (Test-Path "$Output\test$gen-topology.csv")) {
+    if ($gen -ge 17 -and $gen -notin 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50 -and (Test-Path "$Output\test$gen-topology.csv")) {
         foreach ($sample in (Import-Csv "$Output\test$gen-topology.csv" | Where-Object Segment -like 'Manual*')) {
             if ($sample.LiveReusePct -ne '') {
                 Write-Host "Triangle reuse    $($sample.LiveMatches) of $($sample.LiveBlocks) sampled live blocks    $($sample.LiveReusePct)%"
@@ -463,13 +484,13 @@ try {
             }
         }
     }
-    if ($flags -match '^Generation=(?:1[3456789]|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49)$' -and (Test-Path "$Output\test$gen-summary.csv")) {
-        if ($gen -in 16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49 -and (Test-Path "$Output\test$gen-assets.csv")) {
+    if ($flags -match '^Generation=(?:1[3456789]|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49|50)$' -and (Test-Path "$Output\test$gen-summary.csv")) {
+        if ($gen -in 16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50 -and (Test-Path "$Output\test$gen-assets.csv")) {
             $assets=Import-Csv "$Output\test$gen-assets.csv" | Select-Object -First 1
             Write-Host "Compact pipelines $($assets.CompactPipelines)    Pruned writes $($assets.StorePipelines)    Standard shaders $($assets.StandardReady)    Indexed shaders $($assets.IndexedReady)"
             if ($assets.Mode -eq 'Clean' -and $assets.LayoutsEnabled -eq 'True' -and [long]$assets.AcceptedPipelines -gt 0) {
-                if ($gen -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49) {
-                    if ($gen -in 43,44,45,46,47,48,49) { Write-Host 'Diagnostic and Clean both enable replay. Their timing difference includes diagnostic overhead.' }
+                if ($gen -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50) {
+                    if ($gen -in 43,44,45,46,47,48,49,50) { Write-Host 'Diagnostic and Clean both enable replay. Their timing difference includes diagnostic overhead.' }
                     elseif ($gen -in 41,42) { Write-Host 'Both clean drives keep identical compute. Check stored skips before interpreting timing.' }
                     elseif ($gen -eq 40) { Write-Host 'Both clean drives use the same rendering. Verify live compute shader changes before interpreting the difference.' }
                     elseif ($gen -eq 39) { Write-Host 'Both clean drives use the same rendering. Verify live compute shader changes before interpreting the difference.' }
@@ -495,7 +516,7 @@ try {
             }
             Write-Host "$($row.Mode) $($row.Segment)    $($row.AverageFPS) FPS    Mean $($row.MeanFrameMs) ms    P99 $($row.P99ms) ms    Peak $($row.PeakFrameMs) ms"
             Write-Host "At least 80 ms = $($row.AtLeast80ms)    At least 100 ms = $($row.AtLeast100ms)    $($row.Status)"
-            if ($gen -in 16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49 -and (Test-Path "$Output\test$gen-deadlines.csv")) {
+            if ($gen -in 16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50 -and (Test-Path "$Output\test$gen-deadlines.csv")) {
                 $budget=Import-Csv "$Output\test$gen-deadlines.csv" | Where-Object { $_.Segment -eq $row.Segment -and $_.TargetFPS -eq '60' } | Select-Object -First 1
                 if ($budget) {
                     $tail=[math]::Round([double]$budget.P999Ms,3)
