@@ -1908,3 +1908,66 @@ Main GPU timing averaged 91.61 ms over 1,885 sampled frames with 96.17% coverage
 - Test three- and four-point predictions on unseen vertices of each repeat draw. Preserve live rendering while measuring error. Trace changes in image dimensions, host backing and binding events for the two expensive compute programs. Keep both dispatches live until their inputs and consumers are understood.
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52482078474) at `a650c187e170` recorded 3,737 passes, 0 failures and 79 ignored across the native test summaries. The launcher checks the package, executable and AMD helper against the manifest. The Windows checks use fixtures. Results on the RX 5500 XT and the number of in-game skips are still unknown.
+
+## Test 45 driving results
+
+Both December 29 drives completed their three-minute manual segments at native 1920 × 1080. Both used candidate `a650c187e170`.
+
+| Drive | Frames | Mean FPS | Mean ms | P99 ms | Peak ms | 1% low FPS | Minimum VRAM headroom |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Diagnostic | 2,023 | 11.24 | 88.94 | 110.55 | 149.69 | 8.70 | 591 MiB |
+| Clean | 2,016 | 11.20 | 89.25 | 113.70 | 128.01 | 8.57 | 643 MiB |
+
+The Clean mean was 1.76 ms slower than Test 44 and minimum VRAM headroom rose by 163 MiB. The Clean GPU busy metric was 99.17%. One drive cannot establish a reliable performance change.
+
+| Verification | Diagnostic | Clean |
+|---|---:|---:|
+| Input checks | 55,080 | 54,415 |
+| Descriptor table blocks | 7,629 | 7,560 |
+| Ownership or protection blocks | 13,787 | 12,861 |
+| Range or other limits | 33,664 | 33,994 |
+| Verified keys | 0 | 0 |
+| Local indices with live vertices | 2,615 | 4,202 |
+| Verified direct skips / indirect stored skips | 0 / 0 | 0 / 0 |
+
+The Diagnostic coverage log ended with a 14-byte fragment. The old report rejected the file. All 55,131 complete rows matched the Test 46 coverage format. Of those, 55,087 fell in the manual window. This is seven more than the native aggregate, so the raw and native totals are reported separately. Among those rows, 33,671 failed because the full readable range of an inline heap view was unknown, 13,787 required device-only data, 7,616 failed a buffer shift check and 13 reported a moved table. The 64 KiB view on `45f0` repeated across all 477 observations. The 2 KiB view on `674b` had 739 different contents in 1,120 observations and no repeats across positive epochs. One stable view cannot establish a complete shader input set.
+
+The indirect session log contained 20,930 commands, below the 32,768 cap. The previous input history was still unavailable under the new build or bank. Of 5,617 validated single-group samples, 48 matched completed geometry after expansion. All lacked input keys.
+
+### What to compare on the next drive
+
+Use the first failed check per command in the Diagnostic manual segment. Compare the share of checks that get past each obstacle within the same shader family. A new rejection reason means the renderer reached another check. Count a full skip only with separate completion evidence.
+
+| Mesh prefix | Test 45 first obstacle | Observations | Test 46 question |
+|---|---|---:|---|
+| `4438` | Unknown readable extent at dword 8 | 7,608 | Can a fixed shader access prove the extent for this strong prediction candidate? |
+| `f526` | Unknown readable extent at dword 8 | 7,052 | Does the same check help when vertex attributes vary? |
+| `ff2a` | Unknown readable extent at dword 16 | 8,081 | Does the program actually read a bounded part of this large view? |
+| `7eef` | Shift before the declared view | 7,616 | Does the same allocation cover the entire aligned range? |
+| `45f0` | Device-only data at dword 0 | 8,084 | Which checks remain after the first device-only view? |
+| `674b` | Device-only data at dword 424 | 5,703 | Can the template predict later poses even when a pre-draw input changes? |
+
+### Geometry prediction
+
+| Mesh prefix | Same-attribute comparisons | Within position and quarter-pixel checks | Exact |
+|---|---:|---:|---:|
+| `4438` | 228 | 225 | 0 |
+| `674b` | 57 | 57 | 0 |
+| `7eef` | 160 | 3 | 0 |
+| Total | 445 | 285 | 0 |
+
+The two strongest families passed 282 of 285 comparisons. Across all three families the passing draws accounted for 11,857 of 22,890 held-out vertices. Those predictions used live anchors and retrospective knowledge of the attributes. They cannot establish world coverage or recovered frame time.
+
+Main GPU timing averaged 88.84 ms over 1,993 timed frames with 98.52% coverage. General compute averaged 40.14 ms. Mesh work averaged 26.48 ms including 7.68 ms expansion compute, 14.17 ms raster, 3.18 ms compaction and 1.45 ms preparation. The two highest-cost compute programs averaged 6.83 and 3.19 ms. Each submitted 2,024 times across 2,024 epochs. The host image dimensions and records agreed for 492 previously unresolved observations, but changing slots prevented reliable identity tracking.
+
+## Test 46 implementation
+
+[Two-drive guide](../dev/test46/README.md) · [Native changes](../dev/test46/runtime.patch) · [Manifest](../dev/test46/build.json)
+
+- Patrick Assets now learns compact local triangle indices, attributes and anchor coefficients from observed geometry. Saving requires an initial observation and two independent later poses with matching attributes, clipping, position and projected depth. Clean checks a bounded sample against prior templates. The pass salt stays launch-local.
+- Patrick Render uses the translator’s constant-offset read analysis to establish a bounded readable span for eligible inline descriptors. A shifted view can qualify only when the entire aligned span has matching backing and offsets. Unknown accesses keep live rendering.
+- GPU-only inputs still veto publication. A read-only inspection identifies the next blocking view without granting a replay key. The source report retains complete rows before a truncated final fragment and continues rejecting malformed interior data.
+- Patrick Compute follows anonymous image identities across rotating descriptor slots and measures calls and submissions per epoch. Both expensive programs remain active. A resource identity cannot prove unchanged contents.
+- Both profiles retain native 1080p, full effects and SharedCache. Diagnostic trains. Clean reloads and can perform up to 128 sparse post-expansion checks. No stored template prediction is used as a draw authorization.
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52492204465) at `63251c91a2e9` recorded 3,746 passes, 0 failures and 79 ignored across the native test summaries. The launcher checks the package, executable and AMD helper against the manifest. The Windows checks use fixtures. Results on the RX 5500 XT and the number of in-game skips are still unknown.
