@@ -70,6 +70,11 @@ try {
     [IO.File]::WriteAllText("$geo\patrick-discovery39.index",'unknown')
     [IO.File]::WriteAllText("$parent\active.txt",'local-111111111111')
     $run=@{Cache=$cache;Inputs=$current.Info;Pin=$pin}
+    $visual="$geo\patrick-highlight42.png"
+    $probe="$geo\pc-probes42.local"
+    $orphan="$geo\patrick-highlight42.png.$id.partial.old"
+    $discard="$geo\pc-probes42.local.$id.partial"
+    foreach ($f in $visual,$probe,$orphan,$discard) { [IO.File]::WriteAllText($f,'test') }
     $journal="$parent.migrate"
     [IO.File]::WriteAllText($journal,'pending')
     & "$PSScriptRoot\Cleanup.ps1" @run -WarningAction SilentlyContinue
@@ -82,12 +87,12 @@ try {
         & "$PSScriptRoot\Cleanup.ps1" @run
         if (![IO.File]::Exists($locked)) { throw 'Locked file deleted.' }
     } finally { $hold.Dispose() }
-    foreach ($f in $indexTemp,$broken,$oldReceipt,"$geo\patrick-discovery40.index","$($older.Path)\pipelines\blobs\ab\$key") {
+    foreach ($f in $orphan,$discard,$indexTemp,$broken,$oldReceipt,"$geo\patrick-discovery40.index","$($older.Path)\pipelines\blobs\ab\$key") {
         if ([IO.File]::Exists($f)) { throw "Obsolete fixture artifact retained $f" }
     }
     & "$PSScriptRoot\Cleanup.ps1" @run
     if ([IO.File]::Exists($locked)) { throw 'Deferred cleanup was not retried.' }
-    foreach ($f in $unknownFile,$missed,"$geo\study-42-1.bin","$geo\pc-source41.local","$geo\patrick-discovery39.index",
+    foreach ($f in $visual,$probe,$unknownFile,$missed,"$geo\study-42-1.bin","$geo\pc-source41.local","$geo\patrick-discovery39.index",
         "$geo\patrick-discovery41.index","$geo\patrick-discovery42.index","$cache\pipelines\blobs\ab\$key",
         "$($shared.Path)\pipelines\blobs\ab\$key","$($unknown.Path)\pipelines\blobs\ab\$key") {
         if (![IO.File]::Exists($f)) { throw "Unexpected cleanup $f" }

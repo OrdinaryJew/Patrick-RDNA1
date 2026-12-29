@@ -1787,3 +1787,31 @@ The dependency report deduplicates candidate writers per queue, records other co
 The [Windows build and tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52443889491) at `5fec1cc0474d` recorded 3,700 passes, zero failures and 79 ignored. This includes the two early scanner checks. The [shader checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52443889481) and [reporting tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52442807869) passed. On D3D12 WARP, a synthetic stored triangle produced positive depth coverage, one input primitive and zero marker compute invocations. Empty inputs produced no draw. Multi-group and clipped inputs retained their expansion work. This checks the GPU selection and drawing mechanism with a known valid offer. Gameplay qualification, road identity and frame-time savings require separate measurements.
 
 Test 41 freezes its active bank at launch. Same-session reuse is a follow-up goal. Discover candidates from draw inputs, verify them off the rendering thread, upload a new batch and publish it after the copy fence completes. Retain older buffers until the last draw retires. Recheck object identity, transform, pass, material and detail level before substitution. Keep the across-launch store as the durable source. Identify any upstream producer with no remaining consumers before testing its removal separately.
+
+## Test 41 driving results
+
+December 28, 2026. Four three-minute manual captures from the RX 5500 XT. Each launch loaded 2,048 geometry rows and had zero qualified early replay keys. A stale Test 40 sizing label prevented automatic timing approval. All observed size pairs were 1920 × 1080 to 1920 × 1080. Treat these as descriptive readings.
+
+| Drive | FPS | Mean ms | P99 ms | Indexed with live attributes | Late full matches | Early stored draws |
+|---|---:|---:|---:|---:|---:|---:|
+| Diagnostic 1 | 11.24 | 88.9517 | 110.39 | 3,742 | 1 | 0 |
+| Diagnostic 2 | 11.29 | 88.5692 | 111.74 | 3,525 | 3 | 0 |
+| Clean candidate | 11.35 | 88.1085 | 107.88 | 4,268 | 2 | 0 |
+| Clean control | 11.34 | 88.1526 | 109.54 | 0 | 2 | 0 |
+
+Indexing used live attributes on 11,535 sampled commands. The eight complete late matches came after expansion. No recovered frame time can be assigned to full replay. The two clean means differed by 0.0441 ms. The control also had a 1,255.6 ms present interval on frame 7,581 during a pipeline build. Two overlapping waits describe the same stall. The key was already on the priority list.
+
+The two diagnostic reports contained 32 road-like surface candidates. Six were in the original input probe families. Shader pairs can be shared by several objects, and camera movement can change positions without changing connectivity. Recovering static geometry requires separating these effects. The second diagnostic measured 6.7868 ms per frame for compute program `39f0` and about 3.13 ms for `8bbc`. Across both captures, 452 same-list mesh overlaps involved arguments and 21 involved ordinary data. These observations alone do not show that replay can eliminate either program.
+
+## Test 42 implementation
+
+December 29, 2026. [Test guide](../dev/test42/README.md) · [Native changes](../dev/test42/runtime.patch) · [Comparison](../dev/test42/Comparison.ps1)
+
+- Patrick Assets feeds up to 24 prioritized surface pairs into the next input survey. The survey measures changes in perspective, positions and attributes across visits. Exact input, CPU-only, slot and root matches remain separate. The local history records conflicts.
+- Patrick Render checks bounded raw buffer views and private descriptor tables. It can bind an archived page after a full byte comparison. It can also promote a resident geometry row during a diagnostic after matching observations from distinct visits. Missing, mutable, GPU-owned or conflicting inputs keep the live fallback. New uploads enter the geometry bank at launch.
+- For selected diagnostic draws the GPU reports the indirect arguments, passed samples and timestamps. A verified local record can produce a green projection outside the ZIP. It shows the submitted shape before occlusion. The command report reconciles the stored selection, suppressed expansion and corresponding bank draw independently.
+- Clean drives share indexing, the replay bank, input pages, lighting and compute settings. Only the early stored path changes. The timing report checks compatible snapshots and compute selections, native sizing, pipeline activity and matched workloads. Test 42 identifies itself on the first sizing query.
+- Patrick Compute distinguishes argument dependencies from data reads, other consumers and overwritten ranges. It records which resource and queue facts are still needed before removing work. A pipeline report tracks recurrence of the Test 41 stall and separates worker time from frame waits.
+- Preparation preserves the shader receipt version and incremental cache. Confirmed replacements retire old shaders and layouts. The additional maintenance pass runs on the warm return as well. Ownership checks protect valid histories, active discoveries, locked files and incomplete migrations.
+
+The [Windows native build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52456081188) at `35a473b59323` logged 3,707 passes, zero failures and 79 ignored across the test invocations. The [shader compile check](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52456081190) also passed. The WARP test draws a synthetic triangle with the original expansion suppressed. Performance, road coverage and visibility in gameplay still require the four hardware captures.

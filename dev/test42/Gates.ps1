@@ -58,6 +58,7 @@ $present=[IO.File]::Exists($raw)
 $valid=$present
 # A retired PREP command and a matching nonempty bank command are required
 # for comparison. Keep multiplicity when many commands share a timestamp.
+$storedKinds42=@{}
 $storedRows=[Collections.Generic.Dictionary[string,int]]::new([StringComparer]::Ordinal)
 $bin41=@{}
 $indices41=@{}
@@ -95,6 +96,7 @@ if ($present) {
                 $eventKey="$at,$key,$value"
                 if (!$storedRows.ContainsKey($eventKey)) { $storedRows.Add($eventKey,0) }
                 $storedRows[$eventKey]++
+                $storedKinds42["$key,$value"]=$true
             }
             foreach ($id in $windows.Keys) {
                 if ($id -ne 'Session' -and ($at -lt $windows[$id] -or $at -ge $windows[$id]+180000)) { continue }
@@ -157,10 +159,15 @@ $v42=Join-Path $Output 'patrick-visibility42.txt'
 if ($allOk -and $meta.CaptureMode -ceq 'Diagnostic' -and $meta.ProfileGpu -ceq 'True' -and
     $null -ne $qualified -and $resident -gt 0 -and $requested -eq '1' -and
     [IO.File]::Exists($v42) -and [IO.FileInfo]::new($v42).Length -lt 8MB) {
-    foreach ($row42 in [IO.File]::ReadLines($v42)) {
-        if ($row42 -cmatch '\A[1-9]\d{12},\d+,[a-f0-9]{16},[a-f0-9]{16},[a-f0-9]{16},2,Stored,(?!0{16},)[a-f0-9]{16},([1-9]\d{0,2}),\d+,\d+,\d+\z' -and
-            [int]$Matches[1] -le 384 -and !([int]$Matches[1]%3)) { $online42=$true; break }
-    }
+    $reader42=[IO.File]::OpenText($v42)
+    try {
+        if ($reader42.ReadLine() -ceq 'UtcMs,Epoch,Pass,Mesh,Pixel,Offer,Result,Stamp,Indices,PassedSamples,DrawTicks,Frequency') {
+            while ($null -ne ($row42=$reader42.ReadLine())) {
+                if ($row42 -cmatch '\A[1-9]\d{12},\d+,[a-f0-9]{16},([a-f0-9]{16},[a-f0-9]{16}),2,Stored,(?!0{16},)[a-f0-9]{16},([1-9]\d{0,2}),\d+,\d+,\d+\z' -and
+                    $storedKinds42[$Matches[1]+','+$Matches[2]]) { $online42=$true; break }
+            }
+        }
+    } finally { $reader42.Dispose() }
 }
 function Get-Skips38([string]$Id,[int[]]$Bins) {
     [ordered]@{

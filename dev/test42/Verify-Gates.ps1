@@ -35,7 +35,11 @@ if ($r.StoredByWindow -ne ('1'+(':0'*17)) -or $r.SampledStoredTriangles -ne '28'
 @('ResidentRows,QualifiedKeys,Requested,ConfirmedKeys','21,0,1,0') | Set-Content "$out\patrick-closure38.txt"
 if ((Read-TestGate38).StoredSkipObserved -ne 'False') { throw 'No admission evidence' }
 Add-Content "$out\active-profile.txt" 'ProfileGpu=True'
-'1767225600100,120,9999999999999999,'+$pair+',2,Stored,1122334455667788,84,3,12,100' | Set-Content "$out\patrick-visibility42.txt"
+$h42='UtcMs,Epoch,Pass,Mesh,Pixel,Offer,Result,Stamp,Indices,PassedSamples,DrawTicks,Frequency'
+$v42="1767225600100,120,9999999999999999,$pair,2,Stored,1122334455667788,84,3,12,100"
+@($h42,$v42.Replace(',84,3,',',87,3,')) | Set-Content "$out\patrick-visibility42.txt"
+if ((Read-TestGate38).StoredSkipObserved -ne 'False') { throw 'Unrelated promotion authorized another command' }
+@($h42,$v42) | Set-Content "$out\patrick-visibility42.txt"
 if ((Read-TestGate38).StoredSkipObserved -ne 'True') { throw 'Missed a verified same-drive promotion' }
 [IO.File]::Delete("$out\patrick-visibility42.txt")
 @('ResidentRows,QualifiedKeys,Requested,ConfirmedKeys','21,1,1,2') | Set-Content "$out\patrick-closure38.txt"

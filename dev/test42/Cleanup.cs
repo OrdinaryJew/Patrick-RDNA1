@@ -26,7 +26,7 @@ namespace Patrick.Test42
             @"\A(?:(active24\.bin|private24\.bin|observations29\.index|observations33\.index|topology34\.index)\." + Id + @"\.tmp|" +
             @"(pc-index25\.bin)\." + Id + @"(?:\.txt|\.old|\.bak)?|" +
             @"(receipt24\.txt|patrick-discovery(?:2[4-9]|3[0-9]|4[0-2])\.index)\." + Id + @"(?:\.old)?|" +
-            @"(pc-surface38\.local)\." + Id + @"\.partial(?:\.old)?)\z");
+            @"(pc-surface38\.local|pc-probes42\.local|patrick-highlight42\.png)\." + Id + @"\.partial(?:\.old)?)\z");
         static readonly Regex OldComparison = new Regex(@"\Apatrick-discovery(?:2[4-9]|3[0-9]|40)\.index\z");
         readonly DirectoryInfo root, active;
         readonly List<FileInfo> pending = new List<FileInfo>();
