@@ -1,0 +1,1266 @@
+diff --git a/crates/larp-gpu/src/cardzones.rs b/crates/larp-gpu/src/cardzones.rs
+index 0baea87..6f19406 100644
+--- a/crates/larp-gpu/src/cardzones.rs
++++ b/crates/larp-gpu/src/cardzones.rs
+@@ -250,6 +250,7 @@ unsafe impl Send for Marks {}
+ /// A host list's marks.
+ #[derive(Default)]
+ pub(crate) struct OnList {
++    witness45:OnceLock<Mutex<witness45::State>>,
+     direct44:OnceLock<Mutex<direct44::State>>,
+     visible42:OnceLock<Mutex<visible42::State>>,
+     road37:OnceLock<Mutex<Observations37>>,
+@@ -266,6 +267,7 @@ impl OnList {
+     /// For a list taken into use again.
+     pub(crate) fn reset(&self) {
+         if let Some(r)=self.visible42.get(){r.lock().unwrap_or_else(|e|e.into_inner()).reset();}
++        if let Some(r)=self.witness45.get(){r.lock().unwrap_or_else(|e|e.into_inner()).pending=None;}
+         if let Some(r)=self.direct44.get(){r.lock().unwrap_or_else(|e|e.into_inner()).reset();}
+         if let Some(r)=self.road37.get() {r.lock().unwrap_or_else(|e|e.into_inner()).pending.clear();}
+         if !on() {
+@@ -1284,6 +1286,7 @@ fn row(queue: usize) -> Option<&'static larp_tracy::CardRow> {
+ /// submission was sent ([`sent_at`]).
+ pub(crate) fn landed(queue: usize, list: &HostList, sent: Sending) {
+     if let Some(r)=list.zones.visible42.get(){r.lock().unwrap_or_else(|e|e.into_inner()).landed(queue);}
++    if let Some(r)=list.zones.witness45.get(){r.lock().unwrap_or_else(|e|e.into_inner()).landed();}
+     if let Some(r)=list.zones.direct44.get(){r.lock().unwrap_or_else(|e|e.into_inner()).landed(queue);}
+     if let Some(r)=list.zones.road37.get() {r.lock().unwrap_or_else(|e|e.into_inner()).landed();}
+     if !on() {
+@@ -2078,6 +2081,7 @@ pub(crate) fn observe37(list:&HostList,resource:&ID3D12Resource,cmd:u64,pair:(u6
+ }
+ 
+ pub(crate) mod visible42 {include!("visible42.rs");}
++pub(crate) mod witness45 {include!("witness45.rs");}
+ pub(crate) mod direct44 {include!("direct44.rs");}
+ fn take41(seq:u64,stored_offer:bool)->bool {stored_offer || seq%103==0}
+ 
+diff --git a/crates/larp-gpu/src/descriptor/host.rs b/crates/larp-gpu/src/descriptor/host.rs
+index 7cc0316..96cecb7 100644
+--- a/crates/larp-gpu/src/descriptor/host.rs
++++ b/crates/larp-gpu/src/descriptor/host.rs
+@@ -1979,6 +1979,15 @@ impl HostHeap {
+         }
+     }
+ 
++    // Sparse recording-time probe. Keep the same maker -> resource lock
++    // order as unmake_shown and never block a maker for diagnostics.
++    pub(crate) fn observe_image45(&self,index:u32)->Option<(u64,Option<ID3D12Resource>)>{
++        if self.sampler || index>=self.count {return None;}
++        let made=self.made.try_lock(index)?;
++        let kept=self.kept.get(index as usize)?.try_lock().ok()?;
++        Some((made.get(),kept.as_ref().map(|k|k.resource.clone())))
++    }
++
+     /// Whether title slot `index` holds a host resource for what it shows.
+     pub(crate) fn keeps(&self, index: u32) -> bool {
+         self.kept.get(index as usize).is_some_and(|k| k.lock().unwrap_or_else(|e| e.into_inner()).is_some())
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+index 1378fc0..88ea81f 100644
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -487,7 +487,7 @@ fn patrick_native_start() -> bool {
+             &setting("LARP_RENDER_SCALE"), &setting("LARP_RESOLUTION"),
+         );
+         if pin {
+-            tracing::info!("Patrick Test 44 native sizing from first query");
++            tracing::info!("Patrick Test 45 native sizing from first query");
+         }
+         pin
+     })
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 9ead6f4..c5ac696 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -16219,6 +16219,88 @@ impl State {
+ 
+ }
+ 
++// Record activity on the fourteen SRV sites that were unresolved in T44.
++// Do not use this observation as a texture ID, version or ordering proof.
++pub(crate) mod event45 {
++    use std::sync::{Mutex,OnceLock};
++    use std::sync::atomic::{AtomicU64,Ordering};
++    pub(crate) const DRAIN:u8=1;
++    pub(crate) const MIP:u8=2;
++    pub(crate) const RETRY:u8=4;
++    pub(crate) const RELEASE:u8=8;
++    pub(crate) const REMAKE:u8=16;
++    pub(super) fn site(shader:u64,slot:u32,word:u32)->Option<usize>{
++        match (shader,slot) {
++            (0x39f0e9aeb156a61c,0)=>[424,448,488,584,928].iter().position(|&w|w==word),
++            (0x8bbcbda6008eaa37,0)=>[192,272,336,344,400,528,568,600].iter().position(|&w|w==word).map(|i|i+5),
++            (0x8bbcbda6008eaa37,1) if word==32=>Some(13),
++            _=>None,
++        }
++    }
++    #[derive(Clone,Copy,Default)]
++    struct Slot { segment:u64,handle:u64,resource:usize,mask:u8 }
++    #[derive(Default)]
++    struct Watch { slots:[Slot;14] }
++    impl Watch {
++        fn note(&mut self,handles:&[u64],what:u8) {
++            for s in &mut self.slots {
++                if s.handle!=0 && s.mask&what==0 && handles.contains(&s.handle){s.mask|=what;}
++            }
++        }
++        fn sample(&mut self,i:usize,segment:u64,handle:u64,resource:usize)->(&'static str,u8){
++            let old=std::mem::replace(&mut self.slots[i],Slot{segment,handle,resource,mask:0});
++            if old.segment!=segment || old.handle==0 {return ("First",0);}
++            if handle!=old.handle{return ("Moved",0);}
++            let change=match (old.resource,resource){
++                (0,0)=>"Absent", (0,_)=>"Appeared", (_,0)=>"Lost",
++                (a,b) if a==b=>"Same", _=>"Changed"
++            };
++            (change,old.mask)
++        }
++    }
++    static WATCH:OnceLock<Mutex<Watch>>=OnceLock::new();
++    static ACTIVE:AtomicU64=AtomicU64::new(0);
++    #[inline]
++    pub(crate) fn note(handles:&[u64],what:u8) {
++        if handles.is_empty() || ACTIVE.load(Ordering::Relaxed)==0{return;}
++        let Some(w)=WATCH.get() else{return;};
++        // A nonblocking observation. Missing events cannot imply stability.
++        if let Ok(mut guard)=w.try_lock(){guard.note(handles,what);}
++    }
++    pub(super) fn observe(i:usize,segment:u64,handle:u64,resource:usize)->(&'static str,u8){
++        let Ok(mut guard)=WATCH.get_or_init(Default::default).lock() else{return ("Unknown",0);};
++        ACTIVE.store(segment,Ordering::Relaxed);
++        guard.sample(i,segment,handle,resource)
++    }
++    pub(super) fn close(){ACTIVE.store(0,Ordering::Relaxed);}
++    #[test]
++    fn patrick45_event_sites_follow_t44_without_crossing_tables(){
++        let mut ids=Vec::new();
++        for s in [0x39f0e9aeb156a61c,0x8bbcbda6008eaa37] {
++            for i in 0..3 {for w in 0..1024 {
++                if let Some(at)=site(s,i,w){ids.push(at);}
++            }}
++        }
++        assert_eq!(ids,(0..14).collect::<Vec<usize>>());
++        assert_eq!(site(0x8bbcbda6008eaa37,0,32),None);
++        assert_eq!(site(0x39f0e9aeb156a61c,1,424),None);
++    }
++    #[test]
++    fn patrick45_event_notes_distinguish_handle_motion_and_lifetime(){
++        let mut w=Watch::default();
++        assert_eq!(w.sample(0,17,8,0),("First",0));
++        w.note(&[3,8],DRAIN); w.note(&[8,8],MIP);
++        assert_eq!(w.sample(0,17,8,24),("Appeared",DRAIN|MIP));
++        assert_eq!(w.sample(0,17,8,24),("Same",0));
++        w.note(&[8],RELEASE);
++        assert_eq!(w.sample(0,17,8,0),("Lost",RELEASE));
++        w.note(&[8],RETRY);
++        assert_eq!(w.sample(0,17,9,42),("Moved",0));
++        w.note(&[9],REMAKE);
++        assert_eq!(w.sample(0,18,9,42),("First",0));
++    }
++}
++
+ // Sparse CPU recording-epoch census. It never reads back GPU contents.
+ // A consumer binding can alias an output without reading it, or executing
+ // after it. Use those links to choose experiments, never to skip a shader.
+@@ -16333,8 +16415,81 @@ mod compute24 {
+         // Extend the older 2D-only survey without changing its contracts.
+         // For null or ambiguous bindings, preserve the reason and avoid
+         // inferring a region. Texture aliasing stays at resource granularity.
++        // Event-backed views need not have a conventional object. Inspect a
++        // coherent host slot, without making, transitioning or pinning it on
++        // the GPU. A matching shape does not prove what the dispatch read.
++        const HEAD45:&str="Segment,Epoch,Program,Kind,Slot,Dword,Status,Mirror,Shape,ResourceChange,EventMask,DeclaredWidth,DeclaredHeight,DeclaredDepth,DeclaredLevels,DeclaredFormat,HostWidth,HostHeight,HostDepth,HostLevels,HostFormat,VersionVerified";
++        #[derive(Default)]
++        struct Host45 {
++            mirror:&'static str,shape:&'static str,change:&'static str,mask:u8,
++            declared:[u64;5],actual:[u64;5]
++        }
++        fn classify45(held:bool,made:u64,current:u64,stable:bool)->&'static str{
++            if !stable || current==0 {"ChangedDuringRead"}
++            else if !held {"NoBacking"}
++            else if made==0 {"Unpublished"}
++            else if made!=current {"DifferentRecord"}
++            else {"CurrentRecord"}
++        }
++        fn inspect45(state:&State,b:&Binding,i:usize,segment:u64,before:[u64;4])->Option<Host45>{
++            let &Root::Table(table)=state.roots_ref(true).get(b.slot as usize)? else{return None;};
++            let heap=state.heap_of(table)?;
++            let handle=table.checked_add(u64::from(b.offset)*4)?;
++            let index=heap.index(handle)?;
++            if heap.samplers() || heap.handle(index)!=Some(handle) || handle==0{return None;}
++            let host=heap.host()?;
++            let current=(before[0]>>32)|((before[1] as u32 as u64)<<32);
++            let (made,kept)=host.observe_image45(index)?;
++            let stable=before==crate::descriptor::record_words(handle)
++                && crate::descriptor::record_from_words(before).is_some();
++            let mirror=classify45(kept.is_some(),made,current,stable);
++            let (w,h)=match b.view {
++                Some(Resource::Image(_,w,h))=>(w,h),
++                _=>b.declared.map(|(w,h,_)|(w,h)).unwrap_or_default()
++            };
++            let declared=[u64::from(w),u64::from(h),u64::from(b.depth),u64::from(b.levels),b.format as u32 as u64];
++            let mut actual=[0;5];
++            let mut resource=0;
++            let mut shape="Unknown";
++            if let Some(r)=kept {
++                use windows::core::Interface;
++                resource=r.as_raw() as usize;
++                // SAFETY: observe_image45 returned an owned reference.
++                let d=unsafe {r.GetDesc()};
++                actual=[d.Width,u64::from(d.Height),u64::from(d.DepthOrArraySize),u64::from(d.MipLevels),d.Format.0 as u32 as u64];
++                let dim=match b.dim {"Texture1D"=>2,"Texture2D"=>3,"Texture3D"=>4,_=>0};
++                if stable && dim!=0 && !declared.contains(&0) {
++                    shape=if actual==declared && d.Dimension.0==dim {"Match"} else {"Different"};
++                }
++            }
++            let (change,mask)=event45::observe(i,segment,handle,resource);
++            Some(Host45{mirror,shape,change,mask,declared,actual})
++        }
++        fn write45(file:&mut File,e:&Event,limit:&mut usize)->IoResult<()>{
++            for b in &e.bindings {
++                let Some(h)=&b.host45 else{continue;};
++                if *limit==0{return Ok(());}
++                *limit-=1;
++                let [w,y,z,m,f]=h.declared;
++                let [a,c,d,g,j]=h.actual;
++                writeln!(file,"{},{},{:016x},{},{},{},{},{},{},{},{},{w},{y},{z},{m},{f},{a},{c},{d},{g},{j},0",
++                    e.segment,e.site.epoch,e.site.shader,mode(e.site.kind),b.slot,b.offset,b.status,h.mirror,h.shape,h.change,h.mask)?;
++            }
++            Ok(())
++        }
++        #[test]
++        fn patrick45_current_record_requires_live_unchanged_mirror(){
++            assert_eq!(classify45(true,1,1,true),"CurrentRecord");
++            assert_eq!(classify45(true,1,1,false),"ChangedDuringRead");
++            assert_eq!(classify45(true,1,2,true),"DifferentRecord");
++            assert_eq!(classify45(false,1,1,true),"NoBacking");
++            assert_eq!(classify45(true,0,2,true),"Unpublished");
++            assert_eq!(HEAD45.split(',').count(),22);
++        }
++
+         #[derive(Default)]
+         struct Binding {
++            host45:Option<Box<Host45>>,
+             name:&'static str, slot:u32, offset:u32, status:&'static str, prior:&'static str,
+             view:Option<Resource>, output:bool, dim:&'static str, depth:u16, levels:u16,
+             first:Option<u32>, count:Option<u32>, slice:Option<u32>, slices:Option<u32>,
+@@ -16385,7 +16540,7 @@ mod compute24 {
+             r[7]=1;d[10]=0;
+             assert!(placement39(&r,&d,&mut b).is_none());
+         }
+-        fn inspect(state:&State,b:&mut Binding)->Option<()> {
++        fn inspect(state:&State,b:&mut Binding,slot45:Option<(usize,u64)>)->Option<()> {
+             b.status="RootMissing";
+             let &Root::Table(table)=state.roots_ref(true).get(b.slot as usize)? else {return None};
+             b.status="HeapMissing";
+@@ -16393,6 +16548,17 @@ mod compute24 {
+             b.status="OutsideHeap";
+             let handle=table.checked_add(4*u64::from(b.offset))?;
+             if heap.samplers() || heap.handle(heap.index(handle)?)?!=handle { return None; }
++            let before=slot45.filter(|_|handle!=0 && handle.checked_add(31).is_some())
++                .map(|_|crate::descriptor::record_words(handle));
++            let _=inspect_view45(handle,b);
++            if let (Some((i,segment)),Some(record))=(slot45,before) {
++                b.host45=Some(Box::new(inspect45(state,b,i,segment,record).unwrap_or(Host45{
++                    mirror:"Unavailable",shape:"Unknown",change:"Unknown",..Default::default()
++                })));
++            }
++            Some(())
++        }
++        fn inspect_view45(handle:u64,b:&mut Binding)->Option<()> {
+             b.status="NoView";
+             let v=crate::descriptor::view(handle)?;
+             b.status="KindMismatch";
+@@ -16556,7 +16722,10 @@ mod compute24 {
+                             // A descriptor may have been rewritten between observations.
+                             // Only supplement previously unresolved image aliases.
+                             b.view=None;
+-                            let _=inspect(state,&mut b);
++                            let slot45=if !list.compute && !b.output && b.name=="SRV" {
++                                event45::site(s.shader,b.slot,b.offset).map(|i|(i,s.segment))
++                            } else {None};
++                            let _=inspect(state,&mut b,slot45);
+                             if let Some(next)=b.view {
+                                 if let Some(old)=input.view {
+                                     if !overlaps(old,next) { b.status="ChangedBetweenReads"; b.view=None; }
+@@ -16700,12 +16869,19 @@ mod compute24 {
+                         let mut raw=open("patrick-census38.txt","Segment,Program,Queue,Kind,Variant,TX,TY,TZ,X,Y,Z,Calls,Submits,TotalGroups,ZeroCalls,UnknownCalls,MaxRecords,RecordCeiling,Counted,Gated,Clamped,Overflow,FirstEpoch,LastEpoch,FirstMs,LastMs,DetailLoss")?;
+                         let mut views=open("patrick-bindings38.txt","Segment,Epoch,Program,Queue,Kind,Binding,Slot,Dword,Write,Prior,Status,Dimension,Bytes,Width,Height,DepthOrArray,Levels,Format,FirstMip,MipCount,FirstSlice,SliceCount,Observed,SameResource,SameSample,BackingRemaining")?;
+                         let mut edges=open("patrick-edges38.txt","Segment,Writer,WriterQueue,WriterKind,Reader,ReaderQueue,ReaderKind,Role,Scope,CrossEpoch,Hits,OverlapBytes,Images,Unresolved,Special,Truncated")?;
++                        let mut events45=open("patrick-events45.txt",HEAD45).ok();
++                        let mut left45=16384usize;
+                         let mut graph=Graph::default();
+                         let mut scratch=Map::new();
+                         let mut last=Instant::now();
+                         loop {
+                             match rx.recv_timeout(Duration::from_millis(250)) {
+-                                Ok(e)=>{graph.add(&e);graph.write_bindings(&mut views,&e)?;}
++                                Ok(e)=>{
++                                    graph.add(&e);graph.write_bindings(&mut views,&e)?;
++                                    if let Some(f)=events45.as_mut() && write45(f,&e,&mut left45).is_err(){
++                                        events45=None;
++                                    }
++                                }
+                                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected)=>break,
+                                 Err(_)=>{}
+                             }
+@@ -16714,6 +16890,8 @@ mod compute24 {
+                                 write_counts(&mut raw,&mut scratch)?;
+                                 graph.write_edges(&mut edges)?;
+                                 views.flush()?;
++                                if let Some(f)=events45.as_mut() && f.flush().is_err(){events45=None;}
++                                if !active(){event45::close();}
+                                 last=Instant::now();
+                             }
+                         }
+@@ -24241,7 +24419,7 @@ mod sources41 {
+     }
+ 
+     fn attempt_budget43(counter:&AtomicU64,family:usize)->bool {
+-        if !matches!(family,0|1|12..=14) {return take(counter,1);}
++        if !matches!(family,0|1|3..=5|12..=15) {return take(counter,1);}
+         let epoch=crate::benchmark::epoch15();
+         let limit=extra_ordinal43(epoch);
+         if reserve30(counter.load(Ordering::Relaxed),epoch,limit).is_none(){return false;}
+@@ -24375,7 +24553,7 @@ mod sources41 {
+         // clipped at the host buffer end. Never read past the checked title
+         // extent, infer zero bytes, or guess a new grid for an aliased view.
+         fn window(&mut self,delta:u64,title:u64,offset:u64,width:u64,shape:u8,
+-            shift:u8,packed:bool,listed:u8)->Result<(u64,u64),&'static str>{
++            shift:u8,shift_available:bool,listed:u8)->Result<(u64,u64),&'static str>{
+             let start=offset.checked_add(delta).ok_or("ElementOverflow")?;
+             let requested=u64::from(self.count)*self.element;
+             if requested>title.saturating_sub(delta) || requested>width.saturating_sub(start) {
+@@ -24397,7 +24575,7 @@ mod sources41 {
+             if prefix%4!=0 || u64::from(shift)!=prefix || listed!=shift/4 {
+                 return Err("ShiftMismatch");
+             }
+-            if prefix!=0 && !packed {return Err("ExternalShift");}
++            if prefix!=0 && !shift_available {return Err("MissingShiftRoot");}
+             if prefix>delta {return Err("ShiftOutside");}
+             self.prefix=shift;
+             Ok((delta-prefix,requested+prefix))
+@@ -24408,7 +24586,7 @@ mod sources41 {
+         }
+     }
+ 
+-    fn buffer44(view:&View,shape:u8,shift:u8,packed:bool,listed:u8)
++    fn buffer44(view:&View,shape:u8,shift:u8,shift_available:bool,listed:u8,bytes:&mut u64)
+         ->Result<(Binding44,u64,u64,Arc<crate::shadow::Shadow>),&'static str>
+     {
+         let d:&[u32]=match view {
+@@ -24419,6 +24597,7 @@ mod sources41 {
+             _=>return Err("OtherSrv"),
+         };
+         let mut binding=Binding44::descriptor(d)?;
++        *bytes=u64::from(binding.count)*binding.element;
+         let first=u64::from(d[4])|(u64::from(d[5])<<32);
+         let delta=first.checked_mul(binding.element).ok_or("ElementOverflow")?;
+         let base=match view {
+@@ -24437,10 +24616,34 @@ mod sources41 {
+         // lookup by the visible range below resolves to this exact owner.
+         let shadow=crate::shadow::find(base,title).ok_or("MissingBacking")?;
+         let (at,n)=binding.window(delta,title,shadow.offset(base),shadow.host_shape().0,
+-            shape,shift,packed,listed)?;
++            shape,shift,shift_available,listed)?;
+         Ok((binding,base+at,n,shadow))
+     }
+ 
++    // A word in the standing list is not necessarily the word read by
++    // this stage. stage_lists substitutes a bounded raw descriptor at
++    // slot-only sites. At other sites BYTES_IN_HEAP explicitly permits
++    // reads after NumElements, up to the end of the shared heap SRV.
++    // Never silently shorten those reads to the descriptor's byte count.
++    fn inline_extent45(word:u32,units:Option<u32>,size:u64,tail:u64,slot_only:bool)
++        ->Result<u64,&'static str>
++    {
++        use larp_shader::emit::{BYTES_IN_HEAP,TABLE_SLOT_MASK};
++        let units=units.ok_or("InlineOutsideHeap")?;
++        if units>TABLE_SLOT_MASK || word!=(BYTES_IN_HEAP|units) {return Err("InlineMoved");}
++        if size==0 || size%4!=0 || size>tail {return Err("InlineExtent");}
++        if slot_only {return Ok(size);}
++        if tail%4!=0 || tail>crate::input27::VIEW42 as u64 {return Err("InlineOpenTail");}
++        Ok(tail)
++    }
++
++    fn private_word45(slot:u32,prefix:u8,packed:bool)->Option<u32>{
++        if slot>larp_shader::emit::TABLE_SLOT_MASK || prefix>12 || prefix%4!=0 {return None;}
++        // External shifts use the live host shift buffer indexed by the
++        // *new* dynamic slot. Packed flags here would change the index.
++        Some(if packed {slot|(u32::from(prefix/4)<<larp_shader::emit::SHIFT_PACK_SHIFT)} else {slot})
++    }
++
+     struct Range42 {
+         address:u64, size:u64, offset:usize, detail:Detail,
+         shadow:Arc<crate::shadow::Shadow>,
+@@ -24448,6 +24651,7 @@ mod sources41 {
+ 
+     #[derive(Default)]
+     struct Image {
++        pair45:Option<(u64,u64)>,
+         bytes:Vec<u8>,
+         layout:Vec<u32>,
+         roots:Vec<(usize,u64)>,
+@@ -24482,9 +24686,16 @@ mod sources41 {
+             let total=position42(self.size,size).ok_or(LIMIT)?;
+             d.reason="NoShadow";
+             let shadow=crate::shadow::find(address,size).ok_or(GUARDED)?;
+-            crate::input27::readable42(list,&shadow,address,size).map_err(|why| {
+-                d.reason=why;GUARDED
+-            })?;
++            if let Err(why)=crate::input27::readable42(list,&shadow,address,size) {
++                // Diagnostic only. Retirement of a single view cannot authorize
++                // this draw, populate a source key or replace the live resource.
++                if why=="DeviceOnly" && crate::cardzones::times() && d.slot<256
++                    && d.dword!=u32::MAX && let Some(pair)=self.pair45 {
++                    crate::cardzones::witness45::observe(list,&shadow,address,size,pair,d.slot,d.dword);
++                }
++                d.reason=why;
++                return Err(GUARDED);
++            }
+             let offset=self.size;
+             self.ranges.push(Range42{address,size,offset,detail:*d,shadow});
+             self.size=total;
+@@ -24521,7 +24732,7 @@ mod sources41 {
+         // list-relative offsets, never the offsets of the original slab.
+         fn identity(&self,param:u32,user:&[u32])->String{
+             let mut h=blake3::Hasher::new();
+-            h.update(b"Patrick44/private/v4");
++            h.update(b"Patrick45/private/v5");
+             for w in [param,user.len() as u32,self.layout.len() as u32,self.bytes.len() as u32] {
+                 h.update(&w.to_le_bytes());
+             }
+@@ -24562,24 +24773,44 @@ mod sources41 {
+         }
+         fn publish(self){
+             use std::sync::mpsc;
+-            static CHANNEL:OnceLock<Option<mpsc::SyncSender<(u64,Event)>>>=OnceLock::new();
++            static CHANNEL:OnceLock<Option<mpsc::SyncSender<(u64,u64,Event)>>>=OnceLock::new();
+             let Some(tx)=CHANNEL.get_or_init(||{
+                 let path=std::path::PathBuf::from(std::env::var_os("LARP_BENCH_CSV")?)
+                     .with_file_name("patrick-source41.txt");
+-                let (tx,rx)=mpsc::sync_channel::<(u64,Event)>(64);
++                let (tx,rx)=mpsc::sync_channel::<(u64,u64,Event)>(1024);
+                 std::thread::Builder::new().name("Patrick source proof".into()).spawn(move||{
+                     use std::io::Write;
+                     let Ok(mut out)=std::fs::File::create_new(path) else{return;};
+                     if writeln!(out,"Mesh,Pixel,Epoch,Result,Reason,Slot,Dword,Bytes,Locator,Tables,RootViews").is_err(){return;}
+                     let mut seen=std::collections::HashSet::new();
+-                    for (epoch,e) in rx {
+-                        if seen.insert(e) && (out.write_all(e.line(epoch).as_bytes()).is_err()
+-                            || seen.len()>=4096){return;}
++                    let mut counts=crate::tiles23::writer("patrick-coverage45.txt",
++                        "UtcMs,Mesh,Pixel,Epoch,Result,Reason,Slot,Dword,Bytes,Locator,Tables,RootViews")
++                        .map(std::io::BufWriter::new);
++                    let mut n=0usize;
++                    loop {
++                        let (utc,epoch,e)=match rx.recv_timeout(std::time::Duration::from_millis(250)){
++                            Ok(x)=>x,
++                            Err(mpsc::RecvTimeoutError::Disconnected)=>break,
++                            Err(mpsc::RecvTimeoutError::Timeout)=>{
++                                if let Some(f)=counts.as_mut(){let _=f.flush();}
++                                continue;
++                            }
++                        };
++                        if seen.len()<4096 && seen.insert(e) {
++                            let _=out.write_all(e.line(epoch).as_bytes());
++                        }
++                        if utc!=0 && n<131072 && let Some(f)=counts.as_mut(){
++                            n+=1;
++                            let _=write!(f,"{utc},{}",e.line(epoch));
++                            if n%128==0 {let _=f.flush();}
++                        }
+                     }
+                 }).ok()?;
+                 Some(tx)
+             }) else{return;};
+-            let _=tx.try_send((crate::benchmark::epoch15(),self));
++            let utc=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
++                .unwrap_or_default().as_millis() as u64;
++            let _=tx.try_send((if crate::static24::manual(utc){utc}else{0},crate::benchmark::epoch15(),self));
+         }
+     }
+ 
+@@ -24632,7 +24863,10 @@ mod sources41 {
+         *detail=Detail::at("NoUserData");
+         let (param,mut canonical)=user.clone().ok_or(ROOT)?;
+         let roots=state.roots_ref(false);
+-        let mut image=Image::default();
++        let mut image=Image{pair45:crate::mesh_emu::road37(name),..Default::default()};
++        let packed=t.host.packed_shifts;
++        let shift_root=stage.root_srvs.iter().any(|&(slot,_)|slot==larp_shader::emit::SLOT_SHIFTS);
++        image.layout.extend([45,u32::from(packed),u32::from(shift_root)]);
+         samplers43(stage,&mut image.layout).map_err(|reason|{detail.reason=reason;RISK})?;
+         let mut assigned=vec![false;canonical.as_slice().len()];
+         for table in &plan.tables {
+@@ -24777,7 +25011,6 @@ mod sources41 {
+                 let expected=if generation.is_some(){None}else{built.records.get(i)};
+                 let record=record43(at,generation,expected).map_err(|reason|{detail.reason=reason;TABLE})?;
+                 let listed=built.shifted.iter().find_map(|&(key,s)|(key as usize==k).then_some(s)).unwrap_or(0);
+-                image.records.push((at,record,*detail,generation));
+                 *detail=Detail::field("MissingView",table.slot,k as u32*8,0);
+                 let view=decoded_view(crate::descriptor::record_from_words(record)).ok_or(TABLE)?;
+                 *detail=Detail::field("ViewType",table.slot,k as u32*8,0);
+@@ -24786,17 +25019,60 @@ mod sources41 {
+                         (Binding44::CONSTANT,*at,u64::from(*len),None),
+                     (_,ResourceType::Srv)=>{
+                         let word=built.words[k];
+-                        if word & (larp_shader::emit::BYTES_IN_HEAP|larp_shader::emit::CONSTANTS_IN_HEAP)!=0 {
+-                            detail.reason="InlineHeapSrv";return Err(TABLE);
++                        if word & larp_shader::emit::BYTES_IN_HEAP!=0 {
++                            // Recover the same carried range used by bytes_word_from_record.
++                            // A raw title address or a matching descriptor alone proves nothing
++                            // about which bytes the GPU was going to read.
++                            detail.reason="InlineRecord";
++                            let Some(DecodedRecord::Staged(r))=crate::descriptor::record_from_words(record)
++                                else{return Err(TABLE);};
++                            let (address,len)=crate::descriptor::stage::carried_bytes(&r).ok_or(TABLE)?;
++                            let declared=u64::from(len);
++                            detail.bytes=declared;
++                            detail.reason="InlineRange";
++                            address.checked_add(declared).ok_or(TABLE)?;
++                            if listed!=0 {detail.reason="InlineShift";return Err(TABLE);}
++                            let slot_only=table.slot_bits.get(k/64).is_some_and(|w|w&(1u64<<(k%64))!=0);
++                            let tail=if slot_only {declared} else {
++                                let (_,base,width)=crate::heapfeed::card_buffer().ok_or(TABLE)?;
++                                base.checked_add(width.min(larp_shader::emit::CONSTANTS_REACH))
++                                    .and_then(|end|end.checked_sub(address)).ok_or(TABLE)?
++                            };
++                            let size=inline_extent45(word,host.heap_view(address,len),declared,tail,slot_only)
++                                .map_err(|reason|{detail.reason=reason;if reason=="InlineOpenTail"{LIMIT}else{TABLE}})?;
++                            detail.bytes=size;
++                            let (shape,shift)=if slot_only {
++                                detail.reason="InlineMissingSlot";
++                                if !built.bytes.contains(&(k as u32)) {return Err(TABLE);}
++                                let live=*state.byte_views.get(&(heap_key,record,0u8)).ok_or(TABLE)?;
++                                if live==host.title_null() || live>larp_shader::emit::TABLE_SLOT_MASK {return Err(TABLE);}
++                                host.slot_meta(live)
++                            } else {host.slot_meta(larp_shader::emit::heap_view_slot())};
++                            let (desc,at,n,owner)=buffer44(&view,shape,shift,false,0,&mut detail.bytes)
++                                .map_err(|reason|{detail.reason=reason;TABLE})?;
++                            detail.reason="InlineDescriptor";
++                            if !matches!(desc.tag,2|5) || at!=address || n!=declared {return Err(TABLE);}
++                            detail.bytes=size;
++                            detail.reason="InlineBacking";
++                            let fed=crate::heapfeed::copy_holding(address,size).ok_or(GUARDED)?;
++                            if !Arc::ptr_eq(fed,&owner) || fed.left(address)<size {return Err(GUARDED);}
++                            if crate::heapfeed::touches_cards_own(address,size) {
++                                detail.reason="InlineCardWrite";return Err(GUARDED);
++                            }
++                            // Still subject to plan42 and freeze42, including immutable
++                            // piece authority, pending writes and both descriptor reads.
++                            (desc,address,size,Some(owner))
++                        } else {
++                            let (shape,shift)=host.slot_meta(word);
++                            let (desc,address,size,owner)=buffer44(&view,shape,shift,packed||shift_root,listed,&mut detail.bytes)
++                                .map_err(|reason|{detail.reason=reason;TABLE})?;
++                            (desc,address,size,Some(owner))
+                         }
+-                        let (shape,shift)=host.slot_meta(word);
+-                        let (desc,address,size,owner)=buffer44(&view,shape,shift,t.host.packed_shifts,listed)
+-                            .map_err(|reason|{detail.reason=reason;TABLE})?;
+-                        (desc,address,size,Some(owner))
+                     }
+                     _=>return Err(TABLE)
+                 };
+                 *detail=Detail::field("TableOwnership",table.slot,k as u32*8,size);
++                image.records.push((at,record,*detail,generation));
+                 let at=image.plan42(state,list,address,size,detail)?;
+                 if let Some(owner)=owner && !image.ranges.iter()
+                     .any(|r|r.offset as u64==at && Arc::ptr_eq(&r.shadow,&owner)) {
+@@ -24827,6 +25103,7 @@ mod sources41 {
+         }
+         let mut i=0usize;
+         let mut table_binding=None;
++        let mut shifts_bound=false;
+         for (stage_views,srv) in [(&stage.root_cbvs,false),(&stage.root_srvs,true)] {
+             for &(slot,root_param) in stage_views {
+                 *detail=Detail::field("RootBinding",slot,u32::MAX,0);
+@@ -24834,6 +25111,13 @@ mod sources41 {
+                 if p!=root_param || gpu==0 {return Err(ROOT);}
+                 if srv && slot==larp_shader::emit::SLOT_TABLES {
+                     if kind!=2 || table_binding.replace(i).is_some(){return Err(ROOT);}
++                } else if srv && slot==larp_shader::emit::SLOT_SHIFTS {
++                    // view_shifts retained this host metadata buffer for the list.
++                    // Reuse its existing root, only writing newly reserved entries.
++                    detail.reason="ShiftRootBinding";
++                    if shifts_bound || kind!=1 || host.shifts_gpu()!=Some(gpu) {return Err(ROOT);}
++                    shifts_bound=true;
++                    image.layout.extend([7,u32::from(slot),p]);
+                 } else {
+                     let Some(&Root::View(address,size))=roots.get(usize::from(slot)) else {return Err(ROOT);};
+                     *detail=Detail::field("RootRange",slot,u32::MAX,size);
+@@ -24858,6 +25142,9 @@ mod sources41 {
+                 i+=1;
+             }
+         }
++        if !packed && !shifts_bound && image.slots.iter().any(|s|s.3.prefix!=0) {
++            *detail=Detail::at("MissingShiftRoot");return Err(ROOT);
++        }
+         *detail=Detail::at("NoTableBinding");
+         let table_binding=table_binding.ok_or(ROOT)?;
+         image.freeze42(list,detail)?;
+@@ -24897,9 +25184,14 @@ mod sources41 {
+                     host.set_slot_shape(slot,10);
+                 } else {
+                     state.write_raw_srv(host,slot,&buffer,None,start,size,false);
+-                    if binding.prefix!=0 {host.set_shift(slot,u32::from(binding.prefix));}
++                    if binding.prefix!=0 {
++                        host.set_shift(slot,u32::from(binding.prefix));
++                        if host.slot_meta(slot)!=(11,binding.prefix) {
++                            detail.reason="PrivateShiftWrite";return None;
++                        }
++                    }
+                 }
+-                image.words[k]=slot|(u32::from(binding.prefix/4)<<larp_shader::emit::SHIFT_PACK_SHIFT);
++                image.words[k]=private_word45(slot,binding.prefix,packed)?;
+             }
+             let view=state.single(heap_key,host)?;
+             state.write_raw_srv(host,view,&buffer,None,offset+body,list_bytes,false);
+@@ -24943,12 +25235,38 @@ mod sources41 {
+         assert_ne!(unsigned,image.identity(0,&[]));
+     }
+ 
++    #[test]
++    fn patrick45_inline_words_preserve_the_entire_visible_range(){
++        let word=larp_shader::emit::BYTES_IN_HEAP|7;
++        assert_eq!(inline_extent45(word,Some(7),16,128,true),Ok(16));
++        assert_eq!(inline_extent45(word,Some(7),16,128,false),Ok(128));
++        let huge=crate::input27::VIEW42 as u64+4;
++        assert_eq!(inline_extent45(word,Some(7),16,huge,true),Ok(16));
++        assert_eq!(inline_extent45(word,Some(7),16,huge,false),Err("InlineOpenTail"));
++        assert_eq!(inline_extent45(word,Some(6),16,128,true),Err("InlineMoved"));
++        assert_eq!(inline_extent45(word|(1<<28),Some(7),16,128,false),Err("InlineMoved"));
++        assert_eq!(inline_extent45(word,None,16,128,true),Err("InlineOutsideHeap"));
++        assert_eq!(inline_extent45(word,Some(7),16,12,true),Err("InlineExtent"));
++        assert_eq!(inline_extent45(word,Some(7),15,16,false),Err("InlineExtent"));
++    }
++
++    #[test]
++    fn patrick45_external_shifts_use_only_the_private_slot_index(){
++        for prefix in [0,4,8,12] {
++            assert_eq!(private_word45(123,prefix,false),Some(123));
++            assert_eq!(private_word45(123,prefix,true),Some(123|(u32::from(prefix/4)<<28)));
++        }
++        assert_eq!(private_word45(1<<28,0,false),None);
++        assert_eq!(private_word45(123,16,true),None);
++        assert_eq!(private_word45(123,2,false),None);
++    }
++
+     #[test]
+     fn patrick44_packed_structure_and_raw_shift_must_be_exact(){
+         let mut s=Binding44::descriptor(&[0,1,0,0,1,0,4,12,0,0]).unwrap();
+         assert_eq!(s.window(12,60,0,60,11,12,true,3),Ok((0,60)));
+         assert_eq!(s.prefix,12);
+-        assert_eq!(s.window(12,60,0,60,11,12,false,3),Err("ExternalShift"));
++        assert_eq!(s.window(12,60,0,60,11,12,false,3),Err("MissingShiftRoot"));
+         assert_eq!(s.window(12,60,0,60,11,12,true,0),Err("ShiftMismatch"));
+         assert_eq!(s.window(12,60,0,60,11,8,true,2),Err("ShiftMismatch"));
+         assert_eq!(s.window(0,48,12,60,11,12,true,3),Err("ShiftOutside"));
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index afa9f34..7712bf4 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -12076,6 +12076,7 @@ impl Host {
+             let began = std::time::Instant::now();
+             for handle in due {
+                 crate::descriptor::mirror_now(handle);
++                crate::draw::event45::note(&[handle],crate::draw::event45::RETRY);
+                 crate::texevents::tried(handle);
+             }
+             crate::texevents::flips_took(began.elapsed().as_micros() as u64);
+@@ -12094,6 +12095,7 @@ impl Host {
+                     || "by the end of a linger".to_string(),
+                 );
+                 crate::texevents::nulled();
++                crate::draw::event45::note(&[handle],crate::draw::event45::RELEASE);
+             }
+         }
+         if let (Some(a),Some(b),Some(c)) = (phase14,mip_done,drain_done) {
+@@ -12196,8 +12198,10 @@ impl Host {
+             drained.uploads.into_iter().filter_map(|upload| upload.buffer()),
+         );
+         crate::descriptor::remake_batch(&drained.mirrors, crate::descriptor::host::By::Drain, false);
++        crate::draw::event45::note(&drained.mirrors,crate::draw::event45::DRAIN);
+         // (`LARP_FILLED_LEVELS`) Slots whose texture's first level with bytes changed.
+         crate::descriptor::remake_batch(&drained.remakes, crate::descriptor::host::By::Drain, true);
++        crate::draw::event45::note(&drained.remakes,crate::draw::event45::REMAKE);
+     }
+ 
+     /// [`Host::texture_send`]'s part for the mip handles (`crate::mips`):
+@@ -12553,6 +12557,7 @@ impl Host {
+         let slots = crate::texevents::slots_showing_batch(&handles);
+         crate::mips::remade(slots.len() as u64);
+         crate::descriptor::remake_batch(&slots, crate::descriptor::host::By::Drain, true);
++        crate::draw::event45::note(&slots,crate::draw::event45::MIP);
+         Span::mark(&mut timer, 9);
+         if let Some(span) = timer { span.finish(counts); }
+     }
+diff --git a/crates/larp-gpu/src/lineage42.rs b/crates/larp-gpu/src/lineage42.rs
+index f220924..8620d9c 100644
+--- a/crates/larp-gpu/src/lineage42.rs
++++ b/crates/larp-gpu/src/lineage42.rs
+@@ -600,14 +600,200 @@ impl Anchor44 {
+     }
+ }
+ 
++// Test 45. Under a fixed model-to-clip transform, each (x,y,z,w) is an
++// affine combination of the same four points (three for a plane). Learn
++// local coordinates from a single retired draw. Take only the corresponding
++// anchors from a later draw and predict every other vertex, including w.
++// This is an upper bound, not a way to obtain those anchors before a draw.
++// Nothing from this private experiment can select a rendering path.
++const MOTION_ROWS45:usize=4096;
++const MOTION_REFS45:usize=2048;
++struct Chart45 {
++    // Anchor 0 is the origin. We quantize the remaining basis weights to
++    // float32 to test the precision of an eventual local vertex buffer.
++    anchors:[usize;4], count:usize, weights:Vec<[f32;3]>,
++}
++fn subtract45(a:Point44,b:Point44)->Point44 {
++    std::array::from_fn(|k|a[k]-b[k])
++}
++fn dot45(a:Point44,b:Point44)->f64 {
++    a.iter().zip(b).map(|(x,y)|x*y).sum()
++}
++fn residual45(mut v:Point44,basis:&[Point44])->Point44 {
++    // Reorthogonalize before pivot selection, especially for grazing views.
++    for _ in 0..2 {
++        for &q in basis {
++            let scale=dot45(q,v);
++            for k in 0..4 {v[k]-=q[k]*scale;}
++        }
++    }
++    v
++}
++impl Chart45 {
++    fn learn(p:&[Point44])->Result<Self,&'static str>{
++        if p.len()<5 {return Err("Few");}
++        if p.len()>128 || p.iter().flatten().any(|v|!v.is_finite() || v.abs()>16_777_216.) {
++            return Err("Invalid");
++        }
++        let magnitude=p.iter().flatten().map(|v|v.abs()).fold(1.,f64::max);
++        let floor=2e-6*magnitude;
++        let centroid:Point44=std::array::from_fn(|k|p.iter().map(|v|v[k]).sum::<f64>()/p.len() as f64);
++        let mut anchors=[usize::MAX;4];
++        // Pivot and rank decisions only use the initial sample. In
++        // particular we never pick anchors to improve a validation result.
++        let pivot=|origin:Point44,basis:&[Point44]|{
++            p.iter().enumerate().map(|(i,&point)|{
++                let d=residual45(subtract45(point,origin),basis);
++                (i,d,dot45(d,d).sqrt())
++            }).max_by(|a,b|a.2.total_cmp(&b.2)).unwrap()
++        };
++        anchors[0]=pivot(centroid,&[]).0;
++        let origin=p[anchors[0]];
++        let mut basis=[[0.;4];3];
++        let mut columns=[[0.;4];3];
++        let mut rank=0;
++        for k in 0..3 {
++            let (i,v,length)=pivot(origin,&basis[..k]);
++            if length<=floor {break;}
++            let column=subtract45(p[i],origin);
++            if length<1e-5*dot45(columns[0],columns[0]).sqrt() {return Err("Unstable");}
++            anchors[k+1]=i;
++            basis[k]=v.map(|x|x/length);
++            columns[k]=column;
++            rank+=1;
++        }
++        if rank<2 {return Err("Degenerate");}
++        if p.len()<rank+3 {return Err("Few");}
++        if pivot(origin,&basis[..rank]).2>floor*2. {return Err("Unstable");}
++        let mut weights=Vec::with_capacity(p.len());
++        let mut independent=None;
++        let mut distinct=false;
++        for &point in p {
++            let d=subtract45(point,origin);
++            let mut x=[0.;3];
++            for i in (0..rank).rev() {
++                let b=dot45(basis[i],d)-(i+1..rank).map(|j|x[j]*dot45(basis[i],columns[j])).sum::<f64>();
++                let diagonal=dot45(basis[i],columns[i]);
++                if diagonal.abs()<=floor {return Err("Unstable");}
++                x[i]=b/diagonal;
++                if !x[i].is_finite() || x[i].abs()>8. {return Err("Unstable");}
++            }
++            weights.push(x.map(|v|v as f32));
++            // A second copy of an anchor (UV seam) is not independent
++            // evidence. Require at least two other distinct positions.
++            let separated=|a:Point44|{let v=subtract45(point,a);dot45(v,v)>floor*floor;};
++            if anchors[..=rank].iter().all(|&i|separated(p[i])) {
++                if let Some(v)=independent {distinct|=separated(v);}
++                else {independent=Some(point);}
++            }
++        }
++        if !distinct {return Err("Degenerate");}
++        Ok(Self{anchors,count:rank+1,weights})
++    }
++    fn score(&self,p:&[Point44])->Option<MotionScore45> {
++        if p.len()!=self.weights.len() {return None;}
++        let origin=p[self.anchors[0]];
++        let mut columns=[[0.;4];3];
++        for k in 1..self.count {columns[k-1]=subtract45(p[self.anchors[k]],origin);}
++        let mut score=MotionScore45 {anchors:self.count,held:p.len()-self.count,
++            exact:true,near:true,clip:true,subpixel:true,..Default::default()};
++        let planes=|[x,y,z,w]:Point44|[w>1e-5,z>=0.,z<=w,x>=-w,x<=w,y>=-w,y<=w];
++        for (i,(&actual,weight)) in p.iter().zip(&self.weights).enumerate() {
++            if self.anchors[..self.count].contains(&i) {continue;}
++            let pred:Point44=std::array::from_fn(|k|{
++                let v=origin[k]+(0..self.count-1).map(|j|columns[j][k]*f64::from(weight[j])).sum::<f64>();
++                f64::from(v as f32)
++            });
++            for k in 0..4 {
++                if !pred[k].is_finite() || !actual[k].is_finite() {return None;}
++                score.exact&=(pred[k] as f32).to_bits()==(actual[k] as f32).to_bits();
++                score.near&=near44(pred[k],actual[k]);
++            }
++            score.clip&=planes(pred)==planes(actual);
++            if actual[3]>1e-5 && pred[3]>1e-5 {
++                score.projected+=1;
++                let error=|k:usize|(actual[k]/actual[3]-pred[k]/pred[3]).abs();
++                let px=(960.*error(0)).max(540.*error(1));
++                score.milli_px=score.milli_px.max((px*1000.).ceil().min(99_999_999.) as u32);
++                score.subpixel&=px<=0.25 && error(2)<=1e-5;
++            }
++        }
++        score.subpixel&=score.clip && score.projected==score.held;
++        Some(score)
++    }
++}
++#[derive(Default)]
++struct MotionScore45 {
++    anchors:usize,held:usize,projected:usize,exact:bool,near:bool,clip:bool,subpixel:bool,milli_px:u32,
++}
++struct Reference45 {
++    epoch:u64,pos:Key,chart:Result<Chart45,&'static str>,
++}
++struct Motion45 {
++    out:File,rows:usize,
++    refs:HashMap<Key,std::sync::Arc<Reference45>>,
++}
++impl Motion45 {
++    fn open(path:&std::path::Path)->Option<Self> {
++        let mut out=File::create_new(path.with_file_name("patrick-motion45.txt")).ok()?;
++        writeln!(out,"UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Reference,Status,Vertices,Anchors,HeldOut,Projected,Exact,Near,ClipMatch,QuarterPixelDepth,MaxMilliPx,AuthorizesReplay").ok()?;
++        Some(Self{out,rows:0,refs:HashMap::new()})
++    }
++    fn record(&mut self,s:&Sample,live:Output,p:Option<&[Point44]>)->io::Result<()> {
++        if self.rows>=MOTION_ROWS45 {return Ok(());}
++        let mut hash=blake3::Hasher::new();
++        hash.update(b"Patrick45/local-coordinate-trial/v1");
++        for v in [s.pair.0,s.pair.1,s.pass38,u64::from(s.stride)] {hash.update(&v.to_le_bytes());}
++        hash.update(&live.shape);
++        let shape=*hash.finalize().as_bytes();
++        hash.update(&live.attr);
++        let attr=*hash.finalize().as_bytes();
++        let mut label="None";
++        let mut r=MotionScore45::default();
++        let mut status="Invalid";
++        let mut vertices=0;
++        if let Some(points)=p {
++            vertices=points.len();
++            // At most one result per command. Shape-only hits have changed
++            // attributes and can never count as stable material coverage.
++            let prior=self.refs.get(&attr).map(|e|("Attribute",e))
++                .or_else(||self.refs.get(&shape).map(|e|("Shape",e)));
++            if let Some((name,base))=prior {
++                label=name;
++                status=if s.epoch<=base.epoch {"SameEpoch"}
++                    else if live.pos==base.pos {"Stationary"}
++                    else {match &base.chart {
++                        Err(reason)=>*reason,
++                        Ok(chart)=>if let Some(score)=chart.score(points) {r=score;"Compared"}else{"Invalid"},
++                    }};
++            } else {status="First";}
++            if !self.refs.contains_key(&attr) {
++                let need=if self.refs.contains_key(&shape){1}else{2};
++                if self.refs.len()+need<=MOTION_REFS45 {
++                    let anchor=std::sync::Arc::new(Reference45 {
++                        epoch:s.epoch,pos:live.pos,chart:Chart45::learn(points),
++                    });
++                    self.refs.entry(shape).or_insert_with(||anchor.clone());
++                    self.refs.insert(attr,anchor);
++                } else if label=="None" {status="Limited";}
++            }
++        }
++        self.rows+=1;
++        writeln!(self.out,"{},{},{:016x},{:016x},{:016x},{},{label},{status},{vertices},{},{},{},{},{},{},{},{},0",
++            s.utc,s.epoch,s.input27,s.pair.0,s.pair.1,s.stride,r.anchors,r.held,r.projected,
++            u8::from(r.exact),u8::from(r.near),u8::from(r.clip),u8::from(r.subpixel),r.milli_px)
++    }
++}
++
+ struct Transform44 {
++    motion:Option<Motion45>,
+     out:File,rows:usize,refs:HashMap<Key,Anchor44>,
+ }
+ impl Transform44 {
+     fn open(path:&std::path::Path)->Option<Self> {
+         let mut out=File::create_new(path.with_file_name("patrick-transform44.txt")).ok()?;
+         writeln!(out,"UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Dword,Block,Anchor,Status,Vertices,ChangedMask,SameAttributes,SamePositions,UniformDelta,XyzExact,XyzNear,MatrixNear,ColumnNear,FitHeldOut,FitNear,Conflicted,AuthorizesReplay").ok()?;
+-        Some(Self{out,rows:0,refs:HashMap::new()})
++        Some(Self{motion:Motion45::open(path),out,rows:0,refs:HashMap::new()})
+     }
+     #[allow(clippy::too_many_arguments)]
+     fn emit(&mut self,s:&Sample,site:u32,block:usize,anchor:&str,status:&str,
+@@ -623,10 +809,13 @@ impl Transform44 {
+         if self.rows>=ROWS44 || s.input27==0 || input.id!=s.input27
+             || s.direct!=1 || s.dynamic25 || s.trial32 || s.pos!=512 || s.vertices!=128 {return Ok(());}
+         let Some((site,size))=target44(s.pair) else {return Ok(());};
++        let points=points44(raw,ids,s.stride as usize);
++        if let Some(motion)=self.motion.as_mut()
++            && motion.record(s,live,points.as_deref()).is_err() {self.motion=None;}
+         let Some(view)=copy44(input,site,size) else {
+             return self.emit(s,site,0,"Input","Missing",0,Score44::default());
+         };
+-        let Some(points)=points44(raw,ids,s.stride as usize) else {
++        let Some(points)=points else {
+             return self.emit(s,site,0,"Input","Invalid",0,Score44::default());
+         };
+         for (block,chunk) in view.chunks_exact(64).enumerate() {
+@@ -776,3 +965,97 @@ mod tests_transform44 {
+         std::fs::remove_dir_all(folder).unwrap();
+     }
+ }
++
++#[cfg(test)]
++mod tests_motion45 {
++    use super::*;
++
++    fn cloud(dim3:bool)->Vec<Point44> {
++        let mut points=Vec::new();
++        for i in 0..=2 {
++            for j in 0..=2 {
++                let z=if dim3 && i==1 && j==1 {0.75}else{0.25};
++                points.push([(i as f64-1.)*0.5,(j as f64-1.)*0.5,z,1.]);
++            }
++        }
++        points
++    }
++    fn clip(src:&[Point44])->Vec<Point44> {
++        src.iter().map(|&[x,y,z,_]|[0.5*y+z*0.25,-x,y*0.25+z,1.5+z*0.5+x*0.25]).collect()
++    }
++    #[test]
++    fn patrick45_reconstructs_homogeneous_coordinates_from_plane_and_volume_anchors(){
++        for dim3 in [false,true] {
++            let p=cloud(dim3);
++            let chart=Chart45::learn(&p).unwrap();
++            let mut now=clip(&p);
++            let fit=chart.score(&now).unwrap();
++            assert_eq!(fit.anchors,if dim3 {4}else{3});
++            assert_eq!(fit.anchors+fit.held,p.len());
++            assert_eq!(fit.projected,fit.held);
++            assert!(fit.near && fit.subpixel && fit.clip);
++            assert!(fit.milli_px<=1);
++            let last=(0..now.len()).rev().find(|i|!chart.anchors.contains(i)).unwrap();
++            now[last][0]+=0.01;
++            let bad=chart.score(&now).unwrap();
++            assert!(!bad.exact && !bad.near && !bad.subpixel && bad.milli_px>250);
++            now=clip(&p);
++            now[last][2]+=0.01; // projection alone would miss a depth error
++            let depth=chart.score(&now).unwrap();
++            assert!(depth.milli_px<=1 && !depth.subpixel && !depth.near);
++            now=clip(&p);
++            now[last][3]=-1.;
++            let behind=chart.score(&now).unwrap();
++            assert!(!behind.clip && behind.projected<behind.held && !behind.subpixel);
++            assert!(chart.score(&now[..8]).is_none());
++        }
++    }
++    #[test]
++    fn patrick45_rejects_degenerate_anchors_and_missing_independent_points(){
++        let mut p=cloud(false);
++        assert_eq!(Chart45::learn(&p[..4]).err(),Some("Few"));
++        assert_eq!(Chart45::learn(&[p[0];8]).err(),Some("Degenerate"));
++        assert_eq!(Chart45::learn(&[p[0],p[1],p[2],p[0],p[1],p[2]]).err(),Some("Degenerate"));
++        assert_eq!(Chart45::learn(&[p[0],p[6],p[8],p[0],p[6],p[8]]).err(),Some("Degenerate"));
++        p[0][2]=0.75;
++        p[8][3]=2.;
++        assert_eq!(Chart45::learn(&p).err(),Some("Unstable"));
++        p[1][0]=f64::NAN;
++        assert_eq!(Chart45::learn(&p).err(),Some("Invalid"));
++    }
++    #[test]
++    fn patrick45_contrasts_shape_and_attribute_references_without_double_counting(){
++        let path=std::env::temp_dir().join(format!("patrick45-chart-{}-{}",std::process::id(),
++            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
++        std::fs::create_dir(&path).unwrap();
++        let mut log=Motion45::open(&path.join("native.csv")).unwrap();
++        let mut sample=Sample{locator41:None,closed38:None,pass38:5,road37:None,witness37:None,
++            recovered33:false,trial32:false,input27:2,writer27:0,va25:0,tail25:0,arena25:[0;4],
++            dynamic25:false,source24:None,utc:1798527484620,epoch:1,pair:(0x674baed2c9ef9873,0x86077023d6c1ec62),
++            direct:1,cap:1,bytes:6656,vertices:128,short:true,stride:48,pos:512};
++        let mut live=Output{shape:[1;32],attr:[2;32],pos:[3;32]};
++        let p=cloud(false);
++        let later=clip(&p);
++        log.record(&sample,live,Some(&p)).unwrap();
++        sample.input27+=1;
++        live.pos=[9;32];
++        log.record(&sample,live,Some(&later)).unwrap();
++        sample.input27+=1;sample.epoch+=1;
++        live.attr=[5;32];
++        log.record(&sample,live,Some(&later)).unwrap();
++        sample.input27+=1;sample.epoch+=1;
++        live.attr=[2;32];
++        log.record(&sample,live,Some(&later)).unwrap();
++        drop(log);
++        let text=std::fs::read_to_string(path.join("patrick-motion45.txt")).unwrap();
++        let lines:Vec<_>=text.lines().collect();
++        assert_eq!(lines.len(),5);
++        assert!(lines.iter().all(|s|s.split(',').count()==18));
++        assert!(lines[1].contains(",None,First,9,"));
++        assert!(lines[2].contains(",Attribute,SameEpoch,9,"));
++        assert!(lines[3].contains(",Shape,Compared,9,3,6,6,"));
++        assert!(lines[4].contains(",Attribute,Compared,9,3,6,6,"));
++        assert!(lines[1..].iter().all(|s|s.ends_with(",0")));
++        std::fs::remove_dir_all(path).unwrap();
++    }
++}
+diff --git a/crates/larp-gpu/src/live42.rs b/crates/larp-gpu/src/live42.rs
+index 1600a10..adeb3c1 100644
+--- a/crates/larp-gpu/src/live42.rs
++++ b/crates/larp-gpu/src/live42.rs
+@@ -62,7 +62,12 @@ fn list42(data:&str)->Option<HashSet<Pair37>> {
+ // A probe list can only widen observation. It cannot authorize a shader,
+ // set a draw argument, whitelist side effects, or bypass a comparison.
+ pub(crate) fn focus42(pair:Pair37)->bool{
+-    if matches!(pair,(0xf5267481806849cf,0x61d47169dce53a3b)|
++    if matches!(pair,(0x1e4d3db9636a3a58,0x0b70c7cbcbb9d26a)|
++        (0xf2b41c6914a39f9f,0xe6bc7adbe2d3542b)|
++        (0x321d411b20a35ef9,0x4e1ca5001eccbd27)|
++        (0x9630030a53ecd8ce,0x59650a8ea86dcd52)|
++        (0x2ee026ab4e20bbd5,0x8b07450f04377f14)|
++        (0xf5267481806849cf,0x61d47169dce53a3b)|
+         (0xff2afa5e9a460ff0,0x3084ebdc38f9b9ec)|(0xe2bfb4680f41ceec,0x3c62430c3db42328)|
+         (0x7eefb872d56bb1d8,0x8c5512c9589ff899)|(0x443890ea4e874255,0xaf0cbb33fc5c402f)|
+         (0x674baed2c9ef9873,0x86077023d6c1ec62)){return true;}
+diff --git a/crates/larp-gpu/src/pages42.rs b/crates/larp-gpu/src/pages42.rs
+index 54716b2..874a4b8 100644
+--- a/crates/larp-gpu/src/pages42.rs
++++ b/crates/larp-gpu/src/pages42.rs
+@@ -111,7 +111,7 @@ pub(super) fn request(stage:&crate::pipeline::host::Stage,name:Option<&str>)->Op
+     if stage.shader.stage!="mesh" || !crate::static24::proof35::experiment41() {return None;}
+     let pair=crate::mesh_emu::road37(name?)?;
+     let family=super::source_family42(stage.shader.hash.as_str(),pair)?;
+-    static COUNTS:[AtomicU64;12]=[const { AtomicU64::new(0) };12];
++    static COUNTS:[AtomicU64;16]=[const { AtomicU64::new(0) };16];
+     let counter=COUNTS.get(family)?;
+     let epoch=crate::benchmark::epoch15();
+     if counter.fetch_update(Ordering::Relaxed,Ordering::Relaxed,|v|reserve30(v,epoch,2)).is_err() {return None;}
+@@ -132,7 +132,7 @@ pub(super) fn rebind(state:&mut State,list:&HostList,ctx:ListContext<'_>,request
+     if entry.table!=base || !matches!(entry.described,Described::Transient(_)) {return None;}
+     let b=&entry.built;
+     if !b.made || b.list!=id || b.live!=serial || b.heap!=key || b.part!=state.part {return None;}
+-    let sites:&[usize]=match request.family {0=>&[2],1=>&[3],_=>&[2,3,1]};
++    let sites=sites45(request.family);
+     let mut chosen=None;
+     for &k in sites {
+         if k>=place.len || table.named.get(k)!=Some(&Some(ResourceType::Srv)) {continue;}
+@@ -159,7 +159,7 @@ pub(super) fn rebind(state:&mut State,list:&HostList,ctx:ListContext<'_>,request
+             Source::Own(i)=>words.get(i..i+place.len)?,
+             _=>return None
+         };
+-        if source[k]==host.title_null() || source[k]!=*b.words.get(k)? {continue;}
++        if b.counts.moved!=crate::descriptor::stage::moved() || source[k]>larp_shader::emit::TABLE_SLOT_MASK || source[k]==host.title_null() || source[k]!=*b.words.get(k)? {continue;}
+         chosen=Some((source.to_vec(),k,offset,n));break;
+     }
+     let (mut table,k,offset,n)=chosen?;
+@@ -211,3 +211,17 @@ fn patrick44_atlas_loads_sparse_input_ordinals_and_rejects_bad_headers(){
+     b[32]^=1;
+     assert!(parse(&b).is_none());
+ }
++
++// k is a descriptor index. The source ledger uses eight dwords per entry.
++// Rank observed sites first but require the same raw, exact owned view.
++fn sites45(family:usize)->&'static [usize]{
++    match family {
++        0=>&[2],1=>&[3],12=>&[3,2,1],13|15=>&[1,2,3],14=>&[4,2,3,1],_=>&[2,3,1]
++    }
++}
++#[test]
++fn patrick45_route_extended_families_to_measured_dwords(){
++    for (family,site) in [(12,24),(13,8),(14,32),(15,8)] {
++        assert_eq!(sites45(family)[0]*8,site);
++    }
++}
+diff --git a/crates/larp-gpu/src/static24.rs b/crates/larp-gpu/src/static24.rs
+index 37b3f50..85a2d6c 100644
+--- a/crates/larp-gpu/src/static24.rs
++++ b/crates/larp-gpu/src/static24.rs
+@@ -1064,7 +1064,12 @@ pub(crate) mod proof35 {
+     fn priority37(r:&[u8])->u8 {
+         match pair37(&r[8..]) {
+             TARGET37=>0,
+-            (0xff2afa5e9a460ff0,0x3084ebdc38f9b9ec)
++            (0x1e4d3db9636a3a58,0x0b70c7cbcbb9d26a)
++            |(0xf2b41c6914a39f9f,0xe6bc7adbe2d3542b)
++            |(0x321d411b20a35ef9,0x4e1ca5001eccbd27)
++            |(0x9630030a53ecd8ce,0x59650a8ea86dcd52)
++            |(0x2ee026ab4e20bbd5,0x8b07450f04377f14)
++            |(0xff2afa5e9a460ff0,0x3084ebdc38f9b9ec)
+             |(0x65f77591e75b781c,0x32ecd968076143af)
+             |(0xe2bfb4680f41ceec,0x3c62430c3db42328)
+             |(0x39833fb27f99ac9e,0x19ef37d28ab98445)
+diff --git a/crates/larp-gpu/src/tiles23.rs b/crates/larp-gpu/src/tiles23.rs
+index 7386d09..a296f96 100644
+--- a/crates/larp-gpu/src/tiles23.rs
++++ b/crates/larp-gpu/src/tiles23.rs
+@@ -727,8 +727,30 @@ static QUEUED:AtomicUsize=AtomicUsize::new(0);
+ // Independent cap so high-volume menu samples cannot starve the manual
+ // input verification pass. Capacity controls copying only, never validity.
+ static SEALED43:AtomicUsize=AtomicUsize::new(0);
+-pub(crate) fn room43()->bool{SEALED43.load(Relaxed)<8192}
+-pub(crate) fn room()->bool{QUEUED.load(Relaxed)<32768}
++pub(crate) fn room43()->bool{SEALED43.load(Relaxed)<8192 && QUEUED.load(Relaxed)<32768}
++// Preserve actual saturation at 32768, including any sealed samples. A long
++// launch must not consume the observation window before the route begins.
++static OUTSIDE45:AtomicUsize=AtomicUsize::new(0);
++fn room45(all:usize,outside:usize,manual:bool)->bool{
++    all<32768 && (manual || outside<4096)
++}
++pub(crate) fn room()->bool{
++    let all=QUEUED.load(Relaxed);
++    if all>=32768 {return false;}
++    let outside=OUTSIDE45.load(Relaxed);
++    if outside<4096 {return true;}
++    let utc=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
++        .unwrap_or_default().as_millis() as u64;
++    room45(all,outside,crate::static24::manual(utc))
++}
++#[test]
++fn patrick45_leave_room_for_the_route_and_preserve_saturation(){
++    assert!(room45(4095,4095,false));
++    assert!(!room45(4096,4096,false));
++    assert!(room45(4096,4096,true));
++    assert!(room45(32767,4096,true));
++    assert!(!room45(32768,4096,true));
++}
+ // Audit only after fence retirement. Check the producer's original X, both
+ // ExecuteIndirect count words, the IBV-indexed arguments and the substitute
+ // DRAW. No inference from CPU command counts or group capacity is allowed.
+@@ -833,9 +855,10 @@ pub(crate) fn retire(mut s:Sample,data:&[u8]){
+             return;
+         }
+     }
+-    let reserve=s.closed38.is_some() && crate::static24::manual(s.utc)
+-        && SEALED43.fetch_add(1,Relaxed)<8192;
+-    if reserve || QUEUED.fetch_add(1, Relaxed) < 32768 {
++    let manual=crate::static24::manual(s.utc);
++    if !manual && OUTSIDE45.fetch_add(1,Relaxed)>=4096 {return;}
++    if s.closed38.is_some() && manual {SEALED43.fetch_add(1,Relaxed);}
++    if QUEUED.fetch_add(1,Relaxed)<32768 {
+         let mut bytes = data[..s.len()].to_vec();
+         // Reuse the existing strict argument validator for fallback draws.
+         // Only the already-audited trial tag differs from its protocol.
+diff --git a/crates/larp-gpu/src/witness45.rs b/crates/larp-gpu/src/witness45.rs
+new file mode 100644
+index 0000000..59e3683
+--- /dev/null
++++ b/crates/larp-gpu/src/witness45.rs
+@@ -0,0 +1,109 @@
++// Diagnostic only. An opaque class describes the exact bytes of ONE blocked
++// resource at retirement. No GPU addresses, digests or raw bytes leave here.
++use super::*;
++use std::io::Write;
++use crate::askwhy::{Ask,Who};
++const LIMIT:u64=65536;
++const RECORDS:u64=4096;
++const LOG:&str="UtcMs,Epoch,Mesh,Pixel,Slot,Dword,Bytes,Class,Status";
++#[derive(Default)]
++pub(super) struct State {
++    back:Option<ID3D12Resource>,pub(super) pending:Option<Record>,failed:bool,
++}
++pub(super) struct Record {
++    utc:u64,epoch:u64,pair:(u64,u64),slot:u16,word:u32,size:u64,
++}
++#[derive(Default)]
++struct Classes(std::collections::HashMap<[u8;32],usize>);
++impl Classes {
++    fn label(&mut self,key:Option<[u8;32]>)->(usize,&'static str){
++        let Some(key)=key else{return (0,"MapFailed")};
++        if let Some(&id)=self.0.get(&key){return (id,"Repeat");}
++        if self.0.len()>=RECORDS as usize{return (0,"Limit");}
++        let id=self.0.len()+1;
++        self.0.insert(key,id);
++        (id,"First")
++    }
++}
++impl State {
++    pub(super) fn landed(&mut self) {
++        let Some(r)=self.pending.take() else{return;};
++        let Some(back)=self.back.as_ref() else{return;};
++        let mut data=std::ptr::null_mut();
++        let mut digest=None;
++        // SAFETY: queue retirement precedes this callback, with one bounded
++        // copy to the dedicated list readback and no reuse before reset.
++        unsafe {
++            if back.Map(0,None,Some(&mut data)).is_ok(){
++                if !data.is_null(){
++                    let slice=std::slice::from_raw_parts(data.cast::<u8>(),r.size as usize);
++                    digest=Some(*blake3::hash(slice).as_bytes());
++                }
++                back.Unmap(0,None);
++            }
++        }
++        static JOURNAL:OnceLock<Mutex<(Classes,Option<std::fs::File>)>>=OnceLock::new();
++        let log=JOURNAL.get_or_init(||Mutex::new((Classes::default(),
++            crate::tiles23::writer("patrick-witness45.txt",LOG))));
++        if let Ok(mut out)=log.lock(){
++            let (id,status)=out.0.label(digest);
++            if let Some(f)=out.1.as_mut(){
++                let _=writeln!(f,"{},{},{:016x},{:016x},{},{},{},{id},{status}",
++                    r.utc,r.epoch,r.pair.0,r.pair.1,r.slot,r.word,r.size);
++            }
++        }
++    }
++}
++fn allocate()->Option<ID3D12Resource>{
++    static ALLOC:AtomicU64=AtomicU64::new(0);
++    let device=&crate::host::host()?.device;
++    if ALLOC.fetch_add(1,Ordering::Relaxed)>=128 {return None;}
++    let heap=D3D12_HEAP_PROPERTIES{Type:D3D12_HEAP_TYPE_READBACK,..Default::default()};
++    let desc=D3D12_RESOURCE_DESC{Dimension:D3D12_RESOURCE_DIMENSION_BUFFER,Width:LIMIT,
++        Height:1,DepthOrArraySize:1,MipLevels:1,Layout:D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
++        SampleDesc:DXGI_SAMPLE_DESC{Count:1,Quality:0},..Default::default()};
++    let mut back=None;
++    // SAFETY: separate readback storage retained by this host list.
++    unsafe {device.CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,
++        D3D12_RESOURCE_STATE_COPY_DEST,None,&mut back).ok()?;}
++    back
++}
++pub(crate) fn observe(list:&HostList,shadow:&std::sync::Arc<crate::shadow::Shadow>,
++    address:u64,size:u64,pair:(u64,u64),slot:u16,word:u32){
++    static COUNT:AtomicU64=AtomicU64::new(0);
++    static TOTAL:AtomicU64=AtomicU64::new(0);
++    if list.compute || size==0 || size>LIMIT || !shadow.only_held()
++        || address.checked_add(size).is_none() || size>shadow.left(address)
++        || shadow.writes_pending() || list.defers_gpu_write(address as usize,size as usize)
++        || COUNT.load(Ordering::Relaxed)>=RECORDS {return;}
++    let utc=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
++        .unwrap_or_default().as_millis() as u64;
++    if !crate::static24::manual(utc) {return;}
++    let Ok(mut state)=list.zones.witness45.get_or_init(||Mutex::new(State::default())).try_lock() else{return;};
++    if state.failed || state.pending.is_some(){return;}
++    if state.back.is_none(){
++        state.back=allocate();
++        if state.back.is_none(){state.failed=true;return;}
++    }
++    let Some(back)=state.back.as_ref() else{return;};
++    if COUNT.fetch_add(1,Ordering::Relaxed)>=RECORDS ||
++        TOTAL.fetch_update(Ordering::Relaxed,Ordering::Relaxed,
++        |n|n.checked_add(size).filter(|&v|v<=32<<20)).is_err(){return;}
++    shadow.owned_use(list,address,size,Ask::sized(Who::TableSrv,size));
++    list.flush_pending_barriers();
++    let Some((slab,offset))=list.card_constants_at(shadow,address,size) else{return;};
++    access31(list,&slab,true);
++    // SAFETY: retained source and dedicated readback, fully range checked.
++    unsafe {list.list.CopyBufferRegion(back,0,&slab,offset,size);}
++    access31(list,&slab,false);
++    state.pending=Some(Record{utc,epoch:crate::benchmark::epoch15(),pair,slot,word,size});
++}
++#[test]
++fn patrick45_device_witness_cannot_promote_failed_or_changed_bytes(){
++    let mut c=Classes::default();
++    assert_eq!(c.label(None),(0,"MapFailed"));
++    assert_eq!(c.label(Some([1;32])),(1,"First"));
++    let mut changed=[1;32];changed[31]=2;
++    assert_eq!(c.label(Some(changed)),(2,"First"));
++    assert_eq!(c.label(Some([1;32])),(1,"Repeat"));
++}
