@@ -1971,3 +1971,58 @@ Main GPU timing averaged 88.84 ms over 1,993 timed frames with 98.52% coverage. 
 - Both profiles retain native 1080p, full effects and SharedCache. Diagnostic trains. Clean reloads and can perform up to 128 sparse post-expansion checks. No stored template prediction is used as a draw authorization.
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52492204465) at `63251c91a2e9` recorded 3,746 passes, 0 failures and 79 ignored across the native test summaries. The launcher checks the package, executable and AMD helper against the manifest. The Windows checks use fixtures. Results on the RX 5500 XT and the number of in-game skips are still unknown.
+
+## Test 46 driving results
+
+Both December 29 manual recordings completed at native 1920 × 1080 on candidate `63251c91a2e9`. The first drive trained the template cache. The second drive used the same rendering settings and a read-only template inventory.
+
+| Drive | Mean FPS | Mean ms | P99 ms | Peak ms | 1% low FPS | Minimum VRAM headroom | GPU busy |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Diagnostic | 11.20 | 89.28 | 111.43 | 671.62 | 6.99 | 514 MiB | 98.84% |
+| Clean | 11.33 | 88.27 | 112.48 | 119.59 | 8.73 | 618 MiB | 99.14% |
+
+The Clean average was 0.98 ms lower than Test 45 and minimum VRAM headroom fell by 25 MiB. A single pair of runs cannot establish a speedup. The 671.62 ms Diagnostic outlier is included. No pipeline misses were recorded.
+
+| Verification | Diagnostic | Clean |
+|---|---:|---:|
+| Native source checks | 55,314 | 55,415 |
+| Verified source keys | 0 | 0 |
+| Verified direct skips | 0 | 0 |
+| Verified indirect stored skips | 0 | 0 |
+| Local indices with live attributes | 3,657 | 4,139 |
+
+The raw coverage window contained 55,340 observations, 26 more than the native counter. Of those observations 41,214 stopped on GPU-only inputs, 14,111 on unknown readable extents and 15 on moved tables. The shifted view in `7eef` and the inline view in `4438` advanced to later checks. All 7,283 follow-up observations for `4438` reached a view type issue at slot 1, dword 24. In `674b` another device-only view at slot 1, dword 32 blocked all 6,593 follow-ups.
+
+### Stored geometry across launches
+
+| Shader family | Diagnostic samples | Saved | Revoked during training | Same-session validations | Clean samples | Prior validations |
+|---|---:|---:|---:|---:|---:|---:|
+| `4438` | 307 | 44 | 5 | 77 | 2 | 1 |
+| `674b` | 98 | 5 | 0 | 47 | 9 | 3 |
+| `7eef` | 205 | 1 | 0 | 0 | 55 | 0 |
+| `f526` | 241 | 0 | 0 | 0 | 16 | 0 |
+| Total | 851 | 50 | 5 | 124 | 82 | 4 |
+
+All 45 active templates loaded on the next launch. Four observations passed the position, projection and clip checks across 147 held-out vertices using 16 live anchors. None was bit-exact. One mismatch disabled a template in memory. Four later observations encountered a revoked entry and 73 missed. Clean left the disk inventory unchanged.
+
+The 405 examples from `4438` and `674b` all had an immutable source record. For `4438` each root buffer contained 128 bytes plus 20 bytes per used vertex. The same length rule held for `f526`, where 21 distinct root records yielded 241 first observations and no saved templates. This counterexample rules out accepting the size or the root alone as proof of geometry.
+
+Joining those 405 Diagnostic observations to their root inputs gave 89 distinct record IDs for `4438` and 12 for `674b`. Of the 101 IDs, 49 were associated with a save and five later had an invalidation. Of the remaining 44, 32 also had a subsequent successful validation during that drive. These are within-drive associations. Test 47 checks whether the same source bytes can select those meshes on another launch. The 44 IDs do not establish a count of unique world objects.
+
+### Compute observations
+
+Across 1,994 GPU-timed frames with 98.91% coverage, main GPU time averaged 89.28 ms. General compute averaged 40.06 ms and mesh work 27.26 ms, including 7.76 ms expansion, 14.72 ms raster, 3.30 ms compaction and 1.48 ms preparation.
+
+Programs `39f0` and `8bbc` averaged 6.81 and 3.22 ms. Each recorded 2,016 submissions in 2,015 epochs. Of 14 sampled image bindings, 11 kept one identified object, two switched between objects and one remained unidentified. A stable image can change contents. Both passes remain enabled.
+
+## Test 47 implementation
+
+[Two-drive instructions](../dev/test47/README.md) · [Native changes](../dev/test47/runtime.patch) · [Build manifest](../dev/test47/build.json)
+
+- Patrick Assets links immutable input data to qualified templates for `4438` and `674b`. On restart it assembles 16-bit triangle indices and interleaves local basis coordinates with vertex attributes. Ambiguous mappings and invalid records cannot become verified draws.
+- Patrick Render records candidate selection before expansion and scores the selected mesh against the completed original. The independent renderer still requires complete input evidence to skip a dispatch. The new lookup cannot enable a skip by itself.
+- The diagnostic source study tries fixed layouts of floating-point and signed 16-bit coordinates. It reports unique and ambiguous fits separately. The device-input study correlates up to six views from one command with the completed draw. No GPU pointers or source bytes go into the report.
+- The Clean sampler uses active templates to weight families, then relaxes the selection rule over successive presents. The 128-sample limit stays in place. The new sample distribution makes raw hit rates unsuitable for estimating coverage or savings.
+- Patrick Compute classifies accesses in the shader and records the first observed later overlap on the same sampled list. The evidence distinguishes a possible overwrite from a later read or atomic operation.
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52501259801) at `138c3cdd4c44` recorded 3,760 passes, 0 failures and 79 ignored across the native test summaries. The launcher verifies the package, executable and AMD helper against the manifest. The automated tests use fixtures. Actual selection accuracy and GPU work saved on the RX 5500 XT require gameplay measurements.
