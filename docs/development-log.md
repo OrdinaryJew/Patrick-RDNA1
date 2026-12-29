@@ -2180,3 +2180,60 @@ The two leading general compute programs were `39f0` at 6.83 ms and `8bbc` at 3.
 - Preserve both drives, full effects and the existing shader and geometry cache format. The new CPU reconstruction runs after GPU work and carries no authority to skip a draw. A future live path still needs the right inputs at dispatch, verified visibility and material behavior, and receipts for omitted expansion. Any time saving needs a matched comparison with the path disabled.
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52526933915) at `068934db6e8a` recorded 3,791 passes, 0 failures and 79 ignored tests across the native summaries. The manifest pins the archive, renderer and AMD helper by SHA-256. Hardware results require both drives.
+
+## Test 50 driving results
+
+Both three-minute manual drives completed at native 1920 × 1080 on the RX 5500 XT 8 GB. Both used the candidate with SharedCache enabled. The Clean drive provides our performance reference.
+
+| Measurement | Diagnostic | Clean |
+|---|---:|---:|
+| Frames | 2,001 | 2,021 |
+| Average FPS | 11.13 | 11.23 |
+| Mean frame time | 89.88 ms | 89.04 ms |
+| P99 frame time | 110.10 ms | 108.99 ms |
+| 1% low FPS | 8.95 | 8.76 |
+| GPU busy | 98.99% | 99.14% |
+| Longest frame | 116.24 ms | 177.84 ms |
+| Frames of at least 100 ms | 350 | 246 |
+| Minimum VRAM budget margin | 593 MiB | 619 MiB |
+| Indexed commands requiring live attributes | 3,817 | 4,160 |
+| Verified direct or stored full mesh skips | 0 | 0 |
+
+Compared with Test 49 Clean, average frame time rose by 0.78 ms and P99 fell by 4.67 ms. Traffic and route differences can affect both. We have no measured gain from bypassing expansion. Diagnostic queued 83,681 pipeline replays and Clean queued 83,680. Each reported zero shader misses, zero store or audit errors and 631 shader errors in a separate counter.
+
+### Reconstructing a mesh from SharedCache
+
+For each scored draw Patrick reconstructed a stored model using the current view and object motion on the CPU. A complete match required the same ordered indices, positions within tolerance, exact remaining vertex bytes and agreement at sampled screen points. This comparison took place after the original GPU work.
+
+| Mesh / pixel | Diagnostic complete / scored | Clean complete / scored | Complete draws covering a sample, Diagnostic / Clean |
+|---|---:|---:|---:|
+| `4438 / af0c` | 68 / 68 | 10 / 11 | 8 / 3 |
+| `674b / 8607` | 2 / 2 | 2 / 2 | 0 / 0 |
+| `f526 / 61d4` | 0 / 72 | 0 / 59 | 0 / 0 |
+
+The first two families reconstructed 2,127 triangles in Diagnostic and 366 in Clean across complete draws. None had bit-identical positions throughout. No complete draw covered the lower-center point. These counts describe repeated draws and cannot tell us how many distinct world objects appeared on screen.
+
+The large-surface family `f526` had 95 captured input packets for 410 Diagnostic observations and 59 for 76 Clean observations. Of the draws we could score, 54 and 37 respectively passed the position test. The three changing fields at byte offsets 44, 48 and 52 prevented full matches. None of the twelve tested formulas reproduced all three fields across a whole draw, even within tolerance.
+
+Eight sampled Diagnostic surfaces covered pixel (960, 821) before occlusion. Seven lacked paired inputs. On the eighth, 12 of 15 vertices projected within 0.047 pixels. Three vertices were behind the camera. Requiring every vertex to project was the sole position failure on 30 of 40 failed surface comparisons across both drives. We need to compare the portions left after clipping and still verify the material fields. Coverage by itself cannot identify a visible road.
+
+### Where the GPU spent time
+
+The main queue averaged 89.79 ms over 1,982 timed frames. General compute used 40.39 ms. Mesh work used 26.93 ms, including 7.77 ms of expansion, 14.48 ms of raster, 3.22 ms of compaction and 1.46 ms of preparation. The three entire shader pairs above used only 0.127 ms of expansion and 0.187 ms of raster. Even a successful replacement on these pairs would need wider coverage to affect frame time significantly.
+
+Two general compute programs, `39f0` and `8bbc`, accounted for 6.89 and 3.23 ms. In 61 sampled chains, `8bbc`, `bc6c` and `c7fe` shared a 293,760-byte payload and used distinct 12-byte argument records at offsets 64, 32 and 0. In 31 adjacent samples the 97,920-byte output range of `39f0` reappeared as an input to that program. Range overlap cannot prove a dependency or justify skipping work.
+
+## Test 51 implementation
+
+[Two-drive guide](../dev/test51/README.md) · [Runtime patch](../dev/test51/runtime.patch) · [Build manifest](../dev/test51/build.json)
+
+- Run a D3D12 compute shader before the original expansion on selected single-group draws. Rebuild vertices and ordered 16-bit indices in private GPU buffers from stored geometry and that draw's object and camera inputs. Verify the returned draw ID, model, counts and output against the original after the GPU finishes.
+- Spread input captures across four slots, retry eligible captures and sample large surfaces more often. Report missing models, missing inputs, unavailable device results and mismatches separately.
+- Keep the strict position result. For partly projected draws, clip triangles to the view on the CPU and independently compare the CPU and GPU predictions with the original. Check geometry, winding, depth and up to 577 coverage points before occlusion. Track repeated models and lower-center matches separately.
+- Evaluate up to 32 alternatives for the changing fields. Distinguish relationships observed in live output from values Patrick can predict before that output exists.
+- Follow seven compute programs and identify the dispatch behind sampled buffer contacts. Separate possible reads, writes and atomic operations. No work is removed on the strength of a range overlap.
+- Preserve the shared cache format, save, full effects and two profiles. The new path compares output while the original draw renders. A visible replacement still needs repeatable in-game matches, an actual omitted dispatch and a timing comparison against a control.
+
+The Windows WARP software renderer ran the production reconstruction shader twice with different synthetic model offsets. Both dispatches shared one scratch buffer. The test checked the transformed positions, copied field, packed indices and identifiers for both 128-vertex records, plus the three generated fields on the surface record. Separate tests exercised near-plane crossings, rejected depth errors and checked stale receipts. Actual game inputs, RX 5500 XT precision and road visibility still need testing.
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52536714395) at `8bb098479506` recorded 3,801 passes, 0 failures and 79 ignored tests across the native summaries. The manifest pins the archive, renderer and AMD helper by SHA-256. Hardware results require both drives.

@@ -44,10 +44,13 @@ $score=Get-PatrickDeviceFixture51 'Scored,4,1,1,1,0,1,12,4,0,0,0,1,0,0'
 if ($score.Complete -ne '2' -or $score.CompleteWithHits -ne '1' -or $score.CenterUnconfirmed -ne '1') {
     throw 'Counted offscreen geometry as covered'
 }
+$score=Get-PatrickDeviceFixture51 'Scored,4,1,1,0,0,1,12,4,0,0,0,0,0,0'
+if ($score.Complete -ne '1' -or $valid.PartialGpu.Count -ne 1 -or
+    $valid.PartialGpu['0000000000000002'] -cne '1') { throw 'Lost a GPU clipping receipt' }
 foreach ($i in 1,2,3,4,5,6,10,12,13,14) {
     $bad=$good.Split(',')
     $bad[$i]=[string](1-[int]$bad[$i])
-    if ((Get-PatrickDeviceFixture51 ($bad -join ',')) -or (Test-Path $model)) { throw "Accepted invalid GPU column $i" }
+    if ((Get-PatrickDeviceFixture51 ($bad -join ',')) -or (Test-Path $model) -or $valid.ContainsKey('PartialGpu')) { throw "Accepted invalid GPU column $i" }
 }
 @($header,"$a,$good","$a,$good","$c,$miss","$past,$good") | Set-Content $raw -Encoding ASCII
 & $check -Output $out -Validated51 $valid

@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][string]$Root)
 $ErrorActionPreference='Stop'
 if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike 'Patrick Test51 *') { throw 'Expected isolated fixture' }
 $failures38=[Collections.Generic.List[string]]::new()
-foreach ($case38 in 'KernelDetails','RasterDetails','ProofDetails','Costs','Roads','WordDetails','Compute37','Source37','ReplayDetails','Gates','Compute38','Timeline','Queues','Streaming','Descriptors','Compute40','Residency','Compact','Stalls','Rotation','RoadBuild','Surface42','Cleanup','Consumers41','Static41','Outcome42','Compute42','Prewarm42','Highlight42','Readiness','Direct','Transform','Compute44','Events45','Motion','Coverage','Witness','Templates','Follow','Fit','Join','Roots','Pose48','Proof49','Stream50','Device51','Attrs51','Compute47','Compute48','Compute49','Compute50','Compute51') {
+foreach ($case38 in 'KernelDetails','RasterDetails','ProofDetails','Costs','Roads','WordDetails','Compute37','Source37','ReplayDetails','Gates','Compute38','Timeline','Queues','Streaming','Descriptors','Compute40','Residency','Compact','Stalls','Rotation','RoadBuild','Surface42','Cleanup','Consumers41','Static41','Outcome42','Compute42','Prewarm42','Highlight42','Readiness','Direct','Transform','Compute44','Events45','Motion','Coverage','Witness','Templates','Follow','Fit','Join','Roots','Pose48','Proof49','Stream50','Device51','Clipping51','Attrs51','Compute47','Compute48','Compute49','Compute50','Compute51') {
     try { & "$PSScriptRoot\Verify-$case38.ps1" -Root $Root }
     catch {
         $failures38.Add($case38)

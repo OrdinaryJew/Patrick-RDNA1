@@ -8,6 +8,10 @@ Set-StrictMode -Off
 $dest=Join-Path $Output 'test51-device.csv'
 $byModel=Join-Path $Output 'test51-device-models.csv'
 foreach ($file in $dest,$byModel) { Assert-PlainPath $file; [IO.File]::Delete($file) }
+# Only a fully validated device log can supply evidence for the GPU
+# clipping report. Discard any receipts left by a previous invocation.
+if ($null -ne $Validated51) { $Validated51.Remove('PartialGpu') }
+$partialGpu=@{}
 if (!$Validated51.Device.Count -or !$Validated51.Windows.Count -or $Validated51.Mode -cnotin 'Diagnostic','Clean') { return }
 
 function Read-PatrickAttempts51 {
@@ -71,6 +75,11 @@ try {
             $complete -ne [int]($scored -and $moving -and $pos -and $attrs -and !$mis) -or
             $stream -ne [int]($complete -and $exact)) { return }
 
+        if ($scored -and !$pos) {
+            # A clipped comparison is possible only when the strict position
+            # test failed. The attribute result belongs to the same output.
+            $partialGpu[$key]=$f[14]
+        }
         foreach ($id in $Validated51.Windows.Keys) {
             $dt=[long]$f[0]-$Validated51.Windows[$id].Start
             if ($dt -lt 0 -or $dt -ge 180000) { continue }
@@ -142,6 +151,7 @@ try {
     }
 } finally { $reader.Dispose() }
 if ($remaining.Count -or !$groups.Count) { return }
+$Validated51.PartialGpu=$partialGpu
 foreach ($tag in $models.Keys) {
     $m=$models[$tag]
     $m.CompleteEpochs=$epochs[$tag].Count

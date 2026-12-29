@@ -49,7 +49,7 @@ try {
             if ($automatic -and $_.Name -like 'patrick-*.txt') {
                 if ($test29 -and $_.Name -eq 'patrick-assets29.txt') { return $true }
                 if ($test28 -and $_.Name -eq 'patrick-vertex28.txt') { return $true }
-                if ($generationFlags -contains 'Generation=51' -and $_.Name -in 'patrick-device51.txt','patrick-path51.txt','patrick-attrs51.txt','patrick-compute51.txt') { return $true }
+                if ($generationFlags -contains 'Generation=51' -and $_.Name -in 'patrick-device51.txt','patrick-path51.txt','patrick-clip51.txt','patrick-attrs51.txt','patrick-compute51.txt') { return $true }
                 if (($generationFlags -contains 'Generation=50' -or $generationFlags -contains 'Generation=51') -and $_.Name -in 'patrick-stream50.txt','patrick-compute50.txt') { return $true }
                 if (($generationFlags -contains 'Generation=49' -or ($generationFlags -contains 'Generation=50' -or $generationFlags -contains 'Generation=51')) -and $_.Name -in 'patrick-proof49.txt','patrick-compute49.txt') { return $true }
                 if (($generationFlags -contains 'Generation=48' -or ($generationFlags -contains 'Generation=49' -or ($generationFlags -contains 'Generation=50' -or $generationFlags -contains 'Generation=51'))) -and $_.Name -in 'patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt') { return $true }
@@ -392,10 +392,10 @@ try {
     if ($metadata.Generation -eq '51') {
         # Stream50 runs Proof49 once and reuses its validated draw IDs and windows.
         $validated51=@{}
-        foreach ($step51 in 'Readiness','Direct','Transform','Coverage','Motion','Witness','Templates','Follow','Fit','Join','Roots','Pose48','Stream50','Device51','Attrs51') {
+        foreach ($step51 in 'Readiness','Direct','Transform','Coverage','Motion','Witness','Templates','Follow','Fit','Join','Roots','Pose48','Stream50','Device51','Clipping51','Attrs51') {
             try {
                 $args51=@{Output=$Output}
-                if ($step51 -in 'Stream50','Device51','Attrs51') { $args51.Validated51=$validated51 }
+                if ($step51 -in 'Stream50','Device51','Clipping51','Attrs51') { $args51.Validated51=$validated51 }
                 if ($step51 -eq 'Direct' -and $CacheRoot) { $args51.Cache=$CacheRoot }
                 & "$repo\dev\test51\$step51.ps1" @args51
             }
