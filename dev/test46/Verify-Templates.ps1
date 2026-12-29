@@ -45,7 +45,7 @@ if ((Read-TemplateFixture46).FileStatus -ne 'Invalid' -or (Test-Path $details)) 
 $r=Read-TemplateFixture46
 if ($r.PriorValidated -ne '1' -or $r.Miss -ne '1' -or $r.ValidatedHeldOutVertices -ne '5' -or
     $r.AuthorizesReplay -ne 'False' -or $r.SavedMs) {throw "Clean template verification failed $r"}
-foreach ($bad in @($prior,$miss.Replace('Miss','Saved'),$miss.Replace(',1,0',',0,0'),($miss+'0')) {
+foreach ($bad in @($prior,$miss.Replace('Miss','Saved'),$miss.Replace(',1,0',',0,0'),($miss+'0'))) {
     @($head,$inventory,$prior,$bad) | Set-Content $raw -Encoding ASCII
     if ((Read-TemplateFixture46).FileStatus -ne 'Invalid' -or (Test-Path $details)) {throw "Invalid readback accepted $bad"}
 }
