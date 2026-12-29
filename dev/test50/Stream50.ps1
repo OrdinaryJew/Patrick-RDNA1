@@ -92,7 +92,10 @@ try {
                     FactorTried=0; FactorPassed=0; CameraTriedDraws=0; CameraPassedDraws=0; Moving=0; PackedPassed=0; PackedMoving=0; ExactPosition=0
                     PrimaryExact=0; PrimaryNear=0; AnyExact=0; AnyNear=0; AlternativeExactOnly=0
                     PackedWithChangedAttributes=0; PackedCenter=0; Center=0; GridHits=0; GridMismatch=0
-                    Complete=0; CompleteCenter=0; CompleteVertices=0; CompleteTriangles=0; ExactStream=0
+                    Complete=0; CompleteCenter=0; CompleteWithHits=0; CompleteVertices=0; CompleteTriangles=0; ExactStream=0
+                    ReferenceCenter=0; CenterMissingPacket=0; CenterMissingModel=0; CenterUnscored=0
+                    CenterStationary=0; CenterPositionFailed=0; CenterAttributeFailed=0
+                    CenterGridFailed=0; CenterUnconfirmed=0; CenterConfirmed=0
                     ConsistentPackedModels=0; ConsistentCompleteModels=0; ConsistentCompleteCenterModels=0
                     ContradictedPackedModels=0; ContradictedCompleteModels=0; Skipped=0; AuthorizesReplay=$false; SavedMs=$null
                     Scope='Prior models evaluated against the original output. Center and grid checks precede occlusion. No measured skips or recovered time.'
@@ -104,6 +107,21 @@ try {
             if ($camPass) { $g.CameraPassedDraws++ }
             $g.FactorTried+=[int]$f[16]; $g.FactorPassed+=[int]$f[17]
             if ($changed) { $g.ChangedDraws++; $g.ChangedWordMask=$g.ChangedWordMask -bor $changed }
+            # Count every original draw at the road probe, even when there
+            # was no stored mesh or usable packet. Assign one outcome per draw.
+            # The live probe requires all three vertices within the depth range.
+            if ($r[29] -ceq '1') {
+                $g.ReferenceCenter++
+                if (!$packet) { $g.CenterMissingPacket++ }
+                elseif (!$model) { $g.CenterMissingModel++ }
+                elseif ($status -cne 'Scored') { $g.CenterUnscored++ }
+                elseif (!$moving) { $g.CenterStationary++ }
+                elseif (!$packed) { $g.CenterPositionFailed++ }
+                elseif (!$primary) { $g.CenterAttributeFailed++ }
+                elseif ($mis) { $g.CenterGridFailed++ }
+                elseif (!$center) { $g.CenterUnconfirmed++ }
+                else { $g.CenterConfirmed++ }
+            }
             if (!$model) { continue }
             $tag="$key/$model"
             if (!$models.ContainsKey($tag)) {
@@ -148,6 +166,7 @@ try {
             if ($complete) { $epochs[$tag].Complete[$f[1]]=$true }
             $g.Center+=$center; $g.ExactPosition+=$pos; $g.CompleteVertices+=$complete*$vertices
             $g.CompleteTriangles+=$complete*$triangles
+            if ($complete -and $hits) { $g.CompleteWithHits++ }
             if ($changed -and $good) { $g.PackedWithChangedAttributes++ }
             if ($exact) { $g.AnyExact++; if (!$primary) { $g.AlternativeExactOnly++ } }
             if ($near) { $g.AnyNear++ }

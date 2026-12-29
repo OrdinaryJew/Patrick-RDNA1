@@ -2127,3 +2127,56 @@ Two important programs were `39f0` (6.78 ms) and `8bbc` (3.28 ms). A 2,088,960-b
 The next decision depends on repeatable projections on previously stored geometry. An actual replacement also requires verified attributes, inputs available before dispatch, original visibility and material behavior, and evidence of the skipped dispatch. Timing the benefit will require matched runs with and without that replacement.
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52519579792) at `968fb57dcd66` recorded 3,782 passes, 0 failures and 79 ignored tests across the native summaries. The manifest pins the archive, renderer and AMD helper by SHA-256. Hardware results require both drives.
+
+## Test 49 driving results
+
+Both three-minute manual runs completed on the RX 5500 XT 8 GB at native 1920 × 1080 using `968fb57dcd66`. Both enabled local geometry. Clean measures driving performance. Diagnostic supplies the GPU timings. This comparison cannot isolate the effect of the cache.
+
+| Metric | Diagnostic | Clean |
+|---|---:|---:|
+| Frames | 2,014 | 2,039 |
+| Average FPS | 11.19 | 11.33 |
+| Mean frame time | 89.34 ms | 88.25 ms |
+| P99 frame time | 110.68 ms | 113.66 ms |
+| 1% low FPS | 8.75 | 8.41 |
+| GPU busy | 99.04% | 99.07% |
+| Longest frame | 126.52 ms | 155.43 ms |
+| Frames of at least 100 ms | 306 | 268 |
+| Minimum VRAM budget margin | 531 MiB | 608 MiB |
+| Indexed commands requiring live attributes | 3,553 | 3,987 |
+| Verified direct or stored full mesh skips | 0 | 0 |
+
+Clean averaged 1.10 ms less than Test 48 Clean and recorded 69 fewer frames at or above 100 ms. A single drive with changing traffic cannot establish a speedup. Both launches queued 83,681 pipeline replays with no reported shader misses. The runtime also reported 631 Diagnostic and 629 Clean shader errors, unchanged from Test 48. Both reported zero shader store or audit errors.
+
+### What repeated on a later launch?
+
+The preselected Test 49 formula ran on only five scored Clean draws. All five passed. One `674b` model passed across three epochs with no observed contradiction. None of the consistent models covered the road probe. A second calculation, method 256, combined the old inverse camera, object motion and new camera at higher precision. Its results below are exploratory. A pass requires matching every vertex on the draw.
+
+| Mesh and pixel pair | Diagnostic passes / attempts | Clean passes / attempts | All scored Clean draws |
+|---|---:|---:|---:|
+| `4438 / af0c` | 48 / 48 | 8 / 9 | 9 |
+| `674b / 8607` | 1 / 1 | 4 / 4 | 4 |
+| `f526 / 61d4` | 32 / 46 | 32 / 37 | 59 |
+| Total | 81 / 95 | 44 / 50 | 72 |
+
+All 44 Clean passes used data from earlier launches, with 33 from the current store and 11 from compatible older calibrations. The 32 Diagnostic surface passes used data learned during that drive. The 32 Clean surface passes used saved records. The 22 Clean observations where method 256 could not run were all in the surface family. Across 338 comparable surface observations in both drives, the same three four-byte fields at vertex offsets 44, 48 and 52 changed. The ordered index lists matched and the other nine attribute fields stayed fixed in those comparisons. This gives us a specific reconstruction problem to test.
+
+The wider Diagnostic surface search found 117 broad lower-center candidates for `f526`. The independent prediction samples tell a more limited story. None of the 64 surface passes in the table had an on-screen vertex in the lower half of the view. Of seven observations covering the lower-center point, five lacked paired inputs, one was invalid and one failed prediction. No pass identifies a visible road.
+
+### GPU costs
+
+The main queue averaged 89.29 ms across 1,998 timed frames (99.21% coverage). General compute used 40.13 ms. Mesh work used 26.73 ms, including 7.66 ms expansion, 14.47 ms raster, 3.18 ms compaction and 1.43 ms preparation. The three entire pairs above accounted for just 0.124 ms of expansion and 0.179 ms of raster. The most expensive measured pair, `45f0 / 59b1`, used 0.459 ms of expansion and 1.865 ms of raster. Moving geometry to the cache would still leave raster work.
+
+The two leading general compute programs were `39f0` at 6.83 ms and `8bbc` at 3.15 ms. All 32 complete adjacent samples of `8bbc`, `bc6c` and `c7fe` contained nonzero work in all three programs. Their combined counts ranged from 2,191 to 2,293 groups even as individual counts shifted. Shared inputs and output contacts may reflect work split across regions. We need to establish what produces the different argument ranges before combining or removing any work.
+
+## Test 50 implementation
+
+[Two-drive guide](../dev/test50/README.md) · [Runtime patch](../dev/test50/runtime.patch) · [Build manifest](../dev/test50/build.json)
+
+- Build a typed 16-bit index buffer and an interleaved vertex buffer in memory when opening earlier SharedCache models. Store float32 positions relative to a high-precision origin and reject a mesh that fails a projection back to its training view. Project forward with the new camera so the new view needs no inverse.
+- When the sampled input data becomes available, build the candidate before opening the live reference output. Test object-origin motion on the three changing fields. Report up to eleven other explanations independently. A search over alternate camera locations can explain a failed prediction without changing its score.
+- Check the ordered triangles, clipping, position and all other vertex bytes. Compare triangle coverage, winding and depth at up to 577 screen points. Report how many points the mesh covers and whether the lower-center point matched. Track repeated matches and contradictions across epochs and distinguish tolerant positions from an exact stream.
+- Trace sampled buffer ranges for five general compute programs, including the 12-byte indirect dispatch arguments. Keep partial ranges, ambiguous overlaps and command-list boundaries distinct. Reuse the existing samples without additional GPU readback.
+- Preserve both drives, full effects and the existing shader and geometry cache format. The new CPU reconstruction runs after GPU work and carries no authority to skip a draw. A future live path still needs the right inputs at dispatch, verified visibility and material behavior, and receipts for omitted expansion. Any time saving needs a matched comparison with the path disabled.
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52526933915) at `068934db6e8a` recorded 3,791 passes, 0 failures and 79 ignored tests across the native summaries. The manifest pins the archive, renderer and AMD helper by SHA-256. Hardware results require both drives.

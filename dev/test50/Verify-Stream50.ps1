@@ -41,14 +41,29 @@ $m=Import-Csv -LiteralPath $models
 $primary=Import-Csv -LiteralPath $methods | Where-Object Method -eq '1'
 if ($s.Samples -ne '3' -or $s.Complete -ne '3' -or $s.CompleteTriangles -ne '12' -or $s.ExactStream -ne '0' -or
     $s.ConsistentCompleteCenterModels -ne '1' -or $s.CameraPassedDraws -ne '0' -or $s.FactorPassed -ne '3' -or
+    $s.ReferenceCenter -ne '3' -or $s.CenterConfirmed -ne '3' -or $s.CompleteWithHits -ne '3' -or
     $m.CompleteEpochs -ne '3' -or $m.ConsistentComplete -ne 'True' -or $primary.WithGridMatch -ne '3' -or
     $s.AuthorizesReplay -ne 'False' -or $s.Skipped -ne '0' -or $s.SavedMs) { throw 'Stored stream coverage or timing window' }
 $s=Get-StreamSummary50 $alternate
 if ($s.ConsistentPackedModels -ne '1' -or $s.ConsistentCompleteModels -ne '0' -or $s.ContradictedCompleteModels -ne '1' -or
+    $s.CenterAttributeFailed -ne '1' -or $s.CenterConfirmed -ne '2' -or
     $s.Complete -ne '2' -or $s.AlternativeExactOnly -ne '1' -or $s.PrimaryNear -ne '3') { throw 'Alternative promoted to primary' }
 $s=Get-StreamSummary50 $camera
 if ($s.ConsistentPackedModels -ne '0' -or $s.ContradictedPackedModels -ne '1' -or $s.CameraPassedDraws -ne '1' -or
+    $s.CenterPositionFailed -ne '1' -or $s.CenterConfirmed -ne '2' -or
     $s.PackedMoving -ne '2' -or $s.Complete -ne '2') { throw 'Exploratory camera promoted to selected stream' }
+$missed=$good.Split(',')
+$missed[36-6]='0'
+$missed[38-6]='0'
+$s=Get-StreamSummary50 ($missed -join ',')
+if ($s.Complete -ne '3' -or $s.CompleteWithHits -ne '2' -or $s.CenterConfirmed -ne '2' -or
+    $s.CenterUnconfirmed -ne '1') { throw 'Empty coverage counted as a road hit' }
+$missed[37-6]='1'
+$missed[39-6]='0'
+$s=Get-StreamSummary50 ($missed -join ',')
+if ($s.Complete -ne '2' -or $s.CenterGridFailed -ne '1' -or $s.CenterConfirmed -ne '2') {
+    throw 'Coverage disagreement hidden'
+}
 foreach ($column in 7,11,12,13,16,17,34,37,39,40,41,43) {
     $fields=$good.Split(',')
     $fields[$column-6]=[string](1-[int]$fields[$column-6])
