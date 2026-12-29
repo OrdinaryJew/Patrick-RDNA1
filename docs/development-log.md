@@ -1815,3 +1815,31 @@ December 29, 2026. [Test guide](../dev/test42/README.md) · [Native changes](../
 - Preparation preserves the shader receipt version and incremental cache. Confirmed replacements retire old shaders and layouts. The additional maintenance pass runs on the warm return as well. Ownership checks protect valid histories, active discoveries, locked files and incomplete migrations.
 
 The [Windows native build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52456081188) at `35a473b59323` logged 3,707 passes, zero failures and 79 ignored across the test invocations. The [shader compile check](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52456081190) also passed. The WARP test draws a synthetic triangle with the original expansion suppressed. Performance, road coverage and visibility in gameplay still require the four hardware captures.
+
+## Test 42 driving results
+
+December 29, 2026. All four three-minute manual captures verified native 1920 × 1080 on the RX 5500 XT. Patrick recorded **zero early full mesh bypasses**. The five complete geometry matches occurred after expansion.
+
+| Drive | FPS | Mean ms | P99 ms | Minimum native VRAM headroom (MiB) | Sampled indexed draws with live attributes | Late full matches |
+|---|---:|---:|---:|---:|---:|---:|
+| Diagnostic 1 | 11.11 | 90.0457 | 111.67 | 437.7 | 3,680 | 0 |
+| Diagnostic 2 | 11.05 | 90.4665 | 110.11 | 441.7 | 3,444 | 2 |
+| Clean candidate | 11.47 | 87.1593 | 109.97 | 500.6 | 3,843 | 2 |
+| Clean control | 11.15 | 89.7061 | 117.64 | 452.2 | 4,205 | 1 |
+
+The candidate averaged 2.5468 ms less per frame. Both clean drives loaded the same 2,048 geometry rows and selected identical compute code for seven comparable variants. Only six of eighteen workload windows matched. The candidate built one pipeline, and the control reported hybrid placement enabled in just 49% of samples. The comparison cannot establish a replay speedup. Headroom uses the minimum local budget minus local usage in each manual interval of `native.csv`.
+
+The second diagnostic reopened the first drive's surface archive. Of 214 prior-launch CPU input matches, 179 matched shape, 14 also matched attributes and none matched positions. Eighteen sampled draws using stored attributes passed depth testing with live positions. No full stored draw qualified for a highlight. The 85 projected surface candidates remain unconfirmed as roads.
+
+All 53,811 exact-input checks failed to produce a complete key. Table verification accounted for 25,617 failures. The `ff2a/3084` shader pair produced 15 of the 18 depth-passing attribute draws and repeatedly reported `UnknownRoot` at slot 1, word 0. Prioritize sampler and table validation there. The `f526/61d4` pair accounted for 68 surface candidates and needs GPU-side input verification at slot 1, word 8.
+
+## Test 43 · Verify inputs before mesh expansion
+
+December 29, 2026. The [two-drive test](../dev/test43/README.md) keeps the Patrick Unified renderer, native 1920 × 1080, full effects and the compatible shader cache. Run one Diagnostic drive, then one Clean drive. Both enable replay.
+
+- **Patrick Render** includes the ordered immutable sampler state in the input identity. For persistent tables it verifies the active heap, list, generation and descriptor records around each copy. Sparse lists may address up to 16,384 entries with at most 128 selected views. The two priority families get more chances within the existing 2 MiB budget.
+- **Patrick Assets** gets two extra readback slots per sampled list for closed indirect draws. During the manual segment, a separate budget prevents startup samples from consuming those slots. Single observations can prioritize a row for residency. A replay still requires distinct matching observations of the complete output, the corresponding bank record and a live single-group command.
+- **GPU inputs** now cover direct singletons alongside indirect samples. The diagnostic compares entire views and records which words changed on recurring shapes. The 67 paired Test 42 samples at word 8 for `f526/61d4` all had distinct live bodies. Those probes remain observational.
+- **Evidence** distinguishes verified inputs, offers, confirmed skips and passing depth samples. The readiness summary checks the time window and reconciles the command gate with the stored draw reports. A missing report cannot count as a zero or a successful bypass. A projected surface remains a candidate until independently identified.
+
+The [Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52465754557) at `9617da429315` recorded 3,715 passes, 0 failures and 79 ignored across the native test invocations. All eight new Test 43 checks passed. The [shader checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52465754472), [cache checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52466198421) and [isolated Windows checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52466479083) passed. These checks use synthetic inputs. The first hardware captures will determine whether the new path skips expansion on this route.
