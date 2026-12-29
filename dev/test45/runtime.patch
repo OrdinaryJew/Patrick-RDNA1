@@ -695,7 +695,7 @@ index afa9f34..7712bf4 100644
          if let Some(span) = timer { span.finish(counts); }
      }
 diff --git a/crates/larp-gpu/src/lineage42.rs b/crates/larp-gpu/src/lineage42.rs
-index f220924..8620d9c 100644
+index f220924..1c578f6 100644
 --- a/crates/larp-gpu/src/lineage42.rs
 +++ b/crates/larp-gpu/src/lineage42.rs
 @@ -600,14 +600,200 @@ impl Anchor44 {
@@ -783,7 +783,7 @@ index f220924..8620d9c 100644
 +            weights.push(x.map(|v|v as f32));
 +            // A second copy of an anchor (UV seam) is not independent
 +            // evidence. Require at least two other distinct positions.
-+            let separated=|a:Point44|{let v=subtract45(point,a);dot45(v,v)>floor*floor;};
++            let separated=|a:Point44|{let v=subtract45(point,a);dot45(v,v)>floor*floor};
 +            if anchors[..=rank].iter().all(|&i|separated(p[i])) {
 +                if let Some(v)=independent {distinct|=separated(v);}
 +                else {independent=Some(point);}
