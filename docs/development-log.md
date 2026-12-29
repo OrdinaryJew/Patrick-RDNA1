@@ -1981,7 +1981,7 @@ Both December 29 manual recordings completed at native 1920 × 1080 on candidate
 | Diagnostic | 11.20 | 89.28 | 111.43 | 671.62 | 6.99 | 514 MiB | 98.84% |
 | Clean | 11.33 | 88.27 | 112.48 | 119.59 | 8.73 | 618 MiB | 99.14% |
 
-The Clean average was 0.98 ms lower than Test 45 and minimum VRAM headroom fell by 25 MiB. A single pair of runs cannot establish a speedup. The 671.62 ms Diagnostic outlier is included. No pipeline misses were recorded.
+The Clean average was 0.98 ms lower than Test 45 and minimum VRAM headroom fell by 25 MiB. A single pair of runs cannot establish a speedup. The 671.62 ms Diagnostic outlier is included. A recheck of the session logs found seven startup shader misses in Diagnostic and zero in Clean. Neither drive added shader misses after startup.
 
 | Verification | Diagnostic | Clean |
 |---|---:|---:|
@@ -2026,3 +2026,51 @@ Programs `39f0` and `8bbc` averaged 6.81 and 3.22 ms. Each recorded 2,016 submis
 - Patrick Compute classifies accesses in the shader and records the first observed later overlap on the same sampled list. The evidence distinguishes a possible overwrite from a later read or atomic operation.
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52501259801) at `138c3cdd4c44` recorded 3,760 passes, 0 failures and 79 ignored across the native test summaries. The launcher verifies the package, executable and AMD helper against the manifest. The automated tests use fixtures. Actual selection accuracy and GPU work saved on the RX 5500 XT require gameplay measurements.
+
+## Test 47 driving results
+
+Both three-minute manual captures completed on December 29 at native 1920 × 1080, build `138c3cdd4c44`, on the RX 5500 XT 8 GB. Both enabled the local geometry path.
+
+| Drive | Frames | Mean FPS | Mean ms | P99 ms | Peak ms | 1% low FPS | Minimum VRAM headroom | GPU busy |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Diagnostic | 1,999 | 11.11 | 90.01 | 114.33 | 122.20 | 8.55 | 488 MiB | 99.03% |
+| Clean | 2,014 | 11.19 | 89.35 | 113.72 | 124.99 | 8.57 | 624 MiB | 99.08% |
+
+Clean took 1.08 ms longer per frame than Test 46. The single repeat provides no evidence of a speedup. The two drives use different instrumentation and cannot measure the cost of turning the feature on or off.
+
+### Can the cache select the right mesh before expansion?
+
+Diagnostic loaded 45 active templates, saved 41 and invalidated nine, leaving 77. It established 81 new input links. Clean loaded all 77 templates and assembled 72 indexed PC mesh candidates. The template and link inventories count different things.
+
+| Clean sample | Reviewed | Selected early | Confirmed | Triangles in confirmed draws | Vertices in confirmed draws |
+|---|---:|---:|---:|---:|---:|
+| `4438` | 69 | 50 | 50 | 1,953 | 2,628 |
+| `674b` | 16 | 1 | 1 | 6 | 8 |
+| Both families | 85 | 51 | 51 | 1,959 | 2,636 |
+
+Of these 85 observations, 30 lacked a matching index entry and four had no input locator. The 51 early selections all passed after the original draw. They used 195 live anchor vertices to check the other 2,441. The wider template check recorded 54 prior matches among 117 samples, including these 51. No prior match was bit-exact. The sampler favors trained inputs and can check the same mesh many times. These counts do not measure coverage of the world or identify roads.
+
+Diagnostic recorded 2,802 indexed operations with live attributes and Clean recorded 3,449. Both recorded zero verified direct skips, zero fully stored indirect expansions and zero verified roads. No GPU savings can be attributed to stored geometry yet.
+
+### What still changes?
+
+The Diagnostic survey joined 134 sets of device inputs for `4438` and 21 for `674b`. All 155 sets were distinct. Each stopped at a constant-buffer view within a larger heap. For `4438`, all 8,044 raw follow-ups located a declared 480-byte region at slot 1, dword 24 after the 64-byte object input at dword 8. This region is a candidate source of camera information. Its purpose remains unconfirmed.
+
+The GPU timing sample covered 1,923 frames (96.2%). General compute averaged 40.33 ms. Mesh work averaged 27.02 ms, including 7.83 ms expansion, 14.45 ms raster, 3.26 ms compaction and 1.49 ms preparation. Replacing expansion still leaves material shading, rasterization and other passes. Any associated compute savings need separate evidence.
+
+Across 63 observations of each output, four of five `39f0` buffers had evidence of later reads or atomic access. A 2,088,960-byte buffer overlapped a store from `f22a`. Ten `8bbc` image outputs overlapped `bc6c` bindings, including eight with only store instructions identified on the later binding. Unknown views and special accesses remain. Neither program is safe to remove on this evidence.
+
+### Cache and errors
+
+Tests 46 and 47 had the same seven Diagnostic startup shader misses and none on Clean. Neither Test 47 session added misses after startup. The session shader error counters were 630 and 631 respectively, identical to Test 46. Both tests logged zero shader store errors and zero audit errors. No panic or device loss was recorded in either Test 47 manual window. The shader error counters remain unresolved and are separate from cache misses.
+
+## Test 48 implementation
+
+[Two-drive guide](../dev/test48/README.md) · [Native changes](../dev/test48/runtime.patch) · [Verified build](../dev/test48/build.json)
+
+- Retain Test 47 input links and templates. Sample the bounded 480-byte region where its descriptor, declared length and backing allocation agree. Join snapshots to completed samples by command, shader pair and epoch. Never infer that a shader reads only the declared prefix.
+- Learn a local calibration from a confirmed original draw. On later draws, test camera and object matrix conventions, translations and combined transforms. Prediction uses a frozen model, prior calibration and new inputs. Validation compares every vertex, including the former anchors, with the original GPU result. The GPU still performs expansion. The comparison runs after retirement.
+- Count motion, ambiguous formulas and earlier-launch matches separately. Track which formulas survive successive moving observations of a model. Screen-space bounds describe the projected vertices before visibility testing. They cannot identify roads or establish how many pixels reached the screen.
+- Follow two later contacts with sampled compute outputs on the same command list. Compare byte ranges, image mip levels, slices, indirect arguments and root constants. These observations cannot establish that an entire resource was overwritten. Keep both compute programs enabled.
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52510843676) at `e92f0dd25bc5` recorded 3,770 passes, 0 failures and 79 ignored across the native test summaries. Patrick verifies the package, runtime and AMD helper against the manifest. These checks use synthetic inputs. Gameplay results on the RX 5500 XT are pending.
