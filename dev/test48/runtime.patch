@@ -1,0 +1,1213 @@
+diff --git a/crates/larp-gpu/src/calibrate48.rs b/crates/larp-gpu/src/calibrate48.rs
+new file mode 100644
+index 0000000..6b1aca6
+--- /dev/null
++++ b/crates/larp-gpu/src/calibrate48.rs
+@@ -0,0 +1,294 @@
++// Small, one-way bridge from retired command-list views to local projection
++// trials. Never consulted by a dispatch, draw, binding or visibility gate.
++const POSE_WINDOW48:usize=2048;
++const POSE_MAX48:usize=16384;
++const POSE_HEADER48:&[u8;8]=b"PTPS48\0\x01";
++const POSE_FIELDS48:&str="UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Confirmed,HeapBytes,DeviceBytes,Sources,Training,Prior,PriorPasses,Trials,Passes,Unique,Site,Method,Moving,BestPpm,BestMilliPx,BestDepthPpb,Saved,Skipped";
++static PACKETS48:OnceLock<Mutex<Vec<Option<Packet48>>>>=OnceLock::new();
++pub(crate) struct Packet48{
++    id:u64,pair:(u64,u64),epoch:u64,
++    object:Option<[u8;64]>,heap:Option<Box<[u8;480]>>,global:Option<Box<[u8;2048]>>,
++}
++impl Packet48{
++    pub(crate) fn new(id:u64,pair:(u64,u64),epoch:u64)->Option<Self>{
++        shape47(pair)?;
++        (id!=0 && epoch!=0).then_some(Self{id,pair,epoch,object:None,heap:None,global:None})
++    }
++    pub(crate) fn put(&mut self,slot:u16,word:u32,data:&[u8]){
++        match (self.pair,slot,word){
++            (SLOT_A47,1,8)|(SLOT_B47,1,32)=>self.object=data.try_into().ok(),
++            (SLOT_A47,1,24)|(SLOT_B47,1,40)=>self.heap=data.try_into().ok().map(Box::new),
++            (SLOT_B47,0,424)=>self.global=data.try_into().ok().map(Box::new),
++            _=>{}
++        }
++    }
++    pub(crate) fn commit(self){
++        let k=self.id as usize%POSE_WINDOW48;
++        let ring=PACKETS48.get_or_init(||Mutex::new((0..POSE_WINDOW48).map(|_|None).collect()));
++        if let Ok(mut entries)=ring.lock(){entries[k]=Some(self);}
++    }
++    fn take(id:u64,pair:(u64,u64),epoch:u64)->Option<Self>{
++        let mut entries=PACKETS48.get()?.lock().ok()?;
++        let cell=entries.get_mut(id as usize%POSE_WINDOW48)?;
++        let item=cell.as_ref()?;
++        if item.id!=id || item.pair!=pair || item.epoch!=epoch{return None;}
++        cell.take()
++    }
++    fn sources(&self)->Vec<(u32,[u8;64])>{
++        let mut out=Vec::with_capacity(114);
++        if let Some(v)=self.object {out.push((1,v));}
++        if let Some(data)=&self.global{
++            for (i,m) in data.chunks_exact(64).enumerate(){out.push((2+i as u32,m.try_into().unwrap()));}
++        }
++        if let Some(data)=&self.heap{
++            for (i,m) in data.windows(64).step_by(16).enumerate(){
++                let n=i as u32;
++                out.push((100+n,m.try_into().unwrap()));
++                if let Some(v)=self.object{
++                    for (site,transpose) in [(200+n,false),(300+n,true)]{
++                        if let Some(matrix)=composed48(&v,m,transpose){out.push((site,matrix));}
++                    }
++                }
++            }
++        }
++        out
++    }
++}
++
++fn identity48(locator:Key,model:&Model47,site:u32)->Key {
++    let mut h=blake3::Hasher::new();
++    h.update(b"Patrick48/anchor-free/v1");
++    h.update(&locator);
++    h.update(&model.key);
++    h.update(&site.to_le_bytes());
++    // A rebuilt template might have a different local basis for the same
++    // index stream. Never attach an earlier calibration to that basis.
++    h.update(&model.vertices);
++    for i in &model.chart.anchors[..model.chart.count]{h.update(&[*i as u8]);}
++    *h.finalize().as_bytes()
++}
++const BLOCK48:usize=32+POSE_BYTES48+32;
++fn seal48(id:Key,pose:&Pose48)->[u8;BLOCK48]{
++    let mut b=[0;BLOCK48];
++    b[..32].copy_from_slice(&id);
++    b[32..BLOCK48-32].copy_from_slice(&pose.encode());
++    let checksum=blake3::hash(&b[..BLOCK48-32]);
++    b[BLOCK48-32..].copy_from_slice(checksum.as_bytes());
++    b
++}
++fn unpack48(b:&[u8])->Option<(Key,Pose48)>{
++    if b.len()!=BLOCK48 || blake3::hash(&b[..BLOCK48-32]).as_bytes()[..]!=b[BLOCK48-32..]{return None;}
++    let id=b[..32].try_into().ok()?;
++    let bytes=b[32..BLOCK48-32].try_into().ok()?;
++    Some((id,Pose48{bytes}))
++}
++struct Seeds48{
++    file:Option<File>,
++    // 0 is reserved for a provisional seed loaded from a previous process.
++    map:HashMap<Key,(u64,u64,Pose48)>,
++}
++impl Seeds48{
++    fn load(base:&std::path::Path,write:bool)->io::Result<Self>{
++        use std::io::Read;
++        super::directory(base)?;
++        #[cfg(windows)]
++        let _pin=super::pin(base)?;
++        let path=base.join("pc-pose48.local");
++        let fresh=match std::fs::symlink_metadata(&path){
++            Err(e) if e.kind()==io::ErrorKind::NotFound && write=>true,
++            Err(e)=>return Err(e),
++            Ok(meta) if meta.is_file() && super::plain(&meta)=>false,
++            _=>return Err(super::invalid()),
++        };
++        let mut opt=std::fs::OpenOptions::new();
++        opt.read(true).append(write).create_new(fresh);
++        #[cfg(windows)]{
++            use std::os::windows::fs::OpenOptionsExt;
++            opt.share_mode(0).custom_flags(0x00200000);
++        }
++        let mut file=opt.open(path)?;
++        let meta=file.metadata()?;
++        if !meta.is_file() || !super::plain(&meta){return Err(super::invalid());}
++        #[cfg(unix)]{
++            use std::os::unix::fs::MetadataExt;
++            if meta.nlink()!=1 || file.try_lock().is_err(){return Err(super::invalid());}
++        }
++        let mut map=HashMap::new();
++        if fresh{file.write_all(POSE_HEADER48)?;}else{
++            let n=meta.len().checked_sub(8).ok_or_else(super::invalid)?;
++            if n>(POSE_MAX48*BLOCK48) as u64 || n%BLOCK48 as u64!=0{return Err(super::invalid());}
++            let mut rd=std::io::BufReader::new(&mut file);
++            let mut header=[0;8];rd.read_exact(&mut header)?;
++            if &header!=POSE_HEADER48{return Err(super::invalid());}
++            for _ in 0..n as usize/BLOCK48{
++                let mut b=[0u8;BLOCK48];rd.read_exact(&mut b)?;
++                let (k,x)=unpack48(&b).ok_or_else(super::invalid)?;
++                if map.insert(k,(0,0,x)).is_some(){return Err(super::invalid());}
++            }
++        }
++        Ok(Self{file:write.then_some(file),map})
++    }
++}
++
++#[derive(Default)]
++struct Summary48{
++    training:u32,prior:u32,prior_passes:u32,trials:u32,passes:u32,
++    site:u32,method:u32,moving:u32,saved:u32,best_site:u32,best:Option<PoseScore48>,
++}
++impl Summary48{
++    fn add(&mut self,site:u32,prior:bool,s:PoseScore48){
++        let n=s.tried.count_ones();
++        let hits=s.passed.count_ones();
++        self.trials+=n;
++        if prior{self.prior+=n;self.prior_passes+=hits;}
++        if s.moved{self.moving+=n;}
++        self.passes+=hits;
++        if hits>0 {self.site=site;self.method=s.best;}
++        if self.passes>1{self.site=0;self.method=0;}
++        let rank=|v:PoseScore48|(v.passed==0,!v.moved,!v.clip,v.axes.count_ones(),v.ppm,v.milli_px,v.depth_ppb);
++        if self.best.is_none_or(|old|rank(s)<rank(old)){self.best_site=site;self.best=Some(s);}
++    }
++}
++// A passing formula can be accidental. Intersect every passing set
++// across changing epochs for this model. Labels are process-local only.
++#[derive(Default)]
++struct Evidence48 {
++    label:usize, last:u64, draws:u32, stable:Vec<(u32,u32)>,
++}
++impl Evidence48 {
++    fn record(&mut self,epoch:u64,hits:&[(u32,u32)]){
++        if epoch<=self.last{return;}
++        self.last=epoch;
++        if self.draws==0 {self.stable=hits.to_vec();}
++        else {
++            self.stable.retain_mut(|(site,bits)|{
++                *bits &= hits.iter().find(|v|v.0==*site).map_or(0,|v|v.1);
++                *bits!=0
++            });
++        }
++        self.draws+=1;
++    }
++}
++const STATS_HEADER48:&str="UtcMs,Epoch,InputId,Mesh,Model,MovingEpochs,CommonHypotheses,CommonSite,CommonMethod,BestSite,BestMethod,Projected,ClipMatch,FailedAxes,Exact,InsideVertices,BottomHalfVertices,ProjectedWidth,ProjectedHeight,Skipped";
++struct Calibration48{
++    log:File,seeds:Seeds48,write:bool,stats:Option<File>,evidence:HashMap<Key,Evidence48>,
++}
++static CALIBRATION48:OnceLock<Mutex<Calibration48>>=OnceLock::new();
++fn open48(dir:&std::path::Path,write:bool){
++    let Some(log)=crate::tiles23::writer("patrick-pose48.txt",POSE_FIELDS48)else{return;};
++    let seeds=Seeds48::load(dir,write).unwrap_or_else(|_|Seeds48{file:None,map:HashMap::new()});
++    let _=CALIBRATION48.set(Mutex::new(Calibration48{
++        log,seeds,write,stats:crate::tiles23::writer("patrick-pose48-stats.txt",STATS_HEADER48),
++        evidence:HashMap::new()
++    }));
++}
++impl Calibration48{
++    fn measure(&mut self,s:&Sample,model:Option<(Key,&Model47)>,p:&[Point44]){
++        let packet=Packet48::take(s.input27,s.pair,s.epoch);
++        let mut z=Summary48::default();
++        let mut hits=Vec::new();
++        let (mut heap,mut device,mut count)=(0usize,0usize,0usize);
++        if let Some(data)=packet{
++            if data.heap.is_some(){heap=480;}
++            if data.object.is_some(){device+=64;}
++            if data.global.is_some(){device+=2048;}
++            if let Some((locator,m))=model{
++                let views=data.sources();
++                count=views.len();
++                for (site,block) in views{
++                    let key=identity48(locator,m,site);
++                    if let Some(&(at,pass,seed))=self.seeds.map.get(&key){
++                        if at!=0 && (at>=s.epoch || pass!=s.pass38){continue;}
++                        let Some(prior)=Pose48::decode(&m.chart,&seed.encode()) else{continue;};
++                        // predict cannot access p. Every vertex including the
++                        // original basis vertices is compared only afterwards.
++                        let Ok(prediction)=prior.predict(&m.chart,&block) else{continue;};
++                        if let Some(score)=prediction.score(p){
++                            if score.passed!=0 {hits.push((site,score.passed));}
++                            z.add(site,at==0,score);
++                        }
++                    }else if self.write && self.seeds.map.len()<POSE_MAX48{
++                        if block.iter().all(|&x|x==0){continue;}
++                        let Some(seed)=Pose48::learn(&m.chart,&block,p) else{continue;};
++                        self.seeds.map.insert(key,(s.epoch,s.pass38,seed));
++                        z.training+=1;
++                        if let Some(file)=self.seeds.file.as_mut(){
++                            if file.write_all(&seal48(key,&seed)).is_ok(){z.saved+=1;}
++                            else{self.seeds.file=None;}
++                        }
++                    }
++                }
++            }
++        }
++        let best=z.best.unwrap_or_default();
++        if let Some((locator,_))=model && let Some(stats)=self.stats.as_mut(){
++            let label=self.evidence.len()+1;
++            let track=self.evidence.entry(locator).or_insert_with(||Evidence48{label,..Default::default()});
++            if z.moving>0 {track.record(s.epoch,&hits);}
++            let common=track.stable.iter().map(|v|v.1.count_ones()).sum::<u32>();
++            let (site,method)=if common==1{track.stable[0]}else{(0,0)};
++            // Bound only the in-frustum vertices. These are not filled pixels,
++            // occlusion results, or proof that the surface belongs to a road.
++            let (mut n,mut low,mut xmin,mut xmax,mut ymin,mut ymax)=(0,0,1920u32,0u32,1080u32,0u32);
++            for &[x,y,z,w] in p{
++                if w<=1e-5 || z<0. || z>w || x.abs()>w || y.abs()>w {continue;}
++                let sx=((1.+x/w)*960.).round() as u32;
++                let sy=((1.-y/w)*540.).round() as u32;
++                n+=1;
++                if sy>=540 {low+=1;}
++                xmin=xmin.min(sx);xmax=xmax.max(sx);ymin=ymin.min(sy);ymax=ymax.max(sy);
++            }
++            let _=writeln!(stats,"{},{},{:016x},{:016x},{},{},{common},{site},{method},{},{},{},{},{},{},{n},{low},{},{},0",
++                s.utc,s.epoch,s.input27,s.pair.0,track.label,track.draws,z.best_site,best.best,best.projected,
++                u8::from(best.clip),best.axes,u8::from(best.exact),xmax.saturating_sub(xmin),ymax.saturating_sub(ymin));
++        }
++        let _=writeln!(self.log,"{},{},{:016x},{:016x},{:016x},{},{},{},{heap},{device},{count},{},{},{},{},{},{},{},{},{},{},{},{},{},0",
++            s.utc,s.epoch,s.input27,s.pair.0,s.pair.1,s.stride,p.len(),u8::from(model.is_some()),
++            z.training,z.prior,z.prior_passes,z.trials,z.passes,u8::from(z.passes==1),z.site,z.method,z.moving,
++            best.ppm,best.milli_px,best.depth_ppb,z.saved);
++    }
++}
++#[cfg(test)]
++mod calibration_tests48{
++    use super::*;
++    #[test]
++    fn patrick48_packets_are_exact_site_epoch_and_draw_scoped(){
++        let mut p=Packet48::new(101,SLOT_A47,7).unwrap();
++        p.put(1,40,&[0;480]);
++        p.put(1,8,&[0;64]);
++        assert_eq!(p.sources().len(),1);
++        p.put(1,24,&[0;480]);p.commit();
++        assert!(Packet48::take(101,SLOT_B47,7).is_none());
++        assert!(Packet48::take(101,SLOT_A47,8).is_none());
++        let valid=Packet48::take(101,SLOT_A47,7).unwrap();
++        let v=valid.sources();
++        assert_eq!(v.iter().filter(|(id,_)|(100..=126).contains(id)).count(),27);
++        assert!(Packet48::take(101,SLOT_A47,7).is_none());
++    }
++    #[test]
++    fn patrick48_method_needs_repeated_changed_epochs(){
++        let mut e=Evidence48::default();
++        e.record(2,&[(100,3),(201,2)]);
++        e.record(2,&[]);
++        assert_eq!(e.draws,1);
++        e.record(3,&[(100,2),(200,2)]);
++        assert_eq!(e.stable,vec![(100,2)]);
++        e.record(4,&[]);
++        e.record(5,&[(100,2)]);
++        assert!(e.stable.is_empty());
++    }
++    #[test]
++    fn patrick48_calibration_cannot_count_a_tie_as_unique(){
++        assert_eq!(POSE_FIELDS48.split(',').count(),25);
++        let mut z=Summary48::default();
++        let s=PoseScore48{tried:3,passed:2,best:2,moved:true,..Default::default()};
++        z.add(100,true,s);assert_eq!((z.site,z.method,z.passes),(100,2,1));
++        z.add(200,false,s);assert_eq!((z.site,z.method,z.passes),(0,0,2));
++        assert_eq!((z.trials,z.prior,z.prior_passes,z.moving),(4,2,1,4));
++        let mut block=seal48([8;32],&Pose48{bytes:[17;POSE_BYTES48]});
++        assert_eq!(unpack48(&block).unwrap().0,[8;32]);
++        block[82]^=1;
++        assert!(unpack48(&block).is_none());
++        assert!(unpack48(&block[..100]).is_none());
++    }
++}
+diff --git a/crates/larp-gpu/src/cardzones.rs b/crates/larp-gpu/src/cardzones.rs
+index d12fa08..bf9214b 100644
+--- a/crates/larp-gpu/src/cardzones.rs
++++ b/crates/larp-gpu/src/cardzones.rs
+@@ -1290,8 +1290,9 @@ fn row(queue: usize) -> Option<&'static larp_tracy::CardRow> {
+ /// submission was sent ([`sent_at`]).
+ pub(crate) fn landed(queue: usize, list: &HostList, sent: Sending) {
+     if let Some(r)=list.zones.visible42.get(){r.lock().unwrap_or_else(|e|e.into_inner()).landed(queue);}
+-    if let Some(r)=list.zones.clean46.get(){r.lock().unwrap_or_else(|e|e.into_inner()).landed();}
++    // The matching constants must land before scoring the Clean draw.
+     if let Some(r)=list.zones.join47.get(){r.lock().unwrap_or_else(|e|e.into_inner()).landed();}
++    if let Some(r)=list.zones.clean46.get(){r.lock().unwrap_or_else(|e|e.into_inner()).landed();}
+     if let Some(r)=list.zones.witness45.get(){r.lock().unwrap_or_else(|e|e.into_inner()).landed();}
+     if let Some(r)=list.zones.direct44.get(){r.lock().unwrap_or_else(|e|e.into_inner()).landed(queue);}
+     if let Some(r)=list.zones.road37.get() {r.lock().unwrap_or_else(|e|e.into_inner()).landed();}
+diff --git a/crates/larp-gpu/src/clean46.rs b/crates/larp-gpu/src/clean46.rs
+index bfaa977..5932068 100644
+--- a/crates/larp-gpu/src/clean46.rs
++++ b/crates/larp-gpu/src/clean46.rs
+@@ -75,7 +75,19 @@ fn allocate()->Option<ID3D12Resource>{
+     }
+     back
+ }
+-pub(crate) fn reserve(list:&HostList,epoch:u64,pair:(u64,u64),stride:u32,bytes:u32,locator:Option<[u8;32]>,prepared47:bool)
++// One extra bounded input snapshot per sampled epoch. A ticket follows
++// the same deferred draw until retirement, independent of the slot order.
++pub(crate) fn ticket48(pair:(u64,u64),locator:Option<[u8;32]>)->Option<u64>{
++    if !due47(){return None;}
++    let (epoch,id)=window()?;
++    let stride=match pair.0{0x443890ea4e874255=>56,0x674baed2c9ef9873=>48,_=>return None};
++    if !selected(epoch,id,pair,stride,locator){return None;}
++    static EPOCH:AtomicU64=AtomicU64::new(0);
++    EPOCH.fetch_update(Ordering::Relaxed,Ordering::Relaxed,
++        |v|(epoch>v && epoch<1<<60).then_some(epoch)).ok()?;
++    Some((1u64<<60)|epoch)
++}
++pub(crate) fn reserve(list:&HostList,epoch:u64,pair:(u64,u64),stride:u32,bytes:u32,locator:Option<[u8;32]>,prepared47:bool,ticket48:Option<u64>)
+     ->Option<ID3D12Resource>{
+     if list.compute || times() || !eligible(pair,stride,bytes){return None;}
+     let utc=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
+@@ -90,7 +102,7 @@ pub(crate) fn reserve(list:&HostList,epoch:u64,pair:(u64,u64),stride:u32,bytes:u
+     let id=COUNT.fetch_add(1,Ordering::Relaxed);
+     if id>=CAP{return None;}
+     s.pending=Some(Sample{prepared47,locator41:locator,closed38:None,pass38:0,road37:None,witness37:None,
+-        recovered33:false,trial32:false,input27:id+1,writer27:0,va25:0,tail25:0,arena25:[0;4],
++        recovered33:false,trial32:false,input27:ticket48.unwrap_or(id+1),writer27:0,va25:0,tail25:0,arena25:[0;4],
+         dynamic25:false,source24:None,utc,epoch,pair,direct:1,cap:1,bytes,vertices:128,short:true,stride,pos:512});
+     Some(back)
+ }
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 1b0ec63..d0a9b1f 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -10843,8 +10843,8 @@ impl State {
+                 Some((0xe2bfb4680f41ceec,0x3c62430c3db42328))=>Some((2,71)),
+                 // T44: direct singleton groups with repeated topology and attributes.
+                 Some((0x7eefb872d56bb1d8,0x8c5512c9589ff899))=>Some((3,139)),
+-                Some((0x443890ea4e874255,0xaf0cbb33fc5c402f))=>Some((4,119)),
+-                Some((0x674baed2c9ef9873,0x86077023d6c1ec62))=>Some((5,101)),
++                Some((0x443890ea4e874255,0xaf0cbb33fc5c402f))=>Some((4,61)),
++                Some((0x674baed2c9ef9873,0x86077023d6c1ec62))=>Some((5,53)),
+                 _=>None,
+             };
+             let targeted32 = focus43.is_some() || family41==Some(11) || matches!(stage.shader.hash.as_str(),"45f081396c2c59ba"|"ff2afa5e9a460ff0"|"0f50af1be3633c5d");
+@@ -11169,6 +11169,13 @@ impl State {
+         // locator to key24/closed38, even if the input has matched many times.
+         let locator41=family41.and_then(|i|sources41::locator(self,list,stage,if i==11 {7} else {i},input27!=0));
+         if locator41.is_some() {crate::benchmark::probe(916,1);}
++        // The clean trial keeps the matcher and the readback ticket separate
++        // from draw authority. Never replace a source key with a locator.
++        let prepared47=locator41.zip(pair43).is_some_and(|(l,p)|
++            crate::input27::descriptor39::select_root47(l,p));
++        let ticket48=if prepared47 && !crate::cardzones::times() {
++            pair43.and_then(|pair|crate::cardzones::clean46::ticket48(pair,locator41))
++        }else{None};
+         let source24=pipeline24.and_then(|name| {
+             use crate::benchmark::probe;
+             probe(676,1);
+@@ -11192,7 +11199,7 @@ impl State {
+                 || t.used.iter().any(|u| u.root==RootType::Table) {
+                 if let Some(index)=family41
+                     && let Some(key)=sources41::attempt(self,list,stage,list_ctx,name,index,
+-                        &mut user_data,views.as_mut_slice(),locator41.is_some(),input27) {
++                        &mut user_data,views.as_mut_slice(),locator41.is_some(),input27,ticket48) {
+                     return Some(key);
+                 }
+                 // Reasons overlap. Keep the original single reject as the denominator.
+@@ -11268,11 +11275,7 @@ impl State {
+                 stage.lean,stage.fallback,stage.quad,name.len(),name,h.finalize().to_hex())))
+         });
+         let page_bytes42=if source24.is_none(){page42.map_or(0,|q|q.bytes)}else{0};
+-        // Before GPU expansion, select from a frozen index of locally
+-        // materialized PC meshes. Keep the lookup separate from source24.
+-        let prepared47=locator41.zip(pair43).is_some_and(|(l,p)|
+-            crate::input27::descriptor39::select_root47(l,p));
+-        Some(crate::mesh_emu::ResolvedStage { prepared47,page_bytes42,user_data, views, source16, source24, input27, locator41 })
++        Some(crate::mesh_emu::ResolvedStage { ticket48,prepared47,page_bytes42,user_data, views, source16, source24, input27, locator41 })
+     }
+ 
+     /// Binds the graphics half of an emulated mesh pipeline (unpack VS +
+@@ -17070,6 +17073,170 @@ mod compute24 {
+             assert!(String::from_utf8(out).unwrap().contains(",Image,0,16,0000000000000000,None,0,0,4294967295,4294967295,16,"));
+         }
+ 
++        // Test 48. Follow two successive sampled commands for each original
++        // output, including the one after a store-only binding. A descriptor
++        // span describes capacity only. Never use it to suppress a dispatch.
++        const HEAD48:&str="Segment,Epoch,Program,Slot,Dword,Sample,Hop,Next,NextKind,Role,Span,OverlapBytes,NextOps,IndirectRange,RootWords,Unknown,Special,Loss";
++        #[derive(Clone,Copy)]
++        struct Bounds48 {
++            mip:(u32,u32), slice:(u32,u32), format:i32, dim:&'static str,
++        }
++        fn bounds48(b:&Binding)->Option<Bounds48> {
++            if b.status!="Image" || b.format<=0 {return None;}
++            let mip=b.first?;
++            let end=mip.checked_add(b.count?)?;
++            if end<=mip || end>u32::from(b.levels) {return None;}
++            let depth=if b.dim=="Texture3D" {
++                if end!=mip+1 {return None;}
++                u32::from(b.depth).checked_shr(mip)?.max(1)
++            } else {u32::from(b.depth)};
++            let (first,last)=match (b.slice,b.slices) {
++                (Some(a),Some(n))=>(a,a.checked_add(n)?),
++                (None,None) if depth==1=>(0,1),
++                _=>return None,
++            };
++            if first>=last || last>depth {return None;}
++            Some(Bounds48{mip:(mip,end),slice:(first,last),format:b.format,dim:b.dim})
++        }
++        fn span48(a:Resource,x:Option<Bounds48>,b:Resource,y:Option<Bounds48>)->(&'static str,u64) {
++            match (a,b) {
++                (Resource::Buffer(lo,hi),Resource::Buffer(at,end))=>{
++                    let n=hi.min(end).saturating_sub(lo.max(at));
++                    if n==0 {("Disjoint",0)}
++                    else if lo==at && hi==end {("SameBufferRange",n)}
++                    else if at<=lo && end>=hi {("ContainsBuffer",n)}
++                    else {("PartialBuffer",n)}
++                }
++                (Resource::Image(id,w,h),Resource::Image(j,u,v)) if id==j && w==u && h==v=>{
++                    let (Some(x),Some(y))=(x,y) else{return ("UnresolvedImage",0);};
++                    if x.dim!=y.dim || x.format!=y.format {return ("UnresolvedImage",0);}
++                    let apart=|a:(u32,u32),b:(u32,u32)|a.0>=b.1 || b.0>=a.1;
++                    if apart(x.mip,y.mip) || apart(x.slice,y.slice) {("Disjoint",0)}
++                    else if x.mip==y.mip && x.slice==y.slice {("SameMipSlices",0)}
++                    else {("IntersectMipSlices",0)}
++                }
++                _=>("UnresolvedImage",0),
++            }
++        }
++        fn arg48(e:&Event)->Option<(u64,u64)> {
++            if e.arguments && let Some(&Resource::Buffer(a,b))=e.reads.first(){Some((a,b))}else{None}
++        }
++        fn constants48(e:&Event)->Option<u64> {
++            let mut it=e.bindings.iter().filter(|b|b.name=="Constants");
++            let first=it.next()?;
++            if it.next().is_some() {return None;}
++            Some(token((first.slot,first.known?)))
++        }
++        struct Track48 {
++            site:Site, segment:u64, sample:usize, slot:u32, word:u32, hop:u8,
++            view:Resource, bounds:Option<Bounds48>, arg:Option<(u64,u64)>, constants:Option<u64>,
++            unknown:bool, special:bool,
++        }
++        #[derive(Default)]
++        struct Ranges48 {pending:Vec<Track48>, serial:usize}
++        impl Ranges48 {
++            fn add(&mut self,out:&mut impl Write,e:&Event,ops:&Uses47)->IoResult<()>{
++                let t=e.site;
++                if let Some(p)=self.pending.first() && (p.segment!=e.segment || p.site.epoch!=t.epoch) {
++                    self.pending.clear();
++                }
++                if t.compute || t.list==0 || t.epoch==0 || e.segment==0 {return Ok(());}
++                for p in &mut self.pending {
++                    if t.list!=p.site.list {continue;}
++                    p.unknown|=e.unknown!=0;
++                    p.special|=e.special;
++                    let source=p.view;
++                    let hit=move |r:&&Resource|overlaps(source,**r);
++                    let mut reads=e.reads.iter().filter(hit);
++                    let mut writes=e.writes.iter().filter(hit);
++                    let read=reads.next();
++                    let write=writes.next();
++                    let Some(&next)=read.or(write) else{continue;};
++                    let role=match (read,write) {
++                        (Some(_),Some(_))=>"Both",
++                        (None,Some(_))=>"UAV",
++                        _=>"Read",
++                    };
++                    let many=(read.is_some() && write.is_some()) || reads.next().is_some() || writes.next().is_some();
++                    let mut bindings=e.bindings.iter().filter(|b|b.output==write.is_some()
++                        && b.view.is_some_and(|r|overlaps(p.view,r)));
++                    let binding=bindings.next().filter(|_|bindings.next().is_none());
++                    let (span,bytes)=if many {("Multiple",0)} else {span48(p.view,p.bounds,next,binding.and_then(bounds48))};
++                    let mask=if many || write.is_none(){16}else{binding.map_or(16,|b|ops.ops(t.shader,b))};
++                    let arguments=match (p.arg,arg48(e)) {
++                        (Some(a),Some(b)) if a==b=>"Same",
++                        (Some(a),Some(b)) if a.0<b.1 && b.0<a.1=>"Partial",
++                        (Some(_),Some(_))=>"Separate",
++                        _=>"Unknown",
++                    };
++                    let words=match (p.constants,constants48(e)) {
++                        (Some(a),Some(b)) if a==b=>"Same",
++                        (Some(_),Some(_))=>"Changed",
++                        _=>"Unknown",
++                    };
++                    p.hop+=1;
++                    writeln!(out,"{},{},{:016x},{},{},{},{},{:016x},{},{role},{span},{bytes},{mask},{arguments},{words},{},{},{}",
++                        e.segment,t.epoch,p.site.shader,p.slot,p.word,p.sample,p.hop,t.shader,mode(t.kind),
++                        u8::from(p.unknown),u8::from(p.special),DROPPED.load(Ordering::Relaxed))?;
++                }
++                self.pending.retain(|p|p.hop<2);
++                if USES47[..2].contains(&t.shader) && t.kind<=INDIRECT {
++                    for b in e.bindings.iter().filter(|b|b.output && b.name=="UAV") {
++                        let Some(view)=b.view else{continue;};
++                        if self.pending.len()>=64 || self.serial>=8192 {break;}
++                        self.serial+=1;
++                        self.pending.push(Track48{site:t,segment:e.segment,sample:self.serial,slot:b.slot,word:b.offset,
++                            hop:0,view,bounds:bounds48(b),arg:arg48(e),constants:constants48(e),
++                            unknown:e.unknown!=0,special:e.special});
++                    }
++                }
++                Ok(())
++            }
++        }
++        #[test]
++        fn patrick48_intersection_distinguishes_descriptor_capacity_and_missing_bounds(){
++            let a=Resource::Buffer(80,180);
++            assert_eq!(span48(a,None,Resource::Buffer(81,200),None),("PartialBuffer",99));
++            assert_eq!(span48(a,None,Resource::Buffer(70,180),None),("ContainsBuffer",100));
++            let i=Resource::Image(22,32,32);
++            let mut b=Binding{status:"Image",format:28,levels:2,depth:4,dim:"Texture2D",first:Some(0),
++                count:Some(1),slice:Some(0),slices:Some(2),..Default::default()};
++            let x=bounds48(&b);
++            assert_eq!(span48(i,x,i,x).0,"SameMipSlices");
++            b.slice=Some(2);
++            assert_eq!(span48(i,x,i,bounds48(&b)).0,"Disjoint");
++            b.slice=None;
++            assert_eq!(span48(i,x,i,bounds48(&b)).0,"UnresolvedImage");
++        }
++        #[test]
++        fn patrick48_records_read_after_store_without_crossing_lists_or_epochs(){
++            let mut u=Ranges48::default();
++            let ops=Uses47::default();
++            let mut out=Vec::new();
++            let v=Resource::Buffer(100,200);
++            let mut e=Event{segment:72,site:Site{shader:USES47[0],list:8,epoch:11,..Default::default()},
++                bindings:vec![Binding{name:"UAV",slot:1,offset:104,view:Some(v),output:true,..Default::default()}],
++                writes:vec![v],..Default::default()};
++            u.add(&mut out,&e,&ops).unwrap();
++            e.site.shader=USES47[3];e.site.list=7;
++            u.add(&mut out,&e,&ops).unwrap();
++            assert!(out.is_empty());
++            e.site.list=8;u.add(&mut out,&e,&ops).unwrap();
++            e.writes.clear();e.reads.push(Resource::Buffer(150,250));
++            u.add(&mut out,&e,&ops).unwrap();
++            u.add(&mut out,&e,&ops).unwrap();
++            let rows=String::from_utf8(out).unwrap();
++            assert_eq!(rows.lines().count(),2);
++            assert!(rows.lines().all(|s|s.split(',').count()==HEAD48.split(',').count()));
++            assert!(rows.contains(",UAV,SameBufferRange,100,"));
++            assert!(rows.contains(",Read,PartialBuffer,50,"));
++            e.writes.push(v);e.site.shader=USES47[0];
++            u.add(&mut Vec::new(),&e,&ops).unwrap();
++            e.site.epoch+=1;e.site.shader=USES47[3];
++            u.add(&mut Vec::new(),&e,&ops).unwrap();
++            assert!(u.pending.is_empty());
++        }
++
+         fn worker()->Option<&'static SyncSender<Event>> {
+             WORKER.get_or_init(||{
+                 let path=std::path::PathBuf::from(std::env::var_os("LARP_BENCH_CSV")?);
+@@ -17090,6 +17257,8 @@ mod compute24 {
+                         let mut epochs=open("patrick-dispatch46.txt","Segment,Program,Epoch,Calls,Submits").ok();
+                         let mut left46=65536usize;
+                         let mut study47=Uses47::default();
++                        let mut ranges48=Ranges48::default();
++                        let mut report48=open("patrick-compute48.txt",HEAD48).ok();
+                         let mut uses47=open("patrick-uses47.txt",HEAD47).ok();
+                         let mut graph=Graph::default();
+                         let mut scratch=Map::new();
+@@ -17099,6 +17268,7 @@ mod compute24 {
+                                 Ok(e)=>{
+                                     graph.add(&e);graph.write_bindings(&mut views,&e)?;
+                                     if let Some(f)=uses47.as_mut() && study47.add(f,&e).is_err(){uses47=None;}
++                                    if let Some(f)=report48.as_mut() && ranges48.add(f,&e,&study47).is_err(){report48=None;}
+                                     if let Some(f)=events45.as_mut() && write45(f,&e,&mut left45).is_err(){
+                                         events45=None;
+                                     }
+@@ -17115,7 +17285,8 @@ mod compute24 {
+                                 let ended=!active();
+                                 if let Some(f)=uses47.as_mut()
+                                     && ((ended && study47.finish(f).is_err()) || f.flush().is_err()){uses47=None;}
+-                                if ended {event45::close();}
++                                if let Some(f)=report48.as_mut() && f.flush().is_err(){report48=None;}
++                                if ended {ranges48.pending.clear();event45::close();}
+                                 last=Instant::now();
+                             }
+                         }
+@@ -24929,10 +25100,10 @@ mod sources41 {
+     }
+ 
+     // Only captures selected views from one command. No data from this
+-    // inspection enters scratch bindings, replay keys, or position estimates.
++    // inspection enters scratch bindings, replay keys or render decisions.
+     #[derive(Default)]
+     struct Scan47 {
+-        first:Option<Detail>, gather:bool,
++        first:Option<Detail>, gather:bool, inspect48:bool,
+         ranges:Vec<(u16,u32,u64,u64,Arc<crate::shadow::Shadow>)>,
+     }
+ 
+@@ -24995,7 +25166,7 @@ mod sources41 {
+                 // Diagnostic only. Retirement of a single view cannot authorize
+                 // this draw, populate a source key or replace the live resource.
+                 d.reason=why;
+-                if why=="DeviceOnly" && crate::cardzones::times() && d.slot<256
++                if why=="DeviceOnly" && (crate::cardzones::times() || blocked.gather) && d.slot<256
+                     && d.dword!=u32::MAX && let Some(pair)=self.pair45 {
+                     if blocked.gather {
+                         if blocked.ranges.len()>=6 {d.reason="GatherLimit";return Err(GUARDED);}
+@@ -25146,19 +25317,20 @@ mod sources41 {
+ 
+     #[allow(clippy::too_many_arguments)]
+     pub(super) fn attempt(state:&mut State,list:&HostList,stage:&Stage,ctx:Option<ListContext<'_>>,
+-        name:&str,index:usize,user:&mut User,views:&mut [Binding],locator:bool,input47:u64)->Option<Arc<str>> {
++        name:&str,index:usize,user:&mut User,views:&mut [Binding],locator:bool,input47:u64,ticket48:Option<u64>)->Option<Arc<str>> {
+         static READS:[AtomicU64;16]=[const {AtomicU64::new(0)};16];
+         if !active(){return None;}
+         static EXTRA47:[AtomicU64;2]=[const {AtomicU64::new(0)};2];
+-        let gather=matches!(index,13|14) && input47!=0 && crate::cardzones::times()
+-            && take(&EXTRA47[index-13],4);
+-        if !attempt_budget43(READS.get(index)?,index) && !gather {return None;}
++        let gather=ticket48.is_some() || (matches!(index,13|14) && input47!=0 && crate::cardzones::times()
++            && take(&EXTRA47[index-13],4));
++        let normal=attempt_budget43(READS.get(index)?,index);
++        if !normal && !gather {return None;}
+         probe(908,1);
+         let mut detail=Detail::at("MissingHeap");
+-        let mut blocked=Scan47{gather,..Default::default()};
++        let mut blocked=Scan47{gather,inspect48:!normal && ticket48.is_some(),..Default::default()};
+         let mut outcome=exact(state,list,stage,ctx,name,user,views,&mut detail,&mut blocked);
+         if gather && !blocked.ranges.is_empty() && let Some(pair)=crate::mesh_emu::road37(name) {
+-            crate::cardzones::join47::observe(list,input47,pair,&blocked.ranges,detail.reason);
++            crate::cardzones::join47::observe(list,ticket48.unwrap_or(input47),pair,&blocked.ranges,detail.reason);
+         }
+         let after=blocked.first.map(|first|{
+             let next=detail;
+@@ -25363,6 +25535,20 @@ mod sources41 {
+                         detail.bytes=u64::from(*len);
+                         if listed!=0 {detail.reason="ConstantShift";return Err(TABLE);}
+                         if built.words[k]&larp_shader::emit::CONSTANTS_IN_HEAP!=0 {
++                            // The trailing heap remains unbounded for binding purposes.
++                            // Capture only the *declared* window for comparison with
++                            // the original result, never for private replay.
++                            if blocked.gather && blocked.first.is_some() && blocked.ranges.len()<6
++                                && table.slot==1 && *len==480 && (*at).checked_add(480).is_some()
++                                && matches!((image.pair45.map(|p|p.0),k),(Some(0x443890ea4e874255),3)|(Some(0x674baed2c9ef9873),5))
++                                && let Some(units)=host.heap_view(*at,*len)
++                                && built.words[k]==(larp_shader::emit::CONSTANTS_IN_HEAP|units)
++                                && let Some(owner)=crate::heapfeed::copy_holding(*at,480)
++                                && owner.fed() && owner.left(*at)>=480
++                                && !state.upload_blocks.iter().any(|b|b.start<*at+480 && *at<b.start.saturating_add(b.len))
++                            {
++                                blocked.ranges.push((1,k as u32*8,*at,480,owner.clone()));
++                            }
+                             detail.reason="ConstantHeapTail";return Err(TABLE);
+                         }
+                         if *len%256!=0 {detail.reason="ConstantPadding";return Err(TABLE);}
+@@ -25527,7 +25713,7 @@ mod sources41 {
+         }
+         *detail=Detail::at("NoTableBinding");
+         let table_binding=table_binding.ok_or(ROOT)?;
+-        if blocked.first.is_some() || image.inspect_only46 {
++        if blocked.first.is_some() || image.inspect_only46 || blocked.inspect48 {
+             *detail=Detail::at("RemainingViewsPlanned");
+             return Err(GUARDED);
+         }
+diff --git a/crates/larp-gpu/src/join47.rs b/crates/larp-gpu/src/join47.rs
+index 1fc72ad..9606318 100644
+--- a/crates/larp-gpu/src/join47.rs
++++ b/crates/larp-gpu/src/join47.rs
+@@ -121,11 +121,22 @@ impl State {
+             if back.Map(0, None, Some(&mut data)).is_ok() {
+                 if !data.is_null() {
+                     let b = std::slice::from_raw_parts(data.cast::<u8>(), r.total as usize);
+-                    observed = signatures(r.pair, r.stop, &r.spans, b);
++                    // Buffer slices are private to the completed graphics list.
++                    // Copy the few measurement windows before releasing the map.
++                    if let Some(mut packet)=crate::input27::descriptor39::Packet48::new(r.input,r.pair,r.epoch){
++                        for v in &r.spans {
++                            if let Some(bytes)=b.get(v.offset as usize..(v.offset+v.size) as usize){
++                                packet.put(v.slot,v.word,bytes);
++                            }
++                        }
++                        packet.commit();
++                    }
++                    if times(){observed = signatures(r.pair, r.stop, &r.spans, b);}
+                 }
+                 back.Unmap(0, None);
+             }
+         }
++        if !times(){return;}
+         static LOG: OnceLock<Mutex<(Classes,Option<std::fs::File>)>> = OnceLock::new();
+         let journal = LOG.get_or_init(|| Mutex::new((Classes::default(),
+             crate::tiles23::writer("patrick-join47.txt", HEADER))));
+@@ -155,10 +166,21 @@ fn allocate() -> Option<ID3D12Resource> {
+     back
+ }
+ 
++fn heap48(pair:Pair,slot:u16,word:u32,size:u64)->bool {
++    matches!((pair,slot,word,size),(FIRST,1,24,480)|(SECOND,1,40,480))
++}
++#[test]
++fn patrick48_only_observes_bounded_camera_sites(){
++    assert!(heap48(FIRST,1,24,480));
++    assert!(heap48(SECOND,1,40,480));
++    assert!(!heap48(FIRST,1,24,496));
++    assert!(!heap48(SECOND,0,40,480));
++    assert!(!heap48(SECOND,1,24,480));
++}
+ pub(crate) fn observe(list: &HostList, id: u64, pair: Pair, views: &[View], stop: &'static str) {
+     static COUNT: AtomicU64 = AtomicU64::new(0);
+     static TOTAL: AtomicU64 = AtomicU64::new(0);
+-    if list.compute || !times() || !matches!(pair, FIRST | SECOND) || id == 0
++    if list.compute || (!times() && id>>60 != 1) || !matches!(pair, FIRST | SECOND) || id == 0
+         || views.is_empty() || views.len() > MAX_VIEWS || COUNT.load(Ordering::Relaxed) >= DRAWS
+         || stop.is_empty() || stop.len() > 64
+         || !stop.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') { return; }
+@@ -178,7 +200,11 @@ pub(crate) fn observe(list: &HostList, id: u64, pair: Pair, views: &[View], stop
+         if address == 0 || address % 4 != 0 || crate::shadow::in_null_page(address)
+             || views[..i].iter().any(|v| v.2 < end && address < v.2.saturating_add(v.3))
+             || shadow.offset_in(address).and_then(|o|o.checked_add(size)).is_none()
+-            || !crate::shadow::find(address,size).is_some_and(|owner|Arc::ptr_eq(&owner, shadow))
++            || shadow.left(address)<size {return;}
++        if heap48(pair,slot,word,size) {
++            if !shadow.fed() || !crate::heapfeed::copy_holding(address,size)
++                .is_some_and(|owner|Arc::ptr_eq(owner,shadow)) {return;}
++        }else if !crate::shadow::find(address,size).is_some_and(|owner|Arc::ptr_eq(&owner, shadow))
+             || !matches!(crate::input27::readable42(list,shadow,address,size), Err("DeviceOnly")) {
+             return;
+         }
+@@ -197,7 +223,13 @@ pub(crate) fn observe(list: &HostList, id: u64, pair: Pair, views: &[View], stop
+             |n| n.checked_add(total).filter(|&v|v <= TOTAL_BYTES)).is_err() { return; }
+ 
+     for (s, &(_,_,address,size,ref shadow)) in spans.iter().zip(views) {
+-        shadow.owned_use(list,address,size,Ask::sized(Who::TableSrv,size));
++        if heap48(pair,s.slot,s.word,size) {
++            // Same lifetime and refresh as table_constants. Only sample
++            // the declared 480 bytes, never an inferred heap tail.
++            shadow.refresh(list,address,size,Ask::sized(Who::TableCbv,size));
++        } else {
++            shadow.owned_use(list,address,size,Ask::sized(Who::TableSrv,size));
++        }
+         list.flush_pending_barriers();
+         // If a later reservation fails, the prefix remains unreported. GPU
+         // copies already recorded remain valid until this list retires.
+diff --git a/crates/larp-gpu/src/lineage42.rs b/crates/larp-gpu/src/lineage42.rs
+index f6e8467..ba9fedb 100644
+--- a/crates/larp-gpu/src/lineage42.rs
++++ b/crates/larp-gpu/src/lineage42.rs
+@@ -1086,6 +1086,8 @@ const TEMPLATE_ROW46:usize=TEMPLATE_BODY46+54+384*2+128*48+32;
+ const TEMPLATE_END46:usize=TEMPLATE_ROW46-32;
+ const TEMPLATE_LOG46:&str="UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Source,Status,Vertices,Anchors,HeldOut,Projected,Exact,Near,ClipMatch,QuarterPixelDepth,MaxMilliPx,Active,AuthorizesReplay";
+ include!("root47.rs");
++include!("pose48.rs");
++include!("calibrate48.rs");
+ static TEMPLATES46:OnceLock<Mutex<Option<Templates46>>>=OnceLock::new();
+ 
+ // The pass38 tag is randomized per process. It is a training guard, never
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index b47541e..ba3c5a7 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -1288,6 +1288,7 @@ impl<T: Copy + Default, const N: usize> InlineList<T, N> {
+ #[derive(Clone)]
+ pub(crate) struct ResolvedStage {
+     pub(crate) page_bytes42:u32,
++    pub(crate) ticket48:Option<u64>,
+     pub(crate) prepared47:bool,
+     pub(crate) locator41:Option<[u8;32]>,
+     pub(crate) input27: u64,
+@@ -3107,9 +3108,9 @@ pub(crate) fn flush_batch(
+                 let offset=slot.output_va.checked_sub(bufs.slot(slot.arena).output_va)?;
+                 if offset.checked_add(u64::from(d.group_bytes))?>bufs.output_bytes {return None;}
+                 Some((d,slot,offset,pair,stride))
+-            }).next();
++            }).min_by_key(|(d,_,_,_,_)|d.cs_binding.ticket48.is_none());
+             if let Some((d,slot,offset,pair,stride))=candidate
+-                && let Some(back)=crate::cardzones::clean46::reserve(list,epoch,pair,stride,d.group_bytes,d.cs_binding.locator41,d.cs_binding.prepared47) {
++                && let Some(back)=crate::cardzones::clean46::reserve(list,epoch,pair,stride,d.group_bytes,d.cs_binding.locator41,d.cs_binding.prepared47,d.cs_binding.ticket48) {
+                 let srv=D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+                 let copy=D3D12_RESOURCE_STATE_COPY_SOURCE;
+                 pre_cs_buf.push(&slot.output,srv,copy);
+@@ -7242,7 +7243,7 @@ mod tests {
+ 
+     #[test]
+     fn mesh_root_binding_comparison_requires_exact_match() {
+-        let mut a = ResolvedStage { page_bytes42:0,prepared47:false,locator41:None,input27:0, source24:None, source16: GeometrySource16::default(), user_data: Some((0, InlineList::with_zeros(2))), views: InlineList::new() };
++        let mut a = ResolvedStage { page_bytes42:0,ticket48:None,prepared47:false,locator41:None,input27:0, source24:None, source16: GeometrySource16::default(), user_data: Some((0, InlineList::with_zeros(2))), views: InlineList::new() };
+         a.views.push((1, 0, 256));
+         let mut b = a.clone();
+         assert!(same_stage_bindings(&a, &b));
+@@ -7260,7 +7261,7 @@ mod tests {
+ 
+     #[test]
+     fn patrick34_corner_root_delta_requires_disjoint_complete_layouts() {
+-        let mut a = ResolvedStage { page_bytes42:0,prepared47:false,locator41:None,input27:0,source24:None,source16:GeometrySource16::default(),
++        let mut a = ResolvedStage { page_bytes42:0,ticket48:None,prepared47:false,locator41:None,input27:0,source24:None,source16:GeometrySource16::default(),
+             user_data:Some((0,InlineList::with_zeros(4))),views:InlineList::new() };
+         a.views.push((1,0,256));
+         let mut b=a.clone();
+diff --git a/crates/larp-gpu/src/pose48.rs b/crates/larp-gpu/src/pose48.rs
+new file mode 100644
+index 0000000..bbd4fbf
+--- /dev/null
++++ b/crates/larp-gpu/src/pose48.rs
+@@ -0,0 +1,356 @@
++// Predict a complete clip-space stream from a frozen PC chart and a new
++// view of the same command input. The caller owns the (root, body, pass,
++// site, offset) key, distinct-epoch guard and private record integrity.
++// Only score() sees the second draw's positions. No draw is authorized here.
++const POSE_BYTES48: usize = 128;
++
++#[derive(Clone, Copy)]
++struct Pose48 {
++    // One 64-byte training block and three or four original float4 anchors.
++    bytes: [u8; POSE_BYTES48],
++}
++
++struct Prediction48 {
++    seed: Vec<Point44>,
++    candidates: Vec<(u32, Vec<Point44>)>,
++}
++
++#[derive(Clone, Copy, Default)]
++struct PoseScore48 {
++    tried: u32, passed: u32, best: u32,
++    ppm: u32, milli_px: u32, depth_ppb: u32,
++    axes: u8, exact: bool, projected: usize, clip: bool, moved: bool,
++}
++
++// A constant view can contain an affine object origin in words 12..14.
++// Combine it with a possible camera block. A static rotation and scale are
++// already absorbed into the seed. Test both camera storage orders, keeping
++// each separate from the raw block experiment. The result is column-vector
++// convention, i.e. M * T(origin), not a multiplication of clip positions.
++fn composed48(object: &[u8], camera: &[u8], transpose: bool) -> Option<[u8; 64]> {
++    let t = matrix44(object.try_into().ok()?)?[3];
++    let m = matrix44(camera.try_into().ok()?)?;
++    let mut out = [0u8; 64];
++    for i in 0..4 {
++        let element = |k: usize| if transpose { m[k][i] } else { m[i][k] };
++        for j in 0..4 {
++            let mut v = element(j);
++            if j == 3 {
++                for k in 0..3 { v += element(k) * t[k]; }
++            }
++            let word = (v as f32).to_le_bytes();
++            float44(&word)?;
++            let offset = (i * 4 + j) * 4;
++            out[offset..offset + 4].copy_from_slice(&word);
++        }
++    }
++    Some(out)
++}
++
++fn chart_valid48(chart: &Chart45) -> bool {
++    let n = chart.weights.len();
++    if !(3..=4).contains(&chart.count) || !(chart.count + 2..=128).contains(&n) {
++        return false;
++    }
++    let anchors = &chart.anchors[..chart.count];
++    for (i, &a) in anchors.iter().enumerate() {
++        if a >= n || anchors[..i].contains(&a) { return false; }
++    }
++    chart.weights.iter().all(|row| {
++        (chart.count == 4 || row[2] == 0.) &&
++            row.iter().all(|v| v.is_finite() && v.abs() <= 8.)
++    })
++}
++
++fn basis_valid48(anchors: &Matrix44, n: usize) -> bool {
++    if !(3..=4).contains(&n) || anchors[..n].iter().any(|v| {
++        v[3] <= 1e-5 || v.iter().any(|x| !x.is_finite() || x.abs() > 16_777_216.)
++    }) { return false; }
++    let mut basis = [[0.; 4]; 3];
++    let scale = anchors[..n].iter().flatten().map(|v| v.abs()).fold(1., f64::max);
++    for k in 1..n {
++        let residual = residual45(subtract45(anchors[k], anchors[0]), &basis[..k - 1]);
++        let length = dot45(residual, residual).sqrt();
++        if !length.is_finite() || length <= scale * 1e-8 { return false; }
++        basis[k - 1] = residual.map(|x| x / length);
++    }
++    true
++}
++
++fn vertices48(chart: &Chart45, anchors: &Matrix44) -> Option<Vec<Point44>> {
++    // chart_valid48() must have succeeded. Predict all vertices, including
++    // the old pivots. Never copy a point from a later draw to fill a gap.
++    if !basis_valid48(anchors, chart.count) { return None; }
++    let mut vertices = Vec::with_capacity(chart.weights.len());
++    for weights in &chart.weights {
++        let mut v = anchors[0];
++        for j in 1..chart.count {
++            let scale = f64::from(weights[j - 1]);
++            for k in 0..4 { v[k] += (anchors[j][k] - anchors[0][k]) * scale; }
++        }
++        for component in &mut v {
++            *component = float44(&(*component as f32).to_le_bytes())?;
++        }
++        vertices.push(v);
++    }
++    Some(vertices)
++}
++
++impl Pose48 {
++    fn learn(chart: &Chart45, view: &[u8], live: &[Point44]) -> Option<Self> {
++        if view.len() != 64 || !chart_valid48(chart) || live.len() != chart.weights.len()
++            || !template_pass46(&chart.score(live)?) { return None; }
++        let mut bytes = [0u8; POSE_BYTES48];
++        bytes[..64].copy_from_slice(view);
++        for (row, &id) in bytes[64..].chunks_exact_mut(16).zip(&chart.anchors[..chart.count]) {
++            for (dst, &v) in row.chunks_exact_mut(4).zip(&live[id]) {
++                dst.copy_from_slice(&(v as f32).to_le_bytes());
++            }
++        }
++        let pose = Self::decode(chart, &bytes)?;
++        let anchors = matrix44(pose.bytes[64..].try_into().ok()?)?;
++        let check = vertices48(chart, &anchors)?;
++        let score = score_pose48(&check, live)?;
++        // This sanity check is never counted as an independent prediction.
++        score.geometry_valid(live.len()).then_some(pose)
++    }
++
++    fn encode(&self) -> [u8; POSE_BYTES48] { self.bytes }
++
++    fn decode(chart: &Chart45, bytes: &[u8]) -> Option<Self> {
++        if bytes.len() != POSE_BYTES48 || !chart_valid48(chart)
++            || bytes[64 + chart.count * 16..].iter().any(|&b| b != 0) { return None; }
++        matrix44(bytes[..64].try_into().ok()?)?;
++        let anchors = matrix44(bytes[64..].try_into().ok()?)?;
++        if !basis_valid48(&anchors, chart.count) { return None; }
++        Some(Self { bytes: bytes.try_into().ok()? })
++    }
++
++    fn predict(&self, chart: &Chart45, view: &[u8]) -> Result<Prediction48, &'static str> {
++        if !chart_valid48(chart) { return Err("Invalid"); }
++        let prior = matrix44(self.bytes[..64].try_into().map_err(|_| "Invalid")?).ok_or("Invalid")?;
++        let next = matrix44(view.try_into().map_err(|_| "Invalid")?).ok_or("Invalid")?;
++        if prior == next { return Err("Unchanged"); }
++        let anchors = matrix44(self.bytes[64..].try_into().map_err(|_| "Invalid")?).ok_or("Invalid")?;
++        let seed = vertices48(chart, &anchors).ok_or("Invalid")?;
++        let mut candidates = Vec::new();
++        let mut propose = |bit: u32, moved: Matrix44| {
++            if let Some(points) = vertices48(chart, &moved) {
++                candidates.push((bit, points));
++            }
++        };
++        // Invert only the training matrix. Check that today's projection is
++        // also well-conditioned. No fitting or pivot choice on held-out data.
++        if let (Some(inv), Some(_)) = (inverse44(prior), inverse44(next)) {
++            for (bit, column) in [(1, false), (2, true)] {
++                let mut moved = anchors;
++                for p in &mut moved[..chart.count] {
++                    *p = multiply44(next, multiply44(inv, *p, column), column);
++                }
++                propose(bit, moved);
++            }
++        }
++        // The 4438/674b captures typically change only words 12..14.
++        // Their interpretation can differ from that of a full clip matrix.
++        if prior[..3] == next[..3] {
++            let delta = subtract45(next[3], prior[3]);
++            let mut shift = |bit: u32, d: Point44| {
++                if d == [0.; 4] { return; }
++                let mut moved = anchors;
++                for p in &mut moved[..chart.count] {
++                    for k in 0..4 { p[k] += d[k]; }
++                }
++                propose(bit, moved);
++            };
++            if delta[3] != 0. {
++                shift(16, delta);
++            } else {
++                shift(4, delta);
++                shift(8, delta.map(|x| -x));
++                // Treat the first three vectors as a fixed coordinate basis.
++                // Test both orders and the eye-relative convention.
++                let mut basis = prior;
++                basis[3] = [0., 0., 0., 1.];
++                for (plus, minus, column) in [(32, 128, false), (64, 256, true)] {
++                    let d = multiply44(basis, delta, column);
++                    shift(plus, d);
++                    shift(minus, d.map(|x| -x));
++                }
++            }
++        }
++        if candidates.is_empty() { return Err("Unsupported"); }
++        Ok(Prediction48 { seed, candidates })
++    }
++}
++
++fn score_pose48(points: &[Point44], live: &[Point44]) -> Option<PoseScore48> {
++    if live.len() != points.len() || !(5..=128).contains(&live.len()) { return None; }
++    let mut s = PoseScore48 { exact: true, clip: true, ..Default::default() };
++    let scaled = |value: f64, units: f64| (value * units).ceil().min(99_999_999.) as u32;
++    let planes = |[x, y, z, w]: Point44| [w > 1e-5, z >= 0., z <= w, x >= -w, x <= w, y >= -w, y <= w];
++    for (&pred, &actual) in points.iter().zip(live) {
++        for k in 0..4 {
++            if !pred[k].is_finite() || !actual[k].is_finite() || actual[k].abs() > 16_777_216. {
++                return None;
++            }
++            s.exact &= (pred[k] as f32).to_bits() == (actual[k] as f32).to_bits();
++            if !near44(pred[k], actual[k]) { s.axes |= 1 << k; }
++            let relative = (pred[k] - actual[k]).abs() / actual[k].abs().max(1.);
++            s.ppm = s.ppm.max(scaled(relative, 1e6));
++        }
++        s.clip &= planes(pred) == planes(actual);
++        if pred[3] > 1e-5 && actual[3] > 1e-5 {
++            s.projected += 1;
++            let delta = |k: usize| (pred[k] / pred[3] - actual[k] / actual[3]).abs();
++            s.milli_px = s.milli_px.max(scaled((960. * delta(0)).max(540. * delta(1)), 1e3));
++            s.depth_ppb = s.depth_ppb.max(scaled(delta(2), 1e9));
++        }
++    }
++    Some(s)
++}
++
++impl PoseScore48 {
++    fn geometry_valid(&self, n: usize) -> bool {
++        self.projected == n && self.axes == 0 && self.clip
++            && self.milli_px <= 250 && self.depth_ppb <= 10_000
++    }
++}
++
++impl Prediction48 {
++    fn score(&self, live: &[Point44]) -> Option<PoseScore48> {
++        if live.len() != self.seed.len() { return None; }
++        let moved = self.seed.iter().flatten().zip(live.iter().flatten()).any(|(&a, &b)| !near44(a, b));
++        let mut tried = 0;
++        let mut passed = 0;
++        let mut best: Option<PoseScore48> = None;
++        for &(bit, ref points) in &self.candidates {
++            let mut s = score_pose48(points, live)?;
++            s.moved = moved;
++            s.best = bit;
++            tried |= bit;
++            let suitable = |v: &PoseScore48| v.moved && v.geometry_valid(live.len());
++            if suitable(&s) { passed |= bit; }
++            // Preserve every passing bit for ambiguity analysis. The "best"
++            // method is a retrospective diagnostic, not a selected renderer.
++            let rank = |v: &PoseScore48| (!suitable(v), live.len() - v.projected, !v.clip,
++                v.axes.count_ones(), v.ppm, v.milli_px, v.depth_ppb, !v.exact, v.best);
++            if best.as_ref().is_none_or(|prior| rank(&s) < rank(prior)) { best = Some(s); }
++        }
++        let mut result = best?;
++        result.tried = tried;
++        result.passed = passed;
++        Some(result)
++    }
++}
++
++#[cfg(test)]
++mod tests_pose48 {
++    use super::*;
++
++    const ID: Matrix44 = [
++        [1., 0., 0., 0.], [0., 1., 0., 0.],
++        [0., 0., 1., 0.], [0., 0., 0., 1.],
++    ];
++    const CAMERA: Matrix44 = [
++        [0.75, -0.25, 0., 0.125], [0.5, 1., 0., -0.25],
++        [0., 0., 0.5, 0.25], [0., 0., 0.25, 1.],
++    ];
++    fn block(m: Matrix44) -> [u8; 64] {
++        let mut bytes = [0; 64];
++        for (dst, v) in bytes.chunks_exact_mut(4).zip(m.into_iter().flatten()) {
++            dst.copy_from_slice(&(v as f32).to_le_bytes());
++        }
++        bytes
++    }
++    fn grid() -> Vec<Point44> {
++        (0..9).map(|i| [f64::from(i % 3) / 4., f64::from(i / 3) / 4., 0.25, 1.]).collect()
++    }
++
++    #[test]
++    fn patrick48_frozen_seed_predicts_both_matrix_orders_and_scores_every_anchor() {
++        let first = grid();
++        let chart = Chart45::learn(&first).unwrap();
++        let seed = Pose48::learn(&chart, &block(ID), &first).unwrap();
++        let frozen = Pose48::decode(&chart, &seed.encode()).unwrap();
++        let predictions = frozen.predict(&chart, &block(CAMERA)).unwrap();
++        for (bit, column) in [(1, false), (2, true)] {
++            let mut changed: Vec<_> = first.iter().map(|&p| multiply44(CAMERA, p, column)).collect();
++            let score = predictions.score(&changed).unwrap();
++            assert_eq!((score.tried, score.passed, score.best), (3, bit, bit));
++            assert!(score.clip && score.moved && score.projected == first.len());
++            assert_eq!(score.axes, 0);
++            assert!(score.ppm <= 1 && score.milli_px <= 1 && score.depth_ppb <= 1);
++            changed[chart.anchors[0]][0] += 0.125;
++            assert_eq!(predictions.score(&changed).unwrap().passed, 0);
++            changed[0][1] = f64::NAN;
++            assert!(predictions.score(&changed).is_none());
++        }
++        assert_eq!(predictions.score(&first).unwrap().passed, 0);
++        assert!(predictions.score(&first[1..]).is_none());
++    }
++
++    #[test]
++    fn patrick48_indistinguishable_origins_are_reported_as_ambiguous() {
++        let first = grid();
++        let chart = Chart45::learn(&first).unwrap();
++        let seed = Pose48::learn(&chart, &block(ID), &first).unwrap();
++        let mut translated = ID;
++        translated[3][0] = 0.25;
++        let predictions = seed.predict(&chart, &block(translated)).unwrap();
++        for (x, expected) in [(0.25, 2 | 4 | 32 | 64), (-0.25, 8 | 128 | 256)] {
++            let mut actual = first.clone();
++            for p in &mut actual { p[0] += x; }
++            let score = predictions.score(&actual).unwrap();
++            assert_eq!(score.passed, expected);
++            assert!(score.passed.count_ones() > 1);
++            assert_ne!(score.passed & score.best, 0);
++        }
++    }
++
++    #[test]
++    fn patrick48_composes_camera_and_object_origin_before_projecting() {
++        let first = grid();
++        let chart = Chart45::learn(&first).unwrap();
++        let seed = Pose48::learn(&chart, &block(ID), &first).unwrap();
++        let mut object = ID;
++        object[3] = [0.125, -0.25, 0.5, 1.];
++        let transpose = std::array::from_fn(|i| std::array::from_fn(|j| CAMERA[j][i]));
++        let composed = composed48(&block(object), &block(CAMERA), false).unwrap();
++        assert_eq!(composed48(&block(object), &block(transpose), true), Some(composed));
++        let predictions = seed.predict(&chart, &composed).unwrap();
++        let reference: Vec<_> = first.iter().map(|&p| {
++            multiply44(CAMERA, [p[0] + 0.125, p[1] - 0.25, p[2] + 0.5, 1.], false)
++        }).collect();
++        assert_eq!(predictions.score(&reference).unwrap().passed, 1);
++        assert!(composed48(&block(ID), &composed[..63], true).is_none());
++    }
++
++    #[test]
++    fn patrick48_invalid_views_and_unprojectable_holds_cannot_qualify() {
++        let first = grid();
++        let mut chart = Chart45::learn(&first).unwrap();
++        let seed = Pose48::learn(&chart, &block(ID), &first).unwrap();
++        let mut raw = seed.encode();
++        assert!(Pose48::decode(&chart, &raw[..127]).is_none());
++        assert!(matches!(seed.predict(&chart, &block(ID)), Err("Unchanged")));
++        assert!(matches!(seed.predict(&chart, &[0; 64]), Err("Unsupported")));
++        assert!(matches!(seed.predict(&chart, &[0; 63]), Err("Invalid")));
++        raw[127] = 1;
++        assert!(Pose48::decode(&chart, &raw).is_none());
++        raw[127] = 0;
++        raw[..4].copy_from_slice(&f32::INFINITY.to_le_bytes());
++        assert!(Pose48::decode(&chart, &raw).is_none());
++        raw = seed.encode();
++        raw[64..80].fill(0);
++        assert!(Pose48::decode(&chart, &raw).is_none());
++        let predictions = seed.predict(&chart, &block(CAMERA)).unwrap();
++        let mut behind: Vec<_> = first.iter().map(|&p| multiply44(CAMERA, p, false)).collect();
++        behind[1][3] = -1.;
++        let score = predictions.score(&behind).unwrap();
++        assert_eq!(score.passed, 0);
++        assert!(score.projected < behind.len() && !score.clip);
++        chart.anchors[0] = usize::MAX;
++        assert!(Pose48::learn(&chart, &block(ID), &first).is_none());
++        assert!(matches!(seed.predict(&chart, &block(CAMERA)), Err("Invalid")));
++    }
++}
+diff --git a/crates/larp-gpu/src/root47.rs b/crates/larp-gpu/src/root47.rs
+index 296bb9a..c558fc4 100644
+--- a/crates/larp-gpu/src/root47.rs
++++ b/crates/larp-gpu/src/root47.rs
+@@ -197,6 +197,7 @@ fn open_roots47(disk:&Disk46){
+     }
+     let n=models.len();
+     if MODELS47.set(models).is_err(){return;}
++    open48(&dir,disk.writable);
+     let Some(mut log)=crate::tiles23::writer("patrick-roots47.txt",
+         "UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Loaded,Lookup,Link,Layouts,Start,Offset,Width,Triangles,PreparedBytes,Skipped") else{return;};
+     if writeln!(log,"0,0,0000000000000000,0000000000000000,0000000000000000,0,0,{n},Inventory,{},0,0,0,0,0,0,0",if index.is_some(){"Open"}else{"Unavailable"}).is_ok(){
+@@ -217,9 +218,14 @@ fn check_root47(s:&Sample,p:&[Point44],b:&[u8],raw:Option<&(u8,Vec<u8>)>,trained
+         if let Some(model)=models.get(&l) {
+             if s.prepared47 && model.matches(s.pair,s.stride) {
+                 result=model.compare(b,p);
++                if result=="Confirmed" && !trained {
++                    result="Disabled";
++                    model.enabled.store(false,Order47::Release);
++                }else{
+                 triangles=model.indices.len()/3;
+                 bytes=model.indices.len()*2+model.vertices.len();
+                 if result!="Confirmed"{model.enabled.store(false,Order47::Release);}
++                }
+             }else {result="Disabled";}
+         }
+     }
+@@ -228,6 +234,12 @@ fn check_root47(s:&Sample,p:&[Point44],b:&[u8],raw:Option<&(u8,Vec<u8>)>,trained
+         else if let Some(index)=state.index.as_mut(){link=index.update(l,template_key46(b),trained);}
+         else {link="Unavailable";}
+     }
++    // Derive the held-out prediction from the lookup key and current
++    // constants. Retired positions are a reference and never an input to predict().
++    if let Some(study)=CALIBRATION48.get() && let Ok(mut study)=study.lock(){
++        let model=s.locator41.and_then(|l|models.get(&l).map(|m|(l,m)));
++        study.measure(s,model.filter(|_|result=="Confirmed" && trained),p);
++    }
+     let (count,start,off,width)=raw.map_or((0,0,0,0),|(_,data)|layout47(data,s.pair,p));
+     let _=writeln!(state.log,"{},{},{:016x},{:016x},{:016x},{},{},{},{result},{link},{count},{start},{off},{width},{triangles},{bytes},0",
+         s.utc,s.epoch,s.input27,s.pair.0,s.pair.1,s.stride,p.len(),models.len());
