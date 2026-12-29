@@ -138,7 +138,7 @@ function Invoke-PatrickReplay29([string]$Cache,[string]$Runtime,[string]$Repo,[s
         $expected=if ($Pin.generation -ge 40) { ' C40 ' } elseif ($Pin.generation -ge 39) { ' C39 ' } elseif ($Pin.generation -ge 37) { ' C37 ' } elseif ($Pin.generation -ge 36) { ' C36 ' } elseif ($Pin.generation -ge 33) { ' C33 ' } else { ' C32 ' }
         $refresh32=$mode -eq 'seed' -or [IO.File]::ReadAllText("$Cache\patrick-replay29.txt") -cnotmatch ($expected+'[A-F0-9]{64}\z')
     }
-    if ($refresh32 -and $Pin.generation -in 39,40,41,42 -and $mode -eq 'delta') {
+    if ($refresh32 -and $Pin.generation -in 39,40,41,42,43 -and $mode -eq 'delta') {
         $subset39=[IO.File]::ReadAllText("$Cache\patrick-replay29.txt") -cmatch $(if ($Pin.generation -ge 40) { ' (?:C37|C39) [A-F0-9]{64}\z' } else { ' C37 [A-F0-9]{64}\z' })
     }
     if ($subset39) { Write-Host 'Compatible compute history. Refreshing eight target programs plus changed records.' }
