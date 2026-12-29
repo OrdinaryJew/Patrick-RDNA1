@@ -171,32 +171,32 @@ $hot=@(foreach ($id in ($programs.Keys | Sort-Object)) {
         if (!$old -and $k[4] -eq '0' -and $s.Total -eq $s.Resolved) { continue }
         $views.Add([pscustomobject][ordered]@{
             Segment=$r.Segment; Queue='Main'; Program=$r.Program; Kind=$k[0]; Binding=$k[1]; Slot=$k[2]; Dword=$k[3]; Write=$k[4]
-            Test43ImageShape=if ($old) { $b.Shapes["$($k[2])/$($k[3])"] }
-            MatchingShapeSamples=if ($old -and $s) { $s.Matched }
-            MatchingShapeImageResolutions=if ($old -and $s) { $s.MatchedImage }
-            Test43PlacedSamples=if ($old) { $old }; CurrentState=$state; Observations=$s.Total
+            Test43ImageShape=$(if ($old) { $b.Shapes["$($k[2])/$($k[3])"] })
+            MatchingShapeSamples=$(if ($old -and $s) { $s.Matched })
+            MatchingShapeImageResolutions=$(if ($old -and $s) { $s.MatchedImage })
+            Test43PlacedSamples=$(if ($old) { $old }); CurrentState=$state; Observations=$s.Total
             Resolved=$s.Resolved; PlacedEventImage=$s.Placed; ChangedResource=$s.Changed
-            Statuses=if ($s) { ($s.Status.Keys | Sort-Object) -join '|' }
+            Statuses=$(if ($s) { ($s.Status.Keys | Sort-Object) -join '|' })
             VersionVerified=$false
         })
     }
     $n=$p.Total-$p.Root
     [pscustomobject][ordered]@{
         Segment=$r.Segment; Queue='Main'; Program=$r.Program; Shape=$r.ShapeHints; Compare=$status
-        TimedFrames=if ($timed) { $r.TimedFrames }; MsPerTimedFrame=if ($timed) { $r.MsPerTimedFrame }
-        Test43MsPerTimedFrame=$b.Ms; CurrentMinusTest43Ms=if ($status -ceq 'Historical only') {
+        TimedFrames=$(if ($timed) { $r.TimedFrames }); MsPerTimedFrame=$(if ($timed) { $r.MsPerTimedFrame })
+        Test43MsPerTimedFrame=$b.Ms; CurrentMinusTest43Ms=$(if ($status -ceq 'Historical only') {
             [math]::Round(([double]$r.MsPerTimedFrame-$b.Ms),6)
-        }
+        })
         QueueComputePct=$r.QueueComputePct; PeakWindowMsPerFrame=$r.PeakWindowMsPerFrame
         MeanGroupsInGpuSamples=$p.Focus.MeanGroupsInGpuSamples; GpuSamples=$p.Focus.GpuSamples
         NonMeshReaderGroups=$p.Focus.NonMeshReaderGroups; SameListOverwriteRows=$p.Focus.SameListOverwriteRows
         BindingEvidence=if ($observed) { 'Sampled' } else { 'Unavailable' }
-        RootConstants=if ($observed) { $p.Root }; ViewObservations=if ($observed) { $n }
-        MissingViews=if ($observed) { $n-$p.Resolved }; PlacedEventImages=if ($observed) { $p.Placed }
-        MissingViewPct=if ($n) { [math]::Round(100*($n-$p.Resolved)/$n,4) }
+        RootConstants=$(if ($observed) { $p.Root }); ViewObservations=$(if ($observed) { $n })
+        MissingViews=$(if ($observed) { $n-$p.Resolved }); PlacedEventImages=$(if ($observed) { $p.Placed })
+        MissingViewPct=$(if ($n) { [math]::Round(100*($n-$p.Resolved)/$n,4) })
         Test43MissingViews=$b.Missing; Test43ViewObservations=$b.Views
         Test43MissingViewPct=[math]::Round(100*$b.Missing/$b.Views,4)
-        UnresolvedSites=if ($observed) { $missingSites }; OutputSites=if ($observed) { $writing }
+        UnresolvedSites=$(if ($observed) { $missingSites }); OutputSites=$(if ($observed) { $writing })
         Test43BlockedSites=$b.Placed.Count; PriorSitesSampled=$sampled; PriorSitesFullyResolved=$resolved; PriorSitesMixed=$mixed
         PriorImageShapesObserved=$shapesSeen; PriorImageShapesFullyResolved=$shapesResolved
         RemovalProven=$false; AttributedSavedMs=$null
