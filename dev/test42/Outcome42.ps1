@@ -135,7 +135,7 @@ if ($status.visibility -eq 'Sampled') {
             $d=$draws[$id][$key]
             [pscustomobject]@{Segment=$id;Offer=$d.Offer;Result=$d.Result;Observations=$d.Rows;IndexSlots=$d.Indices
                 WithPassedSamples=$d.Depth;PassedSamples=$d.Passed;Timed=$d.Timed;TimedWithPassedSamples=$d.Both
-                MeanDrawMs=if ($d.Timed) { ($d.Ms/$d.Timed).ToString('0.######',$inv) }
+                MeanDrawMs=if ($d.Timed) { ($d.Ms/$d.Timed).ToString('0.######',$inv) } else { $null }
                 Scope='Sampled indirect draw only. Late retains expansion. Passed samples are not unique pixels. No saved time inferred.'}
         }
     }
@@ -170,12 +170,12 @@ $rows=foreach ($id in $windows.Keys) {
     $t=$totals[$id]
     $r=[ordered]@{Segment=$id;Capture=$g.Capture;StoredArm=$g.StaticArm
         CommandEvidence=if ($recorded) { $proof[0].Evidence } else { 'Inconclusive' }
-        SampledFullStoredCommands=if ($recorded) { $proof[0].FullStored }
+        SampledFullStoredCommands=if ($recorded) { $proof[0].FullStored } else { $null }
         SessionPageViews=$views;SessionPageAllocatedBytes=$allocated;VisibilityFile=$status.visibility;LineageFile=$status.lineage
-        Queries=if ($available) { $t[0] };QueriesWithPassedSamples=if ($available) { $t[1] }
-        TimedQueries=if ($available) { $t[2] };TimedWithPassedSamples=if ($available) { $t[3] }
-        StoredQueries=if ($available) { $t[4] };StoredWithPassedSamples=if ($available) { $t[5] }
-        StoredTimedWithPassedSamples=if ($available) { $t[6] }}
+        Queries=if ($available) { $t[0] };QueriesWithPassedSamples=if ($available) { $t[1] } else { $null }
+        TimedQueries=if ($available) { $t[2] };TimedWithPassedSamples=if ($available) { $t[3] } else { $null }
+        StoredQueries=if ($available) { $t[4] };StoredWithPassedSamples=if ($available) { $t[5] } else { $null }
+        StoredTimedWithPassedSamples=if ($available) { $t[6] } else { $null } }
     $file=Join-Path $Output "$id\bottleneck-windows.csv"
     $chunks=@(if ($id -cne 'Session' -and [IO.File]::Exists($file) -and [IO.FileInfo]::new($file).Length -le 4MB) {
         Import-Csv -LiteralPath $file

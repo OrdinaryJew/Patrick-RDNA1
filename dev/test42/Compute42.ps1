@@ -214,8 +214,8 @@ $summary=@(foreach ($w in $writers.Values) {
         Segment=$p.Segment; Queue=$p.Queue; Program=$p.Program; Focus=$p.Focus
         WholeProgramMsPerFrame=$p.WholeProgramMsPerFrame; TimedFrames=$w.Timed.TimedFrames
         Shape=$w.Timed.ShapeHints; TimedQueuePct=$w.Timed.QueueComputePct
-        GpuSamples=if ($w.Gpu) { $w.Gpu }; EmptyGpuSamples=if ($w.Gpu) { $w.Empty }
-        MeanGroupsInGpuSamples=if ($w.Gpu -and !$w.Unknown) { [math]::Round($w.Groups/$w.Gpu,3) }
+        GpuSamples=if ($w.Gpu) { $w.Gpu }; EmptyGpuSamples=if ($w.Gpu) { $w.Empty } else { $null }
+        MeanGroupsInGpuSamples=if ($w.Gpu -and !$w.Unknown) { [math]::Round($w.Groups/$w.Gpu,3) } else { $null }
         BindingEvidence=$p.BindingEvidence; BindingIssue=$p.UnresolvedIssue
         UnresolvedSiteRows=$w.UnresolvedSites; OutputSiteRows=$w.OutputSites
         MeshPrograms=$w.Contacts.Count; NonMeshReaderGroups=$w.SharedReaders.Count
