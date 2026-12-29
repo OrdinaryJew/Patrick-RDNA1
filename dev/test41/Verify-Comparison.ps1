@@ -94,6 +94,7 @@ function Invoke-Drive41([string]$Arm,[string]$Case='Valid') {
         Add-Content "$folder\patrick-gates38.txt" "$time,$pair,StoredSkip,96" -Encoding ASCII
     }
     if ($Case -eq 'AuditOnly') { Add-Content "$folder\patrick-gates38.txt" "$time,$pair,StoredAudit,96" -Encoding ASCII }
+    & "$PSScriptRoot\ReplayDetails.ps1" -Output $folder
     & "$PSScriptRoot\Gates.ps1" -Output $folder
     & "$PSScriptRoot\Static41.ps1" -Output $folder
     @('RuntimeStatus','Observed') | Set-Content "$folder\test41-kernel-health.csv"
@@ -102,7 +103,6 @@ function Invoke-Drive41([string]$Arm,[string]$Case='Valid') {
     @('Stage,Program,Variant,Selected,BothOutcomes,Body',"Compute,39f0e9aeb156a61c,0,True,$mixed,$body",
         'Compute,8bbcbda6008eaa37,2,True,False,7777777777777777') | Set-Content "$folder\test41-kernel-details.csv"
     @('Interval,Frames,P99ms,AtLeast100ms','All,1800,119.2,401','First,600,100,100') | Set-Content "$part\frame-summary.csv"
-    & "$PSScriptRoot\ReplayDetails.ps1" -Output $folder
     & $runner -Output $folder
 }
 function Assert-DrivePair37 {

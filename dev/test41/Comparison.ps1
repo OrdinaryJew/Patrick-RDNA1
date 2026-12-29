@@ -95,7 +95,7 @@ if ($w.Arm -cne 'Candidate' -or $w.StaticArm -cne $arm -or $w.Capture -cne 'Clea
     $w.ReceiptsPaired -cne 'True' -or $w.Requested -cne '1' -or $w.ResidentRows -cne $ev.BankRows -or
     $w.StoredCommandSkips -notmatch '^\d{1,6}$' -or $w.DirectVertexCommandSkips -notmatch '^\d{1,6}$' -or
     $w.StoredDispatchAudits -notmatch '^\d{1,6}$' -or $w.SampledStoredTriangles -notmatch '^\d{1,8}$') { return }
-$verified=@(Read-Comparison37 "$Output\test41-static.csv" | Where-Object Segment -ceq $drive.Segment)
+$verified=@(Read-Comparison37 "$Output\test41-static-evidence.csv" | Where-Object Segment -ceq $drive.Segment)
 if ($verified.Count -ne 1 -or $verified[0].ReceiptsValid -cne 'True' -or $verified[0].StaticArm -cne $arm -or
     $verified[0].FullStored -cne $w.StoredCommandSkips -or $verified[0].StoredTriangleSlots -cne $w.SampledStoredTriangles) { return }
 $stored=$w.StoredCommandSkips

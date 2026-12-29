@@ -20,12 +20,12 @@ while ($true) {
     Write-Host ''
     Write-Host '  1   Check shared cache and prepare changed shaders'
     Write-Host '  2   Diagnostic    Discover geometry and verify replay'
-    Write-Host '  3   Clean         Candidate   Stored mesh substitution on'
-    Write-Host '  4   Clean         Control     Stored mesh substitution off'
+    Write-Host '  3   Clean         Candidate   Stored and indexed paths on'
+    Write-Host '  4   Clean         Control     Stored and indexed paths off'
     Write-Host ''
     Write-Host '  5   Recover an interrupted run'
     Write-Host '  6   Exit'
-    Write-Host '  Run 1, 2, 2 first. Check for stored mesh skips before the clean pair.' -ForegroundColor Cyan
+    Write-Host '  Run 1, 2, 2 first. New proofs take effect on the next launch.' -ForegroundColor Cyan
     Write-Host '  Use 3 then 4 on the same route. Keep the save and cache unchanged.'
     $action=(Read-Host '  Choose 1-6').Trim()
     try {

@@ -35,6 +35,7 @@ $second='8bbcbda6008eaa37'
     "$id,Diagnostic,Candidate,Candidate,$other,0000000000000003,Audit conflict,False,11,8,2,0,3",
     "Session,Diagnostic,Candidate,Candidate,$mesh,0000000000000001,Stored skip,True,44,5,0,3,0") |
     Set-Content "$out\test41-gate-pairs.csv"
+@('Segment,Mesh,Pixel,FullStored',"$id,$mesh,0000000000000001,2") | Set-Content "$out\test41-static-pairs.csv"
 $rows=@('Segment,Queue,Program,Timed,TimedFrames,MsPerTimedFrame,ProgramBindingSamples,UnresolvedBindings,BindingObservations,ResolvedViewObservations,MostFrequentRemainingIssue',
     "$id,Main,$writer,True,1900,0.25,3,0,12,12,",
     "$id,Async,$writer,True,1900,0.7,3,1,12,11,RootRange",

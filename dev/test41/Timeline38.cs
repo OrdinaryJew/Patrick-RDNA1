@@ -1003,6 +1003,13 @@ namespace Patrick.Test41 {
                 }
                 if(frames==0) continue;
                 var pairs=new HashSet<string>();
+                var confirmed41=new Dictionary<string,int>();
+                foreach(Row r in Read(prefix+"static-pairs.csv")) {
+                    if(r.S("Segment")!=segment) continue;
+                    string key41=r.S("Mesh")+"/"+r.S("Pixel");
+                    Check(!confirmed41.ContainsKey(key41),"Duplicate static pair");
+                    confirmed41.Add(key41,r.I("FullStored"));
+                }
                 foreach(Row r in Read(prefix+"gate-pairs.csv")) {
                     if(r.S("Segment")!=segment || r.S("Capture")!="Diagnostic" ||
                         r.S("StaticArm")!="Candidate" || r.S("Arm")!="Candidate") continue;
@@ -1015,7 +1022,9 @@ namespace Patrick.Test41 {
                     m.Sealed+=r.I("SealedInputs");
                     m.Unsealed+=r.I("UnsealedInputs");
                     m.Vertices+=r.I("DirectVertexCommandSkips");
-                    if(r.S("StoredSkipObserved")=="True") m.Stored+=r.I("StoredCommandSkips");
+                    int stored41;
+                    if(r.S("StoredSkipObserved")=="True" && confirmed41.TryGetValue(m.Hash+"/"+r.S("Pixel"),out stored41)
+                       && stored41==r.I("StoredCommandSkips")) m.Stored+=stored41;
                     m.Audits+=r.I("StoredDispatchAudits");
                 }
                 int edges=0;

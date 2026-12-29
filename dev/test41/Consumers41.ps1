@@ -10,9 +10,9 @@ if ($meta.Generation -ne '41' -or $meta.CaptureMode -cne 'Diagnostic' -or
     $meta.ProfileGpu -ne 'True' -or $meta.Static41 -cne 'Candidate') { return }
 # The existing timeline reader streams the reduced reports only. This adds
 # no GPU queries or reads of native frame traces.
-foreach ($source in 'census-health','dependencies','compute-inventory','gate-pairs') {
+foreach ($source in 'census-health','dependencies','compute-inventory','gate-pairs','static-pairs') {
     $path=Join-Path $Output "test41-$source.csv"
-    if (![IO.File]::Exists($path)) { if ($source -eq 'gate-pairs') { continue }; return }
+    if (![IO.File]::Exists($path)) { if ($source -in 'gate-pairs','static-pairs') { continue }; return }
     if ([IO.FileInfo]::new($path).Length -gt 64MB) { throw "Unexpected size for $source" }
 }
 if (!('Patrick.Test41.Timeline38' -as [type])) {

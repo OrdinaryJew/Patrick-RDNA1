@@ -197,7 +197,7 @@ foreach ($r in $summary) {
     if ($null -ne $qualified) { Write-Host "  Geometry bank $resident    Resident keys $qualified of $confirmed confirmed" }
     Write-Host "  Sampled stored skips $($r.StoredCommandSkips)    Direct vertex skips $($r.DirectVertexCommandSkips)"
     if ($r.StoredCommandSkips -and $r.StoredSkipObserved) {
-        Write-Host "  Early bank selections pending witness check $($r.StoredCommandSkips)    Sampled triangle slots $($r.SampledStoredTriangles)" -ForegroundColor Green
+        Write-Host "  Paired bank commands pending witness check $($r.StoredCommandSkips)    Sampled triangle slots $($r.SampledStoredTriangles)"
     }
     Write-Host "  Separate GPU audits    Stored $($r.StoredDispatchAudits)    Direct vertex $($r.DirectVertexDispatchAudits)"
 }

@@ -3,7 +3,7 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
-$dest=Join-Path $Output 'test41-static.csv'
+$dest=Join-Path $Output 'test41-static-evidence.csv'
 $detail=Join-Path $Output 'test41-static-pairs.csv'
 foreach ($f in $dest,$detail) { [IO.File]::Delete($f) }
 $gfile=Join-Path $Output 'test41-gates.csv'
@@ -38,12 +38,14 @@ if ([IO.File]::Exists($raw)) {
     $valid=$valid -and $gates[0].StaticArm -ceq 'Candidate' -and [IO.FileInfo]::new($raw).Length -le 10MB
     if ($valid) {
         $n=0
-        foreach ($line in [IO.File]::ReadLines($raw)) {
+        $reader=[IO.File]::OpenText($raw)
+        try { while ($null -ne ($line=$reader.ReadLine())) {
             $n++
             if ($n -eq 1 -and $line -ceq 'UtcMs,Mesh,Pixel,Kind,Indices') { continue }
             if ($n -eq 1 -or $n -gt 120001 -or $line -cnotmatch '\A([1-9][0-9]{12}),([a-f0-9]{16},[a-f0-9]{16}),(Stored|Locator|Family|Extended),([1-9][0-9]{0,2})\z') { $valid=$false; break }
             $t=[long]$Matches[1]; $key=$Matches[2]; $kind=$codes[$Matches[3]]; $v=[int]$Matches[4]
-            if ($v -gt 384 -or ($v%3) -or ($kind -and ($v -ne 384 -or !$templates))) { $valid=$false; break }
+            if ($v -gt 384 -or ($v%3) -or ($kind -and ($v -ne 384 -or !$templates)) -or
+                ($kind -eq 1 -and !$families) -or ($kind -eq 2 -and !$resident)) { $valid=$false; break }
             $label=if ($kind) { 'VertexSkip' } else { 'StoredSkip' }
             $event="$t,$key,$label,$v"
             if (!$want.ContainsKey($event)) { $want.Add($event,0) }
@@ -55,23 +57,35 @@ if ([IO.File]::Exists($raw)) {
                 $pairs[$id][$key][$kind]++
                 if (!$kind) { $bins[$id][4]+=($v/3); $pairs[$id][$key][4]+=($v/3) }
             }
-        }
-        if ($n -le 1) { $valid=$false }
+        } } finally { $reader.Dispose() }
+        if ($n -le 1 -or $n -ge 120001) { $valid=$false }
         $stream=[IO.File]::OpenRead($raw)
         try { $valid=$valid -and $stream.Seek(-1,[IO.SeekOrigin]::End) -ge 0 -and $stream.ReadByte() -eq 10 }
         finally { $stream.Dispose() }
     }
 }
 if ($valid -and $want.Count) {
-    foreach ($line in [IO.File]::ReadLines("$Output\patrick-gates38.txt")) {
+    $reader=[IO.File]::OpenText("$Output\patrick-gates38.txt")
+    try { while ($null -ne ($line=$reader.ReadLine())) {
         if ($want.ContainsKey($line)) {
             $want[$line]--
             if (!$want[$line]) { [void]$want.Remove($line) }
             if (!$want.Count) { break }
         }
-    }
+    } } finally { $reader.Dispose() }
 }
 $valid=$valid -and !$want.Count
+if ($valid -and $bins['Session'][0]) {
+    $path=Join-Path $Output 'test41-replay-details.csv'
+    $checks=@(if ([IO.File]::Exists($path) -and [IO.FileInfo]::new($path).Length -lt 1MB) {
+        Import-Csv -LiteralPath $path | Where-Object Segment -ceq 'Session'
+    })
+    $valid=$checks.Count -eq 1 -and $checks[0].CompleteLog -ceq 'True' -and
+        $checks[0].SessionInvalid -ceq '0' -and $checks[0].UnexpectedSessionRows -ceq '0' -and
+        $checks[0].Status -ceq 'Local geometry observed' -and $checks[0].BankMode -ceq 'Active' -and
+        $checks[0].BankRows -ceq $gates[0].ResidentRows -and $checks[0].Arm -ceq 'Candidate' -and
+        [long]$checks[0].FullCommands -ge $bins['Session'][0]
+}
 foreach ($g in $gates) {
     $b=$bins[$g.Segment]
     if (!$b -or $b[0] -ne [long]$g.StoredCommandSkips -or $b[4] -ne [long]$g.SampledStoredTriangles -or
@@ -117,10 +131,10 @@ $results=foreach ($g in $gates) {
         Write-Host "Patrick Render    $id    $status"
         if ($valid) {
             Write-Host "  Full stored mesh bypasses (sampled)    $($a[0])    Submitted triangle slots    $($a[4])"
-            Write-Host "  Indexed draws with live attributes    $indexed    Other live vertex draws    $($r.OtherDirectSamples)"
+            Write-Host "  Indexed selections with live attributes    $indexed    Other live vertex draws    $($r.OtherDirectSamples)"
         }
         if ($g.Capture -eq 'Diagnostic' -and !$a[0]) {
-            Write-Host '  After the second diagnostic, send both ZIPs. No clean pair needed for a stored mesh claim.' -ForegroundColor Yellow
+            Write-Host '  Run 2 twice in total, then 3. Newly confirmed keys take effect on the next launch.' -ForegroundColor Yellow
         }
     }
     [pscustomobject]$r
