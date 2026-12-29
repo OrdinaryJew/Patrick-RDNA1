@@ -281,6 +281,8 @@ try {
             foreach ($direct45 in @(Import-Csv -LiteralPath "$Output\test45-direct.csv")) {
                 if ($direct45.Verified -match '^\d+$') {
                     Write-Host "Patrick Render    $($direct45.Segment)    Verified direct skips sampled $($direct45.Verified)    Passed depth $($direct45.Visible)    Unmatched $($direct45.Unmatched)"
+                    Write-Host "  Verified from a prior launch    $($direct45.VerifiedPrior)    Verified this session    $($direct45.VerifiedOnline)    Rejected    $($direct45.Invalid)"
+                    if ([int]$direct45.Invalid -gt 0) { Write-Warning 'Direct geometry validation failed. Keep the ZIP and report any visual issues.' }
                 } else { Write-Host "Patrick Render    Direct evidence $($direct45.ReceiptStatus)" }
             }
         }

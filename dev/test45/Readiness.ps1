@@ -192,6 +192,10 @@ $rows=foreach ($id in $windows.Keys) {
             else { 'No confirmed stored sample' }
     }
     Write-Host "  $id    Indirect replay    $($r.Finding)    GPU input observations    $status"
+    if ($valid) {
+        Write-Host "  Verified inputs    $($r.SourceKeys) of $($r.SourceAttempts)    Full indirect skips sampled    $($r.FullStored)"
+        Write-Host "  Index reuse with live vertices    $($r.IndexedWithLiveAttributes)    Excluded from full skips"
+    }
     [pscustomobject]$r
 }
 $rows | Export-Csv -LiteralPath $summary -NoTypeInformation

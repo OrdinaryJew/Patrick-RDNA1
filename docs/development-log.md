@@ -1870,3 +1870,41 @@ GPU timestamps covered 1,908 frames in 33 windows. Main-queue work averaged 90.4
 - Track whether 14 previously unresolved image binding sites recur in the two expensive main-queue programs. Subtract root constants from the view denominator. Keep both dispatches live while resource lifetimes and consumers remain uncertain.
 
 The [Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52473143522) at `7a3f872ef305` recorded 3,726 passes, 0 failures and 79 ignored across the native test summaries. The [manifest](../dev/test44/build.json) pins the package, renderer and sensor helper. A hardware drive is still required to measure actual replay and performance.
+
+## Test 44 driving results
+
+Two completed three-minute manual captures on December 29, 2026. Both used the same candidate at native 1920 × 1080 with full effects.
+
+| Drive | Average FPS | Mean ms | P99 ms | Peak ms | 1% low FPS | Min VRAM headroom |
+|---|---:|---:|---:|---:|---:|---:|
+| Diagnostic | 10.89 | 91.79 | 114.17 | 123.14 | 8.54 | 414 MiB |
+| Clean | 11.43 | 87.49 | 107.18 | 120.56 | 9.02 | 480 MiB |
+
+Clean averaged 1.41 ms below Test 43's 88.90 ms. One drive per build cannot establish a repeatable gain. Both profiles enabled the same rendering changes.
+
+| Input verification | Diagnostic | Clean |
+|---|---:|---:|
+| Attempts | 46,705 | 49,254 |
+| Blocked by descriptor table | 34,034 | 35,394 |
+| Blocked by ownership or another guard | 12,671 | 13,860 |
+| Complete source keys | 0 | 0 |
+| Indexed with live attributes | 3,677 | 3,554 |
+| Verified direct skips / stored indirect skips | 0 / 0 | 0 / 0 |
+
+The diagnostic drive recovered archive space and recorded 1,043 new targeted CPU views with zero targeted capacity failures. The indirect log filled all 32,768 slots, so the input history report declined to update. The source report listed 76 distinct first-failure signatures, including 56 inline buffer views, 12 table moves, five device-only views and three external shifts. These counts describe distinct signatures. They cannot show the share of attempts that each condition blocked.
+
+Among 8,470 validated single-group samples, 61 matched complete geometry after expansion. Three program pairs accounted for 54 of those matches. They lacked verified input keys before expansion. On the direct path, 420 repeat comparisons across 22,917 vertices retained the same attributes while positions changed. No complete position match occurred. No result identifies a road or proves a frame time saving.
+
+Main GPU timing averaged 91.61 ms over 1,885 sampled frames with 96.17% coverage. General compute averaged 40.78 ms. The 28.46 ms mesh interval includes 8.15 ms of expansion compute, 15.28 ms of raster work, 3.46 ms of compaction and 1.57 ms of preparation. Avoid double counting these subintervals. Programs `39f0e9aeb156a61c` and `8bbc` (prefix) averaged 6.96 and 3.10 ms respectively, with 488 unresolved image observations at 14 sites.
+
+## Test 45 implementation
+
+[Two-drive guide](../dev/test45/README.md) · [Native changes](../dev/test45/runtime.patch) · [Manifest](../dev/test45/build.json)
+
+- Check inline heap views against the bound descriptor. Only use the declared length when the shader uses a bounded slot. Otherwise require the complete reachable range. Preserve external shifts through the live host metadata buffer. Retain the original path for unbounded, mutable, stale or unowned data.
+- Make the four newest mesh families eligible for exact cached-page lookup, including descriptor index 4. Prioritize the three most frequent post-expansion matches and broaden the search for repeated inputs. An index-page hit still uses live vertex work.
+- Limit out-of-window samples to 4,096 so the route can use the remaining capacity. Preserve the real 32,768 saturation check. The asynchronous attempt log is separately capped at 131,072 rows. Compare it to the independent counters before interpreting percentages.
+- Sample fully held device views on the graphics queue only during Diagnostic. The readback limit is 64 KiB per view, 4,096 copies and 32 MiB total per session. Compare complete contents after retirement and export only session-local classes. Keep this evidence outside the rendering decision.
+- Test three- and four-point predictions on unseen vertices of each repeat draw. Preserve live rendering while measuring error. Trace changes in image dimensions, host backing and binding events for the two expensive compute programs. Keep both dispatches live until their inputs and consumers are understood.
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52482078474) at `a650c187e170` recorded 3,737 passes, 0 failures and 79 ignored across the native test summaries. The launcher checks the package, executable and AMD helper against the manifest. The Windows checks use fixtures. Results on the RX 5500 XT and the number of in-game skips are still unknown.
