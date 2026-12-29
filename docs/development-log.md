@@ -2237,3 +2237,58 @@ Two general compute programs, `39f0` and `8bbc`, accounted for 6.89 and 3.23 ms.
 The Windows WARP software renderer ran the production reconstruction shader twice with different synthetic model offsets. Both dispatches shared one scratch buffer. The test checked the transformed positions, copied field, packed indices and identifiers for both 128-vertex records, plus the three generated fields on the surface record. Separate tests exercised near-plane crossings, rejected depth errors and checked stale receipts. Actual game inputs, RX 5500 XT precision and road visibility still need testing.
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52536714395) at `8bb098479506` recorded 3,801 passes, 0 failures and 79 ignored tests across the native summaries. The manifest pins the archive, renderer and AMD helper by SHA-256. Hardware results require both drives.
+
+## Test 51 driving results
+
+The RX 5500 XT 8 GB completed one manual Diagnostic drive from the usual save. We are using one Diagnostic drive per test while developing static geometry. Clean remains available for performance checks. We will need matched runs with replacement enabled and disabled to measure savings once Patrick Render can present a replacement.
+
+| Manual Diagnostic measurement | Result |
+|---|---:|
+| PresentMon frames | 1,986 |
+| Recorded span | 179.82 s |
+| Average FPS | 11.04 |
+| 1% low FPS | 8.28 |
+| Mean frame time | 90.58 ms |
+| P99 frame time | 117.34 ms |
+| Longest frame | 127.55 ms |
+| Frames of at least 100 ms | 407 |
+| GPU busy | 98.89% |
+| Minimum VRAM budget margin, scene samples | 511 MiB |
+| Indexed commands requiring live attributes | 3,819 |
+| Verified direct or full stored expansion skips | 0 |
+
+The first internal size, observed internal size and output were 1920 × 1080. A stale Test 47 label in the runtime failed the Test 51 sizing check. The harness withheld the automatic performance comparison. The manual capture completed with AMD coverage. Opening capture gaps are excluded from these figures. All 83,681 listed pipelines were queued. The session reported zero shader misses, zero store or audit errors and 629 separate shader errors.
+
+### GPU reconstruction from earlier launches
+
+The independent compute shader ran before the original expansion. Every scored device result had the expected draw and model identifiers and ordered indices. Position checks used a quarter-pixel limit and a depth tolerance of 0.00001. Strict complete matches required a moving view, all vertices projecting successfully, matching attributes byte for byte and no disagreement on the sampled grid.
+
+| Mesh / pixel pair | Scored GPU draws | Strict positions | Additional clipped geometry matches | Strict complete | Complete with sampled coverage |
+|---|---:|---:|---:|---:|---:|
+| `4438 / af0c` | 169 | 167 | 0 | 167 | 10 |
+| `674b / 8607` | 8 | 8 | 0 | 8 | 0 |
+| `f526 / 61d4` | 476 | 361 | 49 | 0 | 0 |
+
+The first two pairs reconstructed 175 complete draws containing 5,882 triangles. They included 45 models with consistent results in multiple epochs. None covered the lower-center probe. These are observations of draws. They do not count distinct objects or identify a road.
+
+For the large-surface pair `f526`, 410 of 476 draws matched geometry when including nondegenerate clipped triangles. Of those, 228 covered at least one sample and 31 covered the lower-center point, including 28 matches found through clipping. Separately, the old all-forward reference probe identified 15 lower-center draws. Seven of those lacked input packets despite both input sites being present. The other eight had five strict position failures and three attribute failures. The clipped and all-forward probe populations overlap.
+
+### What prevented a complete large-surface match?
+
+All 476 scored surfaces had changing values at offsets 44, 48 and 52. The strongest CPU method added the change in clip X, Y and W to the three prior field values. It met the per-field tolerance on 424 draws and was bit-exact on zero. Fifty of the 52 misses also failed the strict CPU position check. Joining the two paths by draw ID yielded 396 GPU geometry matches with a close CPU prediction, including 215 with grid coverage and 27 at the probe. Each of the five models observed at the probe also had at least one failure. This requires an independent GPU experiment before any replacement decision.
+
+### GPU costs
+
+The main queue averaged 90.38 ms across 1,907 frames in 33 windows, with 96.02% timing coverage. General compute used 40.26 ms. Mesh work used 27.78 ms, including 8.24 ms of expansion, 14.64 ms of raster, 3.39 ms of compaction and 1.51 ms of preparation. The three entire shader pairs together accounted for 0.201 ms of expansion and 0.250 ms of raster. Successful replacements on these pairs alone would have a small direct impact. Broader eligibility and independent timing controls remain necessary.
+
+## Test 52 implementation
+
+[Diagnostic guide](../dev/test52/README.md) · [Runtime patch](../dev/test52/runtime.patch) · [Build manifest](../dev/test52/build.json)
+
+- At load time, encode the earlier field minus the earlier projected coordinate for each of the three changing values on every surface vertex. Add these differences to the new GPU projection before the original expansion runs. The SharedCache format and files stay compatible.
+- Require exact opaque bytes and keep tolerant fields separate from exact matches. Report whole-mesh precision, constant offsets, possible view jitter and eight alternative formulas. Results derived from the original output remain explanatory only.
+- Use a bounded background worker with its own D3D12 queue to rasterize selected retired generated and original positions with the same verified 16-bit index sequence. Compare primitive masks and maximum depth at every pixel of a reduced overview and a native-density crop. No material, color or scene occlusion result is inferred. Missing or empty views earn no coverage match.
+- Reuse private capture buffers after command-list reset. Retain at most 24 idle pairs and reserve eight of the 192 allocations for known large surfaces under pressure. Track individual reasons for rejected requests and join them to the manual recording.
+- Correct the first-query sizing message and check for obsolete labels and mixed render sizes. Preserve the optional Clean menu entry and make Diagnostic the only requested run. There is no green highlight while the visible renderer still executes the original expansion.
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52543804093) at `9520333d9f58` recorded 3,806 passes, 0 failures and 79 ignored tests across the native summaries. The Windows software rasterizer exercised identical, displaced and depth-altered indexed triangles. This validates the private draw comparison on synthetic geometry. The RX 5500 XT drive will determine coverage on actual models. The launcher checks SHA-256 for the archive, renderer and AMD helper.
