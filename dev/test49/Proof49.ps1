@@ -7,7 +7,8 @@ Set-StrictMode -Off
 . "$PSScriptRoot\..\test1\Storage.ps1"
 $dest=Join-Path $Output 'test49-proof.csv'
 $details=Join-Path $Output 'test49-proof-methods.csv'
-foreach ($file in $dest,$details) { Assert-PlainPath $file; [IO.File]::Delete($file) }
+$modelFile=Join-Path $Output 'test49-proof-models.csv'
+foreach ($file in $dest,$details,$modelFile) { Assert-PlainPath $file; [IO.File]::Delete($file) }
 foreach ($name in 'active-profile.txt','test49-capture.csv','markers.csv','test49-templates.csv',
     'patrick-templates46.txt','patrick-proof49.txt') {
     $file=Join-Path $Output $name
@@ -125,6 +126,7 @@ if ($hasTemplate) {
 $groups=@{}
 $methods=@{}
 $models=@{}
+$evidence=@{}
 $prefix='UtcMs','Epoch','InputId','Mesh','Pixel','Stride','Vertices'
 $header='UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Model,Path,Status,Packet,Origin,ChangedWords,SameTopology,AnchorFit,Trials,Passed,Primary,Moving,Best,BestPpm,BestMilliPx,BestDepthPpb,Condition,FixedOrigin,PriorPass,Width,Height,Bottom,Center,Triangles,Skipped'
 $pattern='\A[1-9][0-9]{12},[1-9][0-9]{0,19},(?:[a-f0-9]{16},){3}[0-9]{2},[0-9]{1,3},(?:0|[1-9][0-9]{0,2}),'+
@@ -184,6 +186,7 @@ try {
                     PrimaryPasses=0; PrimaryVertices=0; PrimaryTriangles=0; PrimaryWithChanges=0; PriorTrials=0
                     PriorPasses=0; LegacyPasses=0; PrimaryCenterHits=0; PriorCenterHits=0; PrimaryModels=0; PriorModels=0; PrimaryModelEpochs=0
                     PriorModelEpochs=0; RepeatedPrimaryModels=0; RepeatedPriorModels=0
+                    ContradictedModels=0; ConsistentPriorModels=0; ConsistentPriorCenterModels=0
                     Skipped=0; AuthorizesReplay=$false; SavedMs=$null
                     Scope='Positions checked after original expansion. Center tests the lower-center screen point before occlusion. Repeat means one model in distinct epochs. No road identity, skipped work or time saving established.'
                 }
@@ -195,6 +198,35 @@ try {
             if ($changed) { $g.ChangedDraws++ }
             $g.MaxWidth=[math]::Max($g.MaxWidth,$width); $g.MaxHeight=[math]::Max($g.MaxHeight,$height)
             $g.MaxCondition=[math]::Max($g.MaxCondition,$condition)
+            # Keep every observed failure against this exact model in the
+            # denominator, including failures after the second good epoch.
+            if ($model -cne '0') {
+                $tag="$key/$model"
+                if (!$evidence.ContainsKey($tag)) {
+                    $evidence[$tag]=[pscustomobject][ordered]@{
+                        Segment=$id; Mode=$meta.CaptureMode; Mesh=$r.Mesh; Pixel=$r.Pixel; Stride=$r.Stride
+                        Path=$path; Model=$model; Origin=$origin; Seen=0; Conflicts=0; Scored=0; Unscored=0
+                        PrimaryTrials=0; PrimaryPasses=0; FailedPrimary=0; PrimaryEpochs=0
+                        PrimaryCenterHits=0; ChangedAttributes=0; CommonMethods=0; Contradicted=$false
+                        ConsistentPrior=$false; AuthorizesReplay=$false
+                    }
+                }
+                $obs=$evidence[$tag]
+                if ($obs.Origin -cne $origin) { return }
+                $obs.Seen++
+                if ($status -ceq 'Conflict') { $obs.Conflicts++ }
+                if ($changed) { $obs.ChangedAttributes++ }
+                if (!$trials) { $obs.Unscored++ }
+                else {
+                    if (!$obs.Scored) { $obs.CommonMethods=$passed }
+                    else { $obs.CommonMethods=$obs.CommonMethods -band $passed }
+                    $obs.Scored++
+                    if ($trials -band 1) {
+                        $obs.PrimaryTrials++; $obs.PrimaryPasses+=$primary
+                        $obs.FailedPrimary+=(1-$primary); $obs.PrimaryCenterHits+=$primary*$center
+                    }
+                }
+            }
             if (!$trials) { continue }
             if ($passed) { $g.AnyPasses++; if (!$primary) { $g.AlternativeOnly++ } }
             if ($trials -band 1) { $g.PrimaryTrials++; if ($prior) { $g.PriorTrials++ } }
@@ -240,11 +272,27 @@ try {
     }
 } finally { $reader.Dispose() }
 if ($byId.Count -or !$groups.Count) { return }
+foreach ($tag in $evidence.Keys) {
+    $obs=$evidence[$tag]
+    $g=$groups[$tag.Substring(0,$tag.LastIndexOf('/'))]
+    if ($models.ContainsKey($tag)) { $obs.PrimaryEpochs=$models[$tag].Primary.Count }
+    $obs.Contradicted=($obs.PrimaryPasses -gt 0 -and ($obs.FailedPrimary -or $obs.Conflicts))
+    $obs.ConsistentPrior=($obs.Origin -cin 'Legacy','Prior' -and $obs.PrimaryEpochs -ge 2 -and
+        $obs.PrimaryPasses -eq $obs.Scored -and !$obs.Conflicts)
+    if ($obs.Contradicted) { $g.ContradictedModels++ }
+    if ($obs.ConsistentPrior) {
+        $g.ConsistentPriorModels++
+        if ($obs.PrimaryCenterHits) { $g.ConsistentPriorCenterModels++ }
+    }
+}
+if ($evidence.Count) {
+    $evidence.Values | Sort-Object Segment,Mesh,Model | Export-Csv -LiteralPath $modelFile -NoTypeInformation
+}
 $groups.Values | Sort-Object Segment,Mesh,Stride | Export-Csv -LiteralPath $dest -NoTypeInformation
 if ($methods.Count) {
     $methods.Values | Sort-Object Segment,Mesh,Stride,Method | Export-Csv -LiteralPath $details -NoTypeInformation
 }
 foreach ($g in $groups.Values) {
-    Write-Host "  $($g.Path) $($g.Mesh.Substring(0,4))    Primary predictions passed $($g.PrimaryPasses) of $($g.PrimaryTrials)    Prior passes $($g.PriorPasses)    Repeated prior models $($g.RepeatedPriorModels)"
+    Write-Host "  $($g.Path) $($g.Mesh.Substring(0,4))    Primary predictions passed $($g.PrimaryPasses) of $($g.PrimaryTrials)    Prior passes $($g.PriorPasses)    Consistent prior models $($g.ConsistentPriorModels)    Mixed results $($g.ContradictedModels)"
 }
 Write-Host '  Positions checked after expansion. These counts do not establish road identity or any saved GPU time.'

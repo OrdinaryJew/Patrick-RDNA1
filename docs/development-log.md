@@ -2074,3 +2074,56 @@ Tests 46 and 47 had the same seven Diagnostic startup shader misses and none on 
 - Follow two later contacts with sampled compute outputs on the same command list. Compare byte ranges, image mip levels, slices, indirect arguments and root constants. These observations cannot establish that an entire resource was overwritten. Keep both compute programs enabled.
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52510843676) at `e92f0dd25bc5` recorded 3,770 passes, 0 failures and 79 ignored across the native test summaries. Patrick verifies the package, runtime and AMD helper against the manifest. These checks use synthetic inputs. Gameplay results on the RX 5500 XT are pending.
+
+## Test 48 driving results
+
+On December 29, 2026, both three-minute manual drives completed at native 1920 × 1080 on the RX 5500 XT 8 GB. The runtime was `e92f0dd25bc5`. The table uses the manual frame and benchmark summaries. Headroom is the smallest sampled local memory budget minus usage during the benchmark.
+
+| Drive | Frames | Mean FPS | Mean ms | P99 ms | Peak ms | 1% low FPS | Minimum VRAM headroom | GPU busy |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Diagnostic | 2,008 | 11.16 | 89.60 | 111.16 | 120.74 | 8.77 | 550 MiB | 99.14% |
+| Clean | 2,013 | 11.19 | 89.35 | 115.59 | 169.89 | 8.01 | 506 MiB | 98.83% |
+
+Test 47 and Test 48 both averaged 89.35 ms on Clean when rounded to two decimals. The slowest Test 48 Clean frame took 169.89 ms and 337 frames took at least 100 ms. This pair of drives offers no evidence of a performance gain. Both runs queued 83,680 pipeline history entries and reported zero startup and session shader cache misses in the shader summary. The separate session shader error counts were 631 Diagnostic and 629 Clean, with zero shader store or audit errors. A warm cache does not establish complete shader support.
+
+### What did the camera prediction achieve?
+
+The Diagnostic session started with 77 active templates, saved 14 and invalidated six. Clean opened with 85 and assembled 81 indexed models from prior input links. The table covers the two shader pairs under study during the manual windows. A confirmed selection still needs live anchor positions for its initial check. The subsequent prediction must construct every position, including those anchors, from earlier calibration and new inputs.
+
+| Stage | Diagnostic | Clean |
+|---|---:|---:|
+| Sampled draws in the two families | 720 | 79 |
+| Selected before expansion | 343 | 50 |
+| Confirmed with the live anchor check | 337 | 47 |
+| Confirmed with input sources available | 79 | 19 |
+| Draws with a prediction to score | 37 | 14 |
+| Individual formulas scored | 1,914 | 700 |
+| Draws passing at least one independent projection | 2 | 0 |
+| Indexed commands that still required live attributes | 2,940 | 4,044 |
+| Verified complete mesh skips | 0 | 0 |
+
+The `674b` draw passed one formula for all 20 vertices and covered a projected bounding box of only 3 × 4 pixels. The `4438` draw passed two formulas for 120 vertices. Its 59 × 7 pixel bounds lay in the top half of the screen. Both recorded site 322, method 1 as their best match, and both relied on calibration from the same launch. Neither established repeated success on a moving model. Clean tested only two distinct models across its 14 draws. Three early selections failed their pose check. The 47 confirmations spanned 1,444 triangles and 1,961 vertices, all outside the lower half of the view.
+
+### Where should we look for road geometry?
+
+The separate `f526` and `61d4` shader pair produced 83 broad projected candidates near the lower center before occlusion. Its largest candidate covered about 315,187 projected pixels. The surface analysis found repeated shapes but no exact repeated attribute set. These candidates may include other objects. The whole pair accounted for 0.00424 ms of mesh compute and 0.03808 ms of raster time per measured frame. These numbers cover the pair's draws across the route. They do not measure the expense of all roads or the savings from a replacement.
+
+### Compute and raster timing
+
+The Diagnostic GPU timing covered 1,930 frames (96.12%). General compute averaged 40.12 ms. The 27.02 ms mesh category included 7.74 ms expansion, 14.64 ms raster, 3.20 ms compaction and 1.43 ms preparation. These are parts of the measured frame. Eliminating expansion would leave shading, visibility, rasterization and other live work.
+
+Two important programs were `39f0` (6.78 ms) and `8bbc` (3.28 ms). A 2,088,960-byte output from `39f0` overlapped a later `f22a` binding. The ten image outputs tracked from `8bbc` overlapped `bc6c` bindings and eight also had a later `c7fe` contact. Programs can cover different regions of the same resource. Those observations alone provide no basis for dropping a pass.
+
+## Test 49 implementation
+
+[Two-drive guide](../dev/test49/README.md) · [Runtime patch](../dev/test49/runtime.patch) · [Build manifest](../dev/test49/build.json)
+
+- Preselect the Test 48 camera calculation at byte offset 352 in the declared 480-byte window, combined with the object origin. Test eight alternatives, including higher-precision and camera-relative calculations. Keep a per-model record of contradictory results, prior launches and repeat epochs. Only scoring sees the held-out reference positions.
+- Study `f526` geometry independently of its changing attributes. Require matching ordered indices and track which attribute words changed. Test whether a projected triangle contains pixel (960, 821). Occlusion, material identity and road classification remain open.
+- Keep existing geometry data. Import compatible object and camera calibrations in memory only when the stored model and anchors agree. Diagnostic can append checksummed records to a separate bounded file. Clean reads them without training.
+- Capture up to four disjoint input sets on one graphics list within the existing 64 KiB allocation. Return the allocation quota when a list is dropped. Give Clean rotating opportunities to inspect all three families and prioritize paired inputs. Keep one output sample per 16 presents at most and 128 per run.
+- Rotate existing compute probes to compare indirect workgroup counts, input ranges, output overlap and earlier argument bindings. Flag unknown or incomplete samples. Continue running the original compute passes and mesh expansion for reference.
+
+The next decision depends on repeatable projections on previously stored geometry. An actual replacement also requires verified attributes, inputs available before dispatch, original visibility and material behavior, and evidence of the skipped dispatch. Timing the benefit will require matched runs with and without that replacement.
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52519579792) at `968fb57dcd66` recorded 3,782 passes, 0 failures and 79 ignored tests across the native summaries. The manifest pins the archive, renderer and AMD helper by SHA-256. Hardware results require both drives.

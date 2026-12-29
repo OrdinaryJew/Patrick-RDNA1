@@ -7,6 +7,7 @@ $id='Manual01-100'
 $raw="$out\patrick-proof49.txt"
 $report="$out\test49-proof.csv"
 $methods="$out\test49-proof-methods.csv"
+$evidenceFile="$out\test49-proof-models.csv"
 $check="$PSScriptRoot\Proof49.ps1"
 $pair='443890ea4e874255,af0cbb33fc5c402f,56'
 $surface='f5267481806849cf,61d47169dce53a3b,64'
@@ -69,9 +70,25 @@ if ($rows.Count -ne 2 -or $t.Samples -ne '4' -or $t.Scored -ne '3' -or $t.Unconf
     $bit.Preselected -ne 'False' -or $bit.PriorPasses -ne '3' -or $bit.BestDraws -ne '3') {
     throw 'Incorrect family, primary rate, repeat or cross-launch projection count'
 }
+$observed=@(Import-Csv -LiteralPath $evidenceFile)
+$goodModel=$observed | Where-Object Model -eq '11'
+$mixed=$observed | Where-Object Model -eq '12'
+if ($observed.Count -ne 2 -or $goodModel.CommonMethods -ne '257' -or $goodModel.PrimaryEpochs -ne '2' -or
+    $t.ConsistentPriorModels -ne '1' -or $t.ConsistentPriorCenterModels -ne '1' -or $mixed.CommonMethods -ne '0' -or
+    $mixed.Contradicted -ne 'True' -or $mixed.ConsistentPrior -ne 'False' -or $s.ContradictedModels -ne '1') {
+    throw 'A failed or contradictory projection was counted as consistent.'
+}
+# Two distinct passing epochs, but one failure on a different observation.
+$failed=$b.Replace(',259,257,1,1,256,',',259,0,0,1,256,').Replace(',3,0,1,100,',',3,0,0,100,')
+@($header,$a,$failed,$c,$d,$e,$f,$g) | Set-Content $raw -Encoding ASCII
+& $check -Output $out
+$contra=Import-Csv -LiteralPath $report | Where-Object Path -ceq 'Template'
+if ($contra.RepeatedPriorModels -ne '1' -or $contra.ContradictedModels -ne '1' -or $contra.ConsistentPriorModels -ne '0') {
+    throw 'A repeated success hid a contradictory result for the same model.'
+}
 function Assert-NoProof49 {
     & $check -Output $out
-    if ((Test-Path $report) -or (Test-Path $methods)) { throw 'Invalid proof accepted' }
+    if ((Test-Path $report) -or (Test-Path $methods) -or (Test-Path $evidenceFile)) { throw 'Invalid proof accepted' }
 }
 $badRows=@($b,$a.Replace($one,$one.Replace('1767225600001,','1767225600009,')),
     $a.Replace('Template','Surface'),$a.Replace('259,257','259,261'),$a.Replace('259,257','512,257'),
