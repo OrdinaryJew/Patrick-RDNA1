@@ -199,7 +199,7 @@ if ($env:PATRICK_PATCH -match 'test28[\\/]runtime\.patch') {
     if ($env:PATRICK_PATCH -match 'test41[\\/]runtime\.patch') {
         # The indexed vertex decoder has private corner41 cache
         # keys. The baseline and non-target shader keys remain shared.
-        $pins28['src/emit/bitcode.rs']='f030f45afe172fd677aaf399304ca853a202eb32234d45c37c307b5b513bfb88'
+        $pins28['src/emit/bitcode.rs']='371b8d5e4d64282d24d71073b25280094588a459206a0febd292cde5b3dcd69e'
         $pins28['src/emit/lower.rs']='5c61db604216ccbd7bc509c61a0e64c228ed68ac8f4a0156779bcda6a0cf366b'
         $pins28['src/emit/mesh_emu.rs']='62e209f1e57cf6a246b0a6d146d0854e5a01357d48353abb543bfda07ebb2dd4'
         $pins28['src/emit/mod.rs']='f01eff308f67d4716e26ce11ce0e83251c8a76b51d9584669f6366c4789e9c4f'

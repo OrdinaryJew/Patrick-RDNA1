@@ -1914,7 +1914,7 @@ index 0000000..34d4357
 +    }
 +}
 diff --git a/crates/larp-shader/src/emit/bitcode.rs b/crates/larp-shader/src/emit/bitcode.rs
-index c8b031e..df3f919 100644
+index c8b031e..2e96c2e 100644
 --- a/crates/larp-shader/src/emit/bitcode.rs
 +++ b/crates/larp-shader/src/emit/bitcode.rs
 @@ -5517,13 +5517,19 @@ impl Module {
@@ -1973,3 +1973,23 @@ index c8b031e..df3f919 100644
          let valid = self.bin(end, Bin::Add, v, one);
          let dead = self.cmp(end, pred::SLT, word, zero);
          let selected = self.select(end, dead, zero, valid);
+@@ -5635,7 +5664,18 @@ mod direct28_tests {
+         let header = m.blocks[1].phis[0];
+         let Op::Phi(edges) = &m.insts[header as usize].op else { panic!() };
+         assert_eq!(edges, &[(cull, 0), (word, 2)]);
+-        assert!(m.blocks[0].body.len() == 3);
++        // Indexed draws carry a prediction in the high part of the ID.
++        // Verify that the entry block strips the tag before the loop and
++        // preserves the original one-based primitive addressing.
++        let three=m.i32(3);
++        let lane_mask=m.i32(127);
++        let one=m.i32(1);
++        let &[input, quotient, ordinal, primitive]=m.blocks[0].body.as_slice()
++            else { panic!("unexpected direct vertex prologue") };
++        assert_eq!(V::Inst(input),vid);
++        assert!(matches!(m.insts[quotient as usize].op,Op::Bin(Bin::UDiv,x,y) if x==vid && y==three));
++        assert!(matches!(m.insts[ordinal as usize].op,Op::Bin(Bin::And,x,y) if x==V::Inst(quotient) && y==lane_mask));
++        assert!(matches!(m.insts[primitive as usize].op,Op::Bin(Bin::Add,x,y) if x==V::Inst(ordinal) && y==one));
+         assert_eq!(m.blocks[6].body.len(), 1);
+         let Op::Call(_, args) = &m.insts[m.blocks[6].body[0] as usize].op else { panic!() };
+         assert_ne!(args[0], vid);
