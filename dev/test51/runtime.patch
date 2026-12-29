@@ -1,0 +1,1056 @@
+diff --git a/crates/larp-gpu/src/attrs51.rs b/crates/larp-gpu/src/attrs51.rs
+new file mode 100644
+index 0000000..7f792dc
+--- /dev/null
++++ b/crates/larp-gpu/src/attrs51.rs
+@@ -0,0 +1,286 @@
++// Test 51. Keep surface hypotheses and reference-only diagnostics distinct.
++// The cache snapshot and command constants are the only prediction inputs.
++// Candidate triplets replace bytes 44..56. All other bytes must match the
++// immutable template, and a single method must cover the entire draw.
++const ATTR_FIELDS51: &str = "UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Model,Methods,Exact,Near,Best,MaxPpm,Word44,Word48,Word52,Live44,Live48,Live52,AffineMask,ConstantMask,FloatMask,Skipped";
++static ATTR_LOG51: OnceLock<Mutex<File>> = OnceLock::new();
++fn open_attrs51() {
++    if let Some(f) = crate::tiles23::writer("patrick-attrs51.txt", ATTR_FIELDS51) {
++        let _ = ATTR_LOG51.set(Mutex::new(f));
++    }
++}
++
++type Triple51 = [f64; 3];
++struct Attrs51 {
++    // Keep only the three changing fields per method until the sample retires.
++    triplets: Vec<(u32, Vec<[f32; 3]>)>,
++}
++
++#[derive(Default)]
++struct FieldScore51 {
++    methods: u32, exact: u32, near: u32, best: u32, ppm: u32,
++    predicted: [u32; 3], reference: [u32; 3],
++    affine: u32, constant: u32, numeric: u32,
++}
++
++fn xyw51([x,y,_,w]: Point44) -> Triple51 { [x,y,w] }
++
++// Fit on the earlier launch only. Prefer a well-separated pair, then
++// require the same relation on all remaining training vertices. The
++// assignments X,Y,W are fixed before fitting. Never select a free axis.
++fn calibrate51(seed: &[Point44], prior: &[Triple51]) -> Option<[[f64; 2]; 3]> {
++    if seed.len() < 5 || prior.len() != seed.len() { return None; }
++    let mut fits = [[0.; 2]; 3];
++    for (axis, fit) in fits.iter_mut().enumerate() {
++        let x = |i: usize| xyw51(seed[i])[axis];
++        let lo = (0..seed.len()).min_by(|&i,&j| x(i).total_cmp(&x(j)))?;
++        let hi = (0..seed.len()).max_by(|&i,&j| x(i).total_cmp(&x(j)))?;
++        let range = x(hi)-x(lo);
++        if range <= 1e-4*x(hi).abs().max(x(lo).abs()).max(1.) { return None; }
++        let slope = (prior[hi][axis]-prior[lo][axis])/range;
++        let bias = prior[lo][axis]-x(lo)*slope;
++        if !(1e-5..=4096.).contains(&slope.abs()) ||
++            !(0..seed.len()).all(|i| near44(x(i)*slope+bias,prior[i][axis])) {
++            return None;
++        }
++        *fit = [slope,bias];
++    }
++    Some(fits)
++}
++
++// Each relationship must hold for every vertex, including the anchors.
++// Live-position matches are explanations only and never feed predictions.
++fn relationships51([x,y,z,w]: Point44, actual: f64) -> u32 {
++    let u=(x+w)*0.5;
++    let v=(w-y)*0.5;
++    let mut bits=0u32;
++    for (i,value) in [x,y,z,w,-x,-y,-z,-w,x/w,y/w,z/w,1./w,
++                      -x/w,-y/w,-z/w,-1./w,u,v,u/w,v/w,2.*w,w*0.5].into_iter().enumerate() {
++        if w.abs() <= 1e-5 && matches!(i,8..=15|18|19) { continue; }
++        if near44(value,actual) { bits |= 1u32 << i; }
++    }
++    bits
++}
++
++impl Attrs51 {
++    fn predict(mesh: &Mesh50, packet: &Packet48, clip: &[Point44], delta: Point44) -> Option<Self> {
++        if packet.pair != SURFACE49 || mesh.reference.pair()!=SURFACE49 ||
++            mesh.stride != 64 || mesh.local.len() != clip.len()*64 || mesh.seed.len()!=clip.len() ||
++            !(5..=128).contains(&clip.len()) { return None; }
++        let prior: Option<Vec<Triple51>> = mesh.local.chunks_exact(64).map(|row| {
++            Some([float44(&row[44..48])?,float44(&row[48..52])?,float44(&row[52..56])?])
++        }).collect();
++        let calibration=prior.as_deref().and_then(|p| calibrate51(&mesh.seed,p));
++        let mut triplets=Vec::with_capacity(32);
++        let mut push = |index: usize, make: &dyn Fn(usize) -> Option<Triple51>| {
++            let mut rows=Vec::with_capacity(clip.len());
++            for i in 0..clip.len() {
++                let Some(values)=make(i) else {return;};
++                if values.iter().any(|&v| attr_bytes50(v).is_none()) {return;}
++                rows.push(values.map(|v|v as f32));
++            }
++            triplets.push((1u32<<index,rows));
++        };
++        for method in 0..20 {
++            push(method,&|i| {
++                let [x,y,z,w]=clip[i];
++                if (9..=13).contains(&method) && w.abs() <= 1e-5 {return None;}
++                Some(match method {
++                    0 => [x,-y,w], 1 => [x,y,w], 2 => [x,-y,-w], 3 => [x,y,-w],
++                    4 => [x,w,y], 5 => [x,w,-y], 6 => [x,-y,z], 7 => [x,z,w],
++                    8 => [0.5*(x+w),0.5*(w-y),w],
++                    9 => [0.5*(1.+x/w),0.5*(1.-y/w),1./w],
++                    10 => [x/w,-y/w,w], 11 => [x/w,y/w,w],
++                    12 => [x,y,1./w], 13 => [x,-y,1./w], 14 => [x,y,2.*w], 15 => [x,y,0.5*w],
++                    16..=18 => {
++                        let old=prior.as_ref()?[i];
++                        let mut prev=xyw51(mesh.seed[i]);
++                        let mut next=xyw51(clip[i]);
++                        if method==17 {prev[1]= -prev[1]; next[1]= -next[1];}
++                        let scale=if method==18 {
++                            if prev[2].abs()<=1e-5 {return None;}
++                            w/prev[2]
++                        } else {1.};
++                        std::array::from_fn(|k|next[k]+(old[k]-prev[k])*scale)
++                    }
++                    19 => {
++                        let fit=calibration?;
++                        std::array::from_fn(|k|xyw51(clip[i])[k]*fit[k][0]+fit[k][1])
++                    }
++                    _ => return None,
++                })
++            });
++        }
++        // Alternative view blocks on the observed 64-byte cadence. Project
++        // the stored model directly rather than inverting the held-out view.
++        if let Some(heap)=&packet.heap {
++            for (j,at) in [32usize,96,160,224,288,416].into_iter().enumerate() {
++                let Some(camera)=heap.get(at..at+64).and_then(|b|b.try_into().ok())
++                    .and_then(matrix44).map(transpose49) else {continue;};
++                if inverse44(camera).is_none() {continue;}
++                let Some(view)=mesh.project(camera,delta) else {continue;};
++                push(20+2*j,&|i|Some(xyw51(view[i])));
++                push(21+2*j,&|i|{let [x,y,w]=xyw51(view[i]);Some([x,-y,w])});
++            }
++        }
++        Some(Self{triplets})
++    }
++
++    fn score(&self, mesh: &Mesh50, clip: &[Point44], live: &[Point44], body: &[u8]) -> FieldScore51 {
++        let mut s=FieldScore51::default();
++        let count=live.len();
++        let chart=&mesh.reference.template.chart;
++        if count!=clip.len() || count!=chart.weights.len() || !chart_valid48(chart) ||
++            mesh.stride!=64 || mesh.reference.pair()!=SURFACE49 || body_valid46(body,count).is_none() {
++            return s;
++        }
++        let Some(changes)=differences49(&mesh.reference.template.body,body) else {return s;};
++        let payload=&body[body.len()-count*48..];
++        let mut words=Vec::with_capacity(count);
++        for k in 0..3 {
++            words.clear();
++            let off=28+4*k;
++            for row in payload.chunks_exact(48) {
++                let Some(word)=float44(&row[off..off+4]) else {break;};
++                words.push(word);
++            }
++            if words.len()!=count {continue;}
++            let bit=1u32<<k;
++            s.numeric |= bit;
++            let compare=|points:&[Point44]|points.iter().zip(&words)
++                .fold(u32::MAX,|m,(&p,&word)|m & relationships51(p,word));
++            s.predicted[k]=compare(clip);
++            s.reference[k]=compare(live);
++            if words.iter().all(|&y|near44(words[0],y)) {s.constant|=bit;}
++            // Can an affine varying explain this field? This uses live
++            // anchor values, so even a perfect result remains diagnostic.
++            let pivot=words[chart.anchors[0]];
++            if chart.weights.iter().zip(&words).all(|(row,&y)| {
++                let mut estimate=pivot;
++                for j in 1..chart.count {
++                    estimate+=f64::from(row[j-1])*(words[chart.anchors[j]]-pivot);
++                }
++                near44(estimate,y)
++            }) {s.affine|=bit;}
++        }
++        if s.numeric!=7 || changes & !DYNAMIC_ATTRS50 != 0 {return s;}
++        let mut best=(true,true,u32::MAX,u32::MAX);
++        for (method,rows) in &self.triplets {
++            if rows.len()!=count {continue;}
++            let mut exact=true;
++            let mut near=true;
++            let mut ppm=0u32;
++            for (pred,target) in rows.iter().zip(payload.chunks_exact(48)) {
++                for (k,&value) in pred.iter().enumerate() {
++                    let off=28+4*k;
++                    let bytes=&target[off..off+4];
++                    let Some(actual)=float44(bytes) else {return FieldScore51::default();};
++                    exact &= value.to_le_bytes().as_slice()==bytes;
++                    near &= near44(f64::from(value),actual);
++                    let err=(f64::from(value)-actual).abs()/actual.abs().max(1.);
++                    ppm=ppm.max((err*1e6).ceil().min(99_999_999.) as u32);
++                }
++            }
++            s.methods|=*method;
++            if exact { s.exact|=*method; }
++            if near { s.near|=*method; }
++            let rank=(!exact,!near,ppm,*method);
++            if rank<best {best=rank;s.best=*method;s.ppm=ppm;}
++        }
++        s
++    }
++}
++
++fn measure_attrs51(s:&Sample,body:&[u8],p:&[Point44],packet:Option<&Packet48>,status:&str,v:&Score50) {
++    if s.pair!=SURFACE49 || status!="Scored" {return;}
++    let Some(log)=ATTR_LOG51.get() else {return;};
++    let a=(|| {
++        let mesh=MESHES50.get()?.get(&s.locator41?)?;
++        let stream=packet?.stream50.as_ref()?;
++        Some(stream.attrs51.as_ref()?.score(mesh,&stream.clip,p,body))
++    })().unwrap_or_default();
++    let [x,y,z]=a.predicted;
++    let [lx,ly,lz]=a.reference;
++    let mut row=format!("{},{},{:016x},{:016x},{:016x},{},{},{}",s.utc,s.epoch,
++        s.input27,s.pair.0,s.pair.1,s.stride,p.len(),v.model);
++    use std::fmt::Write as _;
++    for n in [a.methods,a.exact,a.near,a.best,a.ppm,x,y,z,lx,ly,lz,a.affine,a.constant,a.numeric,0] {
++        let _=write!(row,",{n}");
++    }
++    if let Ok(mut f)=log.lock(){let _=writeln!(f,"{row}");}
++}
++
++#[cfg(test)]
++mod tests_attrs51 {
++    use super::*;
++    use super::tests_attrs50::fixture;
++
++    fn example() -> (Mesh50, Vec<Point44>, Attrs51, Vec<u8>) {
++        let (mut r, packet, clip)=fixture(SURFACE49);
++        r.epoch=0;
++        r.origin="Prior";
++        let mesh=Mesh50::build(&r).unwrap();
++        let attrs=Attrs51::predict(&mesh,&packet,&clip,[2.,3.,4.,0.]).unwrap();
++        let mut body=r.template.body.clone();
++        for (p,row) in clip.iter().zip(body[72..].chunks_exact_mut(48)) {
++            for (dst,v) in row[28..40].chunks_exact_mut(4).zip([p[0],-p[1],p[3]]) {
++                dst.copy_from_slice(&(v as f32).to_le_bytes());
++            }
++        }
++        (mesh,clip,attrs,body)
++    }
++
++    #[test]
++    fn patrick51_surface_requires_one_prediction_for_all_vertices_and_opaque_words() {
++        let (mesh,p,a,mut body)=example();
++        let score=a.score(&mesh,&p,&p,&body);
++        assert_eq!(score.best,1);
++        assert_eq!(score.exact & 1,1);
++        // Highest bit is also a valid result for the test's identity view.
++        assert_eq!(score.exact>>31,1);
++        assert_eq!((score.numeric,score.affine,score.constant),(7,7,4));
++        assert_eq!(score.predicted[0]&1,1);
++        assert_eq!(score.predicted[1]&32,32);
++        assert_eq!(score.predicted[2]&8,8);
++        // Choose the opposite Y convention at just one vertex.
++        body[104..108].copy_from_slice(&(p[0][1] as f32).to_le_bytes());
++        let wrong=a.score(&mesh,&p,&p,&body);
++        assert_eq!((wrong.exact,wrong.near,wrong.predicted[1]),(0,0,0));
++        // Keep the wrong byte diagnostic separate from an invalid number.
++        body[104..108].copy_from_slice(&f32::NAN.to_le_bytes());
++        let nan=a.score(&mesh,&p,&p,&body);
++        assert_eq!((nan.numeric,nan.methods,nan.best),(5,0,0));
++        body[104..108].copy_from_slice(&(-p[0][1] as f32).to_le_bytes());
++        body[72]^=1;
++        assert_eq!(a.score(&mesh,&p,&p,&body).methods,0);
++    }
++
++    #[test]
++    fn patrick51_live_varying_correlation_cannot_promote_failed_prediction() {
++        let (mesh,clip,a,mut body)=example();
++        let mut live=clip.clone();
++        for (q,row) in live.iter_mut().zip(body[72..].chunks_exact_mut(48)) {
++            q[0]+=4.;
++            row[28..32].copy_from_slice(&(q[0] as f32).to_le_bytes());
++        }
++        let score=a.score(&mesh,&clip,&live,&body);
++        assert_eq!(score.predicted[0]&1,0);
++        assert_eq!(score.reference[0]&1,1);
++        assert_eq!((score.near,score.exact),(0,0));
++        assert_eq!(relationships51([0.;4],0.) & ((255<<8)|(3<<18)),0);
++    }
++
++    #[test]
++    fn patrick51_calibration_rejects_flat_axes_and_nonuniform_prior() {
++        let p:Vec<_>=(1..8).map(|i| {
++            let x=f64::from(i);
++            [x,2.*x,1.,2.+x]
++        }).collect();
++        let mut values:Vec<_>=p.iter().map(|q|[2.*q[0],3.-q[1],q[3]*0.5]).collect();
++        assert_eq!(calibrate51(&p,&values),Some([[2.,0.],[-1.,3.],[0.5,0.]]));
++        let flat:Vec<_>=p.iter().map(|q|[q[0],0.,q[2],q[3]]).collect();
++        assert!(calibrate51(&flat,&values).is_none());
++        values[2][0]+=1.;
++        assert!(calibrate51(&p,&values).is_none());
++    }
++}
+diff --git a/crates/larp-gpu/src/calibrate48.rs b/crates/larp-gpu/src/calibrate48.rs
+index 4b0b700..985210c 100644
+--- a/crates/larp-gpu/src/calibrate48.rs
++++ b/crates/larp-gpu/src/calibrate48.rs
+@@ -6,13 +6,27 @@ const POSE_HEADER48:&[u8;8]=b"PTPS48\0\x01";
+ const POSE_FIELDS48:&str="UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Confirmed,HeapBytes,DeviceBytes,Sources,Training,Prior,PriorPasses,Trials,Passes,Unique,Site,Method,Moving,BestPpm,BestMilliPx,BestDepthPpb,Saved,Skipped";
+ static PACKETS48:OnceLock<Mutex<Vec<Option<Packet48>>>>=OnceLock::new();
+ pub(crate) struct Packet48{
+-    id:u64,pair:(u64,u64),epoch:u64,stream50:Option<Box<Stream50>>,
++    id:u64,pair:(u64,u64),epoch:u64,device51:Option<Vec<u8>>,stream50:Option<Box<Stream50>>,
+     object:Option<[u8;64]>,heap:Option<Box<[u8;480]>>,global:Option<Box<[u8;2048]>>,
+ }
++// Draw ordinals on different lists can share the same low eleven bits.
++// Mix the full ticket, keep the last four records per set and still require
++// exact identity at consumption. The total number of slots stays constant.
++fn packet_slot51(id:u64)->usize{
++    ((id.wrapping_mul(0x9e37_79b9_7f4a_7c15)>>55) as usize)*4
++}
++#[test]
++fn patrick51_packet_slots_mix_periodic_ordinals_and_stay_bounded(){
++    for id in [0,1,2048,1<<60,u64::MAX] {
++        let k=packet_slot51(id);
++        assert!(k%4==0 && k+4<=POSE_WINDOW48);
++        assert_ne!(k,packet_slot51(id.wrapping_add(2048)));
++    }
++}
+ impl Packet48{
+     pub(crate) fn new(id:u64,pair:(u64,u64),epoch:u64)->Option<Self>{
+         if pair!=SURFACE49 {shape47(pair)?;}
+-        (id!=0 && epoch!=0).then_some(Self{id,pair,epoch,stream50:None,object:None,heap:None,global:None})
++        (id!=0 && epoch!=0).then_some(Self{id,pair,epoch,device51:None,stream50:None,object:None,heap:None,global:None})
+     }
+     pub(crate) fn put(&mut self,slot:u16,word:u32,data:&[u8]){
+         match (self.pair,slot,word){
+@@ -23,13 +37,20 @@ impl Packet48{
+         }
+     }
+     pub(crate) fn commit(self){
+-        let k=self.id as usize%POSE_WINDOW48;
++        let k=packet_slot51(self.id);
+         let ring=PACKETS48.get_or_init(||Mutex::new((0..POSE_WINDOW48).map(|_|None).collect()));
+-        if let Ok(mut entries)=ring.lock(){entries[k]=Some(self);}
++        if let Ok(mut entries)=ring.lock(){
++            let slots=&mut entries[k..k+4];
++            let idx=slots.iter().position(|x|x.as_ref().is_none_or(|r| r.id==self.id))
++                .unwrap_or_else(||slots.iter().enumerate().min_by_key(|(_,x)|x.as_ref().map(|v|v.epoch)).unwrap().0);
++            slots[idx]=Some(self);
++        }
+     }
+     fn take(id:u64,pair:(u64,u64),epoch:u64)->Option<Self>{
+         let mut entries=PACKETS48.get()?.lock().ok()?;
+-        let cell=entries.get_mut(id as usize%POSE_WINDOW48)?;
++        let first=packet_slot51(id);
++        let cell=entries.get_mut(first..first+4)?.iter_mut().find(|v|
++            v.as_ref().is_some_and(|p| p.id==id && p.epoch==epoch && p.pair==pair))?;
+         let item=cell.as_ref()?;
+         if item.id!=id || item.pair!=pair || item.epoch!=epoch{return None;}
+         cell.take()
+diff --git a/crates/larp-gpu/src/device51.rs b/crates/larp-gpu/src/device51.rs
+new file mode 100644
+index 0000000..f5a8faa
+--- /dev/null
++++ b/crates/larp-gpu/src/device51.rs
+@@ -0,0 +1,126 @@
++// Independent reconstruction on the graphics queue. Inputs are two exact
++// snapshots from this list and the frozen bank. No resources from the
++// original mesh output, color targets or descriptor heap are bound here.
++use super::*;
++use crate::input27::descriptor39 as source;
++use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
++use std::sync::OnceLock;
++
++const SHADER:&str=r#"
++cbuffer Args : register(b0) {
++    uint vertexCount, stride, indexWords, model;
++    float4 anchor;
++    float4 oldOrigin;
++    uint2 ticket;
++    uint surface;
++    uint reserved;
++};
++ByteAddressBuffer bank : register(t0);
++ByteAddressBuffer objectData : register(t1);
++ByteAddressBuffer cameraData : register(t2);
++RWByteAddressBuffer candidate : register(u0);
++[numthreads(128,1,1)]
++void main(uint i : SV_GroupIndex) {
++    if (i == 0) candidate.Store4(8960, uint4(ticket,model,vertexCount));
++    for (uint j=i;j<indexWords;j+=128)
++        candidate.Store(8192+4*j, bank.Load(8192+4*j));
++    if (i >= vertexCount) return;
++    uint off=i*stride;
++    float4 localPos=asfloat(bank.Load4(off)) + anchor;
++    float3 delta=asfloat(objectData.Load3(48)) - oldOrigin.xyz;
++    localPos.xyz += delta*localPos.w;
++    float4 clipPos=asfloat(cameraData.Load4(352))*localPos.x +
++                   asfloat(cameraData.Load4(368))*localPos.y +
++                   asfloat(cameraData.Load4(384))*localPos.z +
++                   asfloat(cameraData.Load4(400))*localPos.w;
++    candidate.Store4(off,asuint(clipPos));
++    for(uint w=16;w<stride;w+=4) {
++        uint v=bank.Load(off+w);
++        if(surface!=0) {
++            if(w==44) v=asuint(clipPos.x);
++            if(w==48) v=asuint(-clipPos.y);
++            if(w==52) v=asuint(clipPos.w);
++        }
++        candidate.Store(off+w,v);
++    }
++}
++"#;
++fn buffer(size:u64, upload:bool)->Option<ID3D12Resource>{
++    let device=&crate::host::host()?.device;
++    let heap=D3D12_HEAP_PROPERTIES{Type:if upload{D3D12_HEAP_TYPE_UPLOAD}else{D3D12_HEAP_TYPE_DEFAULT},..Default::default()};
++    let desc=D3D12_RESOURCE_DESC{Dimension:D3D12_RESOURCE_DIMENSION_BUFFER,Width:size,
++        Height:1,DepthOrArraySize:1,MipLevels:1,Layout:D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
++        SampleDesc:DXGI_SAMPLE_DESC{Count:1,Quality:0},
++        Flags:if upload{D3D12_RESOURCE_FLAG_NONE}else{D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS},
++        ..Default::default()};
++    let state=if upload{D3D12_RESOURCE_STATE_GENERIC_READ}else{D3D12_RESOURCE_STATE_COMMON};
++    let mut resource=None;
++    // SAFETY: a private buffer. Ownership remains with Program or the list.
++    unsafe{device.CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,state,None,&mut resource)}.ok()?;
++    resource
++}
++struct Program{ pipeline:MeshProgram16, bank:ID3D12Resource, length:usize }
++impl Program{
++    fn build()->Option<Self>{
++        let bytes=source::bank51()?;
++        let dev=&crate::host::host()?.device;
++        let pipeline=create_mesh_prep_root(dev,SHADER,16,true)?;
++        let bank=buffer(bytes.len() as u64,true)?;
++        let mut p=std::ptr::null_mut();
++        // SAFETY: exact allocation size. Publish immutable data after Unmap.
++        unsafe{
++            bank.Map(0,None,Some(&mut p)).ok()?;
++            if !p.is_null(){std::ptr::copy_nonoverlapping(bytes.as_ptr(),p.cast::<u8>(),bytes.len());}
++            bank.Unmap(0,None);
++        }
++        if p.is_null(){return None;}
++        Some(Self{pipeline,bank,length:bytes.len()})
++    }
++}
++pub(crate) fn probe(list:&crate::host::HostList,output:&mut Option<ID3D12Resource>,
++    back:&ID3D12Resource,dst:u64,constants:[u32;16],inputs:[u64;2])->bool{
++    static PROGRAM:OnceLock<Option<Program>>=OnceLock::new();
++    if inputs.iter().any(|x| *x==0 || x%4!=0){return false;}
++    let Some(p)=PROGRAM.get_or_init(Program::build).as_ref() else{return false;};
++    let n=constants[3] as usize;
++    if n==0 || n>512 || n*source::SPAN51>p.length {return false;}
++    if output.is_none(){*output=buffer(source::SPAN51 as u64,false);}
++    let Some(out)=output.as_ref() else{return false;};
++    let l=&list.list;
++    // SAFETY: the exact ranges are retained in the private, append-only
++    // card_constants_at slabs until list retirement. No table is rebound.
++    // The bank index and destination are checked on the CPU. The following
++    // mesh phases install their own pipeline, signature and all roots.
++    unsafe{
++        let base=p.bank.GetGPUVirtualAddress();
++        let uav=out.GetGPUVirtualAddress();
++        if base==0 || uav==0 {return false;}
++        let srv=base+((n-1)*source::SPAN51) as u64;
++        transition(l,out,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
++        l.SetComputeRootSignature(&p.pipeline.0);
++        l.SetPipelineState(&p.pipeline.1);
++        l.SetComputeRoot32BitConstants(0,16,constants.as_ptr().cast(),0);
++        l.SetComputeRootShaderResourceView(1,srv);
++        l.SetComputeRootUnorderedAccessView(2,uav);
++        l.SetComputeRootShaderResourceView(4,inputs[0]);
++        l.SetComputeRootShaderResourceView(5,inputs[1]);
++        l.Dispatch(1,1,1);
++        transition(l,out,D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_COPY_SOURCE);
++        l.CopyBufferRegion(back,dst,out,0,source::SPAN51 as u64);
++        transition(l,out,D3D12_RESOURCE_STATE_COPY_SOURCE,D3D12_RESOURCE_STATE_COMMON);
++    }
++    true
++}
++#[test]
++fn patrick51_reconstruction_kernel_compiles(){
++    let mut code=None;
++    let mut errors=None;
++    // SAFETY: all shader inputs and blobs outlive the call.
++    let result=unsafe{D3DCompile(SHADER.as_ptr().cast(),SHADER.len(),s!("patrick51"),None,None,
++        s!("main"),s!("cs_5_1"),0,0,&mut code,Some(&mut errors))};
++    if let Some(e)=errors{
++        let msg=unsafe{std::slice::from_raw_parts(e.GetBufferPointer().cast::<u8>(),e.GetBufferSize())};
++        assert!(result.is_ok(),"{}",String::from_utf8_lossy(msg));
++    }
++    result.unwrap();
++}
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 6c90853..b41d2f6 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -10838,7 +10838,7 @@ impl State {
+             // Different counters avoid phase lock with the common 45f0
+             // shader. These are scheduling hints only, never selectors.
+             let focus43: Option<(usize,u64)> = match pair43 {
+-                Some((0xf5267481806849cf,0x61d47169dce53a3b))=>Some((0,37u64)),
++                Some((0xf5267481806849cf,0x61d47169dce53a3b))=>Some((0,23u64)),
+                 Some((0xff2afa5e9a460ff0,0x3084ebdc38f9b9ec))=>Some((1,173)),
+                 Some((0xe2bfb4680f41ceec,0x3c62430c3db42328))=>Some((2,71)),
+                 // T44: direct singleton groups with repeated topology and attributes.
+@@ -16961,7 +16961,7 @@ mod compute24 {
+         pub(super) fn successor47(shader:u64)->bool{USES47[2..].contains(&shader)}
+         fn source47(shader:u64,container:Option<&[u8]>)->Option<Vec<u8>>{
+             static SENT:AtomicU64=AtomicU64::new(0);
+-            let bit=1u64<<USES47.iter().position(|&id|id==shader)?;
++            let bit=1u64<<USES47.iter().chain(EXTRA51.iter()).position(|&id|id==shader)?;
+             let bytes=container?;
+             if bytes.is_empty() || bytes.len()>(2<<20)
+                 || SENT.fetch_or(bit,Ordering::Relaxed)&bit!=0 {return None;}
+@@ -16981,14 +16981,17 @@ mod compute24 {
+         impl Uses47 {
+             fn ops(&self,shader:u64,b:&Binding)->u8{
+                 if b.name!="UAV" {return 16;}
++                self.class51(shader,b.slot,b.offset)
++            }
++            fn class51(&self,shader:u64,slot:u32,word:u32)->u8{
+                 self.programs.get(&shader).and_then(|rows|rows.iter()
+-                    .find(|&&(slot,dw,_)|u32::from(slot)==b.slot && dw==b.offset))
++                    .find(|&&(s,dw,_)|u32::from(s)==slot && dw==word))
+                     .map_or(16,|r|r.2)
+             }
+             fn add(&mut self,out:&mut impl Write,e:&Event)->IoResult<()>{
+                 let t=e.site;
+                 if let Some(blob)=e.source47.as_deref() {
+-                    // Only the survey worker inspects these six source
++                    // Only the survey worker inspects these selected source
+                     // programs. Keep the classifications, never emit bytes.
+                     let uses=larp_shader::emit::patrick_compute_uses47(blob).unwrap_or_default();
+                     self.programs.insert(t.shader,uses);
+@@ -17331,6 +17334,74 @@ mod compute24 {
+             assert!(s.lines().last().unwrap().contains(",0000000000000000,1,0,0,0,Split,"));
+         }
+ 
++        // Test 51. Preserve the identity of an individual sampled producer
++        // across all its bound ranges. A matching descriptor and an opcode
++        // class are evidence of a possible dependency, never a memory fence.
++        const EXTRA51:[u64;4]=[0x2809db6c31de483d,0x8cb27ccf2d50c606,
++            0xdf93b9fe80e2b9c2,0xa1bf269d5b19f025];
++        const HEAD51:&str="Segment,Epoch,Program,Ordinal,Role,Slot,Dword,Bytes,Access,Scope,Producer,FromEpoch,FromOrdinal,FromSlot,FromDword,FromBytes,Offset,FromAccess,Unknown,Special,Loss";
++        fn flow51(out:&mut impl Write,left:&mut usize,e:&Event,g:&Graph,h:&History50,u:&Uses47)->IoResult<()>{
++            let t=e.site;
++            if *left==0 || e.segment==0 || t.compute || t.list==0 || t.kind>INDIRECT
++                || !matches!(t.epoch%64,11|12) || e.writes.is_empty()
++                || !(EXTRA51.contains(&t.shader) || t.shader==USES47[0]
++                    || t.shader==USES47[2] || t.shader==USES47[3]) {return Ok(());}
++            let fresh=(g.segment,g.pair)!=(e.segment,t.epoch/64) || g.order.len()>=12288;
++            let ordinal=if fresh {1}else{g.order.len()+1};
++            let mut emit=|role:&str,slot:u32,dword:u32,start:u64,end:u64,access:u8|->IoResult<()>{
++                if *left==0 || start==0 || end<=start {return Ok(());}
++                let mut m=Match50::default();
++                let scope=if fresh {"Absent"}else{h.resolve(g,e,start,end,&mut m)};
++                let epoch=m.ordinal.checked_sub(1).and_then(|i|g.order.get(i)).map_or(0,|p|p.epoch);
++                let prior=if m.size==0 {16}else{
++                    u.class51(m.shader,m.slot,m.word)
++                };
++                writeln!(out,"{},{},{:016x},{ordinal},{role},{slot},{dword},{},{access},{scope},{:016x},{epoch},{},{},{},{},{},{prior},{},{},{}",
++                    e.segment,t.epoch,t.shader,end-start,m.shader,m.ordinal,m.slot,m.word,m.size,m.at,
++                    u8::from(m.unknown || e.unknown!=0),u8::from(m.special || e.special),DROPPED.load(Ordering::Relaxed))?;
++                *left-=1;
++                Ok(())
++            };
++            if t.kind==INDIRECT && e.counter.is_none() && let Some((a,b))=arg48(e)
++                && b.saturating_sub(a)==12 {emit("Args",0,0,a,b,0)?;}
++            for v in &e.bindings {
++                let Some(Resource::Buffer(a,b))=v.view else{continue;};
++                match (v.name,v.output) {
++                    ("SRV",false)=>emit("Read",v.slot,v.offset,a,b,u.class51(t.shader,v.slot,v.offset))?,
++                    ("UAV",true)=>emit("UAV",v.slot,v.offset,a,b,u.ops(t.shader,v))?,
++                    _=>{}
++                }
++            }
++            Ok(())
++        }
++        #[test]
++        fn patrick51_buffer_feedback_requires_the_specific_previous_dispatch(){
++            let mut h=History50::default();
++            let mut g=Graph::default();
++            let mut ops=Uses47::default();
++            ops.programs.insert(USES47[0],vec![(1,80,2),(1,40,1)]);
++            let mut left=3;
++            let mut out=Vec::new();
++            let v=Resource::Buffer(512,98432);
++            let mut a=Event{segment:8,site:Site{list:7,epoch:11,shader:USES47[0],..Default::default()},
++                writes:vec![v],bindings:vec![Binding{name:"UAV",slot:1,offset:80,output:true,view:Some(v),
++                ..Default::default()}],..Default::default()};
++            h.add(&mut Vec::new(),&a,&g).unwrap();
++            flow51(&mut out,&mut left,&a,&g,&h,&ops).unwrap();
++            g.add(&a);
++            a.site.epoch+=1;
++            a.bindings[0]=Binding{name:"SRV",slot:1,offset:40,view:Some(v),..Default::default()};
++            h.add(&mut Vec::new(),&a,&g).unwrap();
++            flow51(&mut out,&mut left,&a,&g,&h,&ops).unwrap();
++            a.segment+=1;
++            for _ in 0..2 {flow51(&mut out,&mut left,&a,&g,&h,&ops).unwrap();}
++            let s=String::from_utf8(out).unwrap();
++            assert_eq!(s.lines().count(),3);
++            assert!(s.lines().all(|r|r.split(',').count()==HEAD51.split(',').count()));
++            assert!(s.contains(",2,Read,1,40,97920,1,Adjacent,39f0e9aeb156a61c,11,1,1,80,97920,0,2,"));
++            assert!(s.lines().last().unwrap().contains(",1,Read,1,40,97920,1,Absent,0000000000000000,"));
++        }
++
+         // Test 50. Resolve each observed range to one bounded output descriptor
+         // in the existing two-epoch survey. Never persist a GPU address or a
+         // descriptor value. A binding on another list does not prove execution.
+@@ -17469,6 +17540,8 @@ mod compute24 {
+                         let mut study47=Uses47::default();
+                         let mut ranges48=Ranges48::default();
+                         let mut history50=History50::default();
++                        let mut left51=8192usize;
++                        let mut report51=open("patrick-compute51.txt",HEAD51).ok();
+                         let mut report50=open("patrick-compute50.txt",HEAD50).ok();
+                         let mut chain49=Chain49::default();
+                         let mut report49=open("patrick-compute49.txt",HEAD49).ok();
+@@ -17482,8 +17555,12 @@ mod compute24 {
+                                 Ok(e)=>{
+                                     if let Some(f)=report50.as_mut() && history50.add(f,&e,&graph).is_err(){report50=None;}
+                                     if let Some(f)=report49.as_mut() && chain49.add(f,&e,&graph).is_err(){report49=None;}
+-                                    graph.add(&e);graph.write_bindings(&mut views,&e)?;
+                                     if let Some(f)=uses47.as_mut() && study47.add(f,&e).is_err(){uses47=None;}
++                                    if let Some(f)=report51.as_mut()
++                                        && (report50.is_none() || flow51(f,&mut left51,&e,&graph,&history50,&study47).is_err()) {
++                                        report51=None;
++                                    }
++                                    graph.add(&e);graph.write_bindings(&mut views,&e)?;
+                                     if let Some(f)=report48.as_mut() && ranges48.add(f,&e,&study47).is_err(){report48=None;}
+                                     if let Some(f)=events45.as_mut() && write45(f,&e,&mut left45).is_err(){
+                                         events45=None;
+@@ -17503,6 +17580,7 @@ mod compute24 {
+                                     && ((ended && study47.finish(f).is_err()) || f.flush().is_err()){uses47=None;}
+                                 if let Some(f)=report48.as_mut() && f.flush().is_err(){report48=None;}
+                                 if let Some(f)=report50.as_mut() && f.flush().is_err(){report50=None;}
++                                if let Some(f)=report51.as_mut() && f.flush().is_err(){report51=None;}
+                                 if let Some(f)=report49.as_mut() && f.flush().is_err(){report49=None;}
+                                 if ended {ranges48.pending.clear();event45::close();}
+                                 last=Instant::now();
+@@ -18193,7 +18271,7 @@ mod compute24 {
+     fn survey_target39(shader:u64)->bool {
+         detail_target(shader) || census38::successor47(shader) || matches!(shader,
+             0x915ed81ea580a276 | 0xa1bf269d5b19f025 | 0x8cb27ccf2d50c606 |
+-            0x34fb51b8a0312e82 | 0x117143a278e9a631)
++            0x34fb51b8a0312e82 | 0x117143a278e9a631 | 0x2809db6c31de483d | 0xdf93b9fe80e2b9c2)
+     }
+     fn detail_target(shader:u64) -> bool { PROGRAMS31.contains(&shader) }
+ 
+@@ -25562,7 +25640,7 @@ mod sources41 {
+         let locator=locator50.is_some();
+         static EXTRA47:[AtomicU64;3]=[const {AtomicU64::new(0)};3];
+         let gather=ticket48.is_some() || (matches!(index,13..=15) && input47!=0 && crate::cardzones::times()
+-            && take(&EXTRA47[index-13],4));
++            && take(&EXTRA47[index-13],if index==15 {8}else{4}));
+         let normal=attempt_budget43(READS.get(index)?,index);
+         if !normal && !gather {return None;}
+         probe(908,1);
+@@ -25572,6 +25650,10 @@ mod sources41 {
+         if gather && !blocked.ranges.is_empty() && let Some(pair)=crate::mesh_emu::road37(name) {
+             *captured49=crate::cardzones::join47::observe(list,ticket48.unwrap_or(input47),pair,&blocked.ranges,detail.reason,locator50);
+         }
++        if gather && let Some(pair)=crate::mesh_emu::road37(name) {
++            crate::cardzones::join47::attempt51(ticket48.unwrap_or(input47),pair,locator,
++                &blocked.ranges,*captured49);
++        }
+         let after=blocked.first.map(|first|{
+             let next=detail;
+             detail=first;
+diff --git a/crates/larp-gpu/src/join47.rs b/crates/larp-gpu/src/join47.rs
+index fda3f0b..30ac7eb 100644
+--- a/crates/larp-gpu/src/join47.rs
++++ b/crates/larp-gpu/src/join47.rs
+@@ -12,7 +12,9 @@ const MAX_VIEWS: usize = 6;
+ const MAX_RECORDS: usize = 4;
+ const LIST_BYTES: u64 = 65536;
+ const TOTAL_BYTES: u64 = 32 << 20;
+-const DRAWS: u64 = 4096;
++const DRAWS: u64 = 6144;
++const RESULT51:u64=crate::input27::descriptor39::SPAN51 as u64;
++const ALLOCATION51:u64=LIST_BYTES+MAX_RECORDS as u64*RESULT51;
+ static ALLOC: AtomicU64 = AtomicU64::new(0);
+ const HEADER: &str = "UtcMs,Epoch,InputId,Mesh,Pixel,Stop,Count,Ordinal,Slot,Dword,Bytes,Class,SetClass,Status";
+ type Pair = (u64, u64);
+@@ -43,6 +45,7 @@ fn span(prior: &[Span], slot: u16, word: u32, size: u64) -> Option<Span> {
+ pub(super) struct State {
+     back: Option<ID3D12Resource>,
+     pending: Vec<Record>,
++    output51:Option<ID3D12Resource>,
+     next: u64,
+     failed: bool,
+ }
+@@ -57,6 +60,7 @@ impl Drop for State {
+ struct Record {
+     utc: u64, epoch: u64, input: u64, pair: Pair, stop: &'static str,
+     spans: Vec<Span>, base: u64, total: u64, locator50:Option<Key>,
++    inputs51:[u64;2], result51:Option<u64>,
+ }
+ 
+ fn end_offset(base: u64, total: u64) -> Option<u64> {
+@@ -123,7 +127,7 @@ impl Classes {
+ }
+ 
+ impl State {
+-    pub(super) fn reset(&mut self) { self.pending.clear(); self.next = 0; }
++    pub(super) fn reset(&mut self) { self.pending.clear(); self.next = 0; self.failed=false; }
+     fn available(&self, id: u64) -> bool {
+         !self.failed && id != 0 && self.pending.len() < MAX_RECORDS &&
+             !self.pending.iter().any(|r| r.input == id)
+@@ -159,6 +163,13 @@ impl State {
+                                 packet.put(v.slot,v.word,bytes);
+                             }
+                         }
++                        if let Some(offset)=r.result51
++                            && offset>=LIST_BYTES && offset<=ALLOCATION51-RESULT51 {
++                            // The ticket occupied this list's unique result slot. The
++                            // queue has retired. All identity checks precede scoring.
++                            packet.attach51(std::slice::from_raw_parts(data.cast::<u8>()
++                                .add(offset as usize),RESULT51 as usize));
++                        }
+                         ready50=Some(packet);
+                     }
+                     if times() && r.pair != THIRD {observed = signatures(r.pair, r.stop, &r.spans, b);}
+@@ -187,10 +198,10 @@ impl State {
+ 
+ fn allocate() -> Option<ID3D12Resource> {
+     let device = &crate::host::host()?.device;
+-    ALLOC.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < 64).then_some(n + 1)).ok()?;
++    ALLOC.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < 192).then_some(n + 1)).ok()?;
+     let heap = D3D12_HEAP_PROPERTIES { Type:D3D12_HEAP_TYPE_READBACK, ..Default::default() };
+     let desc = D3D12_RESOURCE_DESC {
+-        Dimension:D3D12_RESOURCE_DIMENSION_BUFFER, Width:LIST_BYTES,
++        Dimension:D3D12_RESOURCE_DIMENSION_BUFFER, Width:ALLOCATION51,
+         Height:1, DepthOrArraySize:1, MipLevels:1, Layout:D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+         SampleDesc:DXGI_SAMPLE_DESC{Count:1, Quality:0}, ..Default::default()
+     };
+@@ -263,6 +274,7 @@ pub(crate) fn observe(list: &HostList, id: u64, pair: Pair, views: &[View], stop
+         TOTAL.fetch_update(Ordering::Relaxed, Ordering::Relaxed,
+             |n| n.checked_add(total).filter(|&v|v <= TOTAL_BYTES)).is_err() { return false; }
+ 
++    let mut inputs51=[0;2];
+     for (s, &(_,_,address,size,ref shadow)) in spans.iter().zip(views) {
+         if heap48(pair,s.slot,s.word,size) {
+             // Same lifetime and refresh as table_constants. Only sample
+@@ -280,8 +292,14 @@ pub(crate) fn observe(list: &HostList, id: u64, pair: Pair, views: &[View], stop
+         // private slab transitions. span() and reserve_range() bound the copy.
+         unsafe { list.list.CopyBufferRegion(back, base + s.offset, &slab, offset, size); }
+         access31(list, &slab, false);
++        // The list retains its own immutable, aligned slab slices. Use those
++        // same bytes for the independent device trial and the CPU comparison.
++        if let Some(ix)=site51(pair,s.slot,s.word,s.size){
++            let va=unsafe{slab.GetGPUVirtualAddress()};
++            if va!=0 {inputs51[ix]=va.checked_add(offset).unwrap_or_default();}
++        }
+     }
+-    state.pending.push(Record { utc, epoch, input:id, pair, stop, spans, base, total, locator50 });
++    state.pending.push(Record { utc, epoch, input:id, pair, stop, spans, base, total, locator50, inputs51, result51:None });
+     true
+ }
+ 
+@@ -306,7 +324,7 @@ mod tests {
+                 let start = (base + s.offset) as usize;
+                 buffer[start..start + s.size as usize].fill(id as u8);
+             }
+-            state.pending.push(Record { locator50:None, utc:1, epoch:2, input:id, pair:FIRST,
++            state.pending.push(Record { inputs51:[0;2],result51:None,locator50:None, utc:1, epoch:2, input:id, pair:FIRST,
+                 stop:"Root", spans, base, total:544 });
+             assert_eq!(state.reserve_range(id, 544), None);
+         }
+@@ -384,7 +402,7 @@ mod tests {
+     fn patrick47_join_uses_one_serial_and_zero_classes_for_failed_maps() {
+         let a = span(&[],0,424,8).unwrap();
+         let b = span(&[a],1,32,8).unwrap();
+-        let sample = Record { locator50:None, utc:1, epoch:2, input:3, pair:SECOND,
++        let sample = Record { inputs51:[0;2],result51:None,locator50:None, utc:1, epoch:2, input:3, pair:SECOND,
+             stop:"Root", spans:vec![a,b], base:0, total:16 };
+         let mut classes = Classes::default();
+         let failed = classes.lines(&sample,None);
+@@ -407,3 +425,51 @@ mod tests {
+         assert_eq!(rows[0][12],rows[1][12]);
+     }
+ }
++
++fn site51(pair:Pair,slot:u16,word:u32,size:u64)->Option<usize>{
++    if heap48(pair,slot,word,size){return Some(1);}
++    matches!((pair,slot,word,size),(FIRST,1,8,64)|(SECOND,1,32,64)|(THIRD,1,8,64)).then_some(0)
++}
++fn destination51(i:usize)->Option<u64>{
++    (i<MAX_RECORDS).then(||LIST_BYTES+(i as u64)*RESULT51)
++}
++pub(crate) fn issue51(list:&HostList,id:u64,key:Key) {
++    if id==0 || list.compute {return;}
++    let Some(lock)=list.zones.join47.get() else{return;};
++    let Ok(mut state)=lock.try_lock() else{return;};
++    let Some(i)=state.pending.iter().position(|r|r.input==id && r.locator50==Some(key)
++        && r.result51.is_none() && !r.inputs51.contains(&0)) else{return;};
++    let Some(dst)=destination51(i) else{return;};
++    let Some(args)=crate::input27::descriptor39::command51(key,state.pending[i].pair,id) else{return;};
++    let inputs=state.pending[i].inputs51;
++    let Some(back)=state.back.clone() else{return;};
++    crate::cardzones::own(list,"Patrick stored mesh check");
++    if crate::mesh_emu::device51::probe(list,&mut state.output51,&back,dst,args,inputs) {
++        state.pending[i].result51=Some(dst);
++    }
++}
++
++// Bounded sampling diagnostics. An attempt says nothing about retirement.
++pub(crate) fn attempt51(id:u64,pair:Pair,located:bool,views:&[View],accepted:bool) {
++    static FILE:OnceLock<Mutex<Option<std::fs::File>>>=OnceLock::new();
++    static N:AtomicU64=AtomicU64::new(0);
++    if id==0 || !matches!(pair,FIRST|SECOND|THIRD) || N.load(Ordering::Relaxed)>=16384{return;}
++    let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
++    if !crate::static24::manual(now) || N.fetch_add(1,Ordering::Relaxed)>=16384{return;}
++    let mask=views.iter().filter_map(|v|site51(pair,v.0,v.1,v.3)).fold(0u8,|m,i|m|(1u8<<i));
++    let out=FILE.get_or_init(||Mutex::new(crate::tiles23::writer("patrick-path51.txt","InputId,Mesh,Pixel,Located,Sites,Queued")));
++    if let Ok(mut f)=out.lock() && let Some(log)=f.as_mut(){
++        let _=writeln!(log,"{id:016x},{:016x},{:016x},{},{mask},{}",pair.0,pair.1,u8::from(located),u8::from(accepted));
++    }
++}
++#[test]
++fn patrick51_private_ranges_require_correct_inputs_and_disjoint_results(){
++    assert_eq!(site51(THIRD,1,8,64),Some(0));
++    assert_eq!(site51(THIRD,1,32,480),Some(1));
++    assert_eq!(site51(THIRD,1,32,64),None);
++    assert_eq!(site51(SECOND,1,8,64),None);
++    assert_eq!(site51(FIRST,1,8,63),None);
++    assert_eq!(destination51(0),Some(LIST_BYTES));
++    assert_eq!(destination51(MAX_RECORDS-1).unwrap()+RESULT51,ALLOCATION51);
++    assert_eq!(destination51(MAX_RECORDS),None);
++}
+diff --git a/crates/larp-gpu/src/lineage42.rs b/crates/larp-gpu/src/lineage42.rs
+index 27faf58..88af94c 100644
+--- a/crates/larp-gpu/src/lineage42.rs
++++ b/crates/larp-gpu/src/lineage42.rs
+@@ -1093,6 +1093,8 @@ include!("matrix49.rs");
+ include!("proof49.rs");
+ include!("attrs50.rs");
+ include!("stream50.rs");
++include!("attrs51.rs");
++include!("verify51.rs");
+ static TEMPLATES46:OnceLock<Mutex<Option<Templates46>>>=OnceLock::new();
+ 
+ // The pass38 tag is randomized per process. It is a training guard, never
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 73cb7eb..4c47927 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -10,6 +10,7 @@
+ //!    dispatches).
+ 
+ mod record;
++pub(crate) mod device51 { include!("device51.rs"); }
+ 
+ use record::{PrepBindings, unchanged_extra};
+ use std::sync::OnceLock;
+@@ -2743,6 +2744,18 @@ pub(crate) fn flush_batch(
+     }
+     pre_cs_buf.record(l);
+ 
++    // Phase 1b: reconstruct selected stored streams into isolated scratch.
++    // Original dispatches still run. Phase 2 starts with empty state caches,
++    // so no mesh root arguments or pipeline state leak from this trial.
++    for item in items {
++        if let Some(ticket)=item.cs_binding.ticket48
++            && (shared23|reuse24)&(1u64<<item.slot_index)==0
++            && item.direct_groups==1 && item.direct_base==0 && narrow(item)
++            && let Some(key)=item.cs_binding.locator41 {
++            crate::cardzones::join47::issue51(list,ticket,key);
++        }
++    }
++
+     // Phase 2: All emulated mesh compute dispatches back-to-back.
+     crate::cardzones::own(list, "mesh emulation compute");
+     let mut reused_aux=0u64;
+diff --git a/crates/larp-gpu/src/stream50.rs b/crates/larp-gpu/src/stream50.rs
+index 7022ce3..b099200 100644
+--- a/crates/larp-gpu/src/stream50.rs
++++ b/crates/larp-gpu/src/stream50.rs
+@@ -14,7 +14,7 @@ struct Mesh50 {
+     base:Point44, origin:Point44, local:Vec<u8>, seed:Vec<Point44>,
+ }
+ struct Stream50 {
+-    locator:Key, model:usize, delta:Point44, clip:Vec<Point44>, primary:Option<Vec<u8>>,
++    locator:Key, model:usize, delta:Point44, clip:Vec<Point44>, primary:Option<Vec<u8>>,attrs51:Option<Attrs51>,
+ }
+ impl Mesh50 {
+     fn build(r:&Reference49)->Option<Self>{
+@@ -73,7 +73,8 @@ impl Mesh50 {
+             }
+         }
+         let primary=if packet.pair==SURFACE49 {Attrs50::shift50(stream,delta)} else {Some(stream)};
+-        Some(Stream50{locator,model:self.reference.number,delta,clip,primary})
++        let attrs51=if packet.pair==SURFACE49 {Attrs51::predict(self,packet,&clip,delta)}else{None};
++        Some(Stream50{locator,model:self.reference.number,delta,clip,primary,attrs51})
+     }
+ }
+ 
+@@ -86,6 +87,10 @@ fn open50(bank:&Bank49){
+             .is_some_and(|m|m.key==template_key46(&r.template.body)){continue;}
+         if let Some(mesh)=Mesh50::build(r){models.insert(key,mesh);}
+     }
++    open_attrs51();
++    if let Some(device)=crate::tiles23::writer("patrick-device51.txt",FIELDS51){
++        let _=LOG51.set(Mutex::new(device));
++    }
+     let _=MESHES50.set(models);
+     let _=STREAM_LOG50.set(Mutex::new(file));
+ }
+@@ -187,6 +192,8 @@ fn measure50(s:&Sample,body:&[u8],p:&[Point44],packet:Option<&Packet48>,trial:&T
+     let mesh=s.locator41.and_then(|k|MESHES50.get()?.get(&k));
+     let mut v=Score50::default();
+     let status=compare50(s.locator41,s.pair,mesh,body,p,packet,&mut v);
++    measure_attrs51(s,body,p,packet,status,&v);
++    device_score51(s,body,p,packet,mesh,&v,triangles);
+     let origin=v.origin.unwrap_or("None");
+     let pos=v.pos;
+     let a=v.attr;
+diff --git a/crates/larp-gpu/src/verify51.rs b/crates/larp-gpu/src/verify51.rs
+new file mode 100644
+index 0000000..ce7c36c
+--- /dev/null
++++ b/crates/larp-gpu/src/verify51.rs
+@@ -0,0 +1,143 @@
++// GPU shadow lane. Never accept a readback from another list, mesh or draw.
++// Keep original command bindings and rasterization, even after a match.
++pub(crate) const SPAN51:usize=9216;
++const INDEX51:usize=8192;
++const STAMP51:usize=8960;
++const FIELDS51:&str="UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Model,Status,Triangles,Moving,Indices,Positions,ExactPosition,Attributes,MaxMilliPx,MaxDepthPpb,GridHits,GridMismatch,Center,Complete,ExactStream,Skipped";
++static LOG51:OnceLock<Mutex<File>>=OnceLock::new();
++
++impl Mesh50{
++    fn constants51(&self,id:u64)->Option<[u32;16]>{
++        if id==0 || !(1..=LIMIT49).contains(&self.reference.number)
++            || !(5..=128).contains(&self.seed.len()) || !matches!(self.stride,48|56|64)
++            || self.local.len()!=self.stride*self.seed.len()
++            || self.indices.is_empty() || self.indices.len()>384 || self.indices.len()%3!=0
++            || self.indices.iter().any(|&i|i as usize>=self.seed.len()){return None;}
++        let mut c=[0u32;16];
++        c[0]=self.seed.len() as u32;c[1]=self.stride as u32;
++        c[2]=self.indices.len().div_ceil(2) as u32;c[3]=self.reference.number as u32;
++        for i in 0..4{
++            c[4+i]=u32::from_le_bytes(attr_bytes50(self.base[i])?);
++            c[8+i]=u32::from_le_bytes(attr_bytes50(self.origin[i])?);
++        }
++        c[12]=id as u32;c[13]=(id>>32) as u32;c[14]=u32::from(self.reference.pair()==SURFACE49);
++        Some(c)
++    }
++    fn pack51(&self,dst:&mut [u8])->Option<()>{
++        self.constants51(1)?;
++        if dst.len()!=SPAN51{return None;}
++        dst[..self.local.len()].copy_from_slice(&self.local);
++        for (word,i) in dst[INDEX51..STAMP51].chunks_exact_mut(2).zip(&self.indices){
++            word.copy_from_slice(&i.to_le_bytes());
++        }
++        Some(())
++    }
++}
++pub(crate) fn bank51()->Option<Vec<u8>>{
++    let meshes=MESHES50.get()?;
++    let n=meshes.values().map(|m|m.reference.number).max()?;
++    if n==0 || n>LIMIT49{return None;}
++    let mut seen=[false;LIMIT49];
++    let mut data=vec![0;n*SPAN51];
++    for mesh in meshes.values(){
++        let slot=mesh.reference.number.checked_sub(1)?;
++        if std::mem::replace(&mut seen[slot],true){return None;}
++        // Reserved zero records are inaccessible to constants51.
++        if mesh.constants51(1).is_some(){mesh.pack51(&mut data[slot*SPAN51..(slot+1)*SPAN51])?;}
++    }
++    Some(data)
++}
++pub(crate) fn command51(key:Key,pair:(u64,u64),id:u64)->Option<[u32;16]>{
++    let m=MESHES50.get()?.get(&key)?;
++    (m.reference.pair()==pair).then_some(())?;
++    m.constants51(id)
++}
++impl Packet48{
++    pub(crate) fn attach51(&mut self,b:&[u8]){
++        if b.len()==SPAN51 {self.device51=Some(b.to_vec());}
++    }
++}
++fn stamp51(raw:&[u8],id:u64,n:usize,len:usize)->bool{
++    raw.len()==SPAN51 && id!=0 && n!=0 &&
++        raw[STAMP51..STAMP51+8]==id.to_le_bytes()
++        && raw[STAMP51+8..STAMP51+12]==(n as u32).to_le_bytes()
++        && raw[STAMP51+12..STAMP51+16]==(len as u32).to_le_bytes()
++}
++
++#[derive(Default)]
++struct DeviceScore51{
++    indices:bool,attr:bool,pos:PoseScore48,ok:bool,grid:Grid50,complete:bool,
++}
++fn compare51(id:u64,m:&Mesh50,b:&[u8],body:&[u8],p:&[Point44],moving:bool,v:&mut DeviceScore51)->&'static str{
++    if !stamp51(b,id,m.reference.number,m.seed.len()){return "Stale";}
++    if p.len()!=m.seed.len() || body_valid46(body,p.len()).is_none()
++        || differences49(&m.reference.template.body,body).is_none(){return "Conflict";}
++    let split=54+m.indices.len()*2;
++    if body.get(54..split)!=b.get(INDEX51..INDEX51+split-54){return "Indices";}
++    v.indices=true;
++    let mut points=Vec::with_capacity(p.len());
++    let mut attr=true;
++    for (row,fields) in b[..m.local.len()].chunks_exact(m.stride).zip(body[split..].chunks_exact(m.stride-16)){
++        let mut point=[0.;4];
++        for (word,out) in row[..16].chunks_exact(4).zip(&mut point){
++            let Some(value)=float44(word) else{return "Invalid";};
++            *out=value;
++        }
++        points.push(point);
++        attr &= &row[16..]==fields;
++    }
++    let Some(score)=score_pose48(&points,p) else{return "Invalid";};
++    v.attr=attr;v.pos=score;v.ok=score.geometry_valid(p.len());
++    if v.ok {v.grid=compare_grid50(&m.indices,&points,p);}
++    v.complete=moving && v.attr && v.ok && v.grid.mismatch==0;
++    "Scored"
++}
++fn device_score51(s:&Sample,body:&[u8],p:&[Point44],packet:Option<&Packet48>,mesh:Option<&Mesh50>,
++    cpu:&Score50,triangles:usize){
++    let Some(log)=LOG51.get() else{return;};
++    let mut d=DeviceScore51::default();
++    let status=match (mesh,packet){
++        (None,_)=>"NoPrior",
++        (_,None)=>"NoPacket",
++        (Some(m),Some(data))=>match &data.device51 {
++            None=>"NotRun",
++            Some(b)=>compare51(s.input27,m,b,body,p,cpu.moving,&mut d),
++        }
++    };
++    let flag=|x|u32::from(x);
++    if let Ok(mut f)=log.lock(){
++        let _=writeln!(f,"{},{},{:016x},{:016x},{:016x},{},{},{},{status},{triangles},{},{},{},{},{},{},{},{},{},{},{},{},0",
++            s.utc,s.epoch,s.input27,s.pair.0,s.pair.1,s.stride,p.len(),cpu.model,flag(cpu.moving),
++            flag(d.indices),flag(d.ok),flag(d.pos.exact),flag(d.attr),d.pos.milli_px,d.pos.depth_ppb,
++            d.grid.hits,d.grid.mismatch,flag(d.grid.center),flag(d.complete),flag(d.complete&&d.pos.exact));
++    }
++}
++#[cfg(test)]
++mod tests_device51{
++    use super::*;
++    #[test]
++    fn patrick51_independent_device_receipt_requires_matching_identity_indices_and_attributes(){
++        let (mut r,packet,points)=tests_attrs50::fixture(SLOT_A47);
++        r.epoch=0;
++        let id=0x1000000000000044;
++        let mesh=Mesh50::build(&r).unwrap();
++        let mut b=vec![0;SPAN51];
++        mesh.pack51(&mut b).unwrap();
++        let draw=mesh.draw([3;32],&packet).unwrap().primary.unwrap();
++        b[..draw.len()].copy_from_slice(&draw);
++        let c=mesh.constants51(id).unwrap();
++        for (dst,x) in b[STAMP51..].chunks_exact_mut(4).zip([c[12],c[13],c[3],c[0]]){dst.copy_from_slice(&x.to_le_bytes());}
++        let score=|raw:&[u8]|{
++            let mut v=DeviceScore51::default();
++            let status=compare51(id,&mesh,raw,&r.template.body,&points,true,&mut v);
++            (status,v.complete)
++        };
++        assert_eq!(score(&b),("Scored",true));
++        assert!(!stamp51(&b,id+1,r.number,points.len()));
++        b[16]^=1;
++        assert_eq!(score(&b),("Scored",false));
++        b[INDEX51]^=1;
++        assert_eq!(score(&b),("Indices",false));
++        assert_eq!(score(&b[..STAMP51]),("Stale",false));
++    }
++}
