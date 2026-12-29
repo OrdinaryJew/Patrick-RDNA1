@@ -28,7 +28,7 @@ index 8a39b20..d210ca7 100644
 +    assert_eq!(PROBES[0].0.len(),928);
  }
 diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
-index 18f6920..4a67a44 100644
+index 18f6920..89f0ec3 100644
 --- a/crates/larp-gpu/src/draw.rs
 +++ b/crates/larp-gpu/src/draw.rs
 @@ -10772,7 +10772,7 @@ impl State {
@@ -148,28 +148,40 @@ index 18f6920..4a67a44 100644
      }
  
      /// Binds the graphics half of an emulated mesh pipeline (unpack VS +
-@@ -11837,6 +11871,8 @@ impl State {
+@@ -11830,6 +11864,10 @@ impl State {
+ 
+         if can_batch {
+             self.ensure_mesh_emu_heaps(list);
++            // Additional families must never enter the old direct path
++            // through a depth-only or unparseable pixel program name.
++            let extra41 = emu.corner27.is_some() && crate::static24::proof35::experiment41()
++                && u64::from_str_radix(&emu.cs_stage.shader.hash,16).is_ok_and(crate::tiles23::extra41);
+             let trial32 = emu.corner27.as_ref().filter(|c| c.indirect32
+                 && emu.info.max_primitives == 128 && emu.indexed_pso.is_some()
+                 && emu.indexed_guard.is_some() && crate::mesh_emu::scoped_barriers_enabled()
+@@ -11837,6 +11875,7 @@ impl State {
                  && crate::static24::enabled()).filter(|c| {
                  use crate::benchmark::probe;
                  probe(830, 1);
-+                if crate::mesh_emu::road37(&p.name).is_some_and(|pair|crate::tiles23::extra41(pair.0))
-+                    && !crate::static24::proof35::active41() {return false;}
++                if extra41 && !crate::static24::proof35::active41() {return false;}
                  if !c.shortlist34 {
                      probe(831, 1);
                      return false;
-@@ -11871,6 +11907,11 @@ impl State {
+@@ -11871,6 +11910,13 @@ impl State {
              let corner32 = trial32.filter(|_|cs_binding.source24.is_none()).and_then(|corner| {
                  use crate::benchmark::probe;
                  probe(733, 1);
-+                if let Some(pair)=crate::mesh_emu::road37(&p.name)
-+                    && crate::tiles23::extra41(pair.0)
-+                    && !crate::mesh_emu::template41_ready(bufs,pair,emu.indexed_guard,cs_binding.locator41) {
-+                    return None;
++                if extra41 {
++                    let pair=crate::mesh_emu::road37(&p.name)?;
++                    if !crate::tiles23::extra41(pair.0) ||
++                        !crate::mesh_emu::template41_ready(bufs,pair,emu.indexed_guard,cs_binding.locator41) {
++                        return None;
++                    }
 +                }
                  if cs_binding.input27 != 0 {
                      // Preserve discovery of real mesh outputs for this sample.
                      probe(735, 1);
-@@ -23940,3 +23981,449 @@ fn patrick27_bounded_per_present() {
+@@ -23940,3 +23986,449 @@ fn patrick27_bounded_per_present() {
      assert_eq!(budget27(0,u64::MAX),None);
      assert_eq!(reserve30(8,0,8),None);
  }
@@ -290,7 +302,7 @@ index 18f6920..4a67a44 100644
 +    // scratch. Decline textures, structured/typed access, UAVs and dynamic
 +    // indices. Their live binding remains untouched.
 +    fn raw(view:&View)->Option<(u64,u64)> {
-+        let d=match view {
++        let d:&[u32]=match view {
 +            View::Shader(_,Some(d))=>d,
 +            View::Placed(false,r,d) if r[0]==D3D12_RESOURCE_DIMENSION_BUFFER.0 as u32=>d,
 +            _=>return None,
@@ -645,7 +657,7 @@ index 207a400..6c149dc 100644
      })?;
      *piece = source.1;
 diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
-index 5c56df1..09c355c 100644
+index 5c56df1..e4b50cc 100644
 --- a/crates/larp-gpu/src/mesh_emu.rs
 +++ b/crates/larp-gpu/src/mesh_emu.rs
 @@ -1287,6 +1287,7 @@ impl<T: Copy + Default, const N: usize> InlineList<T, N> {
@@ -804,7 +816,7 @@ index 5c56df1..09c355c 100644
          for d in items {
              let bit = 1u64 << d.slot_index;
              if mask & bit == 0 { continue; }
-@@ -4351,6 +4388,14 @@ impl Plan19 {
+@@ -4351,7 +4388,16 @@ impl Plan19 {
                  // change its SRV. Rejection retains the normal command.
                  if d.corner32.is_some() && compact_fits(size-WIDTH_TAIL25-24,d.cap,128) {
                      pack.choice38[i]=[2,0,0,0];
@@ -815,11 +827,13 @@ index 5c56df1..09c355c 100644
 +                        crate::benchmark::probe(919,1);
 +                        if kind==2 {crate::benchmark::probe(920,1);}
 +                    }
-+                    if d.road37.is_some_and(|p|crate::tiles23::extra41(p.0)) && plan.corners41[d.slot_index]==0 {return None;}
                  }
++                if d.corner32.is_some() && d.road37.is_some_and(|p|crate::tiles23::extra41(p.0))
++                    && plan.corners41[d.slot_index]==0 {return None;}
                  if let Some(pair)=d.road37 && v==128 && pos==512
                      && (20..=248).contains(&stride) && stride%4==0 && d.group_bytes==512+128*stride
-@@ -4361,7 +4406,9 @@ impl Plan19 {
+                     && d.fused_index_param.is_none() && compact_fits(size-WIDTH_TAIL25-24,d.cap,128)
+@@ -4361,7 +4407,9 @@ impl Plan19 {
                      && let Some(sig)=road.signature(d) {
                      pack.flags37[i]=1;
                      pack.choice38[i]=[1,0,0,0];
@@ -830,7 +844,7 @@ index 5c56df1..09c355c 100644
                          pack.choice38[i]=[road.base as u32,(road.base>>32) as u32,ib,count];
                      }
                      pack.pairs37[4*i..4*i+4].copy_from_slice(&[pair.0 as u32,(pair.0>>32) as u32,
-@@ -6364,6 +6411,7 @@ fn create_command_signature(
+@@ -6364,6 +6412,7 @@ fn create_command_signature(
  mod tests {
      use super::*;
      use crate::host::host;
@@ -838,7 +852,7 @@ index 5c56df1..09c355c 100644
  
      #[test]
      fn warp_prep_binding_replay() {
-@@ -7092,7 +7140,7 @@ mod tests {
+@@ -7092,7 +7141,7 @@ mod tests {
  
      #[test]
      fn mesh_root_binding_comparison_requires_exact_match() {
@@ -847,7 +861,7 @@ index 5c56df1..09c355c 100644
          a.views.push((1, 0, 256));
          let mut b = a.clone();
          assert!(same_stage_bindings(&a, &b));
-@@ -7110,7 +7158,7 @@ mod tests {
+@@ -7110,7 +7159,7 @@ mod tests {
  
      #[test]
      fn patrick34_corner_root_delta_requires_disjoint_complete_layouts() {
