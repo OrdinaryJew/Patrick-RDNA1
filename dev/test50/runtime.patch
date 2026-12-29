@@ -1,0 +1,980 @@
+diff --git a/crates/larp-gpu/src/attrs50.rs b/crates/larp-gpu/src/attrs50.rs
+new file mode 100644
+index 0000000..41e3f27
+--- /dev/null
++++ b/crates/larp-gpu/src/attrs50.rs
+@@ -0,0 +1,350 @@
++// PC records for a held-out projection. One formula constructs a complete
++// interleaved stream. Never choose different formulas per vertex or per
++// component. The live body is available only to score(), after construction.
++const DYNAMIC_ATTRS50: u32 = 0b111 << 7;
++#[derive(Clone, Copy, Default)]
++struct AttrScore50 {
++    // Method masks. Bit 1 is the preselected calculation. Best is one bit.
++    tried: u32, exact: u32, near: u32, best: u32,
++    // Attribute masks. Bit zero refers to byte 16 in a PC vertex record.
++    exact_words: u32, near_words: u32, primary_exact_words: u32, primary_near_words: u32,
++    constant_delta: u32, ppm: u32,
++}
++
++struct Attrs50 {
++    // Only retained through this measurement. No model data goes to the log.
++    source: Vec<u8>, stride: usize, count: usize, split: usize, dynamic: u32,
++    streams: Vec<(u32, Vec<u8>)>,
++}
++
++fn attr_bytes50(x: f64) -> Option<[u8; 4]> {
++    let bytes = (x as f32).to_le_bytes();
++    float44(&bytes)?;
++    Some(bytes)
++}
++
++fn attr_world50(inverse: Matrix44, p: Point44) -> Option<Point44> {
++    let q = multiply44(inverse, p, false);
++    if !q[3].is_finite() || q[3].abs() < 1e-8 {return None;}
++    let v = q.map(|x| x / q[3]);
++    v.iter().all(|x| x.is_finite() && x.abs() <= 16_777_216.).then_some(v)
++}
++
++impl Attrs50 {
++    fn base50(r:&Reference49, packet:&Packet48, clip:&[Point44])
++        ->Option<(Vec<u8>,usize,usize,bool)>
++    {
++        let source = &r.template.body;
++        let count = clip.len();
++        if count != r.template.chart.weights.len() {return None;}
++        body_valid46(source, count)?;
++        if r.pair() != packet.pair {return None;}
++        let stride = u32::from_le_bytes(source[16..20].try_into().ok()?) as usize;
++        let surface = match (r.pair(), stride) {
++            (SURFACE49, 64) => true,
++            (SLOT_A47, 56) | (SLOT_B47, 48) => false,
++            _ => return None,
++        };
++        let split = 54 + 2 * usize::from(u16::from_le_bytes([source[52], source[53]]));
++        let mut base = Vec::with_capacity(count * stride);
++        for (p, attrs) in clip.iter().zip(source[split..].chunks_exact(stride-16)) {
++            for &x in p {base.extend_from_slice(&attr_bytes50(x)?);}
++            base.extend_from_slice(attrs);
++        }
++        Some((base, split, stride, surface))
++    }
++
++    fn shift50(mut base:Vec<u8>,delta:Point44)->Option<Vec<u8>> {
++        if base.len()%64 != 0 {return None;}
++        for row in base.chunks_exact_mut(64) {
++            for (k,word) in row[44..56].chunks_exact_mut(4).enumerate() {
++                let fresh = attr_bytes50(float44(word)? + delta[k])?;
++                word.copy_from_slice(&fresh);
++            }
++        }
++        Some(base)
++    }
++
++    // This is the preselected path at packet retirement. It never builds
++    // speculative alternatives and does not access any live vertex data.
++    #[cfg(test)]
++    fn primary50(r:&Reference49, packet:&Packet48, clip:&[Point44])->Option<Vec<u8>> {
++        let (base,_,_,surface)=Self::base50(r,packet,clip)?;
++        if !surface {return Some(base);}
++        let (object,_) = Matrix49::blocks(packet)?;
++        let delta = subtract45(matrix44(object)?[3],matrix44(&r.matrix.object)?[3]);
++        Self::shift50(base,delta)
++    }
++
++    fn predict(r: &Reference49, packet: &Packet48, clip: &[Point44]) -> Option<Self> {
++        let (base, split, stride, surface)=Self::base50(r,packet,clip)?;
++        let count=clip.len();
++        let source=&r.template.body;
++        let mut streams = Vec::with_capacity(if surface {12} else {1});
++        let dynamic = if surface {DYNAMIC_ATTRS50} else {0};
++        if !surface {
++            streams.push((1, base));
++        } else {
++            let (object, camera) = Matrix49::blocks(packet)?;
++            let from = matrix44(&r.matrix.object)?[3];
++            let to = matrix44(object)?[3];
++            let delta = subtract45(to, from);
++            let inverse = inverse44(transpose49(matrix44(camera)?));
++            // Test adjacent 4x4 windows as possible alternate projections.
++            // Position in the buffer is a hypothesis, not a semantic label.
++            let adjacent = |offset: usize| -> Option<Matrix44> {
++                let bytes = packet.heap.as_ref()?.get(offset..offset+64)?;
++                let matrix = transpose49(matrix44(bytes.try_into().ok()?)?);
++                inverse44(matrix)?;
++                Some(matrix)
++            };
++            let neighbors = [adjacent(288), adjacent(416)];
++            // Words 7..9 of the attribute payload correspond to vertex bytes
++            // 44..56. Leave all nine other words byte-for-byte unchanged.
++            let mut candidates: [Option<Vec<u8>>; 12] =
++                std::array::from_fn(|idx| {
++                    if idx==0 {Self::shift50(base.clone(),delta)} else {Some(base.clone())}
++                });
++            for (index, p) in clip.iter().copied().enumerate() {
++                let at = index*stride + 44;
++                let prior = &base[at..at+12];
++                let point = inverse.and_then(|m|attr_world50(m, p));
++                let unit = point.and_then(|q| {
++                    let len = (q[0]*q[0] + q[1]*q[1] + q[2]*q[2]).sqrt();
++                    (len.is_finite() && len > 1e-8).then(||q.map(|v|v/len))
++                });
++                let neighbor_clip = neighbors.map(|opt| {
++                    Some(multiply44(opt?, point?, false))
++                });
++                for (j, candidate) in candidates.iter_mut().enumerate().skip(1) {
++                    let Some(bytes) = candidate.as_mut() else {continue;};
++                    let component = |k:usize|->Option<f64> {
++                        let old = ||float44(&prior[k*4..k*4+4]);
++                        let xyw = |v:Point44|v[[0,1,3][k]];
++                        Some(match 1u32 << j {
++                            2 => old()? - delta[k],
++                            4 => point?[k],
++                            8 => -point?[k],
++                            16 => xyw(p),
++                            32 => p[k],
++                            64 => unit?[k],
++                            128 => -unit?[k],
++                            // Reproduce common f32 evaluation orders.
++                            256 => f64::from((old()? as f32 - from[k] as f32) + to[k] as f32),
++                            512 => f64::from(old()? as f32 + (to[k] as f32 - from[k] as f32)),
++                            1024 => xyw(neighbor_clip[0]?),
++                            2048 => xyw(neighbor_clip[1]?),
++                            _ => return None,
++                        })
++                    };
++                    let mut valid=true;
++                    for k in 0..3 {
++                        let Some(word)=component(k).and_then(attr_bytes50) else {valid=false;break;};
++                        bytes[at+k*4..at+k*4+4].copy_from_slice(&word);
++                    }
++                    if !valid {*candidate=None;}
++                }
++            }
++            for (j,candidate) in candidates.into_iter().enumerate() {
++                if let Some(bytes)=candidate {streams.push((1u32<<j,bytes));}
++            }
++        }
++        if streams.is_empty() {return None;}
++        Some(Self{source:source.clone(),stride,count,split,dynamic,streams})
++    }
++
++    fn stream(&self,bit:u32)->Option<&[u8]> {
++        self.streams.iter().find_map(|(id,stream)| (*id==bit).then_some(stream.as_slice()))
++    }
++
++    fn score(&self, live:&[u8])->AttrScore50 {
++        let mut s=AttrScore50::default();
++        if body_valid46(live,self.count).is_none()
++            || live.get(..self.split)!=Some(&self.source[..self.split]) {return s;}
++        let size=self.stride-16;
++        let all=(1u32<<(size/4))-1;
++        let actual=&live[self.split..];
++        // Classify the observed delta independently. This cannot nominate
++        // a winning formula and is never fed back into predict().
++        for k in 7..10 {
++            if self.dynamic&(1<<k)==0 {continue;}
++            let delta=|i:usize|->Option<f64>{
++                let at=i*size+k*4;
++                let prior=float44(&self.source[self.split+at..self.split+at+4])?;
++                Some(float44(&actual[at..at+4])?-prior)
++            };
++            if let Some(first)=delta(0)
++                && (1..self.count).all(|i|delta(i).is_some_and(|d|near44(first,d))) {
++                s.constant_delta|=1<<k;
++            }
++        }
++
++        let rank=|exact:u32,near:u32,ppm:u32,bit:u32|
++            (near.count_zeros(),exact.count_zeros(),ppm,bit);
++        for &(bit,ref bytes) in &self.streams {
++            let (mut exact,mut near,mut ppm)=(all,all,0u32);
++            for (row,target) in bytes.chunks_exact(self.stride).zip(actual.chunks_exact(size)) {
++                for (k,(a,b)) in row[16..].chunks_exact(4).zip(target.chunks_exact(4)).enumerate() {
++                    let word=1u32<<k;
++                    if a==b {continue;}
++                    exact&=!word;
++                    // Color, material tags, packed integers and all other
++                    // stable fields always require bitwise equality.
++                    if self.dynamic&word!=0 && let (Some(x),Some(y))=(float44(a),float44(b)) {
++                        let error=((x-y).abs()/y.abs().max(1.)*1e6).ceil().min(99_999_999.) as u32;
++                        ppm=ppm.max(error);
++                        if near44(x,y) {continue;}
++                    }else{ppm=99_999_999;}
++                    near&=!word;
++                }
++            }
++            s.tried|=bit;
++            if exact==all {s.exact|=bit;}
++            if near==all {s.near|=bit;}
++            if bit==1 {
++                s.primary_exact_words=exact;
++                s.primary_near_words=near;
++            }
++            if s.best==0 || rank(exact,near,ppm,bit)<rank(s.exact_words,s.near_words,s.ppm,s.best) {
++                s.best=bit;
++                s.ppm=ppm;
++                s.exact_words=exact;
++                s.near_words=near;
++            }
++        }
++        s
++    }
++}
++
++#[cfg(test)]
++mod tests_attrs50 {
++    use super::*;
++    const DELTA:[f32;3]=[2.,3.,4.];
++    pub(super) fn fixture(pair:(u64,u64))->(Reference49,Packet48,Vec<Point44>) {
++        let stride=if pair==SURFACE49 {64}else{56};
++        let mut ids=[0;384];
++        ids[..9].copy_from_slice(&[1,4,8,2,5,9,3,6,7]);
++        let mut raw=vec![0;512+128*stride];
++        if pair==SURFACE49 {
++            for i in 0..9 {
++                for k in 0..3 {
++                    let at=512+i*stride+44+k*4;
++                    let value=(10*(k+1)+i) as f32;
++                    raw[at..at+4].copy_from_slice(&value.to_le_bytes());
++                }
++            }
++        }
++        let body=template_body46(pair,stride,&raw,&ids).unwrap();
++        let points:Vec<_>=(0..9).map(|i|[f64::from(i%3)*0.25,f64::from(i/3)*0.25,0.25,1.]).collect();
++        let chart=Chart45::learn(&points).unwrap();
++        let mut identity=[0;64];
++        for i in 0..4 {identity[i*20..i*20+4].copy_from_slice(&1f32.to_le_bytes());}
++        let mut heap=[0;480];
++        for at in [288,352,416] {heap[at..at+64].copy_from_slice(&identity);}
++        let mut packet=Packet48::new(3,pair,8).unwrap();
++        packet.put(1,8,&identity);
++        packet.put(1,if pair==SURFACE49 {32}else{24},&heap);
++        let matrix=Matrix49::learn(&chart,&packet,&points).unwrap();
++        let r=Reference49{template:Template46{chart,body},matrix,epoch:8,pass:3,origin:"Session",number:3};
++        let mut shifted=identity;
++        for k in 0..3 {shifted[48+k*4..52+k*4].copy_from_slice(&DELTA[k].to_le_bytes());}
++        let mut next=Packet48::new(4,pair,9).unwrap();
++        next.put(1,8,&shifted);
++        next.put(1,if pair==SURFACE49 {32}else{24},&heap);
++        let clip=points.into_iter().map(|mut p|{
++            for i in 0..3 {p[i]+=f64::from(DELTA[i]);}
++            p
++        }).collect();
++        (r,next,clip)
++    }
++
++    pub(super) fn shifted_body(r:&Reference49)->Vec<u8>{
++        let mut body=r.template.body.clone();
++        for (i,row) in body[72..].chunks_exact_mut(48).enumerate(){
++            for k in 0..3 {
++                let value=(10*(k+1)+i) as f32+DELTA[k];
++                row[28+k*4..32+k*4].copy_from_slice(&value.to_le_bytes());
++            }
++        }
++        body
++    }
++
++    #[test]
++    fn patrick50_attr_surface_interleaves_prediction_and_checks_every_word(){
++        let (r,next,p)=fixture(SURFACE49);
++        let attr=Attrs50::predict(&r,&next,&p).unwrap();
++        let stream=attr.stream(1).unwrap();
++        assert_eq!(Attrs50::primary50(&r,&next,&p).as_deref(),Some(stream));
++        assert_eq!(stream.len(),9*64);
++        let mut body=shifted_body(&r);
++        for (i,row) in stream.chunks_exact(64).enumerate(){
++            for k in 0..4 {assert_eq!(&row[k*4..k*4+4],&(p[i][k] as f32).to_le_bytes());}
++            assert_eq!(&row[16..],&body[72+i*48..72+(i+1)*48]);
++        }
++        let a=attr.score(&body);
++        assert_eq!(a.primary_exact_words,4095);
++        assert_eq!(a.primary_near_words,4095);
++        assert_eq!(a.constant_delta,896);
++        assert_eq!(a.exact & (1|256|512),1|256|512);
++        assert_eq!(a.best,1);
++        // Tiny roundoff on a dynamic component can pass only the near test.
++        body[100..104].copy_from_slice(&12.00001f32.to_le_bytes());
++        let a=attr.score(&body);
++        assert_eq!((a.exact & 1,a.near & 1),(0,1));
++        assert_eq!(a.primary_exact_words,4095^(1<<7));
++        // The same numeric tolerance is wrong for opaque material data.
++        body[72..76].copy_from_slice(&0.000001f32.to_le_bytes());
++        assert_eq!(attr.score(&body).near,0);
++        body.swap(54,56);
++        assert_eq!(attr.score(&body).tried,0);
++    }
++
++    #[test]
++    fn patrick50_attr_disallows_per_vertex_formula_selection(){
++        let (r,next,p)=fixture(SURFACE49);
++        let attr=Attrs50::predict(&r,&next,&p).unwrap();
++        let mut body=shifted_body(&r);
++        // One vertex follows the negative direction. The rest follow +delta.
++        body[100..112].copy_from_slice(&attr.stream(2).unwrap()[44..56]);
++        let a=attr.score(&body);
++        assert_eq!(a.exact,0);
++        assert_eq!(a.near,0);
++        assert_eq!(a.constant_delta,0);
++        assert_eq!(a.primary_near_words,4095^896);
++        assert!(attr.stream(3).is_none());
++    }
++
++    #[test]
++    fn patrick50_attr_invalid_prior_excludes_translation_without_hiding_clip_hypotheses(){
++        let (mut r,next,mut p)=fixture(SURFACE49);
++        r.template.body[100..104].copy_from_slice(&f32::NAN.to_le_bytes());
++        let attr=Attrs50::predict(&r,&next,&p).unwrap();
++        assert!(attr.stream(1).is_none());
++        assert!(Attrs50::primary50(&r,&next,&p).is_none());
++        let mut body=r.template.body.clone();
++        for (i,row) in body[72..].chunks_exact_mut(48).enumerate(){
++            for (k,j) in [0,1,3].into_iter().enumerate(){
++                row[28+k*4..32+k*4].copy_from_slice(&(p[i][j] as f32).to_le_bytes());
++            }
++        }
++        let a=attr.score(&body);
++        assert_eq!(a.tried & 1,0);
++        assert_eq!(a.exact & (16|1024|2048),16|1024|2048);
++        assert_eq!(a.primary_near_words,0);
++        p[1][0]=f64::INFINITY;
++        assert!(Attrs50::predict(&r,&next,&p).is_none());
++    }
++
++    #[test]
++    fn patrick50_attr_ordinary_templates_preserve_raw_fields_and_reject_wrong_input(){
++        let (r,mut next,p)=fixture(SLOT_A47);
++        let attr=Attrs50::predict(&r,&next,&p).unwrap();
++        assert_eq!(attr.stream(1).unwrap().len(),9*56);
++        assert_eq!(Attrs50::primary50(&r,&next,&p).as_deref(),attr.stream(1));
++        let a=attr.score(&r.template.body);
++        assert_eq!((a.tried,a.exact,a.near,a.primary_exact_words),(1,1,1,1023));
++        assert!(Attrs50::predict(&r,&next,&p[..8]).is_none());
++        next.pair=SURFACE49;
++        assert!(Attrs50::predict(&r,&next,&p).is_none());
++    }
++}
+diff --git a/crates/larp-gpu/src/calibrate48.rs b/crates/larp-gpu/src/calibrate48.rs
+index 1d33f44..4b0b700 100644
+--- a/crates/larp-gpu/src/calibrate48.rs
++++ b/crates/larp-gpu/src/calibrate48.rs
+@@ -6,13 +6,13 @@ const POSE_HEADER48:&[u8;8]=b"PTPS48\0\x01";
+ const POSE_FIELDS48:&str="UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Confirmed,HeapBytes,DeviceBytes,Sources,Training,Prior,PriorPasses,Trials,Passes,Unique,Site,Method,Moving,BestPpm,BestMilliPx,BestDepthPpb,Saved,Skipped";
+ static PACKETS48:OnceLock<Mutex<Vec<Option<Packet48>>>>=OnceLock::new();
+ pub(crate) struct Packet48{
+-    id:u64,pair:(u64,u64),epoch:u64,
++    id:u64,pair:(u64,u64),epoch:u64,stream50:Option<Box<Stream50>>,
+     object:Option<[u8;64]>,heap:Option<Box<[u8;480]>>,global:Option<Box<[u8;2048]>>,
+ }
+ impl Packet48{
+     pub(crate) fn new(id:u64,pair:(u64,u64),epoch:u64)->Option<Self>{
+         if pair!=SURFACE49 {shape47(pair)?;}
+-        (id!=0 && epoch!=0).then_some(Self{id,pair,epoch,object:None,heap:None,global:None})
++        (id!=0 && epoch!=0).then_some(Self{id,pair,epoch,stream50:None,object:None,heap:None,global:None})
+     }
+     pub(crate) fn put(&mut self,slot:u16,word:u32,data:&[u8]){
+         match (self.pair,slot,word){
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 192eda8..6c90853 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -11201,7 +11201,7 @@ impl State {
+                 || t.used.iter().any(|u| u.root==RootType::Table) {
+                 if let Some(index)=family41
+                     && let Some(key)=sources41::attempt(self,list,stage,list_ctx,name,index,
+-                        &mut user_data,views.as_mut_slice(),locator41.is_some(),input27,ticket48,&mut captured49) {
++                        &mut user_data,views.as_mut_slice(),locator41,input27,ticket48,&mut captured49) {
+                     return Some(key);
+                 }
+                 // Reasons overlap. Keep the original single reject as the denominator.
+@@ -17331,6 +17331,122 @@ mod compute24 {
+             assert!(s.lines().last().unwrap().contains(",0000000000000000,1,0,0,0,Split,"));
+         }
+ 
++        // Test 50. Resolve each observed range to one bounded output descriptor
++        // in the existing two-epoch survey. Never persist a GPU address or a
++        // descriptor value. A binding on another list does not prove execution.
++        const HEAD50:&str="Segment,Epoch,Program,Role,Slot,Dword,Bytes,Scope,Producer,Ordinal,OutputSlot,OutputDword,OutputBytes,Offset,Unknown,Special,Loss";
++        struct Buffer50 {slot:u32,word:u32,start:u64,end:u64}
++        struct Origin50 {ranges:Vec<Buffer50>,unknown:bool,special:bool}
++        #[derive(Default)]
++        struct History50 {window:(u64,u64),origins:HashMap<usize,Origin50>,rows:usize}
++        #[derive(Default)]
++        struct Match50 {
++            shader:u64,ordinal:usize,slot:u32,word:u32,size:u64,at:u64,unknown:bool,special:bool,
++        }
++        impl History50 {
++            fn resolve(&self,g:&Graph,e:&Event,start:u64,end:u64,m:&mut Match50)->&'static str{
++                if end<=start || start==0 || (g.segment,g.pair)!=self.window{return "Absent";}
++                let mut hit=None;
++                let mut mixed=false;
++                let mut covered=0;
++                if !g.writers.observe(Resource::Buffer(start,end),|i,n|{
++                    mixed|=hit.is_some_and(|old|old!=i);
++                    hit=Some(i);
++                    covered+=n;
++                }) || mixed{return "Mixed";}
++                let Some(i)=hit else{return "Absent";};
++                if covered!=end-start{return "Partial";}
++                let Some(src)=g.order.get(i) else{return "Absent";};
++                m.shader=src.shader;
++                m.ordinal=i+1;
++                let Some(origin)=self.origins.get(&i) else{return "Unknown";};
++                m.unknown=origin.unknown;
++                m.special=origin.special;
++                let mut ranges=origin.ranges.iter().filter(|b|b.start<end && start<b.end);
++                let Some(b)=ranges.next() else{return "Unknown";};
++                if ranges.next().is_some() || start<b.start || end>b.end {return "Mixed";}
++                m.slot=b.slot; m.word=b.word; m.size=b.end-b.start; m.at=start-b.start;
++                if src.compute!=e.site.compute{return "OtherQueue";}
++                if src.epoch.checked_add(1)==Some(e.site.epoch){return "Adjacent";}
++                if src.epoch!=e.site.epoch{return "OtherEpoch";}
++                if src.list!=0 && src.list==e.site.list {"SameList"}else{"OtherList"}
++            }
++            fn add(&mut self,out:&mut impl Write,e:&Event,g:&Graph)->IoResult<()>{
++                let t=e.site;
++                let window=(e.segment,t.epoch/64);
++                if self.window!=window || (g.segment,g.pair)!=window || g.order.len()>=12288 {
++                    self.origins.clear();
++                    self.window=window;
++                }
++                if self.rows>=8192 || e.segment==0 || !matches!(t.epoch%64,11|12){return Ok(());}
++                // Read the graph before insertion, so a dispatch cannot match itself.
++                if !t.compute && t.list!=0 && t.kind<=INDIRECT && USES47.contains(&t.shader) && t.shader!=USES47[2] {
++                    let mut emit=|role:&str,slot:u32,word:u32,a:u64,b:u64|->IoResult<()>{
++                        if self.rows>=8192 || a==0 || b<=a{return Ok(());}
++                        let mut m=Match50::default();
++                        let scope=self.resolve(g,e,a,b,&mut m);
++                        writeln!(out,"{},{},{:016x},{role},{slot},{word},{},{scope},{:016x},{},{},{},{},{},{},{},{}",
++                            e.segment,t.epoch,t.shader,b-a,m.shader,m.ordinal,m.slot,m.word,m.size,m.at,
++                            u8::from(m.unknown || e.unknown!=0),u8::from(m.special || e.special),DROPPED.load(Ordering::Relaxed))?;
++                        self.rows+=1;
++                        Ok(())
++                    };
++                    if t.kind==INDIRECT && e.counter.is_none() && let Some((a,b))=arg48(e)
++                        && b.saturating_sub(a)==12 {emit("Args",0,0,a,b)?;}
++                    for v in &e.bindings {
++                        let Some(Resource::Buffer(a,b))=v.view else{continue;};
++                        let role=match (v.name,v.output){
++                            ("SRV",false)=>"Read", ("UAV",true)=>"UAV", _=>continue,
++                        };
++                        emit(role,v.slot,v.offset,a,b)?;
++                    }
++                }
++                if !e.writes.is_empty() && !e.bindings.is_empty() && self.origins.len()<256 {
++                    let mut ranges=Vec::new();
++                    for v in &e.bindings {
++                        if v.output && v.name=="UAV" && let Some(Resource::Buffer(a,b))=v.view && a!=0 && b>a{
++                            ranges.push(Buffer50{slot:v.slot,word:v.offset,start:a,end:b});
++                        }
++                    }
++                    if !ranges.is_empty() && ranges.len()<=64 {
++                        let i=if (g.segment,g.pair)!=window || g.order.len()>=12288 {0}else{g.order.len()};
++                        self.origins.insert(i,Origin50{ranges,unknown:e.unknown!=0,special:e.special});
++                    }
++                }
++                Ok(())
++            }
++        }
++        #[test]
++        fn patrick50_distinct_indirect_records_share_only_one_output_binding(){
++            let mut graph=Graph::default();
++            let mut h=History50::default();
++            let mut out=Vec::new();
++            let view=Resource::Buffer(144,1168);
++            let mut a=Event{segment:17,site:Site{shader:0xa1bf269d5b19f025,list:10,epoch:11,..Default::default()},
++                writes:vec![view],bindings:vec![Binding{slot:1,offset:0,name:"UAV",output:true,view:Some(view),..Default::default()}],
++                ..Default::default()};
++            h.add(&mut out,&a,&graph).unwrap();graph.add(&a);
++            let mut b=Event{segment:17,site:Site{shader:USES47[1],list:11,epoch:11,kind:INDIRECT,..Default::default()},
++                arguments:true,reads:vec![Resource::Buffer(160,172)],..Default::default()};
++            h.add(&mut out,&b,&graph).unwrap();
++            b.site.shader=USES47[4];b.reads[0]=Resource::Buffer(176,188);
++            h.add(&mut out,&b,&graph).unwrap();
++            b.site.epoch=12;h.add(&mut out,&b,&graph).unwrap();
++            let s=String::from_utf8(out).unwrap();
++            assert!(s.lines().all(|l|l.split(',').count()==HEAD50.split(',').count()));
++            assert!(s.contains(",12,OtherList,a1bf269d5b19f025,1,1,0,1024,16,"));
++            assert!(s.contains(",12,OtherList,a1bf269d5b19f025,1,1,0,1024,32,"));
++            assert!(s.contains(",12,Adjacent,a1bf269d5b19f025,1,1,0,1024,32,"));
++            a.writes[0]=Resource::Buffer(176,180);
++            graph.add(&a);
++            let mut v=Match50::default();
++            assert_eq!(h.resolve(&graph,&b,176,188,&mut v),"Mixed");
++            assert_eq!(h.resolve(&graph,&b,140,152,&mut v),"Partial");
++            b.segment=18;let mut last=Vec::new();
++            h.add(&mut last,&b,&graph).unwrap();
++            assert!(String::from_utf8(last).unwrap().contains(",Absent,0000000000000000,"));
++        }
++
+         fn worker()->Option<&'static SyncSender<Event>> {
+             WORKER.get_or_init(||{
+                 let path=std::path::PathBuf::from(std::env::var_os("LARP_BENCH_CSV")?);
+@@ -17352,6 +17468,8 @@ mod compute24 {
+                         let mut left46=65536usize;
+                         let mut study47=Uses47::default();
+                         let mut ranges48=Ranges48::default();
++                        let mut history50=History50::default();
++                        let mut report50=open("patrick-compute50.txt",HEAD50).ok();
+                         let mut chain49=Chain49::default();
+                         let mut report49=open("patrick-compute49.txt",HEAD49).ok();
+                         let mut report48=open("patrick-compute48.txt",HEAD48).ok();
+@@ -17362,6 +17480,7 @@ mod compute24 {
+                         loop {
+                             match rx.recv_timeout(Duration::from_millis(250)) {
+                                 Ok(e)=>{
++                                    if let Some(f)=report50.as_mut() && history50.add(f,&e,&graph).is_err(){report50=None;}
+                                     if let Some(f)=report49.as_mut() && chain49.add(f,&e,&graph).is_err(){report49=None;}
+                                     graph.add(&e);graph.write_bindings(&mut views,&e)?;
+                                     if let Some(f)=uses47.as_mut() && study47.add(f,&e).is_err(){uses47=None;}
+@@ -17383,6 +17502,7 @@ mod compute24 {
+                                 if let Some(f)=uses47.as_mut()
+                                     && ((ended && study47.finish(f).is_err()) || f.flush().is_err()){uses47=None;}
+                                 if let Some(f)=report48.as_mut() && f.flush().is_err(){report48=None;}
++                                if let Some(f)=report50.as_mut() && f.flush().is_err(){report50=None;}
+                                 if let Some(f)=report49.as_mut() && f.flush().is_err(){report49=None;}
+                                 if ended {ranges48.pending.clear();event45::close();}
+                                 last=Instant::now();
+@@ -25436,9 +25556,10 @@ mod sources41 {
+ 
+     #[allow(clippy::too_many_arguments)]
+     pub(super) fn attempt(state:&mut State,list:&HostList,stage:&Stage,ctx:Option<ListContext<'_>>,
+-        name:&str,index:usize,user:&mut User,views:&mut [Binding],locator:bool,input47:u64,ticket48:Option<u64>,captured49:&mut bool)->Option<Arc<str>> {
++        name:&str,index:usize,user:&mut User,views:&mut [Binding],locator50:Option<Digest>,input47:u64,ticket48:Option<u64>,captured49:&mut bool)->Option<Arc<str>> {
+         static READS:[AtomicU64;16]=[const {AtomicU64::new(0)};16];
+         if !active(){return None;}
++        let locator=locator50.is_some();
+         static EXTRA47:[AtomicU64;3]=[const {AtomicU64::new(0)};3];
+         let gather=ticket48.is_some() || (matches!(index,13..=15) && input47!=0 && crate::cardzones::times()
+             && take(&EXTRA47[index-13],4));
+@@ -25449,7 +25570,7 @@ mod sources41 {
+         let mut blocked=Scan47{gather,inspect48:!normal && ticket48.is_some(),..Default::default()};
+         let mut outcome=exact(state,list,stage,ctx,name,user,views,&mut detail,&mut blocked);
+         if gather && !blocked.ranges.is_empty() && let Some(pair)=crate::mesh_emu::road37(name) {
+-            *captured49=crate::cardzones::join47::observe(list,ticket48.unwrap_or(input47),pair,&blocked.ranges,detail.reason);
++            *captured49=crate::cardzones::join47::observe(list,ticket48.unwrap_or(input47),pair,&blocked.ranges,detail.reason,locator50);
+         }
+         let after=blocked.first.map(|first|{
+             let next=detail;
+diff --git a/crates/larp-gpu/src/join47.rs b/crates/larp-gpu/src/join47.rs
+index f534405..fda3f0b 100644
+--- a/crates/larp-gpu/src/join47.rs
++++ b/crates/larp-gpu/src/join47.rs
+@@ -56,7 +56,7 @@ impl Drop for State {
+ 
+ struct Record {
+     utc: u64, epoch: u64, input: u64, pair: Pair, stop: &'static str,
+-    spans: Vec<Span>, base: u64, total: u64,
++    spans: Vec<Span>, base: u64, total: u64, locator50:Option<Key>,
+ }
+ 
+ fn end_offset(base: u64, total: u64) -> Option<u64> {
+@@ -144,6 +144,7 @@ impl State {
+         if !end_offset(r.base, r.total).is_some_and(|end| end <= self.next) { return; }
+         let mut data = std::ptr::null_mut();
+         let mut observed = None;
++        let mut ready50 = None;
+         // SAFETY: the graphics list has retired. All copies completed in
+         // disjoint ranges on this list's retained readback. No map escapes.
+         unsafe {
+@@ -158,13 +159,19 @@ impl State {
+                                 packet.put(v.slot,v.word,bytes);
+                             }
+                         }
+-                        packet.commit();
++                        ready50=Some(packet);
+                     }
+                     if times() && r.pair != THIRD {observed = signatures(r.pair, r.stop, &r.spans, b);}
+                 }
+                 back.Unmap(0, None);
+             }
+         }
++        // Build from input bytes and the frozen inventory AFTER unmapping.
++        // Neither output positions nor draw validation are available here.
++        if let Some(mut packet)=ready50 {
++            packet.prepare50(r.locator50);
++            packet.commit();
++        }
+         if !times() || r.pair == THIRD {return;}
+         static LOG: OnceLock<Mutex<(Classes,Option<std::fs::File>)>> = OnceLock::new();
+         let journal = LOG.get_or_init(|| Mutex::new((Classes::default(),
+@@ -212,7 +219,7 @@ fn patrick48_only_observes_bounded_camera_sites(){
+     assert!(!heap48(SECOND,0,40,480));
+     assert!(!heap48(SECOND,1,24,480));
+ }
+-pub(crate) fn observe(list: &HostList, id: u64, pair: Pair, views: &[View], stop: &'static str) -> bool {
++pub(crate) fn observe(list: &HostList, id: u64, pair: Pair, views: &[View], stop: &'static str, locator50:Option<Key>) -> bool {
+     static COUNT: AtomicU64 = AtomicU64::new(0);
+     static TOTAL: AtomicU64 = AtomicU64::new(0);
+     if list.compute || (!times() && id>>60 != 1) || !matches!(pair, FIRST | SECOND | THIRD) || id == 0
+@@ -274,7 +281,7 @@ pub(crate) fn observe(list: &HostList, id: u64, pair: Pair, views: &[View], stop
+         unsafe { list.list.CopyBufferRegion(back, base + s.offset, &slab, offset, size); }
+         access31(list, &slab, false);
+     }
+-    state.pending.push(Record { utc, epoch, input:id, pair, stop, spans, base, total });
++    state.pending.push(Record { utc, epoch, input:id, pair, stop, spans, base, total, locator50 });
+     true
+ }
+ 
+@@ -299,7 +306,7 @@ mod tests {
+                 let start = (base + s.offset) as usize;
+                 buffer[start..start + s.size as usize].fill(id as u8);
+             }
+-            state.pending.push(Record { utc:1, epoch:2, input:id, pair:FIRST,
++            state.pending.push(Record { locator50:None, utc:1, epoch:2, input:id, pair:FIRST,
+                 stop:"Root", spans, base, total:544 });
+             assert_eq!(state.reserve_range(id, 544), None);
+         }
+@@ -377,7 +384,7 @@ mod tests {
+     fn patrick47_join_uses_one_serial_and_zero_classes_for_failed_maps() {
+         let a = span(&[],0,424,8).unwrap();
+         let b = span(&[a],1,32,8).unwrap();
+-        let sample = Record { utc:1, epoch:2, input:3, pair:SECOND,
++        let sample = Record { locator50:None, utc:1, epoch:2, input:3, pair:SECOND,
+             stop:"Root", spans:vec![a,b], base:0, total:16 };
+         let mut classes = Classes::default();
+         let failed = classes.lines(&sample,None);
+diff --git a/crates/larp-gpu/src/lineage42.rs b/crates/larp-gpu/src/lineage42.rs
+index 6b16c7a..27faf58 100644
+--- a/crates/larp-gpu/src/lineage42.rs
++++ b/crates/larp-gpu/src/lineage42.rs
+@@ -1091,6 +1091,8 @@ include!("pose48.rs");
+ include!("calibrate48.rs");
+ include!("matrix49.rs");
+ include!("proof49.rs");
++include!("attrs50.rs");
++include!("stream50.rs");
+ static TEMPLATES46:OnceLock<Mutex<Option<Templates46>>>=OnceLock::new();
+ 
+ // The pass38 tag is randomized per process. It is a training guard, never
+diff --git a/crates/larp-gpu/src/proof49.rs b/crates/larp-gpu/src/proof49.rs
+index dfd02a0..2538dbc 100644
+--- a/crates/larp-gpu/src/proof49.rs
++++ b/crates/larp-gpu/src/proof49.rs
+@@ -7,6 +7,7 @@ const MAGIC49:&[u8;8]=b"PTMX49\0\x01";
+ const LIMIT49:usize=512;
+ const END49:usize=32+TEMPLATE_ROW46+MATRIX_BYTES49;
+ const ROW49:usize=END49+32;
++#[derive(Clone)]
+ struct Reference49 {
+     template:Template46, matrix:Matrix49, epoch:u64, pass:u64,
+     origin:&'static str, number:usize,
+@@ -110,6 +111,7 @@ fn open49(dir:&std::path::Path,write:bool,disk:&Disk46,seeds:&Seeds48){
+             }
+         }
+     }
++    open50(&bank);
+     let _=PRIOR49.set(bank.map.iter().map(|(&k,v)|(k,v.pair())).collect());
+     let _=STUDY49.set(Mutex::new(Study49{log,bank,write}));
+ }
+@@ -205,6 +207,7 @@ fn measure49(s:&Sample,confirmed:bool,body:&[u8],p:&[Point44],packet:Option<&Pac
+     let path=if s.pair==SURFACE49 {"Surface"}else{"Template"};
+     let (width,height,bottom,center,triangles)=footprint49(body,p);
+     let z=v.score;
++    measure50(s,body,p,packet,&v,triangles);
+     let best=z.winner;
+     let primary=z.primary.is_some_and(|s|s.passed==1);
+     let prior=primary && matches!(v.origin,Some("Prior"|"Legacy"));
+diff --git a/crates/larp-gpu/src/stream50.rs b/crates/larp-gpu/src/stream50.rs
+new file mode 100644
+index 0000000..7022ce3
+--- /dev/null
++++ b/crates/larp-gpu/src/stream50.rs
+@@ -0,0 +1,297 @@
++// A PC vertex/index buffer assembled at cache load, before this drive.
++// Command constants are GPU-only. At input retirement, run the vertex
++// transform on the CPU before opening the corresponding *output* sample.
++// This is an independent reference path, with no dispatch authority.
++const STREAM_FIELDS50:&str="UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Model,Origin,Status,Triangles,Packet,BeforeScore,SameTopology,ChangedWords,Moving,FactorTried,FactorPassed,PackedPassed,ExactPosition,Axes,Clip,Projected,MaxPpm,MaxMilliPx,MaxDepthPpb,AttrTrials,AttrExact,AttrNear,BestAttr,BestPpm,ExactWords,NearWords,DeltaMask,PrimaryExact,PrimaryNear,GridHits,GridMismatch,Center,Complete,ExactStream,Skipped,CameraTried,CameraPassed";
++static MESHES50:OnceLock<HashMap<Key,Mesh50>>=OnceLock::new();
++static STREAM_LOG50:OnceLock<Mutex<File>>=OnceLock::new();
++
++struct Mesh50 {
++    reference:Reference49, indices:Vec<u16>, stride:usize,
++    // Deproject the small anchor basis just once. Store relative f32 xyzw
++    // and attribute bytes in a contiguous buffer. Using one f64 origin per
++    // mesh avoids rounding away local differences at large coordinates.
++    base:Point44, origin:Point44, local:Vec<u8>, seed:Vec<Point44>,
++}
++struct Stream50 {
++    locator:Key, model:usize, delta:Point44, clip:Vec<Point44>, primary:Option<Vec<u8>>,
++}
++impl Mesh50 {
++    fn build(r:&Reference49)->Option<Self>{
++        let chart=&r.template.chart;
++        let b=&r.template.body;
++        if r.epoch!=0 || !chart_valid48(chart){return None;}
++        body_valid46(b,chart.weights.len())?;
++        let stride=u32::from_le_bytes(b[16..20].try_into().ok()?) as usize;
++        if !matches!((r.pair(),stride),(SLOT_A47,56)|(SLOT_B47,48)|(SURFACE49,64)){return None;}
++        let split=54+2*usize::from(u16::from_le_bytes([b[52],b[53]]));
++        let indices=b[54..split].chunks_exact(2).map(|w|u16::from_le_bytes([w[0],w[1]])).collect();
++        let camera=transpose49(matrix44(&r.matrix.camera)?);
++        let inverse=inverse44(camera)?;
++        let origin=matrix44(&r.matrix.object)?[3];
++        let anchors=matrix44(&r.matrix.anchors)?;
++        let seed=vertices48(chart,&anchors)?;
++        let points=anchors.map(|p|multiply44(inverse,p,false));
++        let base=points[0];
++        let mut local=Vec::with_capacity(chart.weights.len()*stride);
++        for (weights,attr) in chart.weights.iter().zip(b[split..].chunks_exact(stride-16)){
++            for axis in 0..4{
++                let value=(1..chart.count).map(|i|(points[i][axis]-base[axis])*f64::from(weights[i-1])).sum::<f64>();
++                local.extend_from_slice(&attr_bytes50(value)?);
++            }
++            local.extend_from_slice(attr);
++        }
++        let mesh=Self{reference:r.clone(),indices,stride,base,origin,local,seed};
++        // Refuse a lossy export even before any held-out observations arrive.
++        let check=mesh.project(camera,[0.;4])?;
++        score_pose48(&check,&mesh.seed)?.geometry_valid(mesh.seed.len()).then_some(mesh)
++    }
++    fn project(&self,camera:Matrix44,delta:Point44)->Option<Vec<Point44>>{
++        let mut out=Vec::with_capacity(self.local.len()/self.stride);
++        for row in self.local.chunks_exact(self.stride){
++            let mut q=self.base;
++            for (v,word) in q.iter_mut().zip(row[..16].chunks_exact(4)){*v+=float44(word)?;}
++            for i in 0..3{q[i]+=delta[i]*q[3];}
++            let mut clip=multiply44(camera,q,false);
++            for v in &mut clip{*v=float44(&(*v as f32).to_le_bytes())?;}
++            out.push(clip);
++        }
++        Some(out)
++    }
++    fn draw(&self,locator:Key,packet:&Packet48)->Option<Stream50>{
++        if self.reference.pair()!=packet.pair{return None;}
++        let (object,camera)=Matrix49::blocks(packet)?;
++        let delta=subtract45(matrix44(object)?[3],self.origin);
++        let next=transpose49(matrix44(camera)?);
++        // Forward projection does not require an inverse of the NEW view.
++        let clip=self.project(next,delta)?;
++        // Fill the prepacked records. Read no attributes from this draw.
++        let mut stream=self.local.clone();
++        for (row,point) in stream.chunks_exact_mut(self.stride).zip(&clip){
++            for (dst,&x) in row[..16].chunks_exact_mut(4).zip(point){
++                dst.copy_from_slice(&attr_bytes50(x)?);
++            }
++        }
++        let primary=if packet.pair==SURFACE49 {Attrs50::shift50(stream,delta)} else {Some(stream)};
++        Some(Stream50{locator,model:self.reference.number,delta,clip,primary})
++    }
++}
++
++fn open50(bank:&Bank49){
++    let Some(file)=crate::tiles23::writer("patrick-stream50.txt",STREAM_FIELDS50) else{return;};
++    let mut models=HashMap::new();
++    for (&key,r) in &bank.map {
++        // Ignore stale template files that the main typed model bank rejected.
++        if r.pair()!=SURFACE49 && !MODELS47.get().and_then(|m|m.get(&key))
++            .is_some_and(|m|m.key==template_key46(&r.template.body)){continue;}
++        if let Some(mesh)=Mesh50::build(r){models.insert(key,mesh);}
++    }
++    let _=MESHES50.set(models);
++    let _=STREAM_LOG50.set(Mutex::new(file));
++}
++
++impl Packet48 {
++    pub(crate) fn prepare50(&mut self,locator:Option<Key>){
++        self.stream50=locator.and_then(|l|MESHES50.get()?.get(&l)?.draw(l,self)).map(Box::new);
++    }
++}
++
++// Software coverage probe. Project to a 32x18 grid plus the road probe.
++// Compare each indexed triangle separately for coverage, winding and depth.
++// No target, occlusion, texture or material visibility can be inferred.
++#[derive(Default)]
++struct Grid50 {hits:usize, mismatch:usize, center:bool}
++fn hit50(face:&[u16],p:&[Point44],x:f64,y:f64)->Option<(bool,f64)>{
++    let vertex=|i:usize|->Option<Point44>{
++        let &[a,b,z,w]=p.get(usize::from(*face.get(i)?))?;
++        if w<=1e-5{return None;}
++        Some([a/w-x,b/w-y,z/w,1.])
++    };
++    let (a,b,c)=(vertex(0)?,vertex(1)?,vertex(2)?);
++    let cross=|u:Point44,v:Point44|u[0]*v[1]-u[1]*v[0];
++    let (ab,bc,ca)=(cross(a,b),cross(b,c),cross(c,a));
++    let area=ab+bc+ca;
++    if area.abs()<=1e-14 || !((ab>=0. && bc>=0. && ca>=0.) || (ab<=0. && bc<=0. && ca<=0.)){return None;}
++    let depth=(ab*c[2]+bc*a[2]+ca*b[2])/area;
++    (0.0..=1.0).contains(&depth).then_some((area>0.,depth))
++}
++fn compare_grid50(indices:&[u16],pred:&[Point44],live:&[Point44])->Grid50{
++    let mut g=Grid50::default();
++    for n in 0..577 {
++        let (x,y)=if n==576 {(0.,1.-821./540.)}
++            else{((f64::from(n%32)+0.5)/16.-1.,1.-(f64::from(n/32)+0.5)/9.)};
++        let mut hit=false;
++        let mut conflict=false;
++        for face in indices.chunks_exact(3) {
++            match (hit50(face,pred,x,y),hit50(face,live,x,y)){
++                (None,None)=>{},
++                (Some((a,z)),Some((b,w))) if a==b && (z-w).abs()<=1e-5=>hit=true,
++                _=>{conflict=true;break;}
++            }
++        }
++        if conflict {g.mismatch+=1;}
++        else if hit {g.hits+=1;g.center|=n==576;}
++    }
++    g
++}
++
++#[derive(Default)]
++struct Score50{
++    model:usize, origin:Option<&'static str>, before:bool, topology:bool, changed:u32, moving:bool,
++    pos:PoseScore48, ok:bool, attr:AttrScore50, grid:Grid50, complete:bool, tried:u32, passed:u32,
++}
++fn compare50(locator:Option<Key>,pair:(u64,u64),mesh:Option<&Mesh50>,body:&[u8],
++    live:&[Point44],packet:Option<&Packet48>,v:&mut Score50)->&'static str{
++    let Some(key)=locator else{return "NoLocator";};
++    let Some(mesh)=mesh.filter(|m|m.reference.pair()==pair) else{return "NoPrior";};
++    let r=&mesh.reference;
++    v.model=r.number;v.origin=Some(r.origin);
++    let Some(packet)=packet else{return "NoPacket";};
++    let Some(draw)=packet.stream50.as_deref() else{return "Unavailable";};
++    if draw.locator!=key || draw.model!=r.number || packet.pair!=pair {return "Conflict";}
++    v.before=true;
++    let Some(drift)=differences49(&r.template.body,body) else{return "Conflict";};
++    if live.len()!=mesh.seed.len() || body_valid46(body,live.len()).is_none(){return "Invalid";}
++    v.changed=drift;v.topology=true;
++    let Some(pos)=score_pose48(&draw.clip,live) else{return "Invalid";};
++    v.pos=pos;
++    v.ok=pos.geometry_valid(live.len());
++    v.moving=mesh.seed.iter().flatten().zip(live.iter().flatten()).any(|(&a,&b)| !near44(a,b));
++    if let Some(attrs)=Attrs50::predict(r,packet,&draw.clip){
++        // A second invocation computes exploratory alternatives only. The
++        // selected stream must already exist and agree byte for byte.
++        if attrs.stream(1)!=draw.primary.as_deref(){return "Invalid";}
++        v.attr=attrs.score(body);
++    }
++    if v.ok {
++        v.grid=compare_grid50(&mesh.indices,&draw.clip,live);
++    }else if v.moving && let Some(heap)=&packet.heap {
++        // A different material/pass can use another camera slot. Isolate
++        // this search from the preselected stream and never count a rescue.
++        for (i,window) in heap.windows(64).step_by(16).enumerate(){
++            if i==22 {continue;}
++            if let Ok(bytes)=<&[u8;64]>::try_from(window)
++                && let Some(other)=matrix44(bytes)
++                && let Some(candidate)=mesh.project(transpose49(other),draw.delta)
++                && let Some(check)=score_pose48(&candidate,live){
++                v.tried|=1u32<<i;
++                if check.geometry_valid(live.len()){v.passed|=1u32<<i;}
++            }
++        }
++    }
++    v.complete=v.moving && v.ok && v.attr.exact&1!=0 && v.grid.mismatch==0;
++    "Scored"
++}
++fn measure50(s:&Sample,body:&[u8],p:&[Point44],packet:Option<&Packet48>,trial:&Trial49,triangles:usize){
++    let Some(file)=STREAM_LOG50.get() else{return;};
++    let mesh=s.locator41.and_then(|k|MESHES50.get()?.get(&k));
++    let mut v=Score50::default();
++    let status=compare50(s.locator41,s.pair,mesh,body,p,packet,&mut v);
++    let origin=v.origin.unwrap_or("None");
++    let pos=v.pos;
++    let a=v.attr;
++    let flag=|b:bool|u32::from(b);
++    let values=[flag(packet.is_some()),flag(v.before),flag(v.topology),v.changed,flag(v.moving),
++        flag(trial.score.tried&256!=0),flag(trial.score.passed&256!=0),flag(v.ok),flag(pos.exact),
++        u32::from(pos.axes),flag(pos.clip),pos.projected as u32,pos.ppm,pos.milli_px,pos.depth_ppb,
++        a.tried,a.exact,a.near,a.best,a.ppm,a.exact_words,a.near_words,a.constant_delta,a.exact&1,a.near&1,
++        v.grid.hits as u32,v.grid.mismatch as u32,flag(v.grid.center),flag(v.complete),flag(v.complete && pos.exact),
++        0,v.tried,v.passed];
++    use std::fmt::Write as _;
++    let mut row=format!("{},{},{:016x},{:016x},{:016x},{},{},{},{origin},{status},{triangles}",
++        s.utc,s.epoch,s.input27,s.pair.0,s.pair.1,s.stride,p.len(),v.model);
++    for x in values{let _=write!(row,",{x}");}
++    if let Ok(mut f)=file.lock(){let _=writeln!(f,"{row}");}
++}
++
++#[cfg(test)]
++mod tests_stream50{
++    use super::*;
++    use super::tests_attrs50::{fixture,shifted_body};
++
++    #[test]
++    fn patrick50_cache_model_prepares_a_typed_stream_before_live_data(){
++        for pair in [SLOT_A47,SURFACE49]{
++            let (mut r,mut packet,expected)=fixture(pair);
++            assert!(Mesh50::build(&r).is_none());
++            r.epoch=0;r.origin="Prior";
++            let mesh=Mesh50::build(&r).unwrap();
++            assert_eq!(mesh.indices,[0,3,7,1,4,8,2,5,6]);
++            let draw=mesh.draw([1;32],&packet).unwrap();
++            assert_eq!(draw.clip,expected);
++            assert_eq!(draw.primary,Attrs50::primary50(&r,&packet,&expected));
++            assert_eq!(draw.primary.as_ref().unwrap().len(),expected.len()*mesh.stride);
++            packet.stream50=Some(Box::new(draw));
++            let mut body=if pair==SURFACE49 {shifted_body(&r)} else {r.template.body.clone()};
++            let check=|b:&[u8],p:&[Point44]|{
++                let mut v=Score50::default();
++                let status=compare50(Some([1;32]),pair,Some(&mesh),b,p,Some(&packet),&mut v);
++                (status,v)
++            };
++            let (status,good)=check(&body,&expected);
++            assert_eq!(status,"Scored");
++            assert!(good.complete && good.before && good.pos.exact && good.ok && good.moving);
++            // Keep vertex positions intact but flip one material bit.
++            body[72]^=1;
++            let (_,drift)=check(&body,&expected);
++            assert!(drift.ok && !drift.complete && drift.attr.exact==0);
++            body[72]^=1;
++            let mut wrong=expected.clone();
++            wrong[3][1]+=0.125;
++            let (_,error)=check(&body,&wrong);
++            assert!(!error.ok && !error.complete && error.attr.exact&1!=0);
++            body.swap(54,56);
++            let (status,bad)=check(&body,&expected);
++            assert_eq!(status,"Conflict");
++            assert!(!bad.topology && !bad.complete);
++        }
++    }
++
++    #[test]
++    fn patrick50_grid_checks_depth_winding_and_missed_silhouettes(){
++        let p=[[-0.8,-0.9,0.5,1.],[0.8,-0.9,0.5,1.],[0.,0.9,0.5,1.]];
++        let compare=|q:&[Point44]|compare_grid50(&[0,1,2],&p,q);
++        let same=compare(&p);
++        assert!(same.hits>10 && same.center && same.mismatch==0);
++        let mut flipped=p;flipped.swap(0,1);
++        assert_eq!(compare(&flipped).mismatch,same.hits);
++        let mut near=p;
++        for v in &mut near {v[2]+=0.01;}
++        assert_eq!(compare(&near).mismatch,same.hits);
++        let mut far=p;far[0][0]=0.;
++        assert!(compare(&far).mismatch>0);
++        assert_eq!(compare_grid50(&[0,0,0],&p,&p).hits,0);
++    }
++
++    #[test]
++    fn patrick50_prior_key_and_input_identity_cannot_be_inferred_after_scoring(){
++        let (mut r,mut packet,p)=fixture(SLOT_A47);
++        r.epoch=0;r.origin="Legacy";
++        let mesh=Mesh50::build(&r).unwrap();
++        let status=|key:Option<Key>,packet:Option<&Packet48>|{
++            let mut v=Score50::default();
++            let result=compare50(key,SLOT_A47,Some(&mesh),&r.template.body,&p,packet,&mut v);
++            assert!(!v.complete);result
++        };
++        assert_eq!(status(None,None),"NoLocator");
++        assert_eq!(status(Some([1;32]),None),"NoPacket");
++        assert_eq!(status(Some([1;32]),Some(&packet)),"Unavailable");
++        packet.stream50=mesh.draw([2;32],&packet).map(Box::new);
++        assert_eq!(status(Some([1;32]),Some(&packet)),"Conflict");
++        assert_eq!(STREAM_FIELDS50.split(',').count(),44);
++    }
++
++    #[test]
++    fn patrick50_camera_scan_cannot_rescue_or_promote_a_failed_prediction(){
++        let (mut r,mut packet,p)=fixture(SLOT_A47);
++        r.epoch=0;r.origin="Legacy";
++        let mesh=Mesh50::build(&r).unwrap();
++        packet.heap.as_mut().unwrap()[352..416].fill(0);
++        packet.stream50=mesh.draw([2;32],&packet).map(Box::new);
++        let mut v=Score50::default();
++        assert_eq!(compare50(Some([2;32]),SLOT_A47,Some(&mesh),&r.template.body,&p,Some(&packet),&mut v),"Scored");
++        assert_eq!(v.passed&((1<<18)|(1<<26)),(1<<18)|(1<<26));
++        assert_eq!(v.tried&(1<<22),0);
++        assert!(!v.complete && !v.ok);
++    }
++}
