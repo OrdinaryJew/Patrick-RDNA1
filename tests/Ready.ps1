@@ -44,7 +44,7 @@ try {
     $v['LARP_PIPELINE_NO_HOLD'] = '0'
     $paths = @()
     foreach ($preset in 'stock_x','stock_s','rdna1') {
-        $shared = Open-PatrickSharedCache "$temp\Prerelease-1.0.2\RC" $navi $preset
+        $shared = Open-PatrickSharedCache "$temp\1.0.2\Release-rdna1" $navi $preset
         $paths += $shared.Runtime
         $v['LARP_CACHE_DIR'] = $shared.Runtime
         $child = New-PatrickPreloadStartInfo $info "$temp\$preset"
@@ -57,7 +57,7 @@ try {
     if (@($paths | Sort-Object -Unique).Count -ne 3) { throw 'Graphics presets share a cache.' }
 
     # Keep the longest fixture names below legacy Windows PowerShell MAX_PATH.
-    $shared = Open-PatrickSharedCache "$temp\RC" $navi rdna1
+    $shared = Open-PatrickSharedCache "$temp\Release-rdna1" $navi rdna1
     $v['LARP_CACHE_DIR'] = $shared.Runtime
     $dir = New-PatrickFolder "$($shared.Runtime)\pipelines"
     $catalog = "$dir\created-pipelines.bin"

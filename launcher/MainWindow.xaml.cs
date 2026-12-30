@@ -30,9 +30,7 @@ public partial class MainWindow : Window
         running;
     private bool menuOpen;
     private bool loadingSettings = true;
-    private readonly string settingsPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "Patrick", "settings.json");
+    private readonly string settingsPath = Path.Combine(RuntimeInstaller.UserDataRoot, "settings.json");
 
     private sealed class PatrickSettings
     {
@@ -72,10 +70,24 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (File.Exists(settingsPath))
+            // Read the previous launcher's preferences once. Only the versioned
+            // folder receives writes, including when the user changes profiles.
+            string source = settingsPath;
+            if (!File.Exists(source))
+                source = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "Patrick", "settings.json");
+            if (Path.IsPathFullyQualified(source) && File.Exists(source) &&
+                (File.GetAttributes(Path.GetDirectoryName(source)!) & FileAttributes.ReparsePoint) == 0 &&
+                (File.GetAttributes(source) & FileAttributes.ReparsePoint) == 0)
             {
-                settings = JsonSerializer.Deserialize<PatrickSettings>(
-                    File.ReadAllText(settingsPath)) ?? new PatrickSettings();
+                string json = File.ReadAllText(source);
+                settings = JsonSerializer.Deserialize<PatrickSettings>(json) ?? new PatrickSettings();
+                if (source != settingsPath)
+                {
+                    try { WriteSettings(json, overwrite: false); }
+                    catch (IOException) { /* Keep the loaded preferences for this session. */ }
+                    catch (UnauthorizedAccessException) { /* A later user edit will report any write failure. */ }
+                }
             }
         }
         catch
@@ -127,6 +139,17 @@ public partial class MainWindow : Window
 
     private void Settings_CheckChanged(object sender, RoutedEventArgs e) => SaveSettingsFromControls();
 
+    private void WriteSettings(string json, bool overwrite)
+    {
+        string temporary = settingsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, json);
+            File.Move(temporary, settingsPath, overwrite);
+        }
+        finally { File.Delete(temporary); }
+    }
+
     private void SaveSettingsFromControls()
     {
         if (loadingSettings || !IsInitialized)
@@ -144,11 +167,8 @@ public partial class MainWindow : Window
 
         try
         {
-            string? directory = Path.GetDirectoryName(settingsPath);
-            if (!string.IsNullOrEmpty(directory))
-                Directory.CreateDirectory(directory);
-            File.WriteAllText(settingsPath,
-                JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
+            WriteSettings(JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }),
+                overwrite: true);
         }
         catch (Exception ex)
         {

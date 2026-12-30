@@ -4,7 +4,7 @@ param()
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\launcher\Prepare-Shaders.ps1"
 $root = Join-Path ([IO.Path]::GetTempPath()) ('Patrick Warmup '+[guid]::NewGuid().ToString('N'))
-$cache = Join-Path $root 'Prerelease-1.0.2\SharedCache\Navi\eefd504ae699\v1\Runtime'
+$cache = Join-Path $root '1.0.2\SharedCache\Navi\eefd504ae699\v1\Runtime'
 $source = Join-Path $root 'profile\7952987A'
 $fake = Join-Path $root 'stub.ps1'
 function Assert-PatrickProfile($Info,$Profile,$Cache) {

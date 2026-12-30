@@ -180,7 +180,7 @@ function New-PatrickPreloadStartInfo {
     }
     $vars = $StartInfo.EnvironmentVariables
     $cache = [IO.Path]::GetFullPath($vars['LARP_CACHE_DIR']).TrimEnd('\')
-    if ($cache -notmatch '\\Prerelease-1\.0\.2\\SharedCache\\Navi\\eefd504ae699\\v1(?:-[sx])?\\Runtime$' -or $vars['LARP_PIPELINE_CACHE_DIR']) {
+    if ($cache -notmatch '\\1\.0\.2\\SharedCache\\Navi\\eefd504ae699\\v1(?:-[sx])?\\Runtime$' -or $vars['LARP_PIPELINE_CACHE_DIR']) {
         throw 'Preload requires the isolated Patrick Navi shared runtime cache.'
     }
     foreach ($base in $run,$cache,"$cache\pipelines","$cache\shaders") {

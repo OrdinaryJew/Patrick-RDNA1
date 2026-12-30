@@ -1,8 +1,10 @@
 # Patrick 1.0.2 release guide
 
-## Candidate notes
+## Release notes
 
 The Windows desktop launcher now uses the Patrick build of Larp-Navi v17.6. Settings includes RDNA1 Optimized, Xbox Series S Native and Xbox Series X Native, with independent FSR Native AA and Quality choices. Frame generation stays off.
+
+Patrick stores its runtime, preferences, saves, cache and session logs in `%LOCALAPPDATA%\1.0.2`. The standalone launcher can run from any folder. Replace any earlier Patrick.exe with the release download if both show version 1.0.2. Patrick can move a compatible Navi cache into the new folder and verifies it again. Previously saved games stay in place. First play checks for existing Navi progress before importing an older Patrick save.
 
 Patrick checks the selected profile's cache before play or manual preload. An intact cache skips the temporary preparation session. The play process still creates driver objects from cached data. It waits at the menu and again during world loading. Startup can take longer, particularly after an update. New or changed pipelines can still compile. Recent graphics pipelines stay resident while Windows memory allows.
 

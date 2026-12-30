@@ -2,39 +2,59 @@
 
 # Patrick 1.0.2
 
-Patrick is a Windows compatibility launcher for AMD RDNA1 graphics cards. This release candidate moves the desktop launcher to [Larp-Navi v17.6](https://github.com/kazin1898/Larp-Navi/tree/eefd504ae69929e47e9a705726d6ac64a4a0a27a). The project aims for Xbox Series S image quality and 30 rendered FPS. Neither is a measured result for this candidate.
+Patrick is a Windows launcher for AMD RDNA1 graphics cards. Version 1.0.2 uses Larp-Navi v17.6, adds three graphics profiles and restores distant sun shadows on the optimized profile. It also fixes a startup failure after shader preparation. When a shader cannot support an optional mask, Patrick uses the original rendering path.
 
-[Published releases](https://github.com/OrdinaryJew/Patrick-RDNA1/releases) · [Build and verification](docs/release.md) · [Development log](docs/development-log.md) · [Credits](THIRD-PARTY-NOTICES.md)
-
-## Start playing
-
-1. For a published version, download **Patrick.exe** from Releases. For the candidate, download the **Patrick-1.0.2-win-x64** artifact from the matching [Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/workflows/package.yml) and unzip it. Run Patrick.exe.
-2. Browse to the folder containing both **game_scarlett_master.exe** and **MicrosoftGame.config**. Keep your own game files outside the source checkout.
-3. In **Settings**, select a graphics profile and FSR mode. Start with **RDNA1 Optimized · Series S**, **Native AA** and a borderless window on the RX 5500 XT.
-4. Choose **Preload shaders and pipelines** to prepare in advance, or **Launch Game** to do the same check automatically. A first run may open a temporary game menu. Wait for it to close on its own. Keep Patrick running until you exit the game.
-
-The launcher includes the Patrick runtime. The first session downloads the pinned Navi archive and checks its SHA-256 before extracting selected graphics libraries. PresentMon downloads separately when recording a benchmark. No game files or saves are bundled.
-
-## Graphics profiles
-
-| Settings choice | Console | What changes |
-|---|---|---|
-| RDNA1 Optimized · Series S | Series S | Tuned graphics settings, dynamic detail, 15% crowds and 20% traffic. Patrick keeps the full sun-shadow range. |
-| Xbox Series S Native | Series S | Default console detail, crowds and traffic. |
-| Xbox Series X Native | Series X | Stock Series X graphics. This may exceed the memory budget on an 8 GB GPU. |
-
-The profile controls game settings. FSR is a separate choice. Both modes output 1920 × 1080 with frame generation off. Quality requests a 1280 × 720 input. Patrick reapplies the selected preset on launch. In-game graphics changes last for that session.
-
-## Cache and saves
-
-A matching verified cache skips the separate generation run. The actual play process still loads the known pipelines through the graphics driver and waits for both the menu and world queues. Previously unseen scenes can request additional pipelines. A driver change, new pipeline records or a changed profile may require another preparation pass. There is no need to clear old caches.
-
-- Each graphics profile has its own cache in `%LOCALAPPDATA%\Patrick\Prerelease-1.0.2\SharedCache\Navi`. The optimized preset reuses compatible Test 64 data.
-- First play copies existing Patrick saves from `%LOCALAPPDATA%\Patrick\UserData\data\7952987A` into `%LOCALAPPDATA%\Patrick\UserData\Navi\data\7952987A`. The original files stay intact. All three profiles share the new saves. Preload uses temporary data.
-- Logs are in `%LOCALAPPDATA%\Patrick\UserData\Logs`. Optional benchmarks save a ZIP on the Desktop. Check logs for personal paths before sharing.
+**[Download Patrick.exe for Windows x64](https://github.com/OrdinaryJew/Patrick-RDNA1/releases/download/v1.0.2/Patrick.exe)** · [Release notes](https://github.com/OrdinaryJew/Patrick-RDNA1/releases/tag/v1.0.2) · [Build from source](docs/release.md) · [Development log](docs/development-log.md)
 
 ## Requirements
 
-Windows 11 x64, an x86-64-v3 CPU, a compatible Direct3D 12 driver, the [Visual C++ x64 redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), SSD space for the caches, and your own game files. The reference machine is a Ryzen 5 3600, RX 5500 XT 8 GB and 32 GB RAM. Minimum hardware has not been established.
+- Windows 11 x64, an x86-64-v3 CPU, a compatible Direct3D 12 driver and the [Visual C++ x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+- SSD space for the runtime and shader caches. The first launch needs internet access to retrieve any missing graphics libraries.
+- Your own game folder containing `game_scarlett_master.exe` and `MicrosoftGame.config`. Patrick includes no game files or saves.
 
-[Performance and test history](docs/development-log.md) includes the Test 64 driving measurements. Those measurements predate the lighting and pipeline changes.
+The reference PC has a Ryzen 5 3600, an RX 5500 XT 8 GB and 32 GB of RAM. Minimum hardware has yet to be established. Xbox Series S image quality and 30 rendered FPS remain goals. The [Test 64 driving results](docs/development-log.md) predate this release's lighting and pipeline changes.
+
+## Start playing
+
+1. Run **Patrick.exe** and choose your game folder. If an earlier copy already shows 1.0.2, close it and replace it with the download above. The updater skips versions with the same number.
+2. Open **Settings**. For an RX 5500 XT 8 GB, start with **RDNA1 Optimized · Series S**, **Native AA** and a borderless window.
+3. Select **Launch Game**. Patrick checks the cache automatically. If a temporary menu opens, let it close on its own. Keep Patrick running until you exit the game.
+
+To do the first check ahead of time, select **Preload shaders and pipelines**. A verified cache skips the separate preparation run. The game still loads known pipelines at the menu and during world loading. New scenes can require additional shaders.
+
+## Graphics profiles
+
+| Profile | Graphics and memory |
+|---|---|
+| RDNA1 Optimized · Series S | Dynamic detail, 15% crowds, 20% traffic and the full sun-shadow range. |
+| Xbox Series S Native | Default Series S detail, crowds and traffic. |
+| Xbox Series X Native | Default Series X graphics. This profile can exceed 8 GB of VRAM. |
+
+FSR Native AA and Quality both output 1920 × 1080 with frame generation off. Quality requests a 1280 × 720 input. Patrick reapplies the selected profile at launch. Changes made inside the game last for that session.
+
+## Files and upgrades
+
+Enter **`%LOCALAPPDATA%\1.0.2`** in File Explorer to open the release folder. The launcher can run from any location.
+
+| Folder or file | Contents |
+|---|---|
+| `UserData\Navi\data\7952987A` | Saves shared by all three profiles. |
+| `UserData\settings.json` | Launcher preferences. |
+| `SharedCache\Navi` | Separate caches for each graphics profile. |
+| `UserData\Logs` | Launcher logs. |
+| `Release-rdna1\Runs` and `Release-rdna1\Reports` | Preparation logs and gameplay reports for the optimized profile. The stock profiles use `Release-stock_s` and `Release-stock_x`. |
+| `Runtimes` and `Packages` | Bundled runtime and verified downloads. |
+
+On first play, Patrick copies existing Navi saves if available, then falls back to older Patrick saves. It leaves the originals intact. Shader preparation uses temporary data. Patrick moves a compatible Navi cache into the new folder when the destination is empty and checks it again. You can keep your existing caches.
+
+## Benchmarks
+
+Enable **Record performance benchmark** in Settings for an automatic eight-minute capture. Press **Ctrl+Shift+1** for a three-minute sample or **Ctrl+Shift+0** to cancel. PresentMon downloads when needed. Exit normally and wait for the ZIP on your Desktop. Check logs for personal paths before sharing.
+
+## Credits
+
+- **kazin1898 and the [Larp-Navi contributors](https://github.com/kazin1898/Larp-Navi/blob/eefd504ae69929e47e9a705726d6ac64a4a0a27a/CREDITS.md)** developed the runtime and RDNA1 preset used by Patrick 1.0.2.
+- **LarpCity and the LARP contributors** provided the foundation for Navi. **Marvisak and the VIctory contributors**, **skuza and the VODKA contributors**, and **cgz12345 and the Vodka Legacy contributors** contributed to the earlier projects behind Patrick.
+- **AMD** provides FidelityFX and ADLX. **Intel and the [PresentMon contributors](https://github.com/GameTechDev/PresentMon)** provide the frame timing tools.
+
+See [third-party notices](THIRD-PARTY-NOTICES.md) for source revisions, individual credits and licenses. Patrick is independent of the upstream projects and hardware vendors.

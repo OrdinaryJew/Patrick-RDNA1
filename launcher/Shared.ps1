@@ -12,6 +12,43 @@ function Write-PatrickState([string]$Path,$Value) {
     } finally { [IO.File]::Delete($tmp) }
 }
 
+function Test-PatrickCacheIdentity([string]$Path,[string]$Key) {
+    Assert-PlainPath $Path
+    if (![IO.File]::Exists($Path) -or [IO.FileInfo]::new($Path).Length -gt 1024) { return $false }
+    try { $meta = [IO.File]::ReadAllText($Path) | ConvertFrom-Json -ErrorAction Stop }
+    catch { return $false }
+    return ($meta.Scope -is [string] -and $meta.Scope -ceq $Key -and
+        ($meta.Schema -is [int] -or $meta.Schema -is [long]) -and $meta.Schema -eq 1)
+}
+
+# The destination lease is held throughout. Move only Navi data, never the old
+# installation, preload receipts, reports or save files. Never merge two trees.
+function Move-PatrickPreviousCache([string]$Parent,[string]$Relative,[string]$Key) {
+    if ([IO.Path]::GetFileName($Parent) -cne '1.0.2') { return }
+    $target = "$Parent\$Relative\Runtime"
+    Assert-PlainPath $target
+    if (Test-Path -LiteralPath $target) { return }
+    $local = [IO.Directory]::GetParent($Parent).FullName
+    $old = "$local\Patrick\Prerelease-1.0.2\$Relative"
+    $source = "$old\Runtime"
+    if (![IO.Directory]::Exists($source)) { return }
+    Assert-PlainPath $source
+    Assert-PlainPath "$old\session.lock"
+    if (![IO.File]::Exists("$old\session.lock")) { return }
+    try { $previousLease = [IO.File]::Open("$old\session.lock",'Open','Read','None') }
+    catch { throw 'Close the previous Patrick session and retry. Its Navi cache could not be locked.' }
+    try {
+        if (!(Test-PatrickCacheIdentity "$old\identity.json" $Key)) {
+            Write-Warning 'Previous Navi cache identity does not match. Leaving it untouched.'
+            return
+        }
+        Initialize-PatrickInventory
+        [PatrickNaviInventory]::CheckTree([IO.DirectoryInfo]::new($source))
+        # Directory.Move fails on cross-volume moves and existing destinations.
+        [IO.Directory]::Move($source,$target)
+    } finally { $previousLease.Dispose() }
+}
+
 function Open-PatrickSharedCache([string]$Root,$Navi,[ValidateSet('rdna1','stock_s','stock_x')][string]$Preset='rdna1') {
     if ($Navi.commit -cnotmatch '^[a-f0-9]{40}$' -or $Navi.sha256 -cnotmatch '^[a-f0-9]{64}$') {
         throw 'Invalid upstream cache identity.'
@@ -22,7 +59,8 @@ function Open-PatrickSharedCache([string]$Root,$Navi,[ValidateSet('rdna1','stock
     $Preset = $Preset.ToLowerInvariant()
     $namespace = @{rdna1='v1';stock_s='v1-s';stock_x='v1-x'}[$Preset]
     $consoleName = if ($Preset -eq 'stock_x') { 'series-x' } else { 'series-s' }
-    $base = New-PatrickFolder "$parent\SharedCache\Navi\$($Navi.commit.Substring(0,12))\$namespace"
+    $relative = "SharedCache\Navi\$($Navi.commit.Substring(0,12))\$namespace"
+    $base = New-PatrickFolder "$parent\$relative"
     $path = "$base\identity.json"
     $key = "7952987A/$consoleName/$Preset/$($Navi.commit)/$($Navi.sha256)/v1"
     Assert-PlainPath "$base\session.lock"
@@ -36,17 +74,17 @@ function Open-PatrickSharedCache([string]$Root,$Navi,[ValidateSet('rdna1','stock
             }
             Write-PatrickState $path ([ordered]@{Scope=$key; Schema=1})
         }
-        if ([IO.FileInfo]::new($path).Length -gt 1024) { throw 'Invalid cache identity size.' }
-        $meta = [IO.File]::ReadAllText($path) | ConvertFrom-Json
-        if ($meta.Scope -cne $key -or $meta.Schema -ne 1) { throw 'Incompatible Navi cache. Existing data preserved.' }
-        $cache = New-PatrickFolder "$base\Runtime"
+        if (!(Test-PatrickCacheIdentity $path $key)) { throw 'Incompatible Navi cache. Existing data preserved.' }
         $static = New-PatrickFolder "$base\Static"
+        $install = New-PatrickFolder "$base\Install"
+        Move-PatrickPreviousCache $parent $relative $key
+        $cache = New-PatrickFolder "$base\Runtime"
         foreach ($child in 'shaders','pipelines','pipelines\created-shaders.bin','pipelines\created-pipelines.bin') {
             Assert-PlainPath "$cache\$child"
         }
         [pscustomobject]@{
             Base=$base; Runtime=$cache; Static=$static; Lease=$lease; Preset=$Preset; Console=$consoleName
-            Install=New-PatrickFolder "$base\Install"
+            Install=$install
         }
     } catch { $lease.Dispose(); throw }
 }
@@ -109,6 +147,14 @@ public static class PatrickNaviInventory {
     static void Check(FileSystemInfo item) {
         if ((item.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new IOException("Redirected cache entry.");
+    }
+
+    public static void CheckTree(DirectoryInfo root) {
+        Check(root);
+        foreach (var child in root.EnumerateFileSystemInfos()) {
+            Check(child);
+            if (child is DirectoryInfo) CheckTree((DirectoryInfo)child);
+        }
     }
 
     static SortedDictionary<string, FileInfo> Collect(string path, int digits, int header) {

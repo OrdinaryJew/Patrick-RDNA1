@@ -83,13 +83,24 @@ function Open-PatrickLiveData([string]$UserData,[string]$Template) {
     $live = Join-Path $data '7952987A'
     Assert-PlainPath $live
     if (![IO.Directory]::Exists($live)) {
-        $old = Join-Path $UserData 'data\7952987A'
-        $hasFiles = $false
-        foreach ($child in 'storage','saves') {
-            if ([IO.Directory]::Exists("$old\$child") -and
-                @(Get-PlainFiles "$old\$child" | Where-Object Length -gt 0).Count) { $hasFiles = $true }
+        # Prefer existing Navi progress. Only read older versions after
+        # preparation succeeds, and never merge files from different saves.
+        $version = [IO.Directory]::GetParent($UserData)
+        $previous = Join-Path $version.Parent.FullName 'Patrick'
+        $old = $null
+        foreach ($source in "$previous\UserData\Navi\data\7952987A",
+                            "$previous\UserData\data\7952987A",
+                            "$previous\Runtimes\VodkaNoMesh\data\7952987A") {
+            foreach ($child in 'storage','saves') {
+                if ([IO.Directory]::Exists("$source\$child") -and
+                    @(Get-PlainFiles "$source\$child" | Where-Object Length -gt 0).Count) {
+                    $old = $source
+                    break
+                }
+            }
+            if ($old) { break }
         }
-        if ($hasFiles) {
+        if ($old) {
             $staging = "$live.import-$([guid]::NewGuid().ToString('N'))"
             Copy-PatrickSave $old $staging
             [IO.Directory]::Move($staging,$live)
@@ -127,7 +138,7 @@ function Invoke-PatrickRelease {
     if ($build.version -cne '1.0.2' -or $build.navi -cne $navi.commit -or $build.commit -cnotmatch '^[a-f0-9]{40}$') {
         throw 'Unexpected Patrick release identity.'
     }
-    $root = New-PatrickFolder "$HomeDir\Prerelease-1.0.2\Release-$Preset"
+    $root = New-PatrickFolder "$HomeDir\Release-$Preset"
     $packages = New-PatrickFolder "$HomeDir\Packages"
     $desktop = [Environment]::GetFolderPath('Desktop')
     $shared = Open-PatrickSharedCache $root $navi $Preset

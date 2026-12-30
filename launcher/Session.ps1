@@ -12,7 +12,7 @@ $owned = $false
 try {
     try { $owned = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
     if (!$owned) { throw 'Another Patrick session is active.' }
-    Invoke-PatrickRelease -Install (Split-Path -Parent $PSScriptRoot) -HomeDir "$env:LOCALAPPDATA\Patrick" -GameExe $GameExe -Action $Action -Preset $Preset -Scale $Scale -Display $Display -Capture $Capture
+    Invoke-PatrickRelease -Install (Split-Path -Parent $PSScriptRoot) -HomeDir (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) '1.0.2') -GameExe $GameExe -Action $Action -Preset $Preset -Scale $Scale -Display $Display -Capture $Capture
 } catch {
     Write-Host "PATRICK_ERROR=$($_.Exception.Message)"
     throw

@@ -14,15 +14,22 @@ internal static class RuntimeInstaller
 {
     private const string ResourceName = "PatrickLauncher.Wpf.RuntimeBundle.zip";
     private static readonly string InstallRoot = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Patrick");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "1.0.2");
     internal static readonly string RuntimeRoot = Path.Combine(InstallRoot, "Runtimes", "Patrick-1.0.2-Navi");
     internal static readonly string UserDataRoot = Path.Combine(InstallRoot, "UserData");
-    internal static readonly string DataRoot = Path.Combine(UserDataRoot, "data");
     internal static Task EnsureInstalledAsync() => Task.Run(EnsureInstalled);
     private static string Hash(string path)
     {
         using var stream = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    // Check each component before creating or opening anything beneath it.
+    private static void EnsurePlainDirectory(string path)
+    {
+        Directory.CreateDirectory(path);
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException("Unexpected Patrick directory link: " + path);
     }
 
     private static void ValidateRuntime(string root, Dictionary<string,string> expected)
@@ -72,7 +79,13 @@ internal static class RuntimeInstaller
             try { taken = mutex.WaitOne(TimeSpan.FromSeconds(90)); }
             catch (AbandonedMutexException) { taken = true; }
             if (!taken) throw new IOException("Another Patrick installation is active.");
-            Directory.CreateDirectory(Path.GetDirectoryName(RuntimeRoot)!);
+            if (!Path.IsPathFullyQualified(InstallRoot))
+                throw new DirectoryNotFoundException("Windows did not provide a local application data folder.");
+            EnsurePlainDirectory(InstallRoot);
+            EnsurePlainDirectory(Path.GetDirectoryName(RuntimeRoot)!);
+            // Only the play worker imports saves, after pipeline preparation.
+            EnsurePlainDirectory(UserDataRoot);
+            EnsurePlainDirectory(Path.Combine(UserDataRoot, "Logs"));
             using Stream resource = Assembly.GetExecutingAssembly().GetManifestResourceStream(ResourceName)
                 ?? throw new InvalidOperationException("Runtime bundle is absent. Use Build-Patrick.ps1.");
             // Read the trusted embedded manifest even on subsequent starts, never trust an edited installed manifest.
@@ -91,7 +104,7 @@ internal static class RuntimeInstaller
                 string? previous = null;
                 try
                 {
-                    Directory.CreateDirectory(stage);
+                    EnsurePlainDirectory(stage);
                     archive.ExtractToDirectory(stage, overwriteFiles: false);
                     ValidateRuntime(stage, expected);
                     if (Directory.Exists(RuntimeRoot))
@@ -108,28 +121,7 @@ internal static class RuntimeInstaller
                 }
                 finally { if (Directory.Exists(stage)) Directory.Delete(stage, recursive: true); }
             }
-            MigratePersistentData();
-
         }
         finally { if (taken) mutex.ReleaseMutex(); }
-    }
-
-    private static void MigratePersistentData()
-    {
-        // Prior launcher user-data location is unchanged. Never overwrite data or package it.
-        string oldData = Path.Combine(InstallRoot, "Runtimes", "VodkaNoMesh", "data");
-        if (!Directory.Exists(DataRoot) && Directory.Exists(oldData))
-        {
-            string temporary = DataRoot + ".migration-" + Guid.NewGuid().ToString("N");
-            Directory.CreateDirectory(temporary);
-            foreach (string file in Directory.EnumerateFiles(oldData, "*", SearchOption.AllDirectories))
-            {
-                string destination = Path.Combine(temporary, Path.GetRelativePath(oldData, file));
-                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                File.Copy(file, destination, overwrite: false);
-            }
-            Directory.Move(temporary, DataRoot);
-        }
-        Directory.CreateDirectory(DataRoot);
     }
 }

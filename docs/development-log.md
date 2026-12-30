@@ -2,7 +2,7 @@
 
 [Start Patrick](../README.md) · [Release guide](release.md) · [Development through Test 62](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/dce63079b4d38286c305899e74c79bf3f7648420/legacy/docs/development-log.md) · [1.0.1 benchmarks](https://github.com/OrdinaryJew/Patrick-RDNA1/releases/tag/v1.0.1)
 
-## 1.0.2 release candidate · December 30, 2026
+## Patrick 1.0.2 · December 30, 2026
 
 ### Evidence from Test 64
 
@@ -12,7 +12,9 @@ The cache was populated. Preload finished 60,619 entries and reported 59,292 wri
 
 The first shadow summary omitted 1,312 of 1,312 draws for the far 640 × 640 cascade. Keeping three cascades dropped the fourth. The first ambient build also took about 1.7 seconds. Both were independent of the cache receipt.
 
-### Changes in the candidate
+### Changes in 1.0.2
+
+Patrick stores its runtime, settings, profile caches, saves and logs under `%LOCALAPPDATA%\1.0.2`. On first use, it moves a matching Navi cache if the new location is empty and rechecks the data there. It copies existing settings and saves without overwriting earlier progress.
 
 - [Graphics profiles](../engine/Profile.cs) come from the exact upstream selector. RDNA1 retains its crowd, traffic and dynamic detail settings. Both stock choices start from the console defaults. Patrick removes the mesh and vertex shadow exclusions, restores moderate contact shading and removes the short pipeline wait budgets.
 - [Lighting](../engine/lighting.patch) prepares the AMD fallback passes before the menu is released, corrects the resolve projection using validated depth and camera inputs, invalidates screen-cell history after a hard turn or cut and joins mirror reads to the existing ambient fence.
@@ -34,4 +36,4 @@ The Test 64 diagnostic verified 210 index plans and nine returns. It contained n
 
 ## Earlier builds
 
-The original setup instructions, probe design and test evidence remain available in the [Test 64 snapshot](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/dce63079b4d38286c305899e74c79bf3f7648420/docs/development-log.md) and [Test 63 snapshot](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/29c117df4b2d65d7613ca186772b458c7974115e). The archived prerelease branch contains the test menus, prototype scripts and previous runtime sources.
+The original setup instructions, test menus, probe design and measurements remain available in the [Test 64 snapshot](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/dce63079b4d38286c305899e74c79bf3f7648420/docs/development-log.md) and [Test 63 snapshot](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/29c117df4b2d65d7613ca186772b458c7974115e).

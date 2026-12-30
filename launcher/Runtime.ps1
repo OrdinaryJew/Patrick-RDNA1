@@ -18,6 +18,14 @@ function Get-PatrickLibraries([string]$Directory,$Navi) {
         try {
             Write-Host "Checking Larp-Navi $($Navi.tag) dependencies..."
             $local = Join-Path (Join-Path $env:USERPROFILE Downloads) $Navi.archive
+            $version = [IO.Directory]::GetParent($Directory)
+            if ($version.Name -ceq '1.0.2') {
+                $earlier = Join-Path $version.Parent.FullName "Patrick\Packages\$($Navi.archive)"
+                if ([IO.File]::Exists($earlier)) {
+                    Assert-PlainPath $earlier
+                    if ((Get-FileHash -LiteralPath $earlier).Hash -eq $Navi.sha256) { $local = $earlier }
+                }
+            }
             if ([IO.File]::Exists($local) -and (Get-FileHash -LiteralPath $local).Hash -eq $Navi.sha256) {
                 [IO.File]::Copy($local,$part)
             } else {

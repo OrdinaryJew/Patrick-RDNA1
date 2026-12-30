@@ -24,17 +24,18 @@ try {
     $game = "$gameFolder\game_scarlett_master.exe"
     [IO.File]::WriteAllText($game,'not executable')
     [IO.File]::WriteAllText("$gameFolder\MicrosoftGame.config",'<Game><TitleId>7952987A</TitleId></Game>')
-    $legacy = "$work\UserData\data\7952987A"
-    $live = "$work\UserData\Navi\data\7952987A"
+    $version = New-PatrickFolder "$work\1.0.2"
+    $legacy = "$work\Patrick\UserData\data\7952987A"
+    $live = "$version\UserData\Navi\data\7952987A"
     foreach ($folder in 'storage','saves') {
         [void](New-PatrickFolder "$legacy\$folder")
         [IO.File]::WriteAllText("$legacy\$folder\slot",'original')
     }
     [IO.File]::WriteAllText("$legacy\settings.ini",'unwanted')
-    [void](New-PatrickFolder "$work\Packages")
-    [IO.File]::WriteAllText("$work\Packages\graphics.fixture",'fixture')
+    [void](New-PatrickFolder "$version\Packages")
+    [IO.File]::WriteAllText("$version\Packages\graphics.fixture",'fixture')
     $navi = Get-Content "$PSScriptRoot\..\engine\navi.json" -Raw | ConvertFrom-Json
-    $navi.sha256 = (Get-FileHash "$work\Packages\graphics.fixture").Hash.ToLowerInvariant()
+    $navi.sha256 = (Get-FileHash "$version\Packages\graphics.fixture").Hash.ToLowerInvariant()
     Write-PatrickState "$engine\navi.json" $navi
 
     @'
@@ -78,7 +79,8 @@ class SessionRuntime {
         string made = preset == "rdna1" ? "7" : "1";
         string quad = preset == "rdna1" ? " quad_fallbacks=6" : "";
         if (Env("LARP_PRELOAD") == "1") {
-            if (!data.EndsWith(@"\preload-data\7952987A") || Directory.Exists(data + @"\storage") ||
+            if (!cache.Contains(@"\1.0.2\SharedCache\Navi\") || !data.Contains(@"\1.0.2\Release-" + preset + @"\Runs\") ||
+                !data.EndsWith(@"\preload-data\7952987A") || Directory.Exists(data + @"\storage") ||
                 Directory.Exists(data + @"\saves")) return 11;
             if (File.Exists(game + @"\fail")) {
                 File.AppendAllText(trace, "blocked\n");
@@ -104,7 +106,7 @@ class SessionRuntime {
             File.AppendAllText(trace,"warm-" + preset + "\n");
             return 0;
         }
-        if (!data.EndsWith(@"\UserData\Navi\data\7952987A") || signature != File.ReadAllText(selected) ||
+        if (!data.EndsWith(@"\1.0.2\UserData\Navi\data\7952987A") || signature != File.ReadAllText(selected) ||
             File.ReadAllText(data + @"\settings.mode") != preset || !File.Exists(data + @"\storage\slot") ||
             !File.Exists(data + @"\saves\slot") || Env("PATRICK_GEOMETRY_CSV") != null) return 13;
         File.AppendAllText(data + @"\storage\slot","+" + preset);
@@ -137,7 +139,7 @@ class SessionRuntime {
           'LARP_CARD_TIMES=0') | Set-Content "$dir\user.env" -Encoding ASCII
         if ($preset -eq 'rdna1') { Add-Content "$dir\user.env" 'LARP_DYN_LOD=22,28,0.50,0.75' -Encoding ASCII }
     }
-    $arguments = @{ Install=$install; HomeDir=$work; GameExe=$game; Capture='Off' }
+    $arguments = @{ Install=$install; HomeDir=$version; GameExe=$game; Capture='Off' }
     [IO.File]::WriteAllText("$gameFolder\fail",'block')
     try {
         Invoke-PatrickRelease @arguments -Action Play
@@ -162,7 +164,7 @@ class SessionRuntime {
         [IO.File]::ReadAllText("$live\saves\slot") -cne 'original' -or
         [IO.File]::ReadAllText("$live\settings.ini") -cnotmatch 'upscaler_mode = native' -or
         [IO.File]::ReadAllText("$legacy\settings.ini") -cne 'unwanted') { throw 'Settings or progress lost.' }
-    $cacheReports = @(Get-ChildItem -LiteralPath "$work\Prerelease-1.0.2" -Recurse -Filter cache-after.json)
+    $cacheReports = @(Get-ChildItem -LiteralPath $version -Recurse -Filter cache-after.json)
     if ($cacheReports.Count -ne 4) { throw 'Missing session reports.' }
     foreach ($file in $cacheReports) {
         $cache = [IO.File]::ReadAllText($file.FullName) | ConvertFrom-Json
@@ -173,6 +175,16 @@ class SessionRuntime {
         if ($receipt.Result.QuadFallbacks -ne $expectedQuad -or $receipt.Result.HostFailures -ne 0 -or
             $cache.Startup.WorldQuadFallbacks -ne $expectedQuad) { throw "Missing quad fallback evidence for $profileName." }
     }
+    # On a second, isolated installation Navi progress must take precedence.
+    $second = New-PatrickFolder "$work\second"
+    $oldSlot = New-PatrickFolder "$second\Patrick\UserData\data\7952987A\storage"
+    $naviSlot = New-PatrickFolder "$second\Patrick\UserData\Navi\data\7952987A\storage"
+    [IO.File]::WriteAllText("$oldSlot\slot",'previous')
+    [IO.File]::WriteAllText("$naviSlot\slot",'recent')
+    $imported = Open-PatrickLiveData "$second\1.0.2\UserData" $live
+    if ([IO.File]::ReadAllText("$imported\7952987A\storage\slot") -ne 'recent' -or
+        [IO.File]::ReadAllText("$oldSlot\slot") -ne 'previous' -or
+        [IO.File]::ReadAllText("$naviSlot\slot") -ne 'recent') { throw 'Wrong save migration order.' }
     Write-Host 'Passed offline release sessions, failed preload, warm bypass, profile switching and one-time save import.'
 } finally {
     if ([IO.Directory]::Exists($work)) { Remove-Item -LiteralPath $work -Recurse -Force }
