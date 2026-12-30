@@ -4,6 +4,10 @@ Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh
 
 ## 1.0.2 development
 
+**Release 1.0.2 focuses on roads and guardrails.** Patrick must locate both asset types, generate PC-optimized assets locally and render them in the live scene. Each replacement must eliminate all associated mesh-emulation work. Track [coverage, visual accuracy and remaining workload](docs/development-log.md#roads-and-guardrails-for-102) separately for roads and guardrails.
+
+Prerelease **1.0.3** will expand full static generation to other asset types once both replacements work.
+
 **[Test 60 guide](dev/test60/README.md)** · [Windows menu](Patrick-Test60.cmd) · [Test 59 results](docs/development-log.md#test-59-driving-results)
 
 Test 59 averaged 11.07 FPS in the marked 1080p drive. The local surface models matched geometry in 84 of 86 sampled areas. None reproduced every required field across a full area. Test 60 draws positions and indices from a compact local buffer and checks whether overlapping layers keep their depth order. The original scene stays active. No visible road has been verified yet.

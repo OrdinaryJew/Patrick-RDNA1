@@ -10,6 +10,24 @@ Patrick aims to match Xbox Series S visual quality and gameplay performance on R
 
 Patrick 1.0.1 remains the baseline. The Series S profile name alone does not establish parity. For a resolution comparison, keep the Release settings fixed and vary only the resolution on the same saved route. The existing 720p Performance preset also changes draw and upscaler scales, texture detail, ambient shading and memory policy.
 
+## Roads and guardrails for 1.0.2
+
+On December 30, 2026, the release goal was set for two asset types. Patrick must locate roads and guardrails, generate PC-optimized assets locally and use them in the live scene in place of mesh emulation. **All mesh-emulation work associated with the replaced assets must be eliminated.** Expansion to other static asset types begins in prerelease 1.0.3 once both paths work.
+
+Track the following evidence separately for roads and guardrails.
+
+| Milestone | Evidence to record |
+|---|---|
+| Identify the asset | Confirm the visible object across camera angles. Check road surfaces and guardrails independently, including where they appear together. |
+| Generate locally | Build reusable vertex and index data and the inputs needed for shading. Verify reuse across frames and launches. |
+| Replace the live draw | Select the local asset before emulation starts. Verify coverage, depth, materials, shadows and detail transitions in the displayed scene. |
+| Eliminate emulation | Trace CPU setup and GPU work for the replaced assets. Verify zero remaining emulation for preparation, expansion, compaction and any dependent passes. Account for work shared with other objects separately. |
+| Measure the result | Report identified, replaced, missed and fallback draws for each asset type. Compare matched drives with and without replacement, including the cost of local generation and rendering. |
+
+Keep the original path available when inputs cannot be verified. Count each fallback as remaining work. Cached indices with live attributes, private depth comparisons and draws that still run the original expansion do not qualify as full replacements.
+
+**Status at Test 60.** Test 59 recorded zero verified full replacements. Test 60 checks depth and layer order on candidate surfaces in a private buffer. Its slope check cannot establish road identity or validate guardrails. Both asset types still need independent evidence of live replacement.
+
 ## Reference hardware
 
 RX 5500 XT 8 GB, Ryzen 5 3600, 32 GB DDR4, AMD driver 32.0.21045.35002, Series S profile. Dynamic DXGI budget is below nominal capacity.
