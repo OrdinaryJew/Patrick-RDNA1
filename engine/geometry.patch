@@ -1,0 +1,81 @@
+diff --git a/crates/larp-gpu/src/lib.rs b/crates/larp-gpu/src/lib.rs
+index a9d1537..d8cdb1a 100644
+--- a/crates/larp-gpu/src/lib.rs
++++ b/crates/larp-gpu/src/lib.rs
+@@ -130,6 +130,7 @@ mod shadow;
+ mod safecopy;
+ mod staging;
+ mod ambient;
++mod geometry;
+ mod mesh_emu;
+ mod benchmark;
+ #[cfg(feature = "diagnostics")]
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 50375cd..ccd0ec8 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -1340,6 +1340,56 @@ pub(crate) fn skip_draw() -> bool {
+     *ON.get_or_init(|| std::env::var_os("LARP_MESH_EMU_SKIP_DRAW").is_some_and(|v| v == "1"))
+ }
+ 
++// Feed only process-local fingerprints to the diagnostic worker. Never walk
++// descriptors or read argument buffers, which may still be in flight.
++fn patrick_probe(item: &PendingMeshDraw) -> crate::geometry::Probe {
++    use std::hash::{DefaultHasher, Hash, Hasher};
++    use windows::core::Interface;
++    fn stage(stage: &ResolvedStage, state: &mut DefaultHasher) {
++        stage.user_data.as_ref().map(|(slot, data)| (*slot, data.as_slice())).hash(state);
++        stage.views.as_slice().hash(state);
++    }
++    let layout = crate::geometry::Layout {
++        path: if item.arena_draw.is_some() {
++            "arena"
++        } else if item.indices_only() {
++            "indices"
++        } else if item.fast.is_some() {
++            "fast"
++        } else {
++            "expanded"
++        },
++        dispatch: if item.direct_groups != 0 {
++            "direct"
++        } else if item.multi.is_some() {
++            "multi"
++        } else {
++            "single"
++        },
++        class: item.phase3_class,
++        depth: item.depth_only_commutative,
++        bytes: item.group_bytes,
++        primitives: item.max_primitives,
++    };
++    let mut h = DefaultHasher::new();
++    layout.hash(&mut h);
++    (item.direct_groups, item.direct_base, item.args_base, item.args_off, item.cap).hash(&mut h);
++    item.multi.map(|m| (m.safe_max, m.stride, m.count_base, m.count_off, m.has_count)).hash(&mut h);
++    item.fast.map(|f| (f.indexed, f.indices_only, f.compacted)).hash(&mut h);
++    Interface::as_raw(&*item.cs_pso).hash(&mut h);
++    Interface::as_raw(&*item.cs_root).hash(&mut h);
++    stage(&item.cs_binding, &mut h);
++    let compute = h.finish();
++    Interface::as_raw(&*item.gfx_pso).hash(&mut h);
++    Interface::as_raw(&*item.gfx_root).hash(&mut h);
++    for binding in item.gfx_bindings.as_slice() {
++        stage(binding, &mut h);
++    }
++    crate::geometry::Probe {
++        layout, groups: item.direct_groups, cap: item.cap, compute, full: h.finish(),
++    }
++}
++
+ /// Flushes a batch of up to `RING` deferred emulated mesh draws in batched GPU phases:
+ /// 1. All `N` `PREP` dispatches (1 root/PSO bind + 1 batched UAV transition)
+ /// 2. All `N` mesh compute dispatches (1 batched `UAV -> INDIRECT_ARGUMENT` / `output -> UAV` barrier)
+@@ -1361,6 +1411,7 @@ pub(crate) fn flush_batch(
+     let Some(bufs) = buffers() else {
+         return;
+     };
++    crate::geometry::batch(crate::frame::current, items.iter().map(patrick_probe));
+     let l = &list.list;
+     let delta = root_delta_enabled();
+     let has_indirect = items.iter().any(|item| item.direct_groups == 0);

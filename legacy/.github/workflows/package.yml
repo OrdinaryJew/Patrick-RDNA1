@@ -1,0 +1,30 @@
+name: Patrick upstream package contract
+on:
+  push:
+    branches: [prerelease-1.0.2]
+    paths: ['engine/navi.json', '.github/workflows/package.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify and inspect the upstream runtime layout without executing it
+        shell: pwsh
+        run: |
+          $p = Get-Content engine/navi.json -Raw | ConvertFrom-Json
+          curl.exe -fLsS --retry 3 "https://github.com/$($p.repository)/releases/download/$($p.tag)/$($p.archive)" -o pack.zip
+          if ((Get-FileHash pack.zip).Hash -ne $p.sha256) { throw 'Unexpected package' }
+          Expand-Archive pack.zip payload
+          $s = @(Get-ChildItem payload -Recurse -Filter launch.ps1)
+          if ($s.Count -ne 1) { throw 'Unexpected launch script count' }
+          $bin = $s[0].Directory
+          Get-ChildItem $bin.Parent.FullName | ForEach-Object { "ROOT $($_.Name)" }
+          Get-ChildItem $bin.FullName | ForEach-Object { "BIN $($_.Name)" }
+          if (!(Test-Path (Join-Path $bin.FullName larp.exe))) { throw 'Missing runtime' }
+          Get-Content $s[0].FullName | Select-String 'exe|param|borderless|fullscreen|window|game-dir|Start-Process|seriesS|user.env|cache|data.dir|larpRoot|--game|--dir|--profile|larp\.log' | ForEach-Object { "SCRIPT $($_.LineNumber) $($_.Line)" }

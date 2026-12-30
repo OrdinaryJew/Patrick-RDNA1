@@ -1,0 +1,51 @@
+name: Patrick 1.0.2 Test 63 runtime
+on:
+  push:
+    branches: [prerelease-1.0.2]
+    paths: ['.github/workflows/engine.yml', 'engine/**', 'tools/PatrickAmd.cpp', 'navi', '.gitmodules', 'Build-Patrick.ps1']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    name: Navi ${{ matrix.phase }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [Tests, Release]
+    timeout-minutes: 100
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/checkout@v5
+        if: matrix.phase == 'Release'
+        with:
+          repository: GPUOpen-LibrariesAndSDKs/ADLX
+          ref: 58f816d5e2d362cdd8ab6962bda0d16d0705d79f
+          path: adlx-sdk
+          persist-credentials: false
+      - name: Install pinned Rust
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal --component rustfmt --component clippy --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { throw 'Rust install failed' }
+          rustup default 1.98.1
+      - name: Build and verify on Windows
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          pwsh -NoProfile -File Build-Patrick.ps1 -Phase ${{ matrix.phase }}
+      - uses: actions/upload-artifact@v4
+        if: matrix.phase == 'Release'
+        with:
+          name: Patrick-102-T63-${{ github.sha }}
+          path: out/Release/Patrick-Navi.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
