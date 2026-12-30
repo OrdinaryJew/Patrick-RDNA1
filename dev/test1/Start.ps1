@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [switch]$Test55,
     [switch]$Test54,
     [switch]$Test53,
     [switch]$Test52,
@@ -58,14 +59,14 @@ param(
     [switch]$CoarseGpu,
     [switch]$Preload,
     [switch]$PreloadAll,
-    [ValidateRange(1,54)][int]$AllGeneration=1,
+    [ValidateRange(1,55)][int]$AllGeneration=1,
     [switch]$BrowserFallback,
     [string]$CandidateZip
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Storage.ps1"
 $reportScene = $Scene
-$automatic = $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25
+$automatic = $Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25
 if ($Test43 -and $NoLocalReuse) { throw 'Test 43 uses the same renderer in Diagnostic and Clean.' }
 if ($Test44 -and $NoLocalReuse) { throw 'Test 44 uses the same renderer in Diagnostic and Clean.' }
 if ($Test45 -and $NoLocalReuse) { throw 'Test 45 uses the same renderer in Diagnostic and Clean.' }
@@ -78,8 +79,9 @@ if ($Test51 -and $NoLocalReuse) { throw 'Test 51 uses the same renderer in Diagn
 if ($Test52 -and $NoLocalReuse) { throw 'Test 52 uses the same renderer in Diagnostic and Clean.' }
 if ($Test53 -and $NoLocalReuse) { throw 'Test 53 uses the same renderer in Diagnostic and Clean.' }
 if ($Test54 -and $NoLocalReuse) { throw 'Test 54 uses the same renderer in Diagnostic and Clean.' }
-if ($automatic -and (($Test54 -and ($Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test53 -and ($Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test52 -and ($Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test51 -and ($Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test50 -and ($Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test49 -and ($Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test48 -and ($Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test47 -and ($Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test46 -and ($Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test45 -and ($Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test44 -and ($Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test43 -and ($Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test42 -and ($Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test41 -and ($Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test40 -and ($Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test39 -and ($Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test38 -and ($Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test37 -and ($Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test36 -and ($Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test35 -and ($Test34 -or $Test33 -or $Test32 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test34 -and ($Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test33 -and ($Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test32 -and ($Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test31 -and ($Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test30 -and ($Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test29 -and ($Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test28 -and ($Test27 -or $Test26 -or $Test25)) -or ($Test27 -and ($Test26 -or $Test25)) -or ($Test26 -and $Test25) -or $Test24 -or $Test23 -or $Guided -or $CoarseGpu -or $RgpCli -or $AmdProfile -or $Trial -ne 'PatrickUnified')) {
-    throw 'Tests 25 through 54 use Patrick Unified with automatic discovery or a clean drive.'
+if ($Test55 -and $NoLocalReuse) { throw 'Test 55 uses the same renderer in Diagnostic and Clean.' }
+if ($automatic -and (($Test55 -and ($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test54 -and ($Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test53 -and ($Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test52 -and ($Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test51 -and ($Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test50 -and ($Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test49 -and ($Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test48 -and ($Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test47 -and ($Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test46 -and ($Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test45 -and ($Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test44 -and ($Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test43 -and ($Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test42 -and ($Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test41 -and ($Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test40 -and ($Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test39 -and ($Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test38 -and ($Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test37 -and ($Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test36 -and ($Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test35 -and ($Test34 -or $Test33 -or $Test32 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test34 -and ($Test33 -or $Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test33 -and ($Test32 -or $Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test32 -and ($Test31 -or $Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test31 -and ($Test30 -or $Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test30 -and ($Test29 -or $Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test29 -and ($Test28 -or $Test27 -or $Test26 -or $Test25)) -or ($Test28 -and ($Test27 -or $Test26 -or $Test25)) -or ($Test27 -and ($Test26 -or $Test25)) -or ($Test26 -and $Test25) -or $Test24 -or $Test23 -or $Guided -or $CoarseGpu -or $RgpCli -or $AmdProfile -or $Trial -ne 'PatrickUnified')) {
+    throw 'Tests 25 through 55 use Patrick Unified with automatic discovery or a clean drive.'
 }
 if ($Guided -and (!$Test24 -or !$ProfileGpu -or $AmdProfile -or $RgpCli -or $CoarseGpu -or $Preload -or $PreloadAll)) {
     throw 'Guided capture requires a full Test 24 diagnostic drive.'
@@ -121,6 +123,7 @@ if ($PreloadAll) {
         24 { @('PatrickUnified') }
         25 { @('PatrickUnified') }
         26 { @('PatrickUnified') }
+        55 { @('PatrickUnified') }
         54 { @('PatrickUnified') }
         53 { @('PatrickUnified') }
         52 { @('PatrickUnified') }
@@ -156,7 +159,7 @@ if ($PreloadAll) {
             $index++
             Write-Host "Test $AllGeneration | Profile $index of $($trials.Count) | $name" -ForegroundColor Cyan
             if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Status "$name ($index of $($trials.Count))" -PercentComplete (100*($index-1)/$trials.Count) }
-            & "$PSScriptRoot\Start.ps1" -Test54:($AllGeneration -eq 54) -Test53:($AllGeneration -eq 53) -Test52:($AllGeneration -eq 52) -Test51:($AllGeneration -eq 51) -Test50:($AllGeneration -eq 50) -Test49:($AllGeneration -eq 49) -Test48:($AllGeneration -eq 48) -Test47:($AllGeneration -eq 47) -Test46:($AllGeneration -eq 46) -Test45:($AllGeneration -eq 45) -Test44:($AllGeneration -eq 44) -Test43:($AllGeneration -eq 43) -Test42:($AllGeneration -eq 42) -Test41:($AllGeneration -eq 41) -Test40:($AllGeneration -eq 40) -Test39:($AllGeneration -eq 39) -Test38:($AllGeneration -eq 38) -Test37:($AllGeneration -eq 37) -Test36:($AllGeneration -eq 36) -Test35:($AllGeneration -eq 35) -Test34:($AllGeneration -eq 34) -Test33:($AllGeneration -eq 33) -Test32:($AllGeneration -eq 32) -Test31:($AllGeneration -eq 31) -Test30:($AllGeneration -eq 30) -Test29:($AllGeneration -eq 29) -Test28:($AllGeneration -eq 28) -Test27:($AllGeneration -eq 27) -Test26:($AllGeneration -eq 26) -Test25:($AllGeneration -eq 25) -Test24:($AllGeneration -eq 24) -Test23:($AllGeneration -eq 23) -Test22:($AllGeneration -eq 22) -Test21:($AllGeneration -eq 21) -Test20:($AllGeneration -eq 20) -Test19:($AllGeneration -eq 19) -Test18:($AllGeneration -eq 18) -Test17:($AllGeneration -eq 17) -Test16:($AllGeneration -eq 16) -Test15:($AllGeneration -eq 15) -Test14:($AllGeneration -eq 14) -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
+            & "$PSScriptRoot\Start.ps1" -Test55:($AllGeneration -eq 55) -Test54:($AllGeneration -eq 54) -Test53:($AllGeneration -eq 53) -Test52:($AllGeneration -eq 52) -Test51:($AllGeneration -eq 51) -Test50:($AllGeneration -eq 50) -Test49:($AllGeneration -eq 49) -Test48:($AllGeneration -eq 48) -Test47:($AllGeneration -eq 47) -Test46:($AllGeneration -eq 46) -Test45:($AllGeneration -eq 45) -Test44:($AllGeneration -eq 44) -Test43:($AllGeneration -eq 43) -Test42:($AllGeneration -eq 42) -Test41:($AllGeneration -eq 41) -Test40:($AllGeneration -eq 40) -Test39:($AllGeneration -eq 39) -Test38:($AllGeneration -eq 38) -Test37:($AllGeneration -eq 37) -Test36:($AllGeneration -eq 36) -Test35:($AllGeneration -eq 35) -Test34:($AllGeneration -eq 34) -Test33:($AllGeneration -eq 33) -Test32:($AllGeneration -eq 32) -Test31:($AllGeneration -eq 31) -Test30:($AllGeneration -eq 30) -Test29:($AllGeneration -eq 29) -Test28:($AllGeneration -eq 28) -Test27:($AllGeneration -eq 27) -Test26:($AllGeneration -eq 26) -Test25:($AllGeneration -eq 25) -Test24:($AllGeneration -eq 24) -Test23:($AllGeneration -eq 23) -Test22:($AllGeneration -eq 22) -Test21:($AllGeneration -eq 21) -Test20:($AllGeneration -eq 20) -Test19:($AllGeneration -eq 19) -Test18:($AllGeneration -eq 18) -Test17:($AllGeneration -eq 17) -Test16:($AllGeneration -eq 16) -Test15:($AllGeneration -eq 15) -Test14:($AllGeneration -eq 14) -Test13:($AllGeneration -eq 13) -Test12:($AllGeneration -eq 12) -Test11:($AllGeneration -eq 11) -Trial $name -GameExe $GameExe -Preload -ProfileGpu:$ProfileGpu -CoarseGpu:$CoarseGpu -CandidateZip $CandidateZip -BrowserFallback:$BrowserFallback
         }
         Write-Host "Finished all $index profile scans." -ForegroundColor Green
     } finally { if ($AllGeneration -lt 9) { Write-Progress -Id 41 -Activity "Test $AllGeneration" -Completed } }
@@ -171,7 +174,7 @@ if ($Test21 -and $Trial -ne 'PatrickUnified') { throw 'Test 21 requires Patrick 
 if ($AmdProfile -and ((!$Test21 -and !$Test22 -and !$Test23 -and !$Test24) -or !$ProfileGpu -or $Preload)) { throw 'Use the AMD window on a Test 21 through 24 profiling drive.' }
 if ($Test20 -and $Trial -ne 'PatrickUnified') { throw 'Test 20 requires Patrick Unified.' }
 if ($Test19 -and $Trial -ne 'PatrickUnified') { throw 'Test 19 requires Patrick Unified.' }
-$generation = if ($Test54) { 54 } elseif ($Test53) { 53 } elseif ($Test52) { 52 } elseif ($Test51) { 51 } elseif ($Test50) { 50 } elseif ($Test49) { 49 } elseif ($Test48) { 48 } elseif ($Test47) { 47 } elseif ($Test46) { 46 } elseif ($Test45) { 45 } elseif ($Test44) { 44 } elseif ($Test43) { 43 } elseif ($Test42) { 42 } elseif ($Test41) { 41 } elseif ($Test40) { 40 } elseif ($Test39) { 39 } elseif ($Test38) { 38 } elseif ($Test37) { 37 } elseif ($Test36) { 36 } elseif ($Test35) { 35 } elseif ($Test34) { 34 } elseif ($Test33) { 33 } elseif ($Test32) { 32 } elseif ($Test31) { 31 } elseif ($Test30) { 30 } elseif ($Test29) { 29 } elseif ($Test28) { 28 } elseif ($Test27) { 27 } elseif ($Test26) { 26 } elseif ($Test25) { 25 } elseif ($Test24) { 24 } elseif ($Test23) { 23 } elseif ($Test22) { 22 } elseif ($Test21) { 21 } elseif ($Test20) { 20 } elseif ($Test19) { 19 } elseif ($Test18 -and $Trial -eq 'PatrickUnified') { 18 } elseif ($Test17 -and $Trial -eq 'PatrickUnified') { 17 } elseif ($Test16 -and $Trial -eq 'PatrickUnified') { 16 } elseif ($Test15 -and $Trial -eq 'PatrickUnified') { 15 } elseif ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
+$generation = if ($Test55) { 55 } elseif ($Test54) { 54 } elseif ($Test53) { 53 } elseif ($Test52) { 52 } elseif ($Test51) { 51 } elseif ($Test50) { 50 } elseif ($Test49) { 49 } elseif ($Test48) { 48 } elseif ($Test47) { 47 } elseif ($Test46) { 46 } elseif ($Test45) { 45 } elseif ($Test44) { 44 } elseif ($Test43) { 43 } elseif ($Test42) { 42 } elseif ($Test41) { 41 } elseif ($Test40) { 40 } elseif ($Test39) { 39 } elseif ($Test38) { 38 } elseif ($Test37) { 37 } elseif ($Test36) { 36 } elseif ($Test35) { 35 } elseif ($Test34) { 34 } elseif ($Test33) { 33 } elseif ($Test32) { 32 } elseif ($Test31) { 31 } elseif ($Test30) { 30 } elseif ($Test29) { 29 } elseif ($Test28) { 28 } elseif ($Test27) { 27 } elseif ($Test26) { 26 } elseif ($Test25) { 25 } elseif ($Test24) { 24 } elseif ($Test23) { 23 } elseif ($Test22) { 22 } elseif ($Test21) { 21 } elseif ($Test20) { 20 } elseif ($Test19) { 19 } elseif ($Test18 -and $Trial -eq 'PatrickUnified') { 18 } elseif ($Test17 -and $Trial -eq 'PatrickUnified') { 17 } elseif ($Test16 -and $Trial -eq 'PatrickUnified') { 16 } elseif ($Test15 -and $Trial -eq 'PatrickUnified') { 15 } elseif ($Test14 -and $Trial -eq 'PatrickUnified') { 14 } elseif ($Test13 -and $Trial -eq 'PatrickUnified') { 13 } elseif ($Test12 -and $Trial -eq 'PatrickUnified') { 12 } elseif ($Test11 -and $Trial -eq 'PatrickUnified') { 11 } elseif ($Trial -eq 'PatrickUnified') { 10 } elseif ($Trial -in 'PatrickFlow','PatrickTile','PatrickBoost') { 9 } elseif ($Trial -in 'PatrickCore','PatrickLean','PatrickTune') { 8 } elseif ($Trial -in 'NativeControl','PatrickMesh','PatrickRender') { 7 } elseif ($Trial -in 'Continuity','Geometry','Performance') { 6 } elseif ($Trial -in 'Foundation','Compute','Combined') { 5 } elseif ($Trial -in 'Replay','Fusion') { 4 } elseif ($Trial -in 'Anchor','Batch','Steady','Cascade','Inspect','Surface') { 3 } elseif ($Trial -in 'Control','Reference','Throughput','Room','Atlas','Trace','FullHD') { 2 } else { 1 }
 if ($CoarseGpu -and (!$ProfileGpu -or $generation -lt 3)) { throw 'Use -CoarseGpu with GPU profiling on Tests 3 through 24.' }
 $diagnostic = $generation -eq 3 -and $ProfileGpu
 $manifest = if ($diagnostic) { 'profile.json' } else { 'build.json' }
@@ -201,7 +204,7 @@ if ($generation -ge 12) {
         if ($env:PATRICK_TOPOLOGY17 -eq '1') { $reportName += ' - Topology On' }
     }
     elseif ($generation -ge 17 -and $env:PATRICK_TOPOLOGY17 -eq '0') { $reportName += ' - Topology Off' }
-    if ($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36) { $reportName += $(if ($NoLocalReuse) { ' - Control' } else { ' - Candidate' }) }
+    if ($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36) { $reportName += $(if ($NoLocalReuse) { ' - Control' } else { ' - Candidate' }) }
     elseif ($Test35) { $reportName += $(if ($ProfileGpu) { ' - Rotate' } elseif ($NoLocalReuse) { ' - Reference' } else { ' - Combined' }) }
     elseif (($Test33 -or $Test32) -and $NoLocalReuse) { $reportName += ' - Base Compute' }
     elseif (($Test31 -or $Test34) -and $NoLocalReuse) { $reportName += ' - Direct Off' }
@@ -223,7 +226,7 @@ function Initialize-PatrickGeometry24([string]$Path) {
     & "$repo\dev\test$generation\Catalog.ps1" -Cache $Path
     & "$repo\dev\test$generation\Bake.ps1" -Cache $Path
     Assert-PlainPath $library
-    if ($generation -in 42,43,44,45,46,47,48,49,50,51,52,53,54 -and $Preload) {
+    if ($generation -in 42,43,44,45,46,47,48,49,50,51,52,53,54,55 -and $Preload) {
         & "$repo\dev\test$generation\Cleanup.ps1" -Cache $Path -Inputs $inputs17 -Pin $pin
     }
 }
@@ -232,7 +235,7 @@ $lock = [Threading.Mutex]::new($false,'Local\Patrick102Test1')
 try {
     try { $taken = $lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $taken = $true }
     if (!$taken) { throw 'Another Patrick operation is active.' }
-    if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54) {
+    if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55) {
         $restoreGeometry=@{}
         foreach ($key in 'PATRICK_STORED42','PATRICK_STATIC41','PATRICK_COMPACT40','PATRICK_COMPUTE40','PATRICK_COMPUTE39','PATRICK_GATE38','PATRICK_BUILD38','PATRICK_INVESTIGATE38','PATRICK_COMPUTE37','PATRICK_ROADS37','PATRICK_KERNEL36','PATRICK_RASTER36','PATRICK_BUILD36','PATRICK_SPEED35','PATRICK_PROOF35','PATRICK_BASE_COMPUTE33','PATRICK_BASE_COMPUTE32','PATRICK_DISABLE_CORNER31','PATRICK_REUSE23','PATRICK_PATTERN23','PATRICK_STATIC24','PATRICK_LIBRARY24','PATRICK_RETIRE_ROOT28','PATRICK_CHECK_DELTA28','PATRICK_RETIRE_VERIFY28','PATRICK_REPLAY29_PLAN') {
             $restoreGeometry[$key]=[Environment]::GetEnvironmentVariable($key,'Process')
@@ -241,29 +244,29 @@ try {
         $env:PATRICK_PATTERN23=$null
         # Both Test 41 profiles use the same compiled shaders and geometry bank.
         # Only the early stored draw changes. Preparation shares the Test 40 receipt.
-        $env:PATRICK_STORED42=if (($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42) -and !$Preload) { if ($NoLocalReuse) { '0' } else { '1' } } else { $null }
-        $env:PATRICK_STATIC41=if (($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42) -and !$Preload) { '1' } elseif ($Test41 -and !$Preload) { if ($NoLocalReuse) { '0' } else { '1' } } else { $null }
-        $env:PATRICK_COMPACT40=if (($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40) -and !$Preload) { '1' } else { $null }
-        $env:PATRICK_COMPUTE40=if ($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or ($Test40 -and !$NoLocalReuse)) { '1' } else { $null }
+        $env:PATRICK_STORED42=if (($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42) -and !$Preload) { if ($NoLocalReuse) { '0' } else { '1' } } else { $null }
+        $env:PATRICK_STATIC41=if (($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42) -and !$Preload) { '1' } elseif ($Test41 -and !$Preload) { if ($NoLocalReuse) { '0' } else { '1' } } else { $null }
+        $env:PATRICK_COMPACT40=if (($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40) -and !$Preload) { '1' } else { $null }
+        $env:PATRICK_COMPUTE40=if ($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or ($Test40 -and !$NoLocalReuse)) { '1' } else { $null }
         # Test 39 changes only the compute compiler in the control. Both runs
         # consume the same geometry bank, upload path and rendering code.
         $env:PATRICK_COMPUTE39=if ($Test39 -and !$NoLocalReuse) { '1' } else { $null }
-        $env:PATRICK_GATE38=if (!$Preload -and ($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or ($Test38 -and !$NoLocalReuse))) { '1' } else { $null }
-        $env:PATRICK_BUILD38=if ($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38) { $pin.commit } else { $null }
-        $env:PATRICK_INVESTIGATE38=if (($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38) -and $ProfileGpu -and !$Preload) { '1' } else { $null }
-        $env:PATRICK_COMPUTE37=if ($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37) { '1' } else { $null }
-        $env:PATRICK_ROADS37=if (($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37) -and !$Preload) { if (!$Test54 -and !$Test53 -and !$Test52 -and !$Test51 -and !$Test50 -and !$Test49 -and !$Test48 -and !$Test47 -and !$Test46 -and !$Test45 -and !$Test44 -and !$Test43 -and !$Test42 -and !$Test41 -and !$Test40 -and !$Test39 -and $NoLocalReuse) { '0' } else { '1' } } else { $null }
-        $env:PATRICK_KERNEL36=if ($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or ($Test36 -and !$NoLocalReuse)) { '1' } else { $null }
+        $env:PATRICK_GATE38=if (!$Preload -and ($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or ($Test38 -and !$NoLocalReuse))) { '1' } else { $null }
+        $env:PATRICK_BUILD38=if ($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38) { $pin.commit } else { $null }
+        $env:PATRICK_INVESTIGATE38=if (($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38) -and $ProfileGpu -and !$Preload) { '1' } else { $null }
+        $env:PATRICK_COMPUTE37=if ($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37) { '1' } else { $null }
+        $env:PATRICK_ROADS37=if (($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37) -and !$Preload) { if (!$Test55 -and !$Test54 -and !$Test53 -and !$Test52 -and !$Test51 -and !$Test50 -and !$Test49 -and !$Test48 -and !$Test47 -and !$Test46 -and !$Test45 -and !$Test44 -and !$Test43 -and !$Test42 -and !$Test41 -and !$Test40 -and !$Test39 -and $NoLocalReuse) { '0' } else { '1' } } else { $null }
+        $env:PATRICK_KERNEL36=if ($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or ($Test36 -and !$NoLocalReuse)) { '1' } else { $null }
         $env:PATRICK_RASTER36=$env:PATRICK_KERNEL36
-        $env:PATRICK_BUILD36=if ($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36) { $pin.commit } else { $null }
+        $env:PATRICK_BUILD36=if ($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36) { $pin.commit } else { $null }
         $env:PATRICK_SPEED35=if ($Test35 -and !$Preload) {
             if ($ProfileGpu) { 'Rotate' } elseif ($NoLocalReuse) { 'Reference' } else { 'Combined' }
         } else { $null }
-        $env:PATRICK_PROOF35=if (($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35) -and $ProfileGpu -and !$Preload) { '1' } else { $null }
-        $env:PATRICK_BASE_COMPUTE33=if ($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or ($Test33 -and $NoLocalReuse)) { '1' } else { $null }
+        $env:PATRICK_PROOF35=if (($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35) -and $ProfileGpu -and !$Preload) { '1' } else { $null }
+        $env:PATRICK_BASE_COMPUTE33=if ($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or ($Test33 -and $NoLocalReuse)) { '1' } else { $null }
         $env:PATRICK_BASE_COMPUTE32=if ($Test32 -and $NoLocalReuse) { '1' } else { $null }
         $env:PATRICK_DISABLE_CORNER31=if (($Test38 -and !$env:PATRICK_GATE38) -or $Test37 -or $Test36 -or $Test35 -or (($Test34 -or $Test31) -and $NoLocalReuse)) { '1' } else { $null }
-        $env:PATRICK_STATIC24=if ($NoLocalReuse -and !$Test31 -and !$Test32 -and !$Test33 -and !$Test34 -and !$Test35 -and !$Test36 -and !$Test37 -and !$Test38 -and !$Test39 -and !$Test40 -and !$Test41 -and !$Test42 -and !$Test43 -and !$Test44 -and !$Test45 -and !$Test46 -and !$Test47 -and !$Test48 -and !$Test49 -and !$Test50 -and !$Test51 -and !$Test52 -and !$Test53 -and !$Test54) { '0' } else { '1' }
+        $env:PATRICK_STATIC24=if ($NoLocalReuse -and !$Test31 -and !$Test32 -and !$Test33 -and !$Test34 -and !$Test35 -and !$Test36 -and !$Test37 -and !$Test38 -and !$Test39 -and !$Test40 -and !$Test41 -and !$Test42 -and !$Test43 -and !$Test44 -and !$Test45 -and !$Test46 -and !$Test47 -and !$Test48 -and !$Test49 -and !$Test50 -and !$Test51 -and !$Test52 -and !$Test53 -and !$Test54 -and !$Test55) { '0' } else { '1' }
         $env:PATRICK_LIBRARY24=$null
         $env:PATRICK_RETIRE_ROOT28=$null
         $env:PATRICK_CHECK_DELTA28=$null
@@ -280,7 +283,7 @@ try {
     $replayVersion=[Math]::Min([int]$generation,29)
     if ($generation -ge 28) { . "$repo\dev\test$generation\Replay.ps1" }
     if ($automatic -and $pin.cachePrefix -cne '3edca40b7952') { throw "Missing compatible Test $generation cache identity." }
-    if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54 -and $pin.PSObject.Properties['cachePrefix']) {
+    if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55 -and $pin.PSObject.Properties['cachePrefix']) {
         if ($pin.cachePrefix -cne '3edca40b7952') { throw 'Invalid shared cache identity' }
         $cachePrefix=$pin.cachePrefix
         $shaderABI='3edca40b79520bf31ab093f16f0272a186d168f9'
@@ -295,7 +298,7 @@ try {
         # Match driver and input inventory before using an earlier cache.
         # The permanent owner may move the old inventory once under this mutex.
         $inputs17=Get-PatrickInputs17 $GameExe $shaderABI -CheckDriver
-        if ($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test30) {
+        if ($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test30) {
             if (!$inputs17.DriverKnown) { throw 'Could not identify the graphics driver. The existing cache was left in place.' }
             . "$repo\dev\test30\Shared.ps1"
             $selection=Initialize-PatrickShared30 $cachePrefix $inputs17
@@ -336,7 +339,7 @@ try {
             if (!$selected17) { throw 'Choose 1 to prepare shaders first.' }
             $index17=Join-Path $selected17 'patrick-index17.txt'
             Assert-PlainPath $index17
-            if ($automatic -and ($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $cacheOwner -eq $generation) -and !(Test-PatrickCacheInput25 $index17 $inputs17)) {
+            if ($automatic -and ($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $cacheOwner -eq $generation) -and !(Test-PatrickCacheInput25 $index17 $inputs17)) {
                 throw "No matching Test $generation inventory for this game and driver. Choose 1 to prepare it."
             }
             $health17=[Patrick.Test17.CacheIndex]::Scan($selected17,$false)
@@ -387,7 +390,7 @@ try {
     if ($generation -ge 20 -and $Preload -and !$needsReplay28 -and $plan17.Active -and $plan17.Ready -and
         ($generation -lt 28 -or ![IO.File]::Exists("$($plan17.Path)\patrick-retire28.txt")) -and
         ![IO.File]::Exists("$cache\transfer$($cacheOwner-1).txt") -and !$CandidateZip) {
-        if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54) { Initialize-PatrickGeometry24 $plan17.Path }
+        if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55) { Initialize-PatrickGeometry24 $plan17.Path }
         if ($generation -eq 23) { & "$repo\dev\test23\Catalog.ps1" -Cache $plan17.Path }
         Write-Host "Test $generation shader inventory unchanged. Skipping shader download and compilation." -ForegroundColor Green
         return
@@ -417,7 +420,7 @@ try {
             elseif ($Preload) { New-PatrickGeneration $generationRoot }
             else { Get-PatrickGeneration $generationRoot }
         if (!$cache) { throw "Prepare shaders for $Trial first using the shader preparation menu." }
-        if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54) {
+        if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55) {
             $library=[IO.Path]::GetFullPath((Join-Path $cache 'PatrickGeometry24'))
             Assert-PlainPath $library
             $env:PATRICK_LIBRARY24=$library
@@ -452,7 +455,7 @@ try {
                     $fresh28=Invoke-PatrickRetire28 $cache $runtime $inputs17 $cacheOwner -RefreshInventory:(!$Preload)
                     if ($fresh28) { $reuse18.Inventory=$fresh28 }
                 }
-                if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54) { Initialize-PatrickGeometry24 $cache }
+                if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55) { Initialize-PatrickGeometry24 $cache }
                 if ($generation -eq 23) { & "$repo\dev\test23\Catalog.ps1" -Cache $cache }
                 $prepared17=$true
                 if ($Preload) {
@@ -521,14 +524,14 @@ try {
         if ($generation -ge 17) {
             if ($generation -eq 17) { Move-PatrickPipelines17 $cache $runtime $generation -GameExe $GameExe }
             if ($generation -ge 18) { Complete-PatrickReuse18 $reuse18 $cache }
-            if ($Preload -and ($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test30 -or $Test29 -or ($Test28 -and $reuse18.Mode -eq 'Refresh' -and !$reuse18.DeltaFallback))) {
+            if ($Preload -and ($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or $Test30 -or $Test29 -or ($Test28 -and $reuse18.Mode -eq 'Refresh' -and !$reuse18.DeltaFallback))) {
                 & "Invoke-PatrickReplay$replayVersion" $cache $runtime $repo $GameExe $data $pin $inputs17
             }
             if ($generation -ge 28) {
                 $fresh28=Invoke-PatrickRetire28 $cache $runtime $inputs17 $cacheOwner -RefreshInventory:(!$Preload)
                 if ($fresh28) { $reuse18.Inventory=$fresh28 }
             }
-            if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54) { Initialize-PatrickGeometry24 $cache }
+            if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55) { Initialize-PatrickGeometry24 $cache }
             if ($generation -eq 23) { & "$repo\dev\test23\Catalog.ps1" -Cache $cache }
             $prepared17=$true
         }
@@ -536,7 +539,7 @@ try {
         Write-Host 'Preload finished. Review any warnings before playing.'
         if ($Preload) { return }
     }
-    if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54 -and !$prepared17) { Initialize-PatrickGeometry24 $cache }
+    if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55 -and !$prepared17) { Initialize-PatrickGeometry24 $cache }
     if ($generation -ge 28) {
         & "Show-PatrickReplay$replayVersion" $cache
         Write-Host 'Game startup replays pipeline descriptions. Actual shader hits and misses will appear after the drive.'
@@ -548,7 +551,7 @@ try {
     if ($generation -ge 7) { $note += "CachePrefix=$cachePrefix" }
     if ($automatic) {
         if ($generation -ge 27 -and $selection) { $note += "PipelineSourceTest=$($selection.Source)" }
-        if ($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37) {
+        if ($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37) {
             if ($ProfileGpu -and !$Preload) {
                 $proofPath37=Join-Path $library 'pc-proof37.local'
                 Assert-PlainPath $proofPath37
@@ -557,10 +560,10 @@ try {
             }
             $note += @('ComputeBaseline=Test32','OptimizedComputeRequested=True','DirectVertexRequested=False',
                 "IndirectTrialRequested=$($env:PATRICK_GATE38 -eq '1')",'DirectPolicy=Off','DirectBudgetUnits=0','FullRate=True','ShadowCuts=False',
-                "Rendering$generation=$(if (!$Test54 -and !$Test53 -and !$Test52 -and !$Test51 -and !$Test50 -and !$Test49 -and !$Test48 -and !$Test47 -and !$Test46 -and !$Test45 -and !$Test44 -and !$Test43 -and !$Test42 -and !$Test41 -and !$Test40 -and !$Test39 -and $NoLocalReuse) { 'Control' } else { 'Candidate' })",
+                "Rendering$generation=$(if (!$Test55 -and !$Test54 -and !$Test53 -and !$Test52 -and !$Test51 -and !$Test50 -and !$Test49 -and !$Test48 -and !$Test47 -and !$Test46 -and !$Test45 -and !$Test44 -and !$Test43 -and !$Test42 -and !$Test41 -and !$Test40 -and !$Test39 -and $NoLocalReuse) { 'Control' } else { 'Candidate' })",
                 "Proof35=$($env:PATRICK_PROOF35 -eq '1')","StoredReplay37=$($env:PATRICK_ROADS37 -eq '1')")
         }
-        if ($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42) {
+        if ($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42) {
             $note += 'SharedIndex42=True','Static41=Candidate','Compute40=Candidate','Compact40=True'
             $note += "Stored42=$(if ($env:PATRICK_STORED42 -eq '1') { 'Candidate' } else { 'Control' })"
         }
@@ -681,7 +684,7 @@ try {
             $note += @('BuiltInPairs=5732','StallKeys=295','ExtraBuildKeys=67','LocalKeyLimit=128',
                 $(if ($generation -ge 22) { 'SpeculativeShadowMax=1024' } else { 'SpeculativeShadowMax=4096' }),
                 $(if ($generation -ge 22) { 'SpeculativeOtherMax=256' } else { 'SpeculativeOtherMax=829' }),'SpeculativeFloorMiB=8192',
-                'MultistreamRequested=True',$(if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54) { "StaticGeometryRequested=$($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or !$NoLocalReuse)" } else { 'StaticGeometryReuse=False' }),
+                'MultistreamRequested=True',$(if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55) { "StaticGeometryRequested=$($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or !$NoLocalReuse)" } else { 'StaticGeometryReuse=False' }),
                 "GroupedIndexRequested=$($env:PATRICK_GROUP19 -ne '0')")
             if ($RgpCli -or $AmdProfile -or ($automatic -and $ProfileGpu)) { $note += @('AmdWindowSeconds=300','AmdTrigger=SustainedGeometry') }
         } elseif ($generation -eq 18) {
@@ -701,8 +704,8 @@ try {
         }
         $note+="LocalPriorityEntries=$count"
     }
-    if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54) {
-        $note += @("LocalReuseRequested=$($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or !$NoLocalReuse)","GuidedGeometry=$([bool]$Guided)",'BlockReuse23=False')
+    if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55) {
+        $note += @("LocalReuseRequested=$($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or !$NoLocalReuse)","GuidedGeometry=$([bool]$Guided)",'BlockReuse23=False')
         if (!$automatic) { $note += 'ObjectMarkers=Road,Guardrail,Reference' }
         [void][IO.Directory]::CreateDirectory("$runtime\logs")
         foreach ($name in 'patrick-catalog24.csv','patrick-catalog24.txt','patrick-bake24.csv') {
@@ -715,7 +718,7 @@ try {
             Copy-Item -LiteralPath $file -Destination "$runtime\logs"
         }
     } elseif ($generation -eq 23) {
-        $note += @("LocalReuseRequested=$($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or !$NoLocalReuse)",'ObjectMarkers=Road,Guardrail,Reference')
+        $note += @("LocalReuseRequested=$($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or !$NoLocalReuse)",'ObjectMarkers=Road,Guardrail,Reference')
         # An interrupted preparation may have activated the inventory before
         # writing its index. Rebuild only that metadata on a healthy drive.
         if (![IO.File]::Exists("$cache\patrick-catalog23.csv") -or ![IO.File]::Exists("$cache\patrick-catalog23.txt")) {
@@ -734,7 +737,7 @@ try {
     }
     if ($generation -ge 21) {
         $note += @('StaticCatalogue=RecurringSources',
-            $(if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54) { "GeometryReplayRequested=$($Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or !$NoLocalReuse)" } else { 'GeometryReplay=False' }),
+            $(if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55) { "GeometryReplayRequested=$($Test55 -or $Test54 -or $Test53 -or $Test52 -or $Test51 -or $Test50 -or $Test49 -or $Test48 -or $Test47 -or $Test46 -or $Test45 -or $Test44 -or $Test43 -or $Test42 -or $Test41 -or $Test40 -or $Test39 -or $Test38 -or $Test37 -or $Test36 -or $Test35 -or $Test34 -or $Test33 -or $Test32 -or !$NoLocalReuse)" } else { 'GeometryReplay=False' }),
             "RawTraceOptIn=$([bool]$RgpCli)","HardwareBreadcrumbs=$([bool]$RgpCli)")
     }
     if ($generation -ge 20) {
@@ -813,7 +816,7 @@ try {
                 try { Save-PatrickPairs16 $generationRoot "$runtime\logs\native.assets.csv" $generation }
                 catch { Write-Warning "New pair history unavailable. $_" }
             }
-            if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54 -and $ProfileGpu -and !$Preload) {
+            if ($generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55 -and $ProfileGpu -and !$Preload) {
                 try { & "$repo\dev\test$generation\Apply.ps1" -Cache $cache -RunLogs "$runtime\logs" }
                 catch {
                     $retry=if ($automatic) { 1 } else { 9 }
