@@ -1,7 +1,7 @@
 //! Diagnostic only. A matching binding fingerprint is a lead for a later
 //! source/content check. GPU-written argument and descriptor data can change
 //! even when the addresses, constants and pipeline objects match exactly.
-//! No resource reads, raw handles, keys on disk, or persistent cache entries.
+//! Only versioned structural family IDs leave this module, never binding values.
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
@@ -15,6 +15,7 @@ const STRIDE: u64 = 31;
 const MAX_SAMPLES: usize = 2048;
 const MAX_LAYOUTS: usize = 128;
 const SLOTS: usize = 65536;
+const FAMILY_HEADER: &str = "UtcMs,Frame,Family,Path,Dispatch,Phase3Class,DepthCommutative,GroupBytes,MaxPrimitives,Draws,DirectGroups,IndirectCapSum,ComputeAcross,FullAcross,DroppedDrawsTotal";
 const HEADER: &str = "UtcMs,Frame,Path,Dispatch,Phase3Class,DepthCommutative,GroupBytes,MaxPrimitives,Draws,DirectGroups,IndirectCapSum,ComputeAcross,FullAcross,FullSameFrame,ComputeEvictions,FullEvictions,DroppedDrawsTotal";
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -33,6 +34,7 @@ const OTHER: Layout = Layout {
 
 pub(crate) struct Probe {
     pub layout: Layout,
+    pub family: u64,
     pub groups: u32,
     pub cap: u32,
     pub compute: u64,
@@ -78,11 +80,12 @@ struct Survey {
     compute: History,
     full: History,
     rows: BTreeMap<Layout, Counts>,
+    families: BTreeMap<u64, (Layout, Counts)>,
 }
 
 impl Survey {
     fn new() -> Self {
-        Self { compute: History::new(), full: History::new(), rows: BTreeMap::new() }
+        Self { compute: History::new(), full: History::new(), rows: BTreeMap::new(), families: BTreeMap::new() }
     }
 
     fn add(&mut self, frame: u64, probe: Probe) {
@@ -90,24 +93,48 @@ impl Survey {
         if self.rows.len() >= MAX_LAYOUTS && !self.rows.contains_key(&key) {
             key = OTHER;
         }
+        let compute = self.compute.visit(probe.compute, frame);
+        let full = self.full.visit(probe.full, frame);
         let c = self.rows.entry(key).or_default();
+        // Bound cardinality even in malformed workloads. A missing family is
+        // detectable by comparing per-frame draw totals to geometry.csv.
+        if self.families.len() < 4096 || self.families.contains_key(&probe.family) {
+            let (_, f) = self.families.entry(probe.family).or_insert_with(|| (probe.layout, Counts::default()));
+            f.draws += 1;
+            f.groups += u64::from(probe.groups);
+            if probe.groups == 0 { f.caps += u64::from(probe.cap); }
+            f.compute_across += u64::from(compute == Hit::Across);
+            f.full_across += u64::from(full == Hit::Across);
+        }
         c.draws += 1;
         if probe.groups == 0 {
             c.caps += u64::from(probe.cap);
         } else {
             c.groups += u64::from(probe.groups);
         }
-        match self.compute.visit(probe.compute, frame) {
+        match compute {
             Hit::Across => c.compute_across += 1,
             Hit::Eviction => c.compute_evicted += 1,
             _ => {}
         }
-        match self.full.visit(probe.full, frame) {
+        match full {
             Hit::Same => c.full_same += 1,
             Hit::Across => c.full_across += 1,
             Hit::Eviction => c.full_evicted += 1,
             _ => {}
         }
+    }
+
+    fn emit_families(&mut self, out: &mut impl Write, ms: u128, frame: u64, dropped: u64) -> io::Result<()> {
+        let mut ranked: Vec<_> = self.families.iter().collect();
+        ranked.sort_by_key(|(id, (_, c))| (std::cmp::Reverse(c.draws), **id));
+        for (id, (k, c)) in ranked.into_iter().take(96) {
+            writeln!(out, "{ms},{frame},{id:016x},{},{},{},{},{},{},{},{},{},{},{},{dropped}",
+                k.path, k.dispatch, k.class, u8::from(k.depth), k.bytes, k.primitives,
+                c.draws, c.groups, c.caps, c.compute_across, c.full_across)?;
+        }
+        self.families.clear();
+        out.flush()
     }
 
     fn emit(&mut self, out: &mut impl Write, ms: u128, frame: u64, dropped: u64) -> io::Result<()> {
@@ -131,8 +158,10 @@ struct Batch {
 static DROPPED: AtomicU64 = AtomicU64::new(0);
 static SENDER: OnceLock<Option<SyncSender<Batch>>> = OnceLock::new();
 
-fn record(file: File, receiver: std::sync::mpsc::Receiver<Batch>) -> io::Result<()> {
+fn record(file: File, families: File, receiver: std::sync::mpsc::Receiver<Batch>) -> io::Result<()> {
     let mut out = BufWriter::new(file);
+    let mut families = BufWriter::new(families);
+    writeln!(families, "{FAMILY_HEADER}")?;
     writeln!(out, "{HEADER}")?;
     out.flush()?;
     let mut survey = Survey::new();
@@ -145,7 +174,9 @@ fn record(file: File, receiver: std::sync::mpsc::Receiver<Batch>) -> io::Result<
                 continue;
             }
             if batch.frame > frame {
-                survey.emit(&mut out, ms, frame, DROPPED.load(Relaxed))?;
+                let dropped = DROPPED.load(Relaxed);
+                survey.emit_families(&mut families, ms, frame, dropped)?;
+                survey.emit(&mut out, ms, frame, dropped)?;
                 written += 1;
                 if written == MAX_SAMPLES {
                     break;
@@ -169,7 +200,7 @@ fn start() -> Option<SyncSender<Batch>> {
     }
     let (tx, rx) = sync_channel(256);
     std::thread::Builder::new().name("Patrick geometry".into()).spawn(move || {
-        if let Err(err) = File::create_new(path).and_then(|file| record(file, rx)) {
+        if let Err(err) = File::create_new(&path).and_then(|file| record(file, File::create_new(path.with_file_name("families.csv"))?, rx)) {
             eprintln!("Patrick geometry diagnostic disabled: {err}");
         }
     }).ok()?;
@@ -177,18 +208,20 @@ fn start() -> Option<SyncSender<Batch>> {
 }
 
 #[inline]
-pub(crate) fn batch(frame: impl FnOnce() -> u64, probes: impl Iterator<Item = Probe>) {
-    let Some(tx) = SENDER.get_or_init(start) else { return };
+pub(crate) fn batch(frame: impl FnOnce() -> u64, probes: impl Iterator<Item = Probe>) -> Option<(u64, u128)> {
+    let tx = SENDER.get_or_init(start).as_ref()?;
     let frame = frame();
     if frame % STRIDE != 1 || frame / STRIDE > MAX_SAMPLES as u64 {
-        return;
+        return None;
     }
     let ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
     let data = Batch { frame, ms, probes: probes.collect() };
     let count = data.probes.len();
     if tx.try_send(data).is_err() {
         DROPPED.fetch_add(count as u64, Relaxed);
+        return None;
     }
+    Some((frame, ms))
 }
 
 #[cfg(test)]
@@ -197,7 +230,7 @@ mod tests {
 
     fn draw(compute: u64, full: u64) -> Probe {
         let layout = Layout { path: "fast", dispatch: "single", ..OTHER };
-        Probe { layout, groups: 0, cap: 500, compute, full }
+        Probe { layout, family: 17, groups: 0, cap: 500, compute, full }
     }
 
     #[test]
@@ -210,6 +243,27 @@ mod tests {
         let c = s.rows.values().next().unwrap();
         assert_eq!((c.compute_across, c.full_across, c.full_same), (2, 1, 1));
         assert_eq!((c.draws, c.groups, c.caps), (4, 0, 2000));
+    }
+
+    #[test]
+    fn family_cap_prioritizes_frequent_draws_and_keeps_addresses_private() {
+        let mut s = Survey::new();
+        for id in 0..100 {
+            let mut p = draw(999123, 999456);
+            p.family = id;
+            s.add(1, p);
+        }
+        let mut p = draw(999123, 999456);
+        p.family = 99;
+        s.add(1, p);
+        let mut rows = Vec::new();
+        s.emit_families(&mut rows, 7, 1, 0).unwrap();
+        let text = String::from_utf8(rows).unwrap();
+        assert_eq!(text.lines().count(), 96);
+        assert!(text.starts_with("7,1,0000000000000063,fast,single,0,0,0,0,2,0,1000,0,0,0"));
+        assert!(text.lines().all(|r| r.split(',').count() == FAMILY_HEADER.split(',').count()));
+        assert!(!text.contains("999123") && !text.contains("999456"));
+        assert!(s.families.is_empty());
     }
 
     #[test]

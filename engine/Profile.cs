@@ -14,7 +14,7 @@ static class PatrickProfile
         if (choice.ConsoleArg != "-SeriesS" || choice.PresetMode != "rdna1")
             throw new InvalidDataException("Preset contract changed");
         LarpCore.ApplySettings(dir, choice);
-        var env = LarpCore.EnvLines(choice, "# Patrick 1.0.2 Test 63 | RDNA1 | FSR Native | FG off");
+        var env = LarpCore.EnvLines(choice, "# Patrick 1.0.2 Test 64 | RDNA1 | FSR Native | FG off");
         env.RemoveAll(line => line.StartsWith("# "));
         env.Add("LARP_DISPLAY_MODE=borderless");
         env.Add("LARP_BORDERLESS_EXACT=1");

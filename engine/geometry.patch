@@ -1,20 +1,132 @@
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 6c6a338..9f6c24e 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -7646,6 +7646,10 @@ impl State {
+                     multi: None,
+                     depth_only_commutative: p.depth_only_commutative,
+                     phase3_class: p.phase3_class,
++                    patrick_program: crate::static_gen::program(|| {
++                        std::iter::once(emu.cs_stage.shader.hash.as_str())
++                            .chain(p.stages.iter().map(|stage| stage.shader.hash.as_str()))
++                    }),
+                 });
+             } else {
+                 let mut base = 0u32;
+@@ -7686,6 +7690,10 @@ impl State {
+                         multi: None,
+                         depth_only_commutative: p.depth_only_commutative,
+                         phase3_class: p.phase3_class,
++                        patrick_program: crate::static_gen::program(|| {
++                            std::iter::once(emu.cs_stage.shader.hash.as_str())
++                                .chain(p.stages.iter().map(|stage| stage.shader.hash.as_str()))
++                        }),
+                     });
+                     base += count;
+                 }
+@@ -7969,6 +7977,10 @@ impl State {
+                 multi,
+                 depth_only_commutative: p.depth_only_commutative,
+                 phase3_class: p.phase3_class,
++                patrick_program: crate::static_gen::program(|| {
++                    std::iter::once(emu.cs_stage.shader.hash.as_str())
++                        .chain(p.stages.iter().map(|stage| stage.shader.hash.as_str()))
++                }),
+             }
+         };
+         let use_arena = fast.indices_only && multi.is_none() && bufs.has_fast_arena();
+@@ -8335,6 +8347,10 @@ impl State {
+                 multi,
+                 depth_only_commutative: p.depth_only_commutative,
+                 phase3_class: p.phase3_class,
++                patrick_program: crate::static_gen::program(|| {
++                    std::iter::once(emu.cs_stage.shader.hash.as_str())
++                        .chain(p.stages.iter().map(|stage| stage.shader.hash.as_str()))
++                }),
+             });
+             if batching {
+                 self.counts.indirect_batch += 1;
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index 4e172d4..b647183 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -5916,6 +5916,7 @@ struct Deferred {
+     /// For `crate::copyback`: the copies of readback objects recorded
+     /// behind the list's submission, landed once it has run.
+     readback_backs: Vec<crate::copyback::readbacks::Back>,
++    patrick_samples: Vec<crate::static_gen::Pending>,
+     /// Whether the indirect-work budget is zeroed for this recording (a
+     /// step on the CPU, or in the list for the card's copy).
+     budget_zeroed: bool,
+@@ -6005,6 +6006,7 @@ impl Deferred {
+             texture_backs,
+             readbacks,
+             readback_backs,
++            patrick_samples,
+             budget_zeroed,
+             indirect_used,
+             open_uses,
+@@ -6057,6 +6059,7 @@ impl Deferred {
+         texture_backs.reuse();
+         readbacks.reuse();
+         readback_backs.reuse();
++        patrick_samples.reuse();
+         *budget_zeroed = false;
+         *indirect_used = 0;
+         open_uses.reuse();
+@@ -8860,7 +8863,14 @@ fn read_backs(list: &HostList) {
+     if !texture_backs.is_empty() {
+         crate::copyback::ran(texture_backs);
+     }
+-    let readback_backs = std::mem::take(&mut list.deferred().readback_backs);
++    let readback_backs = {
++        let mut d = list.deferred();
++        // Retain resources for any re-submission until the list resets.
++        for sample in &mut d.patrick_samples {
++            sample.completed();
++        }
++        std::mem::take(&mut d.readback_backs)
++    };
+     if !readback_backs.is_empty() {
+         crate::copyback::readbacks::land(readback_backs);
+     }
+@@ -14212,6 +14222,10 @@ impl HostList {
+         self.mesh_emu_flush_gen.load(Ordering::Relaxed)
+     }
+ 
++    pub(crate) fn patrick_sample(&self, sample: crate::static_gen::Pending) {
++        self.deferred().patrick_samples.push(sample);
++    }
++
+     /// Flushes any queued emulated mesh draws into `self.list` in 3 GPU phases.
+     pub(crate) fn flush_mesh_emu(&self) {
+         if !self.mesh_emu_holding.load(Ordering::Relaxed) {
 diff --git a/crates/larp-gpu/src/lib.rs b/crates/larp-gpu/src/lib.rs
-index a9d1537..d8cdb1a 100644
+index a9d1537..496072e 100644
 --- a/crates/larp-gpu/src/lib.rs
 +++ b/crates/larp-gpu/src/lib.rs
-@@ -130,6 +130,7 @@ mod shadow;
+@@ -130,6 +130,8 @@ mod shadow;
  mod safecopy;
  mod staging;
  mod ambient;
 +mod geometry;
++mod static_gen;
  mod mesh_emu;
  mod benchmark;
  #[cfg(feature = "diagnostics")]
 diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
-index 50375cd..ccd0ec8 100644
+index 50375cd..3f2cccc 100644
 --- a/crates/larp-gpu/src/mesh_emu.rs
 +++ b/crates/larp-gpu/src/mesh_emu.rs
-@@ -1340,6 +1340,56 @@ pub(crate) fn skip_draw() -> bool {
+@@ -1153,6 +1153,7 @@ pub(crate) struct PendingMeshDraw {
+     pub(crate) depth_only_commutative: bool,
+     /// Phase-3 draw class (`HostPipeline::phase3_class`).
+     pub(crate) phase3_class: u8,
++    pub(crate) patrick_program: u64,
+ }
+ 
+ #[derive(Clone, Copy)]
+@@ -1340,6 +1341,75 @@ pub(crate) fn skip_draw() -> bool {
      *ON.get_or_init(|| std::env::var_os("LARP_MESH_EMU_SKIP_DRAW").is_some_and(|v| v == "1"))
  }
  
@@ -49,6 +161,25 @@ index 50375cd..ccd0ec8 100644
 +        bytes: item.group_bytes,
 +        primitives: item.max_primitives,
 +    };
++    // Family identity contains shader digests, stage structure and addressing
++    // modes only. Handles, constants, offsets and allocation order vary per run.
++    let mut schema = crate::static_gen::Schema(item.patrick_program);
++    schema.bytes(layout.path.as_bytes());
++    schema.bytes(layout.dispatch.as_bytes());
++    schema.words(&[layout.class as u32, layout.depth as u32, layout.bytes, layout.primitives]);
++    if let Some(f) = item.fast {
++        schema.words(&[f.compacted as u32, f.indexed as u32, f.indices_only as u32]);
++    }
++    if let Some(m) = item.multi {
++        schema.words(&[m.stride, m.has_count]);
++    }
++    for stage in std::iter::once(&item.cs_binding).chain(item.gfx_bindings.as_slice()) {
++        let (slot, count) = stage.user_data.as_ref().map_or((u32::MAX, 0), |(i, d)| (*i, d.as_slice().len() as u32));
++        schema.words(&[slot, count, stage.views.as_slice().len() as u32]);
++        for &(slot, kind, _) in stage.views.as_slice() {
++            schema.words(&[slot, u32::from(kind)]);
++        }
++    }
 +    let mut h = DefaultHasher::new();
 +    layout.hash(&mut h);
 +    (item.direct_groups, item.direct_base, item.args_base, item.args_off, item.cap).hash(&mut h);
@@ -64,18 +195,43 @@ index 50375cd..ccd0ec8 100644
 +        stage(binding, &mut h);
 +    }
 +    crate::geometry::Probe {
-+        layout, groups: item.direct_groups, cap: item.cap, compute, full: h.finish(),
++        layout, family: schema.0, groups: item.direct_groups, cap: item.cap, compute, full: h.finish(),
 +    }
 +}
 +
  /// Flushes a batch of up to `RING` deferred emulated mesh draws in batched GPU phases:
  /// 1. All `N` `PREP` dispatches (1 root/PSO bind + 1 batched UAV transition)
  /// 2. All `N` mesh compute dispatches (1 batched `UAV -> INDIRECT_ARGUMENT` / `output -> UAV` barrier)
-@@ -1361,6 +1411,7 @@ pub(crate) fn flush_batch(
+@@ -1361,6 +1431,7 @@ pub(crate) fn flush_batch(
      let Some(bufs) = buffers() else {
          return;
      };
-+    crate::geometry::batch(crate::frame::current, items.iter().map(patrick_probe));
++    let sample = crate::geometry::batch(crate::frame::current, items.iter().map(patrick_probe));
      let l = &list.list;
      let delta = root_delta_enabled();
      let has_indirect = items.iter().any(|item| item.direct_groups == 0);
+@@ -2667,6 +2738,11 @@ pub(crate) fn flush_batch(
+             }
+         }
+     }
++    if let Some((frame, ms)) = sample
++        && has_arena && !skip_draw() && !has_jumbo_refill
++    {
++        crate::static_gen::capture(list, bufs, arena_bank, items, frame, ms, |i| patrick_probe(i).family);
++    }
+     STAT_P3_DRAWS.fetch_add(items.len() as u64, Ordering::Relaxed);
+     STAT_P3_PSO_SWITCH.fetch_add(p3_pso_sw, Ordering::Relaxed);
+     STAT_P3_ROOT_SWITCH.fetch_add(p3_root_sw, Ordering::Relaxed);
+diff --git a/crates/larp-gpu/src/queues.rs b/crates/larp-gpu/src/queues.rs
+index dd459de..a57eb02 100644
+--- a/crates/larp-gpu/src/queues.rs
++++ b/crates/larp-gpu/src/queues.rs
+@@ -379,7 +379,7 @@ pub(crate) fn report(frames: f64) {
+         .each_ref()
+         .map(|q| q.each_ref().map(|c| c.swap(0, Relaxed) as f64 / frames));
+     let us = LIVE_UNTOLD_SENDS.each_ref().map(|c| c.swap(0, Relaxed) as f64 / frames);
+-    if !crate::cardzones::times() || frames <= 0.0 {
++    if (!crate::cardzones::times() && !crate::static_gen::enabled()) || frames <= 0.0 {
+         return;
+     }
+     let gw = &waits[GRAPHICS];

@@ -1,4 +1,4 @@
-name: Patrick 1.0.2 Test 63 runtime
+name: Patrick 1.0.2 Test 64 runtime
 on:
   push:
     branches: [prerelease-1.0.2]
@@ -44,7 +44,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: matrix.phase == 'Release'
         with:
-          name: Patrick-102-T63-${{ github.sha }}
+          name: Patrick-102-T64-${{ github.sha }}
           path: out/Release/Patrick-Navi.zip
           if-no-files-found: error
           compression-level: 0

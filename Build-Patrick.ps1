@@ -32,6 +32,11 @@ try {
     }
     foreach ($pair in @(
         @('crates/larp-gpu/src/lib.rs','mod geometry;'),
+        @('crates/larp-gpu/src/host.rs','sample.completed();'),
+        @('crates/larp-gpu/src/draw.rs','patrick_program:'),
+        @('crates/larp-gpu/src/mesh_emu.rs','crate::static_gen::capture('),
+        @('crates/larp-gpu/src/pipeline/make.rs','input_held = holding_input()'),
+        @('crates/larp-gpu/src/pipeline/blobs.rs','fn preload_counts()'),
         @('crates/larp-gpu/src/mesh_emu.rs','crate::geometry::batch('),
         @('crates/larp-gpu/src/fsr.rs','Patrick FSR ok'),
         @('apps/larp/src/main.rs','name = "PatrickRuntime"'),
@@ -40,9 +45,10 @@ try {
         if (!(Select-String -SimpleMatch -Quiet -Path $pair[0] -Pattern $pair[1])) { throw "Unpatched $($pair[0])" }
     }
     Copy-Item "$root\engine\geometry.rs" crates\larp-gpu\src\geometry.rs
+    Copy-Item "$root\engine\static_gen.rs" crates\larp-gpu\src\static_gen.rs
     $env:CARGO_TARGET_DIR = Join-Path $work target
     $env:RUSTFLAGS = '-C target-cpu=x86-64-v3'
-    $env:LARP_BUILD = 'Patrick-1.0.2-T63-amd'
+    $env:LARP_BUILD = 'Patrick-1.0.2-T64-amd'
     $env:LARP_COMMIT = $rev
     rustc --edition=2024 --test "$root\engine\geometry.rs" -o geometry-tests.exe
     Assert-Exit 'Geometry test build'
@@ -71,6 +77,8 @@ try {
         Assert-Exit 'Driver scoping'
         $driver | Write-Host
         if (!($driver -match 'ignored_and_incomplete_identity_reuses_only_memory .* ok')) { throw 'No driver test ran' }
+        cargo test --locked -p larp-gpu --lib static_gen::tests
+        Assert-Exit 'Static generation tests'
         cargo test --locked -p larp-gpu --lib preload -- --test-threads=2
         Assert-Exit 'Preload tests'
         cargo test --locked -p larp-gpu --lib mesh_emu -- --test-threads=2
