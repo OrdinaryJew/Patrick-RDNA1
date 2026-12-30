@@ -10,6 +10,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $Session = (Get-Item -LiteralPath $Session).FullName
+$modeFile = Join-Path $Session 'mode.txt'
+$external = [IO.File]::Exists($modeFile) -and [IO.File]::ReadAllText($modeFile).Trim() -ceq 'External'
+$image = if ($external) { 'larp.exe' } else { 'PatrickRuntime.exe' }
 $raw = Join-Path $Session 'continuous.csv'
 $marks = Join-Path $Session 'markers.csv'
 $anchor = Join-Path $Session 'opening-anchor.csv'
@@ -26,9 +29,9 @@ if ($Split) {
     }
     $events = @(Import-Csv -LiteralPath $marks)
     $frames = @(Import-Csv -LiteralPath $raw | Where-Object {
-        $_.Application -eq 'PatrickRuntime.exe' -and $_.ProcessID -eq $a.ProcessID -and $_.TimeInQPC -match '^[0-9]+$'
+        $_.Application -eq $image -and $_.ProcessID -eq $a.ProcessID -and $_.TimeInQPC -match '^[0-9]+$'
     })
-    if (!$frames.Count) { Write-Warning 'No matching PatrickRuntime frame timestamps. Keeping raw logs.'; return }
+    if (!$frames.Count) { Write-Warning "No matching $image timestamps. Keeping raw logs."; return }
     $exitLines = @(if ([IO.File]::Exists($status)) { Get-Content -LiteralPath $status })
     $clean = $exitLines -contains 'PresentMonExit=0' -and $exitLines -contains 'ForcedStop=False'
     if (!$clean) { Write-Warning 'Recorder exit unverified. Timing results will be marked incomplete.' }
@@ -39,10 +42,12 @@ if ($Split) {
     $freq = [long]$a.Frequency
     $utc = [datetimeoffset]::Parse($a.UTC,$inv).AddSeconds(($q-[long]$a.QPC)/[double]$freq)
     $opening = [pscustomobject]@{Scene='Opening';StartQPC=$q;Seconds=480;StartUTC=$utc.ToString('o')}
-    $segments = @($opening) + @($events | Where-Object {
+    # An external process is already running when attached. Only time explicit manual drives.
+    $segments = @($events | Where-Object {
         $_.Event -eq 'Start' -and $_.Scene -match '^Manual[0-9]+$' -and $_.StartQPC -match '^[0-9]+$' -and
         $_.Frequency -eq $a.Frequency -and $_.Seconds -eq '180'
     })
+    if (!$external) { $segments = @($opening) + $segments }
     foreach ($m in $segments) {
         $closed = $m.Scene -eq 'Opening'
         if (!$closed) {
@@ -77,7 +82,7 @@ if ($Split) {
         })
         if ($slice.Count -lt 2) { Write-Warning "Insufficient frames for $($m.Scene)."; continue }
         $slice | Export-Csv -NoTypeInformation -Encoding UTF8 -LiteralPath $csv
-        & "$PSScriptRoot\Measure-Patrick.ps1" -Csv $csv -Output $part
+        & "$PSScriptRoot\Measure-Patrick.ps1" -Csv $csv -Output $part -Application $image
     }
     return
 }
@@ -86,7 +91,7 @@ foreach ($file in $raw,$marks,$anchor,$status,$stopFile) {
     if ([IO.File]::Exists($file)) { throw 'Use a fresh Patrick capture folder for each launch.' }
 }
 $game = [Diagnostics.Process]::GetProcessById($GameId)
-if ($game.ProcessName -ne 'PatrickRuntime') { throw 'Capture requires a running PatrickRuntime.exe.' }
+if ($game.ProcessName -ne [IO.Path]::GetFileNameWithoutExtension($image)) { throw "Capture requires a running $image." }
 $freq = [Diagnostics.Stopwatch]::Frequency
 if (!( 'PatrickSceneKeys' -as [type])) {
 Add-Type -TypeDefinition @'
@@ -149,17 +154,20 @@ $nextRam = 0L
 $ramFile = Join-Path $Session 'process-memory.csv'
 $conflict = [PatrickSceneKeys]::Register(1)
 try {
+    if ($external -and $conflict -ge 0) { throw "External comparison requires Ctrl+Shift+$conflict. Close the conflicting app and retry." }
     if ($conflict -ge 0) { Write-Warning "Ctrl+Shift+$conflict in use. Only the automatic benchmark will run." }
     $qpc = [Diagnostics.Stopwatch]::GetTimestamp()
     $utc = [datetime]::UtcNow.ToString('o')
     @('QPC,Frequency,UTC,ProcessID',"$qpc,$freq,$utc,$GameId") | Set-Content -LiteralPath $anchor -Encoding ASCII
     'Event,Scene,StartQPC,Frequency,Seconds,StartUTC' | Set-Content -LiteralPath $marks -Encoding ASCII
-    'utc_ms,pid,working_set_bytes,private_bytes,obs_open,process_cpu_ms' | Set-Content -LiteralPath $ramFile -Encoding ASCII
-    'Event,QPC,UTC' | Set-Content -LiteralPath "$Session\events.csv" -Encoding ASCII
+    if (!$external) {
+        'utc_ms,pid,working_set_bytes,private_bytes,obs_open,process_cpu_ms' | Set-Content -LiteralPath $ramFile -Encoding ASCII
+        'Event,QPC,UTC' | Set-Content -LiteralPath "$Session\events.csv" -Encoding ASCII
+    }
     $pm = Start-Process -FilePath $PresentMon -ArgumentList @('--process_id',[string]$GameId,'--output_file',('"' + $raw + '"'),
         '--qpc_time','--no_console_stats','--terminate_on_proc_exit','--session_name',$trace) -NoNewWindow -PassThru -RedirectStandardError "$Session\presentmon-stderr.txt"
     $null = $pm.Handle
-    if ($AmdSampler) {
+    if (!$external -and $AmdSampler) {
         try {
             $amd = Start-Process -FilePath $AmdSampler -WorkingDirectory $Session -ArgumentList ([string]$GameId) -NoNewWindow -PassThru
             $null = $amd.Handle
@@ -173,10 +181,12 @@ try {
     }
     if ($pm.HasExited -or $LASTEXITCODE -ne 0) { throw 'PresentMon failed to arm. Check presentmon-stderr.txt.' }
     Set-Content -LiteralPath "$Session\capture-ready.txt" -Value 'Ready' -Encoding ASCII
-    Write-Host 'Patrick is recording the first 8 minutes from the first observed frame.'
+    if ($external) { Write-Host 'External Larp-Navi timing only. Exit Larp-Navi normally after the end tones.' }
+    else { Write-Host 'Patrick is recording the first 8 minutes from the first observed frame.' }
     if ($conflict -lt 0) {
         Write-Host 'Ctrl+Shift+1 starts a 3-minute drive. Ctrl+Shift+0 cancels the current drive.'
         foreach ($key in 2..9) {
+            if ($external) { break }
             if ([PatrickSceneKeys]::RegisterMarker($key)) { $markerKeys += $key }
         }
         if ($markerKeys.Count) {
@@ -197,7 +207,8 @@ try {
         if ($key -eq 0 -and $record) {
             Add-Content -LiteralPath $marks -Value "Cancel,$record" -Encoding ASCII
             $record = $null
-            Write-Host 'Drive cancelled. The opening benchmark continues.'
+            if ($external) { Write-Host 'External drive cancelled.' }
+            else { Write-Host 'Drive cancelled. The opening benchmark continues.' }
             Play-PatrickTone 350
         } elseif ($key -eq 1 -and !$record) {
             $serial++
@@ -217,7 +228,7 @@ try {
             Add-Content -LiteralPath "$Session\events.csv" -Value "$label,$q,$([datetime]::UtcNow.ToString('o'))" -Encoding ASCII
             Play-PatrickTone 900
         }
-        if ($now -ge $nextRam) {
+        if (!$external -and $now -ge $nextRam) {
             $nextRam = $now + $freq
             try {
                 $game.Refresh()
@@ -235,7 +246,7 @@ try {
         Start-Sleep -Milliseconds 40
     }
     if ($record) { Write-Warning 'Manual drive ended early. Its timings will be marked incomplete.' }
-    if ($pm.HasExited -and !$game.HasExited) { Write-Warning 'PresentMon ended before Patrick. Check the timing coverage.' }
+    if ($pm.HasExited -and !$game.HasExited) { Write-Warning "PresentMon ended before $image. Check the timing coverage." }
 } finally {
     if ($conflict -lt 0) { [PatrickSceneKeys]::Close(1) }
     foreach ($key in $markerKeys) { [PatrickSceneKeys]::CloseMarker($key) }

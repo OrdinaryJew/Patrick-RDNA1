@@ -1,4 +1,4 @@
-# Export two short offline fixtures. Sensor timestamps use Unix ms, frame clocks use separate QPC ticks.
+# Export short offline fixtures. Sensor timestamps use Unix ms, frame clocks use separate QPC ticks.
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
@@ -65,6 +65,26 @@ try {
     $missing = Get-Content -LiteralPath "$root\Recovered\resolution.json" -Raw | ConvertFrom-Json
     if ($missing.Status -ne 'Missing' -or $missing.MissingLogs.Count -ne 2 -or !(Test-Path "$root\Recovered\capture-error.txt") -or
         (Test-Path "$root\Recovered\geometry*")) { throw 'Clean recovery failed with missing logs.' }
+    $reference = Join-Path $root 'external-sample'
+    [void][IO.Directory]::CreateDirectory($reference)
+    [IO.File]::WriteAllText("$reference\mode.txt",'External')
+    foreach ($name in 'opening-anchor.csv','markers.csv','play.log','preset.txt','amd-adlx.csv','geometry-summary.json') {
+        [IO.File]::Copy("$run\$name","$reference\$name")
+    }
+    @('Application,ProcessID,SwapChainAddress,TimeInQPC,MsBetweenPresents'
+      'PatrickRuntime.exe,42,0x1,2110,10'
+      'larp.exe,41,0x1,2120,20'
+      'larp.exe,42,0x1,2100,100'
+      'larp.exe,42,0x1,2200,100') | Set-Content -LiteralPath "$reference\continuous.csv"
+    $refZip = Export-PatrickReport -Session $reference -Cache $cache -Desktop $desktop
+    [IO.Compression.ZipFile]::ExtractToDirectory($refZip,"$root\Comparison")
+    $comparison = Import-Csv -LiteralPath "$root\Comparison\Manual01-2000\scene-summary.csv"
+    $names = @(Get-ChildItem -LiteralPath "$root\Comparison" | ForEach-Object { $_.Name })
+    if ($refZip -notlike '*External Larp-Navi*' -or $comparison.Source -notlike 'External Larp-Navi*' -or
+        $comparison.Settings -notlike '*unverified*' -or $comparison.Frames -ne '2' -or $comparison.Complete -ne 'False' -or
+        [double]$comparison.AverageFPS -ne 10 -or @($names | Where-Object { $_ -notin 'mode.txt','markers.csv','Manual01-2000' }).Count) {
+        throw 'External mode mixed processes, settings or non-timing data.'
+    }
     Write-Host 'Passed capture archive, sensor segmentation, FSR observations and interrupted recovery.'
 } finally {
     if ([IO.Directory]::Exists($root)) { Remove-Item -LiteralPath $root -Recurse -Force }

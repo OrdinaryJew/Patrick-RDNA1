@@ -88,6 +88,7 @@ function Invoke-PatrickTest {
         $geometry = if ($Mode -eq 'Diagnostic') { Join-Path $out 'geometry.csv' } else { '' }
         $info = New-PatrickStartInfo $bin $GameExe $session.Data $cache $geometry
         $info.WorkingDirectory = $run
+        Assert-PatrickProfile $info $session.Profile $cache
         if ($Mode -eq 'Warm') {
             $result = Invoke-PatrickPreload -StartInfo $info -RunDirectory $run
             foreach ($file in 'preload-summary.json','preload-err.log','preload-out.log') {
@@ -114,6 +115,28 @@ function Invoke-PatrickTest {
         if ([IO.Directory]::Exists($bin) -and !(Get-Process -Name PatrickRuntime -ErrorAction SilentlyContinue)) {
             Remove-Item -LiteralPath $bin -Recurse -Force -ErrorAction SilentlyContinue
         }
+    }
+}
+function Invoke-PatrickComparison([string]$Root,[string]$Desktop) {
+    $ErrorActionPreference = 'Stop'
+    $apps = @(Get-Process -Name larp -ErrorAction SilentlyContinue)
+    if ($apps.Count -ne 1) { throw 'Start a single standalone Navi session first. Option 8 only records a running larp.exe.' }
+    if (Get-Process 'obs64','obs32' -ErrorAction SilentlyContinue) { Write-Warning 'Close OBS before timing the drive.' }
+    $packages = New-PatrickFolder "$Root\Packages"
+    $pm = & "$PSScriptRoot\Get-PatrickPresentMon.ps1" -Directory $packages
+    $id = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' + [guid]::NewGuid().ToString('N').Substring(0,6)
+    $out = New-PatrickFolder "$Root\Reports\$id"
+    [IO.File]::WriteAllText("$out\mode.txt",'External')
+    [IO.File]::WriteAllText("$Root\pending-$id.txt",'External')
+    Write-Host 'Timing standalone Navi. Settings unverified. Press Ctrl+Shift+1 at the same checkpoint and exit Navi after the end tones.'
+    try {
+        & "$PSScriptRoot\Mark-Patrick.ps1" -Session $out -PresentMon $pm -GameId $apps[0].Id
+    } catch {
+        [IO.File]::WriteAllText("$out\capture-error.txt",$_.Exception.Message)
+        throw
+    } finally {
+        [void](Export-PatrickReport -Session $out -Cache "$Root\Cache" -Desktop $Desktop)
+        [IO.File]::Delete("$Root\pending-$id.txt")
     }
 }
 function Restore-PatrickReports([string]$Root,[string]$Desktop,[string]$Cache) {

@@ -42,6 +42,7 @@ try {
         Write-Host '  4   Recover         Finish reports for interrupted drives'
         Write-Host '  5   Folders         Choose game and source save'
         Write-Host '  6   Warm pipelines  Optional menu preload, closes automatically'
+        Write-Host '  8   Compare Navi    Record an already running standalone larp.exe'
         Write-Host '  0   Exit'
         if (![IO.File]::Exists($game)) { Write-Host '  Choose 5 to locate the game folder.' -ForegroundColor Yellow }
         if (![IO.Directory]::Exists($save)) { Write-Host '  Choose 5 to locate your save profile.' -ForegroundColor Yellow }
@@ -64,6 +65,10 @@ try {
             if (Get-Process -Name PatrickRuntime -ErrorAction SilentlyContinue) { throw 'Exit the running Patrick session before continuing.' }
             if ($choice -eq '4') {
                 Restore-PatrickReports $root $desktop "$root\Cache\$($navi.commit.Substring(0,12))"
+                continue
+            }
+            if ($choice -eq '8') {
+                Invoke-PatrickComparison $root $desktop
                 continue
             }
             $mode = @{'1'='Prepare';'2'='Diagnostic';'3'='Clean';'6'='Warm'}[$choice]

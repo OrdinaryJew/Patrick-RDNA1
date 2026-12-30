@@ -106,7 +106,7 @@ function Export-PatrickReport {
         if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected link in diagnostics folder.' }
     }
     $mode = (Get-Content -LiteralPath "$Session\mode.txt" -Raw).Trim()
-    if ($mode -cnotin 'Diagnostic','Clean') { throw 'Unknown capture mode.' }
+    if ($mode -cnotin 'Diagnostic','Clean','External') { throw 'Unknown capture mode.' }
     try { & "$PSScriptRoot\Mark-Patrick.ps1" -Session $Session -Split }
     catch { Write-Warning "Timing analysis interrupted. Keeping raw data. $_" }
     if ($mode -eq 'Diagnostic') {
@@ -116,19 +116,29 @@ function Export-PatrickReport {
     $segments = @(Get-ChildItem -LiteralPath $Session -Directory | Where-Object {
         $_.Name -match '^(Opening|Manual[0-9]+)-[0-9]+$' -and !($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
     })
-    try { Write-PatrickResolution $Session }
-    catch { Write-Warning "FSR sample summary unavailable. $_" }
-    try {
-        $resources = @(Get-PatrickResourceSummary $Session $segments)
-        if ($resources.Count) { $resources | Export-Csv -LiteralPath "$Session\resources.csv" -Encoding UTF8 -NoTypeInformation }
-        else { Write-Warning 'No sensor samples available.' }
-    } catch { Write-Warning "Sensor analysis unavailable. $_" }
+    if ($mode -eq 'External') {
+        # Keep the full trace local for recovery. Export only filtered, explicitly marked timings.
+        $allowed = @('mode.txt','capture-error.txt','capture-status.txt','markers.csv')
+        $segments = @($segments | Where-Object {
+            $_.Name -like 'Manual*' -and [IO.File]::Exists("$($_.FullName)\scene-summary.csv") -and
+                (Import-Csv -LiteralPath "$($_.FullName)\scene-summary.csv").Source -eq 'External Larp-Navi (larp.exe)'
+        })
+        if (!$segments.Count) { Write-Warning 'No external manual timings available. Saving recorder status only.' }
+    } else {
+        try { Write-PatrickResolution $Session }
+        catch { Write-Warning "FSR sample summary unavailable. $_" }
+        try {
+            $resources = @(Get-PatrickResourceSummary $Session $segments)
+            if ($resources.Count) { $resources | Export-Csv -LiteralPath "$Session\resources.csv" -Encoding UTF8 -NoTypeInformation }
+            else { Write-Warning 'No sensor samples available.' }
+        } catch { Write-Warning "Sensor analysis unavailable. $_" }
 
-    $allowed = @('mode.txt','build.json','requested.ini','after.ini','preset.txt','source.txt','capture-error.txt','exit.txt',
-        'play.log','play.err','opening-anchor.csv','continuous.csv','markers.csv','events.csv',
-        'presentmon-stderr.txt','capture-status.txt','capture-ready.txt','capture-stop.txt','process-memory.csv',
-        'amd-adlx.csv','amd-status.txt','resolution.json','resources.csv')
-    if ($mode -eq 'Diagnostic') { $allowed += 'geometry.csv','geometry-summary.json','geometry-layouts.csv' }
+        $allowed = @('mode.txt','build.json','requested.ini','after.ini','preset.txt','source.txt','capture-error.txt','exit.txt',
+            'play.log','play.err','opening-anchor.csv','continuous.csv','markers.csv','events.csv',
+            'presentmon-stderr.txt','capture-status.txt','capture-ready.txt','capture-stop.txt','process-memory.csv',
+            'amd-adlx.csv','amd-status.txt','resolution.json','resources.csv')
+        if ($mode -eq 'Diagnostic') { $allowed += 'geometry.csv','geometry-summary.json','geometry-layouts.csv' }
+    }
     $entries = @(foreach ($file in $allowed) { $file }
         foreach ($part in $segments) {
             foreach ($name in 'capture-clock.txt','Patrick-PresentMon.csv','scene-summary.csv','frame-summary.csv',
@@ -136,7 +146,9 @@ function Export-PatrickReport {
         }
     )
     [void][IO.Directory]::CreateDirectory($Desktop)
-    $stem = Join-Path $Desktop "Patrick 1.0.2 T63 - Navi - Driving - $mode - $($dir.Name)"
+    $stem = if ($mode -eq 'External') {
+        Join-Path $Desktop "Patrick 1.0.2 T63 - External Larp-Navi - $($dir.Name)"
+    } else { Join-Path $Desktop "Patrick 1.0.2 T63 - Navi - Driving - $mode - $($dir.Name)" }
     $path = "$stem.zip"
     $index = 1
     while (Test-Path -LiteralPath $path) { $path = "$stem - Recovery $index.zip"; $index++ }

@@ -1,7 +1,7 @@
 # PresentMon 2.6 uses milliseconds. Aggregate actual frame intervals, not instantaneous FPS.
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$Csv,[Parameter(Mandatory=$true)][string]$Output)
-$Application = 'PatrickRuntime.exe'
+param([Parameter(Mandatory=$true)][string]$Csv,[Parameter(Mandatory=$true)][string]$Output,
+    [ValidateSet('PatrickRuntime.exe','larp.exe')][string]$Application = 'PatrickRuntime.exe')
 $ErrorActionPreference = 'Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
 function Read-PatrickNumber($Value) {
@@ -139,6 +139,10 @@ $score = [pscustomobject]@{
     MissingMs=$total.MissingMs
     Over100ms=$total.Over100ms
     GpuBusyPct=$total.GpuBusyPct
+}
+if ($Application -eq 'larp.exe') {
+    $score | Add-Member NoteProperty Source 'External Larp-Navi (larp.exe)'
+    $score | Add-Member NoteProperty Settings 'Build, profile, resolution and frame generation unverified.'
 }
 $score | Export-Csv -NoTypeInformation -Encoding UTF8 (Join-Path $Output 'scene-summary.csv')
 $score | Format-List | Out-Host
