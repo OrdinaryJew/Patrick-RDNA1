@@ -1,0 +1,41 @@
+name: Patrick 1.0.2 Test 63 launcher
+on:
+  push:
+    branches: [prerelease-1.0.2]
+    paths: ['launcher/**','tests/**','Patrick-Test63.cmd','.github/workflows/launcher.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    name: Windows ${{ matrix.shell }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Parse and run isolated Windows fixtures
+        shell: ${{ matrix.shell }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in Get-ChildItem launcher,tests -File -Filter *.ps1) {
+            $errorsFound = $null
+            $null = [Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$null,[ref]$errorsFound)
+            if ($errorsFound.Count) { throw ($errorsFound -join [environment]::NewLine) }
+          }
+          $failed = @()
+          foreach ($name in 'Runtime','Shaders','Geometry','Capture','Report') {
+            try { & "./tests/$name.ps1" }
+            catch {
+              Write-Host "$name failed. $_"
+              Write-Host $_.ScriptStackTrace
+              $failed += $name
+            }
+          }
+          if ($failed.Count) { throw "Failed checks $failed" }

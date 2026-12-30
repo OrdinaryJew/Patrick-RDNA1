@@ -1,0 +1,130 @@
+. "$PSScriptRoot\Runtime.ps1"
+. "$PSScriptRoot\Prepare-Shaders.ps1"
+. "$PSScriptRoot\Report.ps1"
+
+function New-PatrickSession([string]$Root,[string]$Id,[string]$Mode,[string]$Save,[string]$Bin) {
+    $dir = Join-Path "$Root\Runs" $Id
+    $out = Join-Path "$Root\Reports" $Id
+    if (Test-Path -LiteralPath $out) { throw 'This report folder already exists.' }
+    $data = Join-Path $dir 'data'
+    $profile = Join-Path $data '7952987A'
+    if ($Mode -in 'Diagnostic','Clean') {
+        Copy-PatrickSave $Save $profile
+    } else { [void](New-PatrickFolder $profile) }
+    [void](New-PatrickFolder $out)
+    foreach ($f in 'settings.ini','settings.mode') {
+        [IO.File]::Copy("$Bin\preset\$f","$profile\$f")
+    }
+    [IO.File]::Copy("$profile\settings.ini","$out\requested.ini")
+    [IO.File]::Copy("$Bin\preset\user.env","$out\preset.txt")
+    [IO.File]::Copy("$Bin\source.txt","$out\source.txt")
+    [IO.File]::WriteAllText("$out\mode.txt",$Mode)
+    [pscustomobject]@{ Data=$data; Report=$out; Profile=$profile; Directory=$dir }
+}
+
+function Start-PatrickDrive($Info,$Session,[string]$PresentMon,[string]$Sampler) {
+    $out = $Session.Report
+    $Info.RedirectStandardOutput = $true
+    $Info.RedirectStandardError = $true
+    $Info.CreateNoWindow = $true
+    $stdout = $stderr = $game = $null
+    try {
+        $stdout = [IO.File]::Open("$out\play.log",'CreateNew','Write','Read')
+        $stderr = [IO.File]::Open("$out\play.err",'CreateNew','Write','Read')
+        $game = [Diagnostics.Process]::Start($Info)
+        $readOut = $game.StandardOutput.BaseStream.CopyToAsync($stdout)
+        $readErr = $game.StandardError.BaseStream.CopyToAsync($stderr)
+        try {
+            & "$PSScriptRoot\Mark-Patrick.ps1" -Session $out -PresentMon $PresentMon -GameId $game.Id -AmdSampler $Sampler
+        } catch {
+            Write-Warning "Capture stopped. Runtime logs will still be saved. $_"
+            [IO.File]::WriteAllText("$out\capture-error.txt",$_.Exception.Message)
+        }
+        $game.WaitForExit()
+        $readOut.Wait()
+        $readErr.Wait()
+        [IO.File]::WriteAllText("$out\exit.txt",[string]$game.ExitCode)
+        if ($game.ExitCode -ne 0) { Write-Warning "Patrick exited with code $($game.ExitCode)." }
+    } finally {
+        if ($game) { $game.Dispose() }
+        if ($stdout) { $stdout.Dispose() }
+        if ($stderr) { $stderr.Dispose() }
+    }
+}
+function Invoke-PatrickTest {
+    param([ValidateSet('Diagnostic','Clean','Prepare','Warm')][string]$Mode,
+          [string]$Root,[string]$Desktop,[string]$GameExe,[string]$Save,$Build,$Navi)
+    $ErrorActionPreference = 'Stop'
+    if ($Build.commit -cnotmatch '^[a-f0-9]{40}$' -or $Navi.commit -ne $Build.navi -or $Build.generation -ne 63) {
+        throw 'Unrecognized Test 63 runtime. Update the prerelease checkout.'
+    }
+    if ($Mode -ne 'Prepare' -and (![IO.File]::Exists($GameExe) -or [IO.Path]::GetFileName($GameExe) -ne 'game_scarlett_master.exe')) {
+        throw 'Choose the game folder with option 5 first.'
+    }
+    $packages = New-PatrickFolder "$Root\Packages"
+    $cache = New-PatrickFolder "$Root\Cache\$($Navi.commit.Substring(0,12))"
+    $name = "Patrick-102-T63-$($Build.commit).zip"
+    $package = & "$PSScriptRoot\Get-Candidate.ps1" -Pin $Build -Packages $packages -Name $name -BrowserFallback
+    $libraries = Get-PatrickLibraries $packages $Navi
+    $pm = & "$PSScriptRoot\Get-PatrickPresentMon.ps1" -Directory $packages
+    $id = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' + [guid]::NewGuid().ToString('N').Substring(0,6)
+    $run = New-PatrickFolder "$Root\Runs\$id"
+    # Navi keys its warm manifest to the absolute D3D12Core.dll path. Keep
+    # the path stable while replacing every DLL with a freshly verified copy.
+    $runtime = New-PatrickFolder "$Root\Runtime\$($Build.commit.Substring(0,12))"
+    $bin = Join-Path $runtime bin
+    Assert-PlainPath $bin
+    if ([IO.Directory]::Exists($bin)) { [IO.Directory]::Move($bin,"$runtime\interrupted-$id") }
+    try {
+        Install-PatrickRuntime $package $libraries $bin $Build $Navi
+        if ($Mode -eq 'Prepare') {
+            Write-Host 'Patrick, RDNA1 profile, graphics libraries and PresentMon verified.' -ForegroundColor Green
+            Write-Host 'Navi builds its own cache as you play. Option 6 warms known pipelines.'
+            return
+        }
+        $session = New-PatrickSession $Root $id $Mode $Save $bin
+        $out = $session.Report
+        $Build | ConvertTo-Json | Set-Content -LiteralPath "$out\build.json" -Encoding ASCII
+        $geometry = if ($Mode -eq 'Diagnostic') { Join-Path $out 'geometry.csv' } else { '' }
+        $info = New-PatrickStartInfo $bin $GameExe $session.Data $cache $geometry
+        $info.WorkingDirectory = $run
+        if ($Mode -eq 'Warm') {
+            $result = Invoke-PatrickPreload -StartInfo $info -RunDirectory $run
+            foreach ($file in 'preload-summary.json','preload-err.log','preload-out.log') {
+                [IO.File]::Copy("$run\$file","$out\$file")
+            }
+            Write-Host "Preload logs saved in $out"
+            return
+        }
+        Write-Host "Launching Patrick Test 63 | $Mode | 1080p FSR Native | Borderless" -ForegroundColor Cyan
+        Write-Host 'Automatic opening 8 minutes. Ctrl+Shift+1 starts a 3-minute drive. Ctrl+Shift+0 cancels it.'
+        [IO.File]::WriteAllText("$Root\pending-$id.txt",$Mode)
+        try {
+            Start-PatrickDrive $info $session $pm "$bin\PatrickAmd.exe"
+        } finally {
+            $settings = Join-Path $session.Profile 'settings.ini'
+            if ([IO.File]::Exists($settings)) { [IO.File]::Copy($settings,"$out\after.ini",$true) }
+            Write-Host 'Scoring the drive and saving the report...'
+            [void](Export-PatrickReport -Session $out -Cache $cache -Desktop $Desktop)
+            [IO.File]::Delete("$Root\pending-$id.txt")
+        }
+    } finally {
+        # Only discard this invocation's extracted binaries. Keep its isolated
+        # data, evidence, and the verified input archives for the next start.
+        if ([IO.Directory]::Exists($bin) -and !(Get-Process -Name PatrickRuntime -ErrorAction SilentlyContinue)) {
+            Remove-Item -LiteralPath $bin -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+function Restore-PatrickReports([string]$Root,[string]$Desktop,[string]$Cache) {
+    $count = 0
+    foreach ($marker in (Get-ChildItem -LiteralPath $Root -Filter 'pending-*.txt' -File)) {
+        if ($marker.BaseName -notmatch '^pending-([0-9]{8}-[0-9]{6}-[0-9]{3}-[0-9a-f]{6})$') { continue }
+        $out = Join-Path "$Root\Reports" $Matches[1]
+        Assert-PlainPath $out
+        [void](Export-PatrickReport -Session $out -Cache $Cache -Desktop $Desktop)
+        [IO.File]::Delete($marker.FullName)
+        $count++
+    }
+    if (!$count) { Write-Host 'No interrupted drive to recover.' }
+}

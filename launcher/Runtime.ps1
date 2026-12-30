@@ -1,0 +1,110 @@
+# Install into a new directory per invocation. Reuse only digest-checked packages
+# and Navi's own versioned caches, never a previously played installation.
+. "$PSScriptRoot\Storage.ps1"
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+function Assert-PatrickFile([string]$File,[string]$Hash) {
+    if ($Hash -notmatch '^[a-f0-9]{64}$' -or ![IO.File]::Exists($File) -or
+        (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash -ne $Hash) {
+        throw "Unable to verify $File. Move the damaged package aside and run Prepare."
+    }
+}
+
+function Get-PatrickLibraries([string]$Directory,$Navi) {
+    $file = Join-Path $Directory $Navi.archive
+    Assert-PlainPath $file
+    if (![IO.File]::Exists($file)) {
+        $url = "https://github.com/$($Navi.repository)/releases/download/$($Navi.tag)/$($Navi.archive)"
+        $part = "$file.$([guid]::NewGuid().ToString('N')).part"
+        try {
+            Write-Host "Checking Larp-Navi $($Navi.tag) dependencies..."
+            $local = Join-Path (Join-Path $env:USERPROFILE Downloads) $Navi.archive
+            if ([IO.File]::Exists($local) -and (Get-FileHash -LiteralPath $local).Hash -eq $Navi.sha256) {
+                [IO.File]::Copy($local,$part)
+            } else {
+                & "$env:SystemRoot\System32\curl.exe" -q -fLsS --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 300 --retry 2 -o $part $url
+                if ($LASTEXITCODE) { throw "Could not fetch dependencies. Save $url to Downloads and retry." }
+            }
+            Assert-PatrickFile $part $Navi.sha256
+            [IO.File]::Move($part,$file)
+        } finally { [IO.File]::Delete($part) }
+    }
+    Assert-PatrickFile $file $Navi.sha256
+    return $file
+}
+
+function Expand-PatrickLibraries([string]$Archive,[string]$Bin) {
+    # Do not run or extract any of the upstream launchers, runtime or scripts.
+    $dlls = @('dxil.dll','msvcp140.dll','D3D12/D3D12Core.dll','D3D12/d3d12SDKLayers.dll',
+        'fsr/amd_fidelityfx_framegeneration_dx12.dll','fsr/amd_fidelityfx_loader_dx12.dll',
+        'fsr/amd_fidelityfx_upscaler_dx12.dll','xess/libxell.dll','xess/libxess_fg.dll','xess/libxess.dll')
+    $zip = [IO.Compression.ZipFile]::OpenRead($Archive)
+    try {
+        foreach ($dll in $dlls) {
+            $pattern = '(^|/)bin/' + [regex]::Escape($dll) + '$'
+            $found = @($zip.Entries | Where-Object { $_.FullName.Replace('\','/') -match $pattern })
+            if ($found.Count -ne 1 -or !$found[0].Length) { throw "Unexpected DLL layout for $dll" }
+            $to = Join-Path $Bin $dll
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to))
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($found[0],$to)
+        }
+    } finally { $zip.Dispose() }
+}
+
+function Install-PatrickRuntime([string]$Package,[string]$Libraries,[string]$Bin,$Build,$Navi) {
+    Assert-PlainPath $Bin
+    if (Test-Path -LiteralPath $Bin) { throw 'Runtime staging requires a fresh folder.' }
+    Assert-PatrickFile $Package $Build.sha256
+    Assert-PatrickFile $Libraries $Navi.sha256
+    $zip = [IO.Compression.ZipFile]::OpenRead($Package)
+    try {
+        if ($zip.Entries.Count -ne 1 -or $zip.Entries[0].FullName -ne 'Patrick-Navi.zip') { throw 'Unexpected build layout.' }
+        $inner = "$Bin.zip"
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.Entries[0],$inner)
+    } finally { $zip.Dispose() }
+    try {
+        Assert-PatrickFile $inner $Build.bundle_sha256
+        [IO.Compression.ZipFile]::ExtractToDirectory($inner,$Bin)
+    } finally { [IO.File]::Delete($inner) }
+    Assert-PatrickFile "$Bin\PatrickRuntime.exe" $Build.exe_sha256
+    Assert-PatrickFile "$Bin\PatrickAmd.exe" $Build.amd_sha256
+    $meta = Get-Content -LiteralPath "$Bin\source.txt"
+    if ($meta -notcontains "Patrick=$($Build.commit)" -or $meta -notcontains "Navi=$($Navi.commit)") { throw 'Build/source mismatch.' }
+    if (!(Get-ChildItem -LiteralPath "$Bin\shader-replace" -Recurse -File)) { throw 'Missing compiled replacement shaders.' }
+    foreach ($name in 'settings.ini','settings.mode','user.env') {
+        if (![IO.File]::Exists("$Bin\preset\$name")) { throw "Missing profile file $name" }
+    }
+    Expand-PatrickLibraries $Libraries $Bin
+}
+
+function New-PatrickStartInfo([string]$Bin,[string]$GameExe,[string]$Data,[string]$Cache,[string]$Geometry) {
+    $psi = [Diagnostics.ProcessStartInfo]::new()
+    $psi.FileName = Join-Path $Bin PatrickRuntime.exe
+    $psi.UseShellExecute = $false
+    $psi.WorkingDirectory = Split-Path -Parent $Bin
+    $psi.Arguments = 'run "' + $GameExe + '" --execute --console series-s -- -skipToIIS'
+    $vars = $psi.EnvironmentVariables
+    foreach ($key in @($vars.Keys)) {
+        if ($key -match '^(LARP_|DARNER_|PATRICK_|VODKA_)') { $vars.Remove($key) }
+    }
+    $vars['LARP_GAME_DIR'] = Split-Path -Parent $GameExe
+    $vars['LARP_CACHE_DIR'] = $Cache
+    $vars['LARP_DATA_DIR'] = $Data
+    $vars['LARP_SHADER_REPLACE'] = Join-Path $Bin 'shader-replace'
+    $vars['LARP_XESS_PATH'] = Join-Path $Bin 'xess'
+    $vars['LARP_FSR_PATH'] = Join-Path $Bin 'fsr'
+    $vars['LARP_DLSS_PATH'] = Join-Path $Bin 'dlss'
+    $vars['LARP_DS_TRIGGERS'] = '1'
+    $vars['LARP_PROMPTS'] = 'auto'
+    $vars['LARP_TRAINER'] = '1'
+    foreach ($line in (Get-Content -LiteralPath "$Bin\preset\user.env")) {
+        if (!$line.Trim() -or $line.StartsWith('#')) { continue }
+        if ($line -cnotmatch '^(LARP_[A-Z0-9_]+)=(.*)$') { throw 'Bad Navi profile.' }
+        $key,$value = $line -split '=',2
+        if ($value.Length) { $vars[$key] = $value } else { $vars.Remove($key) }
+    }
+    if ($Geometry) { $vars['PATRICK_GEOMETRY_CSV'] = $Geometry }
+    if ($vars['LARP_DISPLAY_MODE'] -ne 'borderless' -or $vars['LARP_BORDERLESS_EXACT'] -ne '1' -or
+        $vars['LARP_SKIP_SHADOW_MESH'] -ne 'keep=3' -or $vars['LARP_MESH_FAST_AMD'] -ne '1' -or
+        $vars['LARP_FRAME_RATE'] -or $vars['LARP_CARD_TIMES'] -ne '0') { throw 'Invalid RDNA1 settings.' }
+    return $psi
+}
