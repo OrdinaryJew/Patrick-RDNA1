@@ -2471,3 +2471,43 @@ Use the earlier private native-density crop and four fenced batches, retaining t
 This diagnostic retains the existing SharedCache format, full effects and optional Clean mode. Program timings use Test 55. Binding comparisons use the last complete Test 52 reference because the Test 55 census lost 2,239 details. The new private bank does not persist between launches. Green highlighting, confirmed road identity, complete input verification and visible replay remain pending.
 
 The [Windows x64 native run](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52738485445) at `cdcd7574019f` recorded 3,820 passes, 0 failures and 79 ignored tests. Software D3D12 exercised all four buffer slots with 24-, 48- and 64-byte vertices and tested changing clip W under camera motion. [Shader compilation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52738485556), [Windows report tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52738930562) and [cache verification](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52738930573) passed. The manifest records the archive, executable and AMD helper hashes for staging. The RX 5500 XT results still require a Diagnostic drive.
+
+## Test 56 driving results
+
+The December 30, 2026 Diagnostic drive used native build `cdcd7574019f` on the RX 5500 XT at 1920 × 1080. The marked capture spanned 179.883 seconds with 1,987 presents. It averaged **11.04 FPS and 90.57 ms per frame**. The slowest 1% averaged 8.23 FPS, P99 was 117.02 ms and minimum local memory headroom was 489 MiB. The run included diagnostic overhead.
+
+GPU timing covered 1,915 frames in 33 windows (96.33%). The main queue averaged 90.30 ms. General compute used 40.39 ms. Mesh work used 28.10 ms, including 8.16 ms of expansion, 15.02 ms of rasterization, 3.37 ms of compaction and 1.56 ms of preparation. The two indirect families together used 0.00533 ms of expansion per timed frame across all their draws. No frame-time saving was measured.
+
+**Full live stored replays remained at zero.** The marked window recorded 3,674 cached-index commands with live attributes and 3,690 direct-vertex skips. These counters can overlap. The direct receipt log was empty. None of 52,085 source attempts yielded a verified full key. No road identity was confirmed.
+
+### Predictions chosen before mesh expansion
+
+Patrick chose a stored model at command recording, then generated an independent vertex stream before the ordinary expansion. The comparison used retired data from the original draw. The table counts distinct predictions, including repeated observations of one model.
+
+| Mesh prefix | Linked | Moving comparisons | Passed | Passed with grid hits | Repeated models with hits |
+|---|---:|---:|---:|---:|---:|
+| 674b | 46 | 46 | 45 | 0 | 0 |
+| e2bf | 21 | 20 | 13 | 5 | 1 |
+
+All 66 moving comparisons had a GPU stamp. The remaining linked draw conflicted with its stored model. None of the 58 passing comparisons was bit-exact. Five models passed repeatedly without a recorded contradiction. Every linked prediction retained a descriptor warning at one or both endpoints.
+
+- Model 7 in 674b passed all 40 moving observations. None of its triangles hit the 32 × 18 grid or the additional probe. This leaves pixel coverage untested.
+- Model 5 in e2bf contained 111 vertices and 98 triangles. It was learned in epoch 4699 and passed in epochs 4705 and 4710 with two covered grid locations each. The reported maximum screen error was 0.001 pixels on each observation. One surveyed view was missing at epoch 4705. Model 32 in the same family missed by up to 35.54 pixels.
+
+The model numbers identify private slots within one launch. A future drive can assign different numbers. The coarse grid cannot establish complete coverage or the behavior of interpolated fields.
+
+### Separate large-surface check
+
+The independent repeat matched on all 90 occupied crops. Generated geometry missed two. Of 8,934,599 fragments in the remaining 88 comparable crops, the packed method matched 1,456,697 fields within tolerance and the split method matched 1,465,471. The live split control matched 8,807,956. The two generated methods each completed one crop for model 22. Neither repeated or passed at the probe. This offscreen result belongs to a different shader pair and cannot supply missing evidence for either indirect model.
+
+## Test 57 implementation
+
+[Diagnostic guide](../dev/test57/README.md) · [Runtime patch](../dev/test57/runtime.patch) · [Windows manifest](../dev/test57/build.json)
+
+- Increase sampling for e2bf and 674b while retaining the existing queue, readback and model limits. Keep the original expansion and draw. Save the pass and ordered root-constant comparison against the selected seed before expansion. Record shader hazards and missing inputs independently.
+- Compare the object's first 64 bytes from the pose packet with a separate descriptor read when available. Test both orientations of the object basis on moving models with a changed basis. Score these extra predictions after retirement and keep them separate from the frozen selection.
+- Compare each indexed triangle of the stamped GPU prediction with its reference at native pixel centers on the retirement worker. Use eight subpixel bits, a top-left coverage rule and a normalized depth tolerance of 0.00001. For a finite float field, compare perspective interpolation with tolerance `0.00001 × max(1, abs(reference))`. Report unknown fields, lost and added samples, facing changes and depth errors. A limit of 1,048,576 bounding-box samples per observation discards partial results on overflow.
+- Join source, pose, geometry, descriptor and pixel observations by input ID, epoch, shader pair and model within verified capture windows. Count repeated covered predictions only across distinct epochs. Expose the overlap with the pass and constants filter, including failures the filter retained. This software comparison cannot verify material shader behavior or occlusion. The renderer never uses these scores to skip a draw.
+- Preserve SharedCache, full effects, native 1080p, the eight-minute opening capture and one three-minute manual drive. Test 56 supplies both program timings and binding comparisons because its binding census reported no lost details.
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52743503104) at `2459ba99b9c3` recorded **3,825 passes, 0 failures and 79 ignored tests**. The five new tests covered constant and pass changes, orientation changes, both vertex strides, perspective interpolation, winding, depth, shared edges, blank samples and budget limits. [Shader compilation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52743503041), [cache verification](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52744003914) and the [Windows report tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52744537892) passed. The report scripts reuse the same validated record set for each capture. Hardware evidence still requires a Diagnostic drive.
