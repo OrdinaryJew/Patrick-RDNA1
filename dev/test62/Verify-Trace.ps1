@@ -16,6 +16,7 @@ try {
     Copy-Item -LiteralPath "$PSScriptRoot\..\test1\Storage.ps1" -Destination "$traceRoot\test1"
     'function Get-PatrickGeneration($Root) { return }' | Set-Content "$traceRoot\test8\Cache.ps1"
     '"recover" | Add-Content "$PSScriptRoot\..\calls.txt"' | Set-Content "$traceRoot\test62\Recover.ps1"
+    '"navi" | Add-Content "$PSScriptRoot\..\calls.txt"' | Set-Content "$traceRoot\test62\NaviReference.ps1"
     @'
 [CmdletBinding()]
 param([switch]$Test62,[string]$Trial,[switch]$ProfileGpu,[switch]$NoLocalReuse,[switch]$Preload,[switch]$BrowserFallback)
@@ -44,10 +45,10 @@ if (Test-Path "$PSScriptRoot\..\fail.txt") { throw 'Expected fixture failure' }
         throw 'Test 62 Diagnostic workflow started extra work.'
     }
     [IO.File]::Delete("$traceRoot\calls.txt")
-    foreach ($action in '1','2','3','6','7','4','5') { $choices.Enqueue($action) }
+    foreach ($action in '1','2','3','6','7','8','4','5') { $choices.Enqueue($action) }
     & "$traceRoot\test62\Menu.ps1"
     if ($choices.Count -or ((Get-Content "$traceRoot\calls.txt") -join ',') -cne
-        'True/True/False/1,False/True/False/1,False/False/False/1,False/True/False/0,False/False/False/0,recover') {
+        'True/True/False/1,False/True/False/1,False/False/False/1,False/True/False/0,False/False/False/0,navi,recover') {
         throw 'Test 62 menu misrouted a Diagnostic or Clean drive for FSR or native resolution.'
     }
     foreach ($arg in 'Guided','AmdProfile','RgpCli','NoLayouts','Topology','NoLocalReuse','Control') {

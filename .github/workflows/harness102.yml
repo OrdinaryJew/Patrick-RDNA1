@@ -54,7 +54,7 @@ jobs:
           $files | ForEach-Object { Write-Host "$($_.Name) $((Get-FileHash $_.FullName).Hash)" }
           function Invoke-WebRequest { throw 'Unexpected warm FSR download' }
           Install-PatrickFsr62 $folder
-          if (Test-PatrickFsrBinary62 $files[0].FullName $files[0].Length ('0'*40)) { throw 'Mismatched FSR pin accepted' }
+          if (Test-PatrickFsrBinary62 $files[0].FullName $files[0].Length ('0'*64)) { throw 'Mismatched FSR pin accepted' }
       - name: Test 62 isolated script fixtures without a game or runtime
         shell: powershell
         run: |

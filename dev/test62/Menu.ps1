@@ -27,10 +27,12 @@ while ($true) {
     Write-Host ''
     Write-Host '  6   Diagnostic    Native 1080p control'
     Write-Host '  7   Clean         Native 1080p control'
+    Write-Host '  8   Larp-Navi     Measure a drive while Larp-Navi is running'
     Write-Host '  Run 1 once, then 2 for geometry and 3 for performance.' -ForegroundColor Cyan
-    $action=(Read-Host '  Choose 1-7').Trim()
+    $action=(Read-Host '  Choose 1-8').Trim()
     try {
         if ($action -eq '5') { return }
+        if ($action -eq '8') { & "$PSScriptRoot\NaviReference.ps1"; continue }
         if ($action -eq '4') { & "$PSScriptRoot\Recover.ps1"; continue }
         if ($action -eq '1') { & "$PSScriptRoot\Start.ps1" -Preload -BrowserFallback; continue }
         if ($action -notin '2','3','6','7') { continue }

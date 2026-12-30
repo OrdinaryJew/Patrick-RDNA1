@@ -1,6 +1,7 @@
 # PresentMon 2.6 uses milliseconds. Aggregate actual frame intervals, not instantaneous FPS.
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$Csv,[Parameter(Mandatory=$true)][string]$Output)
+param([Parameter(Mandatory=$true)][string]$Csv,[Parameter(Mandatory=$true)][string]$Output,
+      [ValidateSet('vodka.exe','larp.exe')][string]$Application='vodka.exe')
 $ErrorActionPreference = 'Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
 function Read-PatrickNumber($Value) {
@@ -9,7 +10,7 @@ function Read-PatrickNumber($Value) {
         -not [double]::IsInfinity($x) -and -not [double]::IsNaN($x)) { return $x }
 }
 $frames = @(foreach ($row in (Import-Csv -LiteralPath $Csv)) {
-    if ($row.Application -ne 'vodka.exe') { continue }
+    if ($row.Application -ne $Application) { continue }
     $t = Read-PatrickNumber $row.TimeInMs
     $dt = Read-PatrickNumber $row.MsBetweenPresents
     if ($null -eq $t -or $dt -le 0) { continue }
@@ -17,7 +18,7 @@ $frames = @(foreach ($row in (Import-Csv -LiteralPath $Csv)) {
     $api = if ($row.PSObject.Properties['MsInPresentAPI']) { Read-PatrickNumber $row.MsInPresentAPI }
     [pscustomobject]@{Gpu=$busy;Api=$api;Time=$t; Duration=$dt; Chain="$($row.ProcessID)/$($row.SwapChainAddress)"}
 })
-if ($frames.Count -lt 2) { throw 'Insufficient valid vodka.exe present intervals' }
+if ($frames.Count -lt 2) { throw "Insufficient valid $Application present intervals" }
 $groups = @($frames | Group-Object Chain | Sort-Object Count -Descending)
 $primary = @($groups[0].Group | Sort-Object Time)
 $start = $primary[0].Time

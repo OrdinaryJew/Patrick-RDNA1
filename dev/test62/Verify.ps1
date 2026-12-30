@@ -22,6 +22,7 @@ foreach ($case38 in 'KernelDetails','RasterDetails','ProofDetails','Costs','Road
 & "$PSScriptRoot\Verify-Apply.ps1" -Root $Root
 & "$PSScriptRoot\Verify-Discovery.ps1" -Root $Root
 & "$PSScriptRoot\Verify-Resolution.ps1" -Root $Root
+& "$PSScriptRoot\Verify-NaviReference.ps1" -Root $Root
 & "$PSScriptRoot\Verify-Bindings.ps1" -Root $Root
 & "$PSScriptRoot\Verify-Static.ps1" -Root $Root
 & "$PSScriptRoot\Verify-Profile.ps1"
