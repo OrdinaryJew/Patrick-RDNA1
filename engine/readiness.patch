@@ -1,0 +1,367 @@
+diff --git a/crates/larp-gpu/src/pipeline/blobs.rs b/crates/larp-gpu/src/pipeline/blobs.rs
+index dcb1d80..272e7c8 100644
+--- a/crates/larp-gpu/src/pipeline/blobs.rs
++++ b/crates/larp-gpu/src/pipeline/blobs.rs
+@@ -205,7 +205,7 @@ fn store() -> Option<&'static Store> {
+         };
+         let store = Store::new(dir, scope, retained_cap_now());
+         if let Some(entries) = &store.entries {
+-            tracing::debug!(folder = %entries.display(), "pipeline blobs: scoped entries");
++            tracing::info!(folder = %entries.display(), "pipeline blobs: scoped entries");
+         } else {
+             tracing::warn!("pipeline blobs: the native adapter or driver identity is unavailable, blobs are kept in this process");
+         }
+diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
+index e570611..2ba91d7 100644
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -160,10 +160,8 @@ impl Pending {
+         if is_bad_key(&self.key) {
+             SKIPPED_BAD.fetch_add(1, Ordering::Relaxed);
+             tracing::warn!(pipeline = %self.key, shaders = ?self.shaders, "pipeline: not made, the driver's compiler crashed on it before (LARP_WARM_BAD=0: the list is unread)");
+-            let _ = self.made.set(None);
+-            let (lock, done) = &DONE;
+-            let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
+-            done.notify_all();
++            // Full waits test is_done(), including on a negative result.
++            self.finish_with(None);
+             return;
+         }
+         if let Some(why) = left_out(&self.shaders) {
+@@ -218,7 +216,10 @@ impl Pending {
+         let always_keep = (compute && !defer_compute) || keep_graphics_pipelines();
+         let guarded = keep_drawn || keep_quad || world;
+         let keep_resident = always_keep || kept_under_commit_guard(guarded, commit_low);
+-        let warming = self.needs_blob_only(keep_resident);
++        // A manifest hit and an existing file do not prove the current
++        // driver accepts the blob. Both held play and repair runs must call
++        // the real host constructor. Leave residency under the usual guard.
++        let warming = patrick_pass_over(self.needs_blob_only(keep_resident), no_hold());
+         let replace_digest = self.replace_digest();
+         // A pipeline made only for its blob, whose blob the warm manifest
+         // names (matching its per-pipeline replacement digest) and is on disk,
+@@ -274,6 +275,9 @@ impl Pending {
+             notify_done();
+             return;
+         };
++        if made.is_none() {
++            HOST_FAILURES.fetch_add(1, Ordering::Relaxed);
++        }
+         // A worker or the progress thread can pause retention while the driver builds.
+         // A draw that asked meanwhile still wins under the queue lock in release_if_unasked.
+         let keep_finished = always_keep
+@@ -1185,9 +1189,14 @@ fn pipeline_wait_budget() -> Option<Duration> {
+ /// compile (a tenth of a second mostly; graphics ones are made on the
+ /// waiting thread), so it is waited for too.
+ fn waits_for_all() -> bool {
++    // A menu draw can precede installation. Do not latch a false first
++    // observation for the whole drive, or wait indefinitely without support.
++    if HEARTBEAT.load(Ordering::Relaxed) == 0 {
++        return false;
++    }
+     static ON: OnceLock<bool> = OnceLock::new();
+     *ON.get_or_init(|| {
+-        let on = HEARTBEAT.load(Ordering::Relaxed) != 0 && !no_hold();
++        let on = !no_hold();
+         tracing::info!(
+             on,
+             "pipelines: draws and dispatches wait for every pipeline being made, however long (where the title's \
+@@ -1988,14 +1997,15 @@ fn listed() {
+             ms = began.elapsed().as_millis() as u64,
+             "pipelines: those of the title's creations in earlier runs are queued"
+         );
+-        LISTED_QUEUED.store(true, Ordering::Relaxed);
++        crate::ambient::patrick_warm_lighting();
++        LISTED_QUEUED.store(true, Ordering::Release);
+     });
+     if let Err(e) = spawned {
+         tracing::warn!(error = %e, "pipelines: no thread to queue the listed ones");
+-        if preload_asked(std::env::var("LARP_PRELOAD").ok().as_deref()) {
++        if !no_hold() {
+             std::process::exit(1);
+         }
+-        LISTED_QUEUED.store(true, Ordering::Relaxed);
++        LISTED_QUEUED.store(true, Ordering::Release);
+     }
+     progress();
+ }
+@@ -2044,7 +2054,8 @@ static HOLD: AtomicBool = AtomicBool::new(false);
+ fn no_hold() -> bool {
+     static ON: OnceLock<bool> = OnceLock::new();
+     *ON.get_or_init(|| {
+-        let on = std::env::var("LARP_PIPELINE_NO_HOLD").is_ok_and(|v| v.trim() == "1");
++        let on = std::env::var("LARP_PIPELINE_NO_HOLD").is_ok_and(|v| v.trim() == "1")
++            && !preload_asked(std::env::var("LARP_PRELOAD").ok().as_deref());
+         if on {
+             tracing::info!("pipelines (LARP_PIPELINE_NO_HOLD): no hold at the menu or the world's load; draws use the frame's budget");
+         }
+@@ -2067,6 +2078,45 @@ pub fn holding_input() -> bool {
+ 
+ const HOLD_EMPTY: Duration = Duration::from_secs(3);
+ 
++// Patrick validates known PSOs through the driver before the menu and
++// again for the second set created during world loading. Only an explicit
++// nonblocking run can skip creation of an unasked pipeline for a disk hit.
++fn patrick_pass_over(blob_only: bool, unheld: bool) -> bool {
++    blob_only && unheld
++}
++
++// Zero work before enumeration finishes or a short burst that starts
++// and finishes between progress samples must not satisfy the quiet timer.
++fn patrick_drain_ready(
++    quiet: &mut Option<(u64, Instant)>,
++    listed: bool,
++    waiting: u64,
++    finished: u64,
++    now: Instant,
++) -> bool {
++    if !listed || waiting != 0 {
++        *quiet = None;
++        return false;
++    }
++    if let Some((previous, since)) = *quiet
++        && previous == finished
++    {
++        return now.saturating_duration_since(since) >= HOLD_EMPTY;
++    }
++    *quiet = Some((finished, now));
++    false
++}
++
++// Serialized with start(). An enqueue or completion racing the sample
++// requires another observation, including work done during the writer flush.
++fn patrick_drained(expected: u64) -> bool {
++    LISTED_QUEUED.load(Ordering::Acquire)
++        && WAITING.load(Ordering::Acquire) == 0
++        && FINISHED.load(Ordering::Acquire) == expected
++}
++
++static HOST_FAILURES: AtomicU64 = AtomicU64::new(0);
++
+ /// The title's render phases are built ([`wait_until_all_made`] returned):
+ /// its creations from then are in play.
+ static PHASES_DONE: AtomicBool = AtomicBool::new(false);
+@@ -2100,14 +2150,27 @@ pub fn wait_until_all_made() {
+     }
+     feeder();
+     AT_PHASES.store(true, Ordering::Relaxed);
+-    while WAITING.load(Ordering::Relaxed) > 0 {
++    loop {
++        {
++            let _queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
++            if (!holding_input() || LISTED_QUEUED.load(Ordering::Acquire))
++                && WAITING.load(Ordering::Acquire) == 0
++            {
++                PHASES_DONE.store(true, Ordering::Release);
++                break;
++            }
++        }
+         std::thread::sleep(Duration::from_millis(50));
+     }
+     AT_PHASES.store(false, Ordering::Relaxed);
+-    PHASES_DONE.store(true, Ordering::Relaxed);
+     super::shed_dxil();
+     tracing::info!(
+         queued_at_its_start = waiting,
++        loaded_with_blob = super::blobs::LOADED.load(Ordering::Relaxed),
++        created_without_blob = super::blobs::MADE.load(Ordering::Relaxed),
++        host_failures = HOST_FAILURES.load(Ordering::Relaxed),
++        resident_graphics = KEPT_FOR_DRAWS.load(Ordering::Relaxed),
++        resident_compute = KEPT_COMPUTE.load(Ordering::Relaxed),
+         ms = began.elapsed().as_millis() as u64,
+         "pipelines: the title's render phases are built, it was held until every queued pipeline was made"
+     );
+@@ -2126,7 +2189,7 @@ static FINISHED: AtomicU64 = AtomicU64::new(0);
+ /// One left the queue made.
+ fn finished() {
+     FINISHED.fetch_add(1, Ordering::Relaxed);
+-    if WAITING.fetch_sub(1, Ordering::Relaxed) == 1 {
++    if WAITING.fetch_sub(1, Ordering::AcqRel) == 1 {
+         say_drained();
+     }
+ }
+@@ -2141,10 +2204,13 @@ fn progress() {
+     const SHOWN_FROM: u64 = 10;
+     let spawned = std::thread::Builder::new().name("larp-pipelines-progress".into()).spawn(|| {
+         // What was finished when the batch began, and since when the queue is empty.
+-        let mut batch_from = FINISHED.load(Ordering::Relaxed);
++        // Fast workers may already have finished part of the initial batch.
++        let mut batch_from = 0;
+         let mut batch_made_from = super::blobs::MADE.load(Ordering::Relaxed);
+         let mut batch_loaded_from = super::blobs::LOADED.load(Ordering::Relaxed);
+-        let mut empty_since: Option<Instant> = None;
++        let mut empty_since = None;
++        let mut last_change = Instant::now();
++        let mut last_counts = (false, 0, 0);
+         let mut shown: Option<(u64, u64, bool)> = None;
+         let mut last_commit_sample = Instant::now();
+         let mut commit_warning_active = false;
+@@ -2173,22 +2239,43 @@ fn progress() {
+                     }
+                 }
+             }
+-            let waiting = WAITING.load(Ordering::Relaxed);
+-            let made = FINISHED.load(Ordering::Relaxed).saturating_sub(batch_from);
++            let listed = LISTED_QUEUED.load(Ordering::Acquire);
++            let waiting = WAITING.load(Ordering::Acquire);
++            let total = FINISHED.load(Ordering::Acquire);
++            let made = total.saturating_sub(batch_from);
+             let of = made + waiting;
+             let compiled = super::blobs::MADE.load(Ordering::Relaxed).saturating_sub(batch_made_from);
+             let loaded = super::blobs::LOADED.load(Ordering::Relaxed).saturating_sub(batch_loaded_from);
+             let loading_cache = loaded > 0 && loaded >= compiled;
+             let hold = HOLD.load(Ordering::Relaxed);
++            // A dead listing worker or wedged driver must not strand a
++            // launch at the menu or load screen. No total time limit on
++            // cold runs while enumeration or pipeline work is advancing.
++            if hold || AT_PHASES.load(Ordering::Relaxed) {
++                let counts = (listed, waiting, total);
++                if counts != last_counts {
++                    last_counts = counts;
++                    last_change = Instant::now();
++                } else if last_change.elapsed() >= Duration::from_secs(600) {
++                    tracing::error!(listed, waiting, total, "pipelines: no startup progress for ten minutes");
++                    std::process::exit(1);
++                }
++            } else {
++                last_change = Instant::now();
++            }
+             if waiting == 0 {
+-                let since = *empty_since.get_or_insert_with(Instant::now);
+-                if hold && LISTED_QUEUED.load(Ordering::Relaxed) && since.elapsed() >= HOLD_EMPTY {
+-                    // A preload must keep input blocked through save_created and
+-                    // the blob writer flush. Normal sessions release as before.
++                if hold && patrick_drain_ready(&mut empty_since, listed, waiting, total, Instant::now()) {
+                     let preload = preload_asked(std::env::var("LARP_PRELOAD").ok().as_deref());
+-                    if !preload {
+-                        note_hold_ended();
+-                        HOLD.store(false, Ordering::Relaxed);
++                    {
++                        let _queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
++                        if !patrick_drained(total) {
++                            empty_since = None;
++                            continue;
++                        }
++                        if !preload {
++                            note_hold_ended();
++                            HOLD.store(false, Ordering::Release);
++                        }
+                     }
+                     let (shader_cache_hits, shader_cache_misses) = crate::shader_cache::counts();
+                     // The `_s` times are thread-seconds summed over every
+@@ -2247,7 +2334,7 @@ fn progress() {
+     });
+     if let Err(e) = spawned {
+         tracing::warn!(error = %e, "pipelines: no thread for their progress, the title is not held at its menu");
+-        if preload_asked(std::env::var("LARP_PRELOAD").ok().as_deref()) {
++        if !no_hold() {
+             std::process::exit(1);
+         }
+         note_hold_ended();
+@@ -2533,6 +2620,10 @@ fn start(p: &Arc<Pending>, priority: u8) {
+         return;
+     }
+     if !workers() {
++        if !no_hold() {
++            tracing::error!("pipelines: no workers started, cannot complete preload");
++            std::process::exit(1);
++        }
+         if p.queue_state.swap(MAKING, Ordering::Relaxed) == NOT_QUEUED {
+             p.make();
+         }
+@@ -3578,13 +3669,7 @@ fn lost(slot: usize) {
+             let _ = writeln!(f, "{line}");
+         }
+     }
+-    let _ = p.made.set(None);
+-    std::sync::atomic::fence(Ordering::SeqCst);
+-    {
+-        let (lock, done) = &DONE;
+-        let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
+-        done.notify_all();
+-    }
++    p.finish_with(None);
+     // The crashed worker never comes back from its compile: drop its busy
+     // and worker counts before replacing it, and count its queue slot done.
+     BUSY.fetch_sub(1, Ordering::Relaxed);
+@@ -3621,8 +3706,13 @@ fn preload_done(made: u64) {
+     while !flushed(super::blobs::queued_writes(), began.elapsed(), limit) {
+         std::thread::sleep(Duration::from_millis(100));
+     }
++    let stable = {
++        let _queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
++        patrick_drained(made)
++    };
+     let not_written = super::blobs::queued_writes();
+     let (blobs_written, write_failed, no_blob_from_host) = super::blobs::preload_counts();
++    let host_failures = HOST_FAILURES.load(Ordering::Relaxed) + GUARD_CAUGHT.load(Ordering::Relaxed);
+     tracing::info!(
+         made,
+         input_held = holding_input() as u64,
+@@ -3631,9 +3721,16 @@ fn preload_done(made: u64) {
+         blobs_written,
+         write_failed,
+         no_blob_from_host,
++        host_failures,
++        stable,
+         "pipelines: preload done, leaving"
+     );
+-    std::process::exit(0);
++    // An otherwise usable PSO may have no serializable blob. Allow play,
++    // but keep no_blob_from_host visible so the launcher cannot certify a
++    // persistent cache hit. No work at all cannot certify a preload either.
++    let ok = made != 0 && stable && holding_input() && not_written == 0
++        && write_failed == 0 && host_failures == 0;
++    std::process::exit(if ok { 0 } else { 1 });
+ }
+ 
+ const PRELOAD_FLUSH_S: u64 = 120;
+@@ -3905,6 +4002,48 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn patrick_preload_checks_every_known_driver_blob_before_held_play() {
++        for blob_only in [false, true] {
++            let warming = patrick_pass_over(blob_only, false);
++            assert!(!warming);
++            let skip = super::super::manifest::warm_decision(super::super::manifest::Mode::On, warming, true, true)
++                == super::super::manifest::Warm::Skip;
++            assert_eq!(warm_or_make(skip, || (Some(17), false), || true, || None), Some(Some(17)));
++        }
++        assert!(!patrick_pass_over(false, true));
++        assert!(patrick_pass_over(true, true));
++    }
++
++    #[test]
++    fn patrick_preload_waits_for_listing_and_consecutive_idle_time() {
++        let mut quiet = None;
++        let mut now = Instant::now();
++        let mut sample = |listed, waiting, made| {
++            now += HOLD_EMPTY;
++            patrick_drain_ready(&mut quiet, listed, waiting, made, now)
++        };
++        // No usable entries: a normal run may continue once settled.
++        // A preload with no work must return an error instead.
++        assert!(!sample(false, 0, 0));
++        assert!(!sample(true, 0, 0));
++        assert!(sample(true, 0, 0));
++        assert!(!sample(false, 0, 60_619));
++        assert!(!sample(true, 0, 60_619));
++        assert!(!sample(true, 0, 60_620)); // burst between samples
++        assert!(!sample(true, 19_700, 60_620));
++        assert!(!sample(true, 0, 80_320));
++        assert!(sample(true, 0, 80_320));
++    }
++
++    #[test]
++    fn patrick_preload_negative_result_unblocks_the_full_wait() {
++        let p = pending("pixel", "rejected");
++        p.finish_with(None);
++        assert!(p.is_done());
++        assert!(matches!(p.made.get(), Some(None)));
++    }
++
+     #[test]
+     fn preload_runs_only_when_asked_for() {
+         assert!(!preload_asked(None));

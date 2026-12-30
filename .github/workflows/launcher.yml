@@ -1,0 +1,42 @@
+name: Patrick 1.0.2 Test 64 launcher
+on:
+  push:
+    branches: [prerelease-1.0.2]
+    paths: ['launcher/**','tests/**','Patrick-Test64.cmd','.github/workflows/launcher.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        hostexe: [powershell, pwsh]
+    name: Windows ${{ matrix.hostexe }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Parse and run isolated Windows fixtures
+        shell: pwsh
+        run: |
+          & "${{ matrix.hostexe }}.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/Verify.ps1
+          if ($LASTEXITCODE) { throw 'Fixture process failed' }
+      - name: Verify the published candidate through the launcher
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          & "${{ matrix.hostexe }}.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/Package.ps1 -Root "$env:RUNNER_TEMP\Patrick Install"
+          if ($LASTEXITCODE) { throw 'Candidate verification failed' }
+      - name: Exercise PresentMon on a software Direct3D swap chain
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          mkdir "%RUNNER_TEMP%\Patrick Install\fixture"
+          cl.exe /nologo /EHsc /std:c++17 tests\Trace.cpp /Fe:"%RUNNER_TEMP%\Patrick Install\fixture\PatrickRuntime.exe" user32.lib d3d11.lib
+          if errorlevel 1 exit /b 1
+          ${{ matrix.hostexe }}.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests\Trace.ps1 -Root "%RUNNER_TEMP%\Patrick Install"

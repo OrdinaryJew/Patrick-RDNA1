@@ -1,0 +1,18 @@
+--- a/crates/larp-gpu/src/fsr.rs
++++ b/crates/larp-gpu/src/fsr.rs
+@@ -518,7 +518,14 @@
+             crate::cardzones::own(list, crate::cardzones::AFTER_UPSCALER);
+             return;
+         }
+-        EVALUATED.fetch_add(1, Relaxed);
++        // Sample successes only. Context maxima do not prove the submitted size.
++        let evaluated = EVALUATED.fetch_add(1, Relaxed);
++        if runtime.library == ffx::Library::Amd && evaluated % 600 == 0 {
++            tracing::info!(
++                "Patrick FSR ok input={}x{} output={}x{}",
++                title.render[0], title.render[1], title.upscale[0], title.upscale[1]
++            );
++        }
+         code = ffx::OK;
+         // The frame's depth, motion vectors and camera, for the frame
+         // generated at its present.

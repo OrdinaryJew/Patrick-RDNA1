@@ -1,0 +1,36 @@
+name: Patrick upstream package contract
+on:
+  push:
+    branches: [prerelease-1.0.2]
+    paths: ['engine/navi.json', '.github/workflows/package.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify the pinned package, RDNA1 preset and DLL layout
+        shell: pwsh
+        run: |
+          . ./launcher/Runtime.ps1
+          $pin = Get-Content engine/navi.json -Raw | ConvertFrom-Json
+          $root = New-PatrickFolder "$env:RUNNER_TEMP\upstream"
+          $archive = Get-PatrickLibraries $root $pin
+          Expand-PatrickLibraries $archive "$root\bin"
+          $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+          try {
+              $entries = @($zip.Entries | Where-Object { $_.Name -eq 'settings.rdna1.ini' })
+              if ($entries.Count -ne 1 -or !$entries[0].Length) { throw 'No unique RDNA1 preset in the upstream package.' }
+              $reader = [IO.StreamReader]::new($entries[0].Open())
+              try { $ini = $reader.ReadToEnd() } finally { $reader.Dispose() }
+              # The selector sets traffic and crowd later. Package.ps1 checks those values on the final profile.
+              foreach ($key in 'grass_lod = 0.25','global_illumination_quality = low','frame_rate = default') {
+                  if (!$ini.Contains($key)) { throw "Preset changed at $key" }
+              }
+          } finally { $zip.Dispose() }
+          Write-Host "Verified $($pin.tag) archive and RDNA1 settings without launching any upstream program."
