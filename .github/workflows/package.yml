@@ -27,4 +27,10 @@ jobs:
           Get-ChildItem $bin.Parent.FullName | ForEach-Object { "ROOT $($_.Name)" }
           Get-ChildItem $bin.FullName | ForEach-Object { "BIN $($_.Name)" }
           if (!(Test-Path (Join-Path $bin.FullName larp.exe))) { throw 'Missing runtime' }
-          Get-Content $s[0].FullName | Select-String 'exe|param|borderless|fullscreen|window|game-dir|Start-Process|seriesS|user.env|cache|data.dir|larpRoot|--game|--dir|--profile|larp\.log' | ForEach-Object { "SCRIPT $($_.LineNumber) $($_.Line)" }
+          Get-Content $s[0].FullName | ForEach-Object { "SCRIPT $_" }
+          Get-Content (Join-Path $bin.Parent.FullName options.ini) | ForEach-Object { "OPTION $_" }
+          Get-ChildItem (Join-Path $bin.Parent.FullName data) -Recurse -File | ForEach-Object {
+            "DATA $($_.Name)"
+            if ($_.Name -in 'settings.ini','settings.mode','settings.rdna1.ini') { Get-Content $_.FullName | ForEach-Object { "SETTING $_" } }
+          }
+          Get-ChildItem $bin.FullName -Recurse -Filter *.dll | ForEach-Object { "LIB $($_.Directory.Name)/$($_.Name)" }
