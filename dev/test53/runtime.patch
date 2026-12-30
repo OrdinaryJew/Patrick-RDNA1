@@ -1,0 +1,730 @@
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+index 9009d31..04df4d0 100644
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -487,7 +487,7 @@ fn patrick_native_start() -> bool {
+             &setting("LARP_RENDER_SCALE"), &setting("LARP_RESOLUTION"),
+         );
+         if pin {
+-            tracing::info!("Patrick Test 52 native sizing from first query");
++            tracing::info!("Patrick Test 53 native sizing from first query");
+         }
+         pin
+     })
+diff --git a/crates/larp-gpu/src/lineage42.rs b/crates/larp-gpu/src/lineage42.rs
+index 000368e..28c5024 100644
+--- a/crates/larp-gpu/src/lineage42.rs
++++ b/crates/larp-gpu/src/lineage42.rs
+@@ -1097,6 +1097,7 @@ include!("attrs51.rs");
+ include!("verify51.rs");
+ include!("clip51.rs");
+ include!("surface52.rs");
++include!("precision53.rs");
+ include!("bias52.rs");
+ static TEMPLATES46:OnceLock<Mutex<Option<Templates46>>>=OnceLock::new();
+ 
+diff --git a/crates/larp-gpu/src/precision53.rs b/crates/larp-gpu/src/precision53.rs
+new file mode 100644
+index 0000000..d715a04
+--- /dev/null
++++ b/crates/larp-gpu/src/precision53.rs
+@@ -0,0 +1,256 @@
++// Retired f526 comparisons only. Each bit represents one fixed method for
++// the entire draw. No choices based on live vertices, no replay or dispatch.
++const PRECISION_FIELDS53:&str="UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Model,Triangles,Moving,Static,Tried,ExactPosition,Front,Clipped,Hits,Center,AxisMiss,ProjectionMiss,Numeric,ExactFields,NearFields,LivePacked,LiveMotion,Skipped";
++const DEVICE53:u32=1;
++const PACKED53:u32=2;
++const ANCHORS53:u32=4;
++const MOTION53:u32=8;
++const AFFINE53:u32=16;
++
++// Same frozen chart as vertices48, with two deliberate differences. Retain
++// f64 until final packing, and allow a projected anchor to cross W=0.
++// Forward and partially visible draws still use the full Test 52 checks.
++fn expand53(chart:&Chart45, anchors:Matrix44)->Option<Vec<Point44>>{
++    if !chart_valid48(chart){return None;}
++    chart.weights.iter().map(|row|{
++        let mut v=anchors[0];
++        for j in 1..chart.count {
++            for k in 0..4 {v[k]+=(anchors[j][k]-anchors[0][k])*f64::from(row[j-1]);}
++        }
++        v.iter().all(|&x|attr_bytes50(x).is_some()).then_some(v)
++    }).collect()
++}
++
++// A packed residual uses exactly the bank's f32 encoding and addition.
++// Motion instead adds the unrounded change of projected X,Y,W to the prior
++// field in f64. No clip Z, held-out attributes or fitted coefficients.
++fn predict_fields53(m:&Mesh50, positions:&[Point44], old:&[Point44], motion:bool)
++    ->Option<Vec<[f32;3]>>
++{
++    let n=m.seed.len();
++    if m.stride!=64 || m.local.len()!=n*64 || positions.len()!=n || old.len()!=n{return None;}
++    m.local.chunks_exact(64).enumerate().map(|(i,row)|{
++        let mut out=[0f32;3];
++        for (j,k) in [0usize,1,3].into_iter().enumerate(){
++            let prior=float44(&row[44+j*4..48+j*4])?;
++            out[j]=if motion {
++                (prior+(positions[i][k]-old[i][k])) as f32
++            }else{
++                let residual=attr_bytes50(prior-old[i][k])?;
++                (positions[i][k] as f32)+f32::from_le_bytes(residual)
++            };
++            float44(&out[j].to_le_bytes())?;
++        }
++        Some(out)
++    }).collect()
++}
++
++// 0 unavailable, 1 miss, 2 tolerant, 3 byte exact on all three fields.
++fn check_fields53(pred:Option<Vec<[f32;3]>>, payload:&[u8])->u32{
++    let Some(pred)=pred else{return 0;};
++    if pred.is_empty() || payload.len()!=48*pred.len(){return 0;}
++    let mut status=3;
++    for (values,row) in pred.iter().zip(payload.chunks_exact(48)){
++        for (&x,word) in values.iter().zip(row[28..40].chunks_exact(4)){
++            let Some(y)=float44(word) else{return 0;};
++            if !near44(f64::from(x),y){status=1;}
++            else if x.to_le_bytes().as_slice()!=word {status=status.min(2);}
++        }
++    }
++    status
++}
++
++#[derive(Default)]
++struct Precision53{
++    fixed:bool, tried:u32, exact_pos:u32, front:u32, clipped:u32, hits:u32, center:u32,
++    axis_miss:u32, projection_miss:u32, numeric:u32, exact:u32, near:u32,
++    live_packed:u32, live_motion:u32,
++}
++impl Precision53{
++    fn fields(&mut self, bit:u32, status:u32){
++        if status!=0 {self.numeric|=bit;}
++        if status>=2 {self.near|=bit;}
++        if status==3 {self.exact|=bit;}
++    }
++    fn geometry(&mut self, bits:u32, indices:&[u16], points:&[Point44], live:&[Point44],
++                pos:PoseScore48, device_grid:Option<&Grid50>){
++        self.tried|=bits;
++        if pos.exact {self.exact_pos|=bits;}
++        // First failing test, in the same order for every method. The
++        // remaining failures are outside, clip boundary or coverage.
++        if pos.axes!=0 {self.axis_miss|=bits;return;}
++        if !pos.clip || pos.milli_px>250 || pos.depth_ppb>10_000 {
++            self.projection_miss|=bits;return;
++        }
++        let grid;
++        let result=if pos.geometry_valid(live.len()){
++            let g=if let Some(g)=device_grid {g} else {
++                grid=compare_grid50(indices,points,live);
++                &grid
++            };
++            if g.mismatch!=0 {return;}
++            self.front|=bits;
++            g
++        }else{
++            let (state,_,g)=clipped51(indices,points,live,pos);
++            if state!="Match" {return;}
++            self.clipped|=bits;
++            grid=g;
++            &grid
++        };
++        if result.hits!=0 {self.hits|=bits;}
++        if result.center {self.center|=bits;}
++    }
++    fn cpu(&mut self, bits:u32, m:&Mesh50, unrounded:&[Point44], old:&[Point44],
++           live:&[Point44], payload:&[u8]){
++        let points:Vec<_>=unrounded.iter().map(|p|p.map(|v|f64::from(v as f32))).collect();
++        let Some(score)=score_pose48(&points,live) else{return;};
++        self.geometry(bits,&m.indices,&points,live,score,None);
++        let packed=bits&(PACKED53|ANCHORS53);
++        if packed!=0 {
++            self.fields(packed,check_fields53(predict_fields53(m,&points,&m.seed,false),payload));
++        }
++        let motion=bits&(MOTION53|AFFINE53);
++        if motion!=0 {
++            self.fields(motion,check_fields53(predict_fields53(m,unrounded,old,true),payload));
++        }
++    }
++}
++
++fn precision_score53(m:&Mesh50,b:&[u8],body:&[u8],p:&[Point44],packet:&Packet48,d:&DeviceScore51)
++    ->Option<Precision53>
++{
++    let chart=&m.reference.template.chart;
++    if m.reference.pair()!=SURFACE49 || packet.pair!=SURFACE49 || m.stride!=64 ||
++        !chart_valid48(chart) || p.len()!=chart.weights.len() || m.seed.len()!=p.len() ||
++        d.points.len()!=p.len() || !d.indices {return None;}
++    body_valid46(body,p.len())?;
++    let changed=differences49(&m.reference.template.body,body)?;
++    let (fixed,exact,near,_)=fields52(m,b,body)?;
++    // Fail closed if an opaque byte on the device differs from the prior.
++    if fixed!=(changed & !DYNAMIC_ATTRS50==0){return None;}
++    let mut result=Precision53{fixed,..Default::default()};
++    result.geometry(DEVICE53,&m.indices,&d.points,p,d.pos,Some(&d.grid));
++    result.fields(DEVICE53,if exact==7 {3} else if near==7 {2} else {1});
++    let payload=body.get(54+2*m.indices.len()..)?;
++    let old=expand53(chart,matrix44(&m.reference.matrix.anchors)?)?;
++
++    // Control and alternatives all use the same validated draw constants.
++    // The current view need not be invertible for the packed control.
++    if let Some((object,camera))=Matrix49::blocks(packet)
++        && let (Some(object),Some(camera))=(matrix44(object),matrix44(camera)){
++        let next=transpose49(camera);
++        let delta=subtract45(object[3],m.origin);
++        if let Some(points)=m.project(next,delta){
++            result.cpu(PACKED53,m,&points,&old,p,payload);
++        }
++        let prior=transpose49(matrix44(&m.reference.matrix.camera)?);
++        let pivots=matrix44(&m.reference.matrix.anchors)?;
++        let n=chart.count;
++        if let Some(points)=factor49(prior,next,delta,pivots,n).and_then(|a|expand53(chart,a)){
++            result.cpu(ANCHORS53|MOTION53,m,&points,&old,p,payload);
++        }
++        // Depth quantization can corrupt recovered homogeneous scale.
++        // Try w=1 only if the unused training equation also agrees.
++        if let Some(points)=affine49(prior,next,delta,pivots,n).and_then(|a|expand53(chart,a)){
++            result.cpu(AFFINE53,m,&points,&old,p,payload);
++        }
++    }
++    // Reference substitutions explain field misses only. They never set
++    // method bits, even if every reference-assisted field is exact.
++    result.live_packed=check_fields53(predict_fields53(m,p,&m.seed,false),payload);
++    result.live_motion=check_fields53(predict_fields53(m,p,&old,true),payload);
++    Some(result)
++}
++
++fn measure_precision53(s:&Sample,m:&Mesh50,b:&[u8],body:&[u8],p:&[Point44],
++                       packet:&Packet48,moving:bool,d:&DeviceScore51){
++    if s.pair!=SURFACE49{return;}
++    static LOG:OnceLock<Option<Mutex<File>>>=OnceLock::new();
++    let Some(file)=LOG.get_or_init(||
++        crate::tiles23::writer("patrick-precision53.txt",PRECISION_FIELDS53).map(Mutex::new)
++    ) else{return;};
++    let Some(a)=precision_score53(m,b,body,p,packet,d) else{return;};
++    let mut row=format!("{},{},{:016x},{:016x},{:016x},{},{},{},{}",s.utc,s.epoch,
++        s.input27,s.pair.0,s.pair.1,m.stride,p.len(),m.reference.number,m.indices.len()/3);
++    use std::fmt::Write as _;
++    for value in [u32::from(moving),u32::from(a.fixed),a.tried,a.exact_pos,a.front,a.clipped,
++        a.hits,a.center,a.axis_miss,a.projection_miss,a.numeric,a.exact,a.near,a.live_packed,a.live_motion,0]{
++        let _=write!(row,",{value}");
++    }
++    if let Ok(mut out)=file.lock(){let _=writeln!(out,"{row}");}
++}
++
++#[cfg(test)]
++mod tests_precision53{
++    use super::*;
++
++    #[test]
++    fn patrick53_frozen_draw_controls_require_all_vertices_and_opaque_words(){
++        let (mut r,packet,live)=tests_attrs50::fixture(SURFACE49);
++        r.epoch=0;
++        let mesh=Mesh50::build(&r).unwrap();
++        let mut body=r.template.body.clone();
++        let mut b=vec![0;SPAN51];
++        mesh.pack51(&mut b).unwrap();
++        let n=live.len();
++        for (i,row) in body[72..].chunks_exact_mut(48).enumerate(){
++            for (j,delta) in [2f32,3.,0.].into_iter().enumerate(){
++                let at=28+4*j;
++                let x=(10*(j+1)+i) as f32+delta;
++                row[at..at+4].copy_from_slice(&x.to_le_bytes());
++            }
++            let packed=&mut b[i*64..(i+1)*64];
++            for (dst,&x) in packed[..16].chunks_exact_mut(4).zip(&live[i]){
++                dst.copy_from_slice(&attr_bytes50(x).unwrap());
++            }
++            packed[16..].copy_from_slice(row);
++        }
++        let c=mesh.constants51(77).unwrap();
++        for (dst,x) in b[STAMP51..].chunks_exact_mut(4).zip([77,0,c[3],n as u32]){
++            dst.copy_from_slice(&x.to_le_bytes());
++        }
++        let check=|body:&[u8],p:&[Point44],packet:&Packet48|{
++            let mut d=DeviceScore51::default();
++            assert_eq!(compare51(77,&mesh,&b,body,p,true,&mut d),"Scored");
++            precision_score53(&mesh,&b,body,p,packet,&d).unwrap()
++        };
++        let pass=check(&body,&live,&packet);
++        assert!(pass.fixed);
++        assert_eq!((pass.tried,pass.exact_pos,pass.front,pass.exact,pass.near),(31,31,31,31,31));
++        assert_eq!((pass.live_packed,pass.live_motion),(3,3));
++        body[72]^=1;
++        assert!(!check(&body,&live,&packet).fixed);
++        body[72]^=1;
++        let last=72+48*(n-1)+28;
++        let value=float44(&body[last..last+4]).unwrap() as f32+0.25;
++        body[last..last+4].copy_from_slice(&value.to_le_bytes());
++        let miss=check(&body,&live,&packet);
++        assert_eq!((miss.front,miss.near,miss.live_packed),(31,0,1));
++        let mut shifted=live.clone();
++        shifted[n-1][0]+=0.25;
++        let only_live=check(&body,&shifted,&packet);
++        assert_eq!((only_live.axis_miss,only_live.near,only_live.live_packed),(31,0,3));
++        let mut missing=packet;
++        missing.heap=None;
++        assert_eq!(check(&body,&live,&missing).tried,DEVICE53);
++        assert_eq!(PRECISION_FIELDS53.split(',').count(),25);
++    }
++
++    #[test]
++    fn patrick53_motion_preserves_small_changes_before_position_packing(){
++        let (mut r,_,_)=tests_attrs50::fixture(SURFACE49);
++        r.epoch=0;
++        let mut mesh=Mesh50::build(&r).unwrap();
++        mesh.local[44..48].copy_from_slice(&1f32.to_le_bytes());
++        let mut old=mesh.seed.clone();
++        old[0][0]=65536.;
++        let mut new=old.clone();
++        new[0][0]+=1./1024.;
++        let packed=predict_fields53(&mesh,&new,&old,false).unwrap();
++        let motion=predict_fields53(&mesh,&new,&old,true).unwrap();
++        assert_eq!(packed[0][0],1.);
++        assert_eq!(motion[0][0],1.+1./1024.);
++        assert!(predict_fields53(&mesh,&new[1..],&old,true).is_none());
++    }
++}
+diff --git a/crates/larp-gpu/src/raster52.rs b/crates/larp-gpu/src/raster52.rs
+index bc99cc0..8338de5 100644
+--- a/crates/larp-gpu/src/raster52.rs
++++ b/crates/larp-gpu/src/raster52.rs
+@@ -1,53 +1,111 @@
+-// Diagnostic only. Paired native indexed draws into private primitive masks.
+-// The worker owns its D3D queue, buffers, shaders, list and fence. It consumes
+-// copies of retired positions, no guest addresses, PSOs, descriptors or targets.
++// Diagnostic only. The native draw binds one immutable prior model, its
++// own R16 indices and a transform. Only the second PSO sees the live stream.
++// No guest address, heap, PSO or target crosses into the worker.
+ use super::*;
++use crate::input27::descriptor39::{SPAN51,bank51};
+ use windows::core::Interface;
+ use windows::Win32::Graphics::Direct3D::D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+ use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_R16_UINT,DXGI_SAMPLE_DESC};
+ use std::sync::mpsc::{sync_channel,SyncSender};
+ use std::io::Write;
+ const VIEW:usize=320*180;
+-const WORDS:usize=5;
++const WORDS:usize=8;
+ const BYTES:usize=VIEW*WORDS*4;
+ const DATA:usize=4*BYTES;
+ const MAX:usize=128;
+-const STEP:usize=MAX*16;
+-const INPUT:usize=STEP*2+384*2;
++const INDEX:usize=MAX*32;
++const INPUT:usize=INDEX+384*2;
+ const HEADER:&str="UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Model,Triangles,View,Reference,Generated,Lost,Added,FaceMismatch,DepthMismatch,Center,Skipped";
++const NATIVE:&str="UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Model,Triangles,View,Surface,Compared,Near,Exact,MaxPpm,Overlaps,Skipped";
+ const VS:&str=r#"
+-ByteAddressBuffer positions:register(t0);
+-float4 main(uint i:SV_VertexID):SV_Position {return asfloat(positions.Load4(i*16u));}
++ByteAddressBuffer modelData:register(t0);
++ByteAddressBuffer pose:register(t1);
++struct V {float4 p:SV_Position; float3 f:TEXCOORD0;};
++V main(uint i:SV_VertexID) {
++    uint off=i*pose.Load(4);
++    float4 v=asfloat(modelData.Load4(off))+asfloat(pose.Load4(16));
++    float3 delta=asfloat(pose.Load3(112))-asfloat(pose.Load3(32));
++    v.xyz+=delta*v.w;
++    V o;
++    o.p=asfloat(pose.Load4(128))*v.x + asfloat(pose.Load4(144))*v.y +
++        asfloat(pose.Load4(160))*v.z + asfloat(pose.Load4(176))*v.w;
++    o.f=0;
++    if(pose.Load(56)!=0) o.f=o.p.xyw+asfloat(modelData.Load3(off+44));
++    return o;
++}
++V referenceVS(uint i:SV_VertexID) {
++    V o;
++    o.p=asfloat(modelData.Load4(i*32u));
++    o.f=asfloat(modelData.Load3(i*32u+16u));
++    return o;
++}
+ "#;
+ const PS:&str=r#"
+ RWByteAddressBuffer coverage:register(u0);
+-void main(float4 p:SV_Position,uint tri:SV_PrimitiveID) {
++void main(float4 p:SV_Position,float3 attr:TEXCOORD0,uint tri:SV_PrimitiveID) {
+     if(p.x>=320 || p.y>=180 || tri>=128) return;
+-    uint offset=((uint)p.y*320u+(uint)p.x)*20u;
++    uint offset=((uint)p.y*320u+(uint)p.x)*32u;
+     uint old;
+     coverage.InterlockedOr(offset+4u*(tri>>5u),1u<<(tri&31u),old);
+     coverage.InterlockedMax(offset+16u,asuint(saturate(p.z)),old);
++    coverage.InterlockedExchange(offset+20u,asuint(attr.x),old);
++    coverage.InterlockedExchange(offset+24u,asuint(attr.y),old);
++    coverage.InterlockedExchange(offset+28u,asuint(attr.z),old);
+ }
+ "#;
+-struct Pair { key:String, bytes:Vec<u8>, count:u32 }
++struct Pair { key:String, bytes:Vec<u8>, pose:[u8;192], slot:usize, surface:bool, count:u32 }
+ impl Pair {
+-    fn new(key:&str,local:&[[f64;4]],live:&[[f64;4]],ib:&[u16])->Option<Self>{
+-        if local.len()!=live.len() || !(3..=MAX).contains(&local.len()) ||
+-            ib.is_empty() || ib.len()>384 || ib.len()%3!=0 || ib.iter().any(|&i|usize::from(i)>=local.len()){return None;}
++    fn new(key:&str,c:[u32;16],object:&[u8;64],camera:&[u8;64],live:&[[f64;4]],body:&[u8])->Option<Self>{
++        let n=c[0] as usize;
++        let stride=c[1] as usize;
++        let surface=c[14]!=0;
++        if !(5..=MAX).contains(&n) || n!=live.len() || !matches!(stride,48|56|64)
++            || !(1..=512).contains(&c[3]) || (surface && stride!=64) {return None;}
++        let split=body.len().checked_sub(n*(stride-16))?;
++        let ib=body.get(54..split)?;
++        if ib.is_empty() || ib.len()>768 || ib.len()%6!=0 || ib.len().div_ceil(4)!=c[2] as usize ||
++            ib.chunks_exact(2).any(|i|u16::from_le_bytes([i[0],i[1]]) as usize>=n){return None;}
++        let mut pose=[0;192];
++        for (dst,x) in pose[..64].chunks_exact_mut(4).zip(c){dst.copy_from_slice(&x.to_le_bytes());}
++        pose[64..128].copy_from_slice(object);
++        pose[128..].copy_from_slice(camera);
++        if pose[64..].chunks_exact(4).any(|v|!f32::from_le_bytes([v[0],v[1],v[2],v[3]]).is_finite()){return None;}
+         let mut b=vec![0;INPUT];
+-        for (i,src) in [local,live].into_iter().enumerate(){
+-            for (dst,&v) in b[i*STEP..(i+1)*STEP].chunks_exact_mut(4).zip(src.iter().flatten()){
+-                if !v.is_finite() || v.abs()>16_777_216.{return None;}
+-                dst.copy_from_slice(&(v as f32).to_le_bytes());
++        for ((row,pt),fields) in b[..INDEX].chunks_exact_mut(32).zip(live).zip(body[split..].chunks_exact(stride-16)){
++            for (dst,&x) in row[..16].chunks_exact_mut(4).zip(pt){
++                if !x.is_finite() || x.abs()>16_777_216.{return None;}
++                dst.copy_from_slice(&(x as f32).to_le_bytes());
+             }
++            if surface {row[16..28].copy_from_slice(&fields[28..40]);}
+         }
+-        for (d,i) in b[2*STEP..].chunks_exact_mut(2).zip(ib){d.copy_from_slice(&i.to_le_bytes());}
+-        Some(Self{key:key.to_owned(),bytes:b,count:ib.len() as u32})
++        b[INDEX..INDEX+ib.len()].copy_from_slice(ib);
++        Some(Self{key:key.to_owned(),bytes:b,pose,slot:(c[3] as usize-1)*SPAN51,surface,count:ib.len() as u32/2})
+     }
+ }
+ #[derive(Default,Debug)]
+-struct Score {live:u32,local:u32,lost:u32,added:u32,faces:u32,depth:u32,center:bool}
+-fn score(words:&[u32])->Score{
++struct Score {
++    live:u32,local:u32,lost:u32,added:u32,faces:u32,depth:u32,center:bool,
++    compared:u32,near:u32,exact:u32,ppm:u32,overlaps:u32,
++}
++impl Score {
++    fn fields(&mut self,a:&[u32],b:&[u32],surface:bool){
++        // With overlapping primitives the three atomics may have different
++        // writers. Exclude those pixels even if both masks are identical.
++        if a[..4].iter().map(|x|x.count_ones()).sum::<u32>()!=1{self.overlaps+=1;return;}
++        if !surface{return;}
++        self.compared+=1;
++        let mut error=0f64;
++        for i in 5..8 {
++            let (x,y)=(f64::from(f32::from_bits(a[i])),f64::from(f32::from_bits(b[i])));
++            if !x.is_finite() || !y.is_finite(){self.ppm=99_999_999;return;}
++            error=error.max((x-y).abs()/y.abs().max(1.));
++        }
++        self.near+=u32::from(error<=1e-5);
++        self.exact+=u32::from(a[5..]==b[5..]);
++        self.ppm=self.ppm.max((error*1e6).ceil().min(99_999_999.) as u32);
++    }
++}
++fn score(words:&[u32],surface:bool)->Score{
+     let (local,live)=words.split_at(BYTES/4);
+     let mut s=Score::default();
+     for (i,(a,b)) in local.chunks_exact(WORDS).zip(live.chunks_exact(WORDS)).enumerate(){
+@@ -62,6 +120,7 @@ fn score(words:&[u32])->Score{
+                 let z=(f32::from_bits(a[4])-f32::from_bits(b[4])).abs();
+                 let bad=!z.is_finite() || z>1e-5;
+                 s.faces+=u32::from(different);
++                if !different{s.fields(a,b,surface);}
+                 s.depth+=u32::from(bad);
+                 s.center|=i==90*320+160 && !different && !bad;
+             }
+@@ -71,33 +130,37 @@ fn score(words:&[u32])->Score{
+ }
+ struct Lane {
+     list:ID3D12GraphicsCommandList, alloc:ID3D12CommandAllocator, queue:ID3D12CommandQueue, fence:ID3D12Fence,
+-    serial:u64, root:ID3D12RootSignature, pso:ID3D12PipelineState,
++    serial:u64, root:ID3D12RootSignature, pso:ID3D12PipelineState, reference:ID3D12PipelineState,
++    bank:ID3D12Resource, check:Vec<u8>, pose:ID3D12Resource,
+     input:ID3D12Resource, zero:ID3D12Resource, target:ID3D12Resource, read:ID3D12Resource,
+ }
+ impl Lane {
+-    fn build(d:&ID3D12Device)->Option<Self>{
++    fn build(d:&ID3D12Device,check:Vec<u8>)->Option<Self>{
++        if check.is_empty() || check.len()%SPAN51!=0 || check.len()>512*SPAN51{return None;}
+         use std::mem::ManuallyDrop;
+         // SAFETY: local descriptors, shader blobs and the signature stay
+         // alive through creation. Everything is private to this worker.
+         unsafe{
+-            let params=[D3D12_ROOT_PARAMETER_TYPE_SRV,D3D12_ROOT_PARAMETER_TYPE_UAV].map(|ty|
++            let params=[(D3D12_ROOT_PARAMETER_TYPE_SRV,0),(D3D12_ROOT_PARAMETER_TYPE_UAV,0),
++                (D3D12_ROOT_PARAMETER_TYPE_SRV,1)].map(|(ty,register)|
+                 D3D12_ROOT_PARAMETER {ParameterType:ty,ShaderVisibility:D3D12_SHADER_VISIBILITY_ALL,
+-                    Anonymous:D3D12_ROOT_PARAMETER_0{Descriptor:D3D12_ROOT_DESCRIPTOR{ShaderRegister:0,RegisterSpace:0}}});
++                    Anonymous:D3D12_ROOT_PARAMETER_0{Descriptor:D3D12_ROOT_DESCRIPTOR{ShaderRegister:register,RegisterSpace:0}}});
+             let mut blob=None;
+             D3D12SerializeRootSignature(&D3D12_ROOT_SIGNATURE_DESC{
+-                NumParameters:2,pParameters:params.as_ptr(),Flags:D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT,
++                NumParameters:3,pParameters:params.as_ptr(),Flags:D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT,
+                 ..Default::default()},D3D_ROOT_SIGNATURE_VERSION_1_0,&mut blob,None).ok()?;
+             let blob=blob?;
+             let root:ID3D12RootSignature=d.CreateRootSignature(0,std::slice::from_raw_parts(
+                 blob.GetBufferPointer().cast::<u8>(),blob.GetBufferSize())).ok()?;
+-            let (mut vs,mut ps)=(None,None);
+-            D3DCompile(VS.as_ptr().cast(),VS.len(),s!("patrick52"),None,None,s!("main"),s!("vs_5_1"),0,0,&mut vs,None).ok()?;
+-            D3DCompile(PS.as_ptr().cast(),PS.len(),s!("patrick52"),None,None,s!("main"),s!("ps_5_1"),0,0,&mut ps,None).ok()?;
+-            let (vs,ps)=(vs?,ps?);
++            let (mut vs,mut original,mut ps)=(None,None,None);
++            D3DCompile(VS.as_ptr().cast(),VS.len(),s!("patrick53"),None,None,s!("main"),s!("vs_5_1"),0,0,&mut vs,None).ok()?;
++            D3DCompile(VS.as_ptr().cast(),VS.len(),s!("patrick53"),None,None,s!("referenceVS"),s!("vs_5_1"),0,0,&mut original,None).ok()?;
++            D3DCompile(PS.as_ptr().cast(),PS.len(),s!("patrick53"),None,None,s!("main"),s!("ps_5_1"),0,0,&mut ps,None).ok()?;
++            let (vs,original,ps)=(vs?,original?,ps?);
+             let sample=DXGI_SAMPLE_DESC{Count:1,Quality:0};
+             let keep=D3D12_DEPTH_STENCILOP_DESC{StencilFailOp:D3D12_STENCIL_OP_KEEP,StencilDepthFailOp:D3D12_STENCIL_OP_KEEP,
+                 StencilPassOp:D3D12_STENCIL_OP_KEEP,StencilFunc:D3D12_COMPARISON_FUNC_ALWAYS};
+-            let desc=D3D12_GRAPHICS_PIPELINE_STATE_DESC{
++            let mut desc=D3D12_GRAPHICS_PIPELINE_STATE_DESC{
+                 pRootSignature:ManuallyDrop::new(Some(root.clone())),
+                 VS:D3D12_SHADER_BYTECODE{pShaderBytecode:vs.GetBufferPointer(),BytecodeLength:vs.GetBufferSize()},
+                 PS:D3D12_SHADER_BYTECODE{pShaderBytecode:ps.GetBufferPointer(),BytecodeLength:ps.GetBufferSize()},
+@@ -108,7 +171,10 @@ impl Lane {
+                     FrontFace:keep,BackFace:keep,..Default::default()},
+                 PrimitiveTopologyType:D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,..Default::default()};
+             let pso:windows::core::Result<ID3D12PipelineState>=d.CreateGraphicsPipelineState(&desc);
++            desc.VS=D3D12_SHADER_BYTECODE{pShaderBytecode:original.GetBufferPointer(),BytecodeLength:original.GetBufferSize()};
++            let reference:windows::core::Result<ID3D12PipelineState>=d.CreateGraphicsPipelineState(&desc);
+             drop(ManuallyDrop::into_inner(desc.pRootSignature));
++            let reference=reference.ok()?;
+             let pso=pso.ok()?;
+             let buffer=|heap,state,flags,size:usize|{
+                 let mut r=None::<ID3D12Resource>;
+@@ -120,6 +186,13 @@ impl Lane {
+             };
+             let upload=|n|buffer(D3D12_HEAP_TYPE_UPLOAD,D3D12_RESOURCE_STATE_GENERIC_READ,D3D12_RESOURCE_FLAG_NONE,n);
+             let input=upload(INPUT)?;
++            let pose=upload(192)?;
++            let bank=upload(check.len())?;
++            let mut addr=std::ptr::null_mut();
++            bank.Map(0,None,Some(&mut addr)).ok()?;
++            if addr.is_null(){bank.Unmap(0,None);return None;}
++            std::ptr::copy_nonoverlapping(check.as_ptr(),addr.cast::<u8>(),check.len());
++            bank.Unmap(0,None);
+             let zero=upload(DATA)?;
+             let mut ptr=std::ptr::null_mut();
+             zero.Map(0,None,Some(&mut ptr)).ok()?;
+@@ -134,15 +207,20 @@ impl Lane {
+             let queue:ID3D12CommandQueue=d.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC{
+                 Type:D3D12_COMMAND_LIST_TYPE_DIRECT,..Default::default()}).ok()?;
+             let fence:ID3D12Fence=d.CreateFence(0,D3D12_FENCE_FLAG_NONE).ok()?;
+-            Some(Self{list,alloc,queue,fence,serial:0,root,pso,input,zero,target,read})
++            Some(Self{list,alloc,queue,fence,serial:0,root,pso,reference,bank,check,pose,input,zero,target,read})
+         }
+     }
+     // On a timeout or failed queue signal the caller retains this lane until
+     // exit. Reusing or dropping in-flight memory would make the probe unsafe.
+     fn run(&mut self,pair:&Pair)->Option<[Score;2]>{
+         let l=&self.list;
+-        // SAFETY: validated uint16 indices and positions fit both halves of the
+-        // upload. The four targets are disjoint, 256-byte aligned and fenced.
++        // Check the actual private bank slice against the independently
++        // retired topology before binding a root SRV without bounds checks.
++        let size=pair.count as usize*2;
++        let slot=self.check.get(pair.slot..pair.slot+SPAN51)?;
++        if slot[8192..8192+size]!=pair.bytes[INDEX..INDEX+size]{return None;}
++        // SAFETY: validated indices and vertex strides fit each bound range.
++        // The four targets are disjoint, 256-byte aligned and fenced.
+         unsafe{
+             self.alloc.Reset().ok()?;
+             l.Reset(&self.alloc,None).ok()?;
+@@ -151,6 +229,15 @@ impl Lane {
+             if p.is_null(){self.input.Unmap(0,None);return None;}
+             std::ptr::copy_nonoverlapping(pair.bytes.as_ptr(),p.cast::<u8>(),INPUT);
+             self.input.Unmap(0,None);
++            let mut constants=std::ptr::null_mut();
++            self.pose.Map(0,None,Some(&mut constants)).ok()?;
++            if constants.is_null(){self.pose.Unmap(0,None);return None;}
++            std::ptr::copy_nonoverlapping(pair.pose.as_ptr(),constants.cast::<u8>(),pair.pose.len());
++            self.pose.Unmap(0,None);
++            let model=self.bank.GetGPUVirtualAddress();
++            let pose=self.pose.GetGPUVirtualAddress();
++            if model==0 || pose==0{return None;}
++            let model=model+pair.slot as u64;
+             let va=self.input.GetGPUVirtualAddress();
+             let ua=self.target.GetGPUVirtualAddress();
+             if va==0 || ua==0{return None;}
+@@ -158,16 +245,19 @@ impl Lane {
+             l.CopyBufferRegion(&self.target,0,&self.zero,0,DATA as u64);
+             transition(l,&self.target,D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+             l.SetGraphicsRootSignature(&self.root);
+-            l.SetPipelineState(&self.pso);
++            l.SetGraphicsRootShaderResourceView(2,pose);
+             l.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+-            l.IASetIndexBuffer(Some(&D3D12_INDEX_BUFFER_VIEW{BufferLocation:va+(2*STEP) as u64,
+-                SizeInBytes:pair.count*2,Format:DXGI_FORMAT_R16_UINT}));
+             l.OMSetRenderTargets(0,None,false,None);
+             l.RSSetScissorRects(&[windows::Win32::Foundation::RECT{right:320,bottom:180,..Default::default()}]);
+             for i in 0..4 {
+                 let (x,y,w,h)=if i<2 {(0.,0.,320.,180.)}else{(-800.,-731.,1920.,1080.)};
+                 l.RSSetViewports(&[D3D12_VIEWPORT{TopLeftX:x,TopLeftY:y,Width:w,Height:h,MaxDepth:1.,..Default::default()}]);
+-                l.SetGraphicsRootShaderResourceView(0,va+((i%2)*STEP) as u64);
++                let (pso,source,index)=if i%2==0 {(&self.pso,model,model+8192)}
++                    else{(&self.reference,va,va+INDEX as u64)};
++                l.SetPipelineState(pso);
++                l.IASetIndexBuffer(Some(&D3D12_INDEX_BUFFER_VIEW{BufferLocation:index,
++                    SizeInBytes:pair.count*2,Format:DXGI_FORMAT_R16_UINT}));
++                l.SetGraphicsRootShaderResourceView(0,source);
+                 l.SetGraphicsRootUnorderedAccessView(1,ua+(i*BYTES) as u64);
+                 l.DrawIndexedInstanced(pair.count,1,0,0,0);
+             }
+@@ -191,24 +281,28 @@ impl Lane {
+             if data.is_null(){self.read.Unmap(0,None);return None;}
+             let words=std::slice::from_raw_parts(data.cast::<u32>(),DATA/4);
+             let (coarse,crop)=words.split_at(DATA/8);
+-            let results=[score(coarse),score(crop)];
++            let results=[score(coarse,pair.surface),score(crop,pair.surface)];
+             self.read.Unmap(0,None);
+             Some(results)
+         }
+     }
+ }
+-pub(crate) fn submit(key:&str,local:&[[f64;4]],live:&[[f64;4]],ib:&[u16])->bool{
++pub(crate) fn submit(key:&str,c:[u32;16],object:&[u8;64],camera:&[u8;64],live:&[[f64;4]],body:&[u8])->bool{
+     static TX:std::sync::OnceLock<Option<SyncSender<Pair>>>=std::sync::OnceLock::new();
+-    let Some(pair)=Pair::new(key,local,live,ib) else{return false;};
++    let Some(pair)=Pair::new(key,c,object,camera,live,body) else{return false;};
+     let tx=TX.get_or_init(||{
+-        let (tx,rx)=sync_channel::<Pair>(8);
+-        std::thread::Builder::new().name("patrick-raster52".into()).spawn(move||{
++        let (tx,rx)=sync_channel::<Pair>(24);
++        std::thread::Builder::new().name("patrick-native53".into()).spawn(move||{
+             let Some(mut f)=crate::tiles23::writer("patrick-raster52.txt",HEADER) else{return;};
+             let Some(d)=crate::host::host_if_initialized() else{return;};
+-            let Some(mut lane)=Lane::build(&d.device) else{return;};
+-            for p in rx.iter().take(768) {
++            let Some(mut evidence)=crate::tiles23::writer("patrick-native53.txt",NATIVE) else{return;};
++            let Some(bank)=bank51() else{return;};
++            let Some(mut lane)=Lane::build(&d.device,bank) else{return;};
++            for p in rx.iter().take(1280) {
+                 let Some(results)=lane.run(&p) else{std::mem::forget(lane);return;};
+                 for (name,s) in ["Overview","NativeCrop"].iter().zip(results) {
++                    if writeln!(evidence,"{},{name},{},{},{},{},{},{},0",p.key,u8::from(p.surface),
++                        s.compared,s.near,s.exact,s.ppm,s.overlaps).is_err(){return;}
+                     if writeln!(f,"{},{name},{},{},{},{},{},{},{},0",p.key,s.live,s.local,s.lost,s.added,
+                         s.faces,s.depth,u8::from(s.center)).is_err(){return;}
+                 }
+@@ -219,7 +313,7 @@ pub(crate) fn submit(key:&str,local:&[[f64;4]],live:&[[f64;4]],ib:&[u16])->bool{
+     tx.as_ref().is_some_and(|q|q.try_send(pair).is_ok())
+ }
+ #[test]
+-fn patrick52_warp_indexed_private_draws_compare_faces_crop_and_depth(){
++fn patrick53_warp_static_bank_vs_reference_catches_pose_fields_depth_and_indices(){
+     use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
+     use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1,IDXGIAdapter,IDXGIFactory4};
+     let device=unsafe{
+@@ -228,17 +322,58 @@ fn patrick52_warp_indexed_private_draws_compare_faces_crop_and_depth(){
+         D3D12CreateDevice(&adapter,D3D_FEATURE_LEVEL_12_0,&mut d).unwrap();
+         d.unwrap()
+     };
+-    let mut lane=Lane::build(&device).unwrap();
+-    let a=[[-0.9,-0.95,0.5,1.],[0.,0.9,0.5,1.],[0.9,-0.95,0.5,1.]];
+-    let ib=[2,0,1];
+-    let run=|l:&mut Lane,pts:&[[f64;4]]|l.run(&Pair::new("sample",pts,&a,&ib).unwrap()).unwrap();
+-    for s in run(&mut lane,&a) {
++    // Slot one deliberately empty. Slot two uses its own permuted R16 IB,
++    // nonzero anchor, old and current origins and a nonidentity projection.
++    let mut bank=vec![0;SPAN51*2];
++    let a=[[-0.875,-0.875,0.5,1.],[0.,0.875,0.5,1.],[0.875,-0.875,0.5,1.],[0.,0.,0.,1.],[0.,0.,0.,1.]];
++    let index=[2,0,0,0,1,0];
++    let mut body=vec![0;60+48*5];
++    body[54..60].copy_from_slice(&index);
++    bank[SPAN51+8192..SPAN51+8198].copy_from_slice(&index);
++    let put=|b:&mut [u8],i:usize,x:f32|b[i..i+4].copy_from_slice(&x.to_le_bytes());
++    let mut object=[0;64];
++    let mut camera=[0;64];
++    for i in [0,20,40,60]{put(&mut object,i,1.);put(&mut camera,i,1.);}
++    put(&mut camera,0,2.);
++    put(&mut object,48,1.5);
++    let mut c=[0;16];c[0]=5;c[1]=64;c[2]=2;c[3]=2;c[4]=0.25f32.to_bits();c[8]=1f32.to_bits();c[14]=1;
++    for (i,v) in a.iter().enumerate(){
++        let row=SPAN51+64*i;
++        for (j,x) in [v[0] as f32*0.5-0.75,v[1] as f32,v[2] as f32,1.].into_iter().enumerate(){
++            put(&mut bank,row+4*j,x);
++        }
++        put(&mut bank,row+52,0.25);
++        for (j,x) in [v[0] as f32,v[1] as f32,1.25].into_iter().enumerate(){
++            put(&mut body,60+48*i+28+4*j,x);
++        }
++    }
++    let mut lane=Lane::build(&device,bank).unwrap();
++    let pair=|v:&[u8;64],b:&[u8]|Pair::new("sample",c,&object,v,&a,b).unwrap();
++    for s in lane.run(&pair(&camera,&body)).unwrap(){
+         assert!(s.center && s.live>1000 && s.live==s.local && s.faces+s.depth+s.lost+s.added==0,"{s:?}");
++        assert!(s.live==s.compared && s.compared==s.near && s.overlaps==0,"{s:?}");
+     }
+-    let mut b=a;
+-    for p in &mut b{p[2]=0.75;}
+-    assert!(run(&mut lane,&b).iter().all(|s|s.depth>0 && !s.center));
+-    for p in &mut b{p[0]+=4.;}
+-    assert!(run(&mut lane,&b).iter().all(|s|s.lost==s.live && s.live>0 && s.local==0));
+-    assert!(Pair::new("invalid",&b,&a,&[1,2,3]).is_none());
++    let mut wrong=body.clone();
++    for i in 0..5{put(&mut wrong,60+i*48+36,2.);}
++    assert!(lane.run(&pair(&camera,&wrong)).unwrap().iter().all(|s|s.near==0 && s.compared>0 && s.center));
++    put(&mut camera,40,1.5);
++    assert!(lane.run(&pair(&camera,&body)).unwrap().iter().all(|s|s.depth>0 && !s.center));
++    put(&mut camera,48,4.);
++    assert!(lane.run(&pair(&camera,&body)).unwrap().iter().all(|s|s.lost==s.live && s.live>0 && s.local==0));
++    body[54]=1;
++    assert!(lane.run(&pair(&camera,&body)).is_none());
++    body[54]=5;
++    assert!(Pair::new("invalid",c,&object,&camera,&a,&body).is_none());
++}
++#[test]
++fn patrick53_shared_faces_exclude_racy_fields_and_require_exact_masks(){
++    let mut w=vec![0u32;BYTES/2];
++    let (a,b)=w.split_at_mut(BYTES/4);
++    a[0]=3;b[0]=3;
++    a[WORDS]=1;b[WORDS]=2;
++    a[WORDS*2+3]=1<<31;b[WORDS*2+3]=1<<31;
++    a[WORDS*2+5]=1e-6f32.to_bits();
++    let s=score(&w,true);
++    assert_eq!((s.live,s.overlaps,s.faces,s.compared,s.near,s.exact),(3,1,1,1,1,0));
++    assert_eq!(score(&w,false).compared,0);
+ }
+diff --git a/crates/larp-gpu/src/surface52.rs b/crates/larp-gpu/src/surface52.rs
+index 8f29dc1..9770378 100644
+--- a/crates/larp-gpu/src/surface52.rs
++++ b/crates/larp-gpu/src/surface52.rs
+@@ -31,7 +31,7 @@ fn fields52(m:&Mesh50,b:&[u8],body:&[u8])->Option<(bool,u32,u32,u32)>{
+     }
+     Some((fixed,exact,near,ppm))
+ }
+-fn audit52(s:&Sample,m:&Mesh50,b:&[u8],body:&[u8],p:&[Point44],moving:bool,d:&DeviceScore51){
++fn audit52(s:&Sample,m:&Mesh50,b:&[u8],body:&[u8],p:&[Point44],packet:&Packet48,moving:bool,d:&DeviceScore51){
+     let Some(out)=SURFACE_LOG52.get() else{return;};
+     let Some((fixed,exact,near,ppm))=fields52(m,b,body) else{return;};
+     let (geometry,hits,center)=if d.ok && d.grid.mismatch==0 {
+@@ -44,8 +44,13 @@ fn audit52(s:&Sample,m:&Mesh50,b:&[u8],body:&[u8],p:&[Point44],moving:bool,d:&De
+         s.utc,s.epoch,s.input27,s.pair.0,s.pair.1,m.stride,p.len(),m.reference.number,m.indices.len()/3);
+     // Rasterize independently of the field result, including field misses.
+     // No game command list or target ever enters the raster worker.
+-    let queued=crate::cardzones::times() && moving && geometry!="Fail"
+-        && (hits!=0 || d.complete) && crate::mesh_emu::raster52::submit(&key,&d.points,p,&m.indices);
++    // Include even rejected and off-grid surface trials. Preserve all strict
++    // criteria above. Only the reference side gets the retired vertices.
++    let queued=crate::cardzones::times() && moving && d.indices && packet.pair==m.reference.pair()
++        && (m.reference.pair()==SURFACE49 || (geometry!="Fail" && (hits!=0 || d.complete)))
++        && m.constants51(s.input27).zip(Matrix49::blocks(packet)).is_some_and(|(c,(object,camera))|{
++            crate::mesh_emu::raster52::submit(&key,c,object,camera,p,body)
++        });
+     if let Ok(mut f)=out.lock(){
+         let _=writeln!(f,"{key},{},{},{exact},{near},{ppm},{geometry},{hits},{},{},0",
+             u8::from(moving),u8::from(fixed),u8::from(center),u8::from(queued));
+diff --git a/crates/larp-gpu/src/verify51.rs b/crates/larp-gpu/src/verify51.rs
+index a59fc00..13c3ebd 100644
+--- a/crates/larp-gpu/src/verify51.rs
++++ b/crates/larp-gpu/src/verify51.rs
+@@ -119,8 +119,9 @@ fn device_score51(s:&Sample,body:&[u8],p:&[Point44],packet:Option<&Packet48>,mes
+     if status=="Scored" && let Some(m)=mesh && d.pos.projected<p.len(){
+         clipped_report51(s,m,"Gpu",&d.points,p,d.pos,d.attr,cpu.moving);
+     }
+-    if status=="Scored" && let Some(m)=mesh && let Some(b)=packet.and_then(|p|p.device51.as_deref()){
+-        audit52(s,m,b,body,p,cpu.moving,&d);
++    if status=="Scored" && let Some(m)=mesh && let Some(data)=packet && let Some(b)=data.device51.as_deref(){
++        audit52(s,m,b,body,p,data,cpu.moving,&d);
++        measure_precision53(s,m,b,body,p,data,cpu.moving,&d);
+     }
+     let flag=|x|u32::from(x);
+     if let Ok(mut f)=log.lock(){
