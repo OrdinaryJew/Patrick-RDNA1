@@ -141,7 +141,10 @@ function New-PatrickPreloadStartInfo {
     $ini = Join-Path $vars['LARP_DATA_DIR'] '7952987A\settings.ini'
     # An empty value and "default" both select the runtime cache. Never
     # consume the next INI key as part of an empty pipeline_cache_dir.
-    foreach ($line in [IO.File]::ReadLines($ini)) {
+    # Read the small preset before validation. An exception inside a lazy
+    # ReadLines traversal can leave the handle open in Windows PowerShell.
+    if ([IO.FileInfo]::new($ini).Length -gt 1MB) { throw 'Unexpected preload settings size.' }
+    foreach ($line in [IO.File]::ReadAllLines($ini)) {
         if ($line -match '^\s*pipeline_cache_dir\s*=(.*)$' -and
             $Matches[1] -notmatch '^\s*(?:default|"(?:default)?")?\s*(?:[;#].*)?$') {
             throw 'Preload cannot use a custom pipeline cache directory.'

@@ -124,6 +124,9 @@ exit 0
     [IO.File]::AppendAllText("$source\settings.ini","pipeline_cache_dir = C:\Other`n")
     try { Invoke-PatrickPreload $info "$root\run 2"; throw 'Custom INI path accepted.' }
     catch { if ($_.Exception.Message -notlike 'Preload cannot use*') { throw } }
+    # Failure must release the source INI immediately, even in a long-lived menu.
+    $exclusive = [IO.File]::Open("$source\settings.ini",'Open','ReadWrite','None')
+    $exclusive.Dispose()
     $vars['LARP_CACHE_DIR'] = "$root\Test63\Cache\eefd504ae699"
     try { Invoke-PatrickPreload $info "$root\run 2"; throw 'Older cache accepted.' }
     catch { if ($_.Exception.Message -notlike 'Preload requires the isolated*') { throw } }
