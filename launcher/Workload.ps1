@@ -1,0 +1,176 @@
+# Normalize the pinned Navi runtime's periodic tracing reports. These are
+# rounded interval rates. Never multiply them into "saved" work or frame counts.
+function Export-PatrickWorkload([string]$Session,$Segments) {
+    $ErrorActionPreference = 'Stop'
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $mode = [IO.File]::ReadAllText("$Session\mode.txt").Trim()
+    if ($mode -cnotin 'Diagnostic','Clean') { return }
+    [IO.File]::Delete("$Session\workload-windows.csv")
+    [IO.File]::Delete("$Session\workload.json")
+    $windows = [Collections.Generic.List[object]]::new()
+    $exitCode = if ([IO.File]::Exists("$Session\exit.txt")) { [IO.File]::ReadAllText("$Session\exit.txt").Trim() }
+    $mesh = [ordered]@{
+        Emulation=$null; PoolMiB=$null; Slots=$null; ArenaBankMiB=$null; MaxGroupCap=$null
+        ReducedCapacity=$false; ClipReports=0; UnparsedClips=0
+        ArenaLostGroups=0L; ArenaHitDraws=0L; CapLostGroups=0L
+    }
+    $failure = $code = $row = $previous = $null
+    $bad = 0
+    $log = "$Session\play.err"
+    $hasLog = [IO.File]::Exists($log)
+    # Intervals are keyed by the headline in host::Meter. A missing measurement
+    # stays null, including graphics/compute queue statistics on Clean drives.
+    if ($hasLog) {
+        foreach ($raw in [IO.File]::ReadLines($log)) {
+            $line = $raw -replace '\x1b\[[0-9;]*m',''
+            if ($line -match 'host GPU (device removed|failure:)|device removed(:| before title watchdog)|device removal: collecting DRED') {
+                $failure = 'GPU failure'
+                if ($line -match '\b0x887a[0-9a-f]{4}\b') { $code = $Matches[0] }
+            }
+            if ($line.Contains('automatic GPU compatibility profile') -and $line -match '\bmesh_emulation=(true|false)\b') {
+                $mesh.Emulation = $Matches[1] -eq 'true'
+            } elseif ($line.Contains('mesh emulation runtime buffers ready')) {
+                $keys = @{pool_mb='PoolMiB';total_slots='Slots';arena_bank_mb='ArenaBankMiB';max_group_cap='MaxGroupCap'}
+                foreach ($key in $keys.Keys) {
+                    if ($line -match ("\b$key=(\d{1,10})\b")) { $mesh[$keys[$key]] = [long]$Matches[1] }
+                }
+            } elseif ($line.Contains('mesh emulation scratch capacity reduced')) {
+                $mesh.ReducedCapacity = $true
+            } elseif ($line.Contains('mesh_emu clip:')) {
+                $mesh.ClipReports++
+                if ($line -match '(?:arena_lost_groups=(\d{1,10}) arena_hit_draws=(\d{1,10}) cap_lost_groups=(\d{1,10})\b|arena lost (\d{1,10}) groups in (\d{1,10}) draws, cap lost (\d{1,10}) groups)') {
+                    $i = if ($Matches[1]) { 1 } else { 4 }
+                    $mesh.ArenaLostGroups += [long]$Matches[$i]
+                    $mesh.ArenaHitDraws += [long]$Matches[($i+1)]
+                    $mesh.CapLostGroups += [long]$Matches[($i+2)]
+                } else { $mesh.UnparsedClips++ }
+            } elseif ($line.Contains('draws/frame; dropped per frame:')) {
+                $row = $null
+                if ($line -notmatch '(\d+\.\d+) fps, (\d+\.\d+) ms/frame \((\d+\.\d+) ms preparing: copies [^)]{1,160}\), (\d+) draws/frame; dropped per frame: (\d+) without a host pipeline \((\d+) being made\), (\d+) indirect executions;') {
+                    $bad++
+                    $previous = $null
+                    continue
+                }
+                $row = [pscustomobject][ordered]@{
+                    StartUtc=$null; EndUtc=$null; Segments=$null
+                    Fps=$Matches[1]; FrameMs=$Matches[2]; CpuPrepareMs=$Matches[3]
+                    Draws=$Matches[4]; PipelineDrops=$Matches[5]; PipelinesBeingMade=$Matches[6]; IndirectExec=$Matches[7]
+                    VramMiB=$null; BudgetMiB=$null; HeadroomMiB=$null; SharedMiB=$null
+                    Direct=$null; Indirect=$null; Flushes=$null; RingFull=$null; ShadowSkip=$null
+                    DirectGroups=$null; FastDirect=$null; FastIndirect=$null; Compacted=$null
+                    Arena=$null; NoPipe=$null; CapSkip=$null
+                    GfxSubmits=$null; GfxWaits=$null; ComputeSubmits=$null; ComputeWaits=$null
+                }
+                $end = [datetimeoffset]::MinValue
+                if ($line -match '^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z)\s' -and
+                    [datetimeoffset]::TryParse($Matches[1],$inv,[Globalization.DateTimeStyles]::None,[ref]$end)) {
+                    if ($previous -and $previous -lt $end) { $row.StartUtc = $previous.ToString('o') }
+                    $row.EndUtc = $end.ToString('o')
+                    $previous = $end
+                } else { $previous = $null }
+                $windows.Add($row)
+            } elseif ($row -and $line.Contains('card memory, the system')) {
+                if ($line -match 'own in use (\d+) MB of a budget of (\d+) MB, .+?shared with the card in use (\d+) MB of \d+ MB') {
+                    $row.VramMiB = [long]$Matches[1]
+                    $row.BudgetMiB = [long]$Matches[2]
+                    $row.SharedMiB = [long]$Matches[3]
+                    if ($row.BudgetMiB) { $row.HeadroomMiB = $row.BudgetMiB - $row.VramMiB }
+                } else { $bad++ }
+            } elseif ($row -and $line.Contains('mesh_emu/frame:')) {
+                if ($line -match 'mesh_emu/frame: direct=(\d+) .+?indirect=(\d+) .+?flushes=(\d+) .+?ring_full=(\d+) .+?shadow_skip=(\d+), direct_groups=(\d+), .+?fast_direct=(\d+), fast_indirect=(\d+) \(compacted (\d+), arena (\d+), nopipe (\d+), capskip (\d+)\)') {
+                    $i = 1
+                    foreach ($key in 'Direct','Indirect','Flushes','RingFull','ShadowSkip','DirectGroups','FastDirect','FastIndirect','Compacted','Arena','NoPipe','CapSkip') {
+                        $row.$key = [long]$Matches[$i]
+                        $i++
+                    }
+                } else { $bad++ }
+            } elseif ($row -and $line.Contains('queues/frame:')) {
+                if ($line -match 'queues/frame: gfx submits=(\d+\.\d+) .+?waits=(\d+\.\d+) .+?cmp submits=(\d+\.\d+) .+?waits=(\d+\.\d+) ') {
+                    $row.GfxSubmits = $Matches[1]
+                    $row.GfxWaits = $Matches[2]
+                    $row.ComputeSubmits = $Matches[3]
+                    $row.ComputeWaits = $Matches[4]
+                } else { $bad++ }
+            }
+        }
+    }
+    $resolution = if ([IO.File]::Exists("$Session\resolution.json")) {
+        [IO.File]::ReadAllText("$Session\resolution.json") | ConvertFrom-Json
+    }
+    $native = $resolution.Status -eq 'Observed' -and $resolution.Dimensions.Count -eq 1 -and
+        $resolution.Dimensions[0].Input -eq '1920x1080' -and $resolution.Dimensions[0].Output -eq '1920x1080'
+    $scale = if ([IO.File]::Exists("$Session\scale.txt")) { [IO.File]::ReadAllText("$Session\scale.txt").Trim() } else { 'Native' }
+    $matchesScale = if ($scale -ceq 'Quality') {
+        $resolution.Status -eq 'Observed' -and $resolution.Dimensions.Count -eq 1 -and
+            $resolution.Dimensions[0].Input -eq '1280x720' -and $resolution.Dimensions[0].Output -eq '1920x1080'
+    } else { $scale -ceq 'Native' -and $native }
+    $resources = @(if ([IO.File]::Exists("$Session\resources.csv")) { Import-Csv -LiteralPath "$Session\resources.csv" })
+    $scenes = @(foreach ($part in $Segments) {
+        $clock = Join-Path $part.FullName 'capture-clock.txt'
+        $summary = Join-Path $part.FullName 'scene-summary.csv'
+        if (![IO.File]::Exists($clock) -or ![IO.File]::Exists($summary)) { continue }
+        try {
+            $meta = Get-Content -LiteralPath $clock -Raw | ConvertFrom-StringData
+            $start = [datetimeoffset]::Parse($meta.CaptureStartUTC,$inv)
+            $stop = [datetimeoffset]::Parse($meta.CaptureEndUTC,$inv)
+            $score = @(Import-Csv -LiteralPath $summary)
+        } catch { continue }
+        if ($score.Count -ne 1 -or $score[0].Scene -ne $meta.Scene -or $stop -le $start) { continue }
+        $timing = $score[0]
+        $obs = @($resources | Where-Object { $_.Scene -eq $part.Name -and $_.Metric -eq 'ObsOpenPct' })
+        $local = @(foreach ($w in $windows) {
+            if ($w.StartUtc -and [datetimeoffset]::Parse($w.StartUtc,$inv) -ge $start -and
+                [datetimeoffset]::Parse($w.EndUtc,$inv) -le $stop) {
+                $w.Segments = (@($w.Segments,$part.Name) | Where-Object { $_ }) -join '|'
+                $w
+            }
+        })
+        $reasons = @(
+            if ($mode -ne 'Clean') { 'Diagnostic' }
+            if ($failure) { $failure }
+            if ($exitCode -cne '0') { 'Runtime exit unconfirmed' }
+            if ($timing.Complete -ne 'True' -or $meta.MarkerOK -ne 'True' -or $meta.RecorderOK -ne 'True') { 'Incomplete capture' }
+            if (!$matchesScale) { 'Check FSR samples' }
+            if (!$hasLog -or !$local.Count) { 'Missing runtime intervals' }
+            if ($obs.Count -ne 1) { 'OBS status unavailable' }
+            elseif ($obs[0].Peak -ne '0') { 'OBS detected' }
+        )
+        [pscustomobject]@{
+            Segment=$part.Name; ReviewReasons=$reasons; ReadyForRouteReview=(!$reasons.Count)
+            RuntimeWindows=$local.Count
+            PipelineDropWindows=@($local | Where-Object { [long]$_.PipelineDrops -gt 0 }).Count
+            MinHeadroomMiB=($local | Where-Object { $null -ne $_.HeadroomMiB } | Measure-Object HeadroomMiB -Minimum).Minimum
+            AverageFPS=$timing.AverageFPS; Worst30sFPS=$timing.Worst30sFPS; P99ms=$timing.P99ms
+        }
+    })
+    $geometry = if ($mode -eq 'Diagnostic' -and [IO.File]::Exists("$Session\geometry-summary.json")) {
+        [IO.File]::ReadAllText("$Session\geometry-summary.json") | ConvertFrom-Json
+    }
+    $views = if ($mode -eq 'Diagnostic' -and [IO.File]::Exists("$Session\static-summary.json")) {
+        [IO.File]::ReadAllText("$Session\static-summary.json") | ConvertFrom-Json
+    }
+    $topology = if ($mode -eq 'Diagnostic' -and [IO.File]::Exists("$Session\topology-summary.json")) {
+        [IO.File]::ReadAllText("$Session\topology-summary.json") | ConvertFrom-Json
+    }
+    if ($windows.Count) { $windows | Export-Csv -LiteralPath "$Session\workload-windows.csv" -Encoding UTF8 -NoTypeInformation }
+    [ordered]@{
+        Mode=$mode; RuntimeExit=$exitCode; GpuFailure=$failure; GpuCode=$code; UnparsedReports=$bad
+        Render=[ordered]@{RuntimeWindows=$windows.Count; NativeFsrSamplesOnly=$native; RequestedScale=$scale; ScaleMatchesSamples=$matchesScale; Segments=$scenes}
+        Mesh=$mesh
+        Compute=[ordered]@{
+            QueueWindows=@($windows | Where-Object { $null -ne $_.ComputeSubmits }).Count
+            BindingReturns=$geometry.ComputeAcross; BindingEvictions=$geometry.ComputeEvictions
+        }
+        Assets=[ordered]@{
+            ProbeStatus=$(if ($mode -eq 'Clean') { 'Disabled' } elseif ($geometry) { $geometry.Status } else { 'Missing' })
+            FullBindingReturns=$geometry.FullAcross; DroppedSamples=$geometry.DroppedDrawsTotal
+            LayoutsSeenPreviously=$geometry.ClassesSeenBefore
+            ViewStatus=$views.Status; RoadViews=$views.RoadViews; GuardrailViews=$views.GuardrailViews
+            ReferenceViews=$views.ReferenceViews; CandidateLeads=$views.Leads; History=$views.History
+            CompletedIndexPlans=$topology.Complete; VerifiedIndexReturns=$topology.VerifiedReturns
+            TopologyStatus=$topology.Status; TopologyLeads=$topology.Candidates; LostBatches=$topology.LostBatches
+            ReplacedDraws=0; OmittedGroups=0
+        }
+        Scope='Native window counts are rounded rates per frame except pipelines being made, memory and time fields. Queue waits count commands, not durations. Clip deltas are delayed. Binding returns do not establish asset identity or saved work. Review matched routes and settings before comparing timings.'
+    } | ConvertTo-Json -Depth 7 | Set-Content -LiteralPath "$Session\workload.json" -Encoding UTF8
+}
