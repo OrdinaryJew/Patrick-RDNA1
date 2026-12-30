@@ -1,0 +1,442 @@
+diff --git a/crates/larp-gpu/src/anchor56.rs b/crates/larp-gpu/src/anchor56.rs
+index c2175ee..67e6806 100644
+--- a/crates/larp-gpu/src/anchor56.rs
++++ b/crates/larp-gpu/src/anchor56.rs
+@@ -14,6 +14,7 @@ struct Pick56{key:Key,pair:(u64,u64),model:Option<Handle56>,veto:bool}
+ pub(crate) struct Model56{
+     epoch:u64,id:u64,number:usize,shape:Key,attr:Key,pass:u64,
+     camera:Matrix44,origin:Point44,seed:Vec<Point44>,indices:Vec<u16>,
++    local58:Option<Vec<Point44>>,
+     constants:[u32;16],pub(crate) bytes:Vec<u8>,
+ }
+ pub(super) fn piece56(id:u64){
+@@ -113,7 +114,7 @@ impl Model56{
+         for (word,i) in bytes[INDEX51..STAMP51].chunks_exact_mut(2).zip(&indices){
+             word.copy_from_slice(&i.to_le_bytes());
+         }
+-        Some(Self{number,epoch,id,shape:output.shape,attr:output.attr,pass,camera,origin,seed,indices,constants,bytes})
++        Some(Self{local58:None,number,epoch,id,shape:output.shape,attr:output.attr,pass,camera,origin,seed,indices,constants,bytes})
+     }
+     // Independent high precision controls. Both use only the stored seed,
+     // the earlier camera, and inputs captured on the current command list.
+@@ -132,9 +133,11 @@ impl Model56{
+ }
+ 
+ include!("footprint57.rs");
++include!("basis58.rs");
+ 
+ #[derive(Default)]
+ struct Result56{
++    basis:Basis58,
+     footprint:Footprint57,
+     epoch:u64,id:u64,number:usize,packet:bool,topology:bool,attr:bool,moving:bool,
+     device:bool,stamp:bool,indices:bool,fields:bool,score:PoseScore48,grid:Grid50,
+@@ -187,8 +190,11 @@ fn evaluate56(s:&Sample,input:&Input,live:Output,body:Body56,packet:Option<&Pack
+         if data.contains_key(&pick.key){return "Waiting";}
+         let number=data.len()+1;
+         if number>256{return "Limited";}
+-        let Some(m)=Model56::build(number,s.epoch,input.id,s.pass38,stride,live,pose,body)
++        let Some(mut m)=Model56::build(number,s.epoch,input.id,s.pass38,stride,live,pose,body)
+             else{return "Invalid";};
++        if let Some(object)=packet.and_then(object58) {
++            let _ = m.prepare58(object);
++        }
+         r.number=number;
+         data.insert(pick.key,Some(std::sync::Arc::new(m)));
+         return "Learned";
+@@ -217,10 +223,15 @@ fn evaluate56(s:&Sample,input:&Input,live:Output,body:Body56,packet:Option<&Pack
+             .is_some_and(|v|v.geometry_valid(body.points.len()));
+         r.cpu=pass(false);r.affine=pass(true);
+     }
+-    if let Some(b)=packet.and_then(|p|p.device51.as_deref()){r.inspect(m,input.id,&body,b);}
++    if let Some(packet)=packet && let Some(b)=packet.device51.as_deref() {
++        r.inspect(m,input.id,&body,b);
++        if r.moving && r.stamp {
++            r.basis=Basis58::score(m,input.id,packet,&body,b,r.indices,r.fields);
++        }
++    }
+     "Scored"
+ }
+-fn study56(log:&mut File,footprint:&mut Option<File>,s:&Sample,input:&Input,live:Output,raw:&[u8],ids:&[u8;384])->io::Result<()>{
++fn study56(log:&mut File,footprint:&mut Option<File>,basis:&mut Option<File>,s:&Sample,input:&Input,live:Output,raw:&[u8],ids:&[u8;384])->io::Result<()>{
+     if s.epoch==0 || input.id!=s.input27 || s.direct!=0 || !s.dynamic25 || s.trial32
+         || stride56(s.pair)!=Some(s.stride as usize){return Ok(());}
+     let packet=Packet48::take(input.id,s.pair,s.epoch);
+@@ -232,6 +243,10 @@ fn study56(log:&mut File,footprint:&mut Option<File>,s:&Sample,input:&Input,live
+         && r.footprint.write(out,s,vertices,faces,r.number,r.full).is_err() {
+         *footprint=None;
+     }
++    if status=="Scored" && r.moving && r.stamp && let Some(out)=basis.as_mut()
++        && r.basis.write(out,s,vertices,faces,r.number).is_err() {
++        *basis=None;
++    }
+     let metrics=[r.packet as u32,r.topology as u32,r.attr as u32,r.moving as u32,
+         r.device as u32,r.stamp as u32,r.indices as u32,r.fields as u32,r.score.axes as u32,
+         r.score.clip as u32,r.score.projected as u32,r.score.milli_px,r.score.depth_ppb,
+diff --git a/crates/larp-gpu/src/basis58.rs b/crates/larp-gpu/src/basis58.rs
+new file mode 100644
+index 0000000..3436a50
+--- /dev/null
++++ b/crates/larp-gpu/src/basis58.rs
+@@ -0,0 +1,221 @@
++// Both methods are fixed before expansion. They share verified topology
++// and vertex fields. No score, seed or position goes into the live renderer.
++const HEADER58: &str = "UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Triangles,Model,Status,Reference,Generated,Lost,Added,Common,FacingMismatch,DepthMismatch,FieldMismatch,FieldUnknown,ExactFields,Full,Skipped,Packed,Stamp,PoseValid,Geometry,GridMismatch,MaxMilliPx,MaxDepthPpb,CpuGeometry,CpuCovered";
++const LOCAL58: usize = 128 * 48;
++const RECEIPT58: usize = STAMP51 + 16;
++const _: () = assert!(LOCAL58 + 128 * 16 == INDEX51 && RECEIPT58 + 16 <= SPAN51);
++
++fn object58(packet: &Packet48) -> Option<Matrix44> {
++    // Same row convention as basis49(..., true). Use only the 3 affine
++    // coordinates of each object row. Preserve homogeneous W separately.
++    let mut m = transpose49(matrix44(packet.object.as_ref()?)?);
++    m[3] = [0., 0., 0., 1.];
++    Some(m)
++}
++
++fn local58(camera: Matrix44, object: Matrix44, seed: &[Point44]) -> Option<Vec<Point44>> {
++    let inv_camera = inverse44(camera)?;
++    let inv_object = inverse44(object)?;
++    Some(seed.iter().map(|&p| {
++        multiply44(inv_object, multiply44(inv_camera, p, false), false)
++    }).collect())
++}
++
++impl Model56 {
++    fn prepare58(&mut self, object: Matrix44) -> Option<()> {
++        if self.constants[15] != 0 || !matches!(self.constants[1], 24 | 48)
++            || self.bytes.len() != SPAN51 || !(5..=128).contains(&self.seed.len()) {
++            return None;
++        }
++        let local = local58(self.camera, object, &self.seed)?;
++        // Publish the mode only after the last coordinate is representable.
++        // The original translation model remains usable if this fails.
++        for (dst, &x) in self.bytes[LOCAL58..INDEX51].chunks_exact_mut(4).zip(local.iter().flatten()) {
++            dst.copy_from_slice(&attr_bytes50(x)?);
++        }
++        self.local58 = Some(local);
++        self.constants[15] = 58;
++        Some(())
++    }
++}
++
++fn stamp58(data: &[u8], id: u64, model: usize, n: usize) -> bool {
++    (1..=256).contains(&model) && (5..=128).contains(&n) && stamp51(data, id, model, n)
++        && data[RECEIPT58..RECEIPT58+8] == id.to_le_bytes()
++        && data[RECEIPT58+8..RECEIPT58+12] == (0x58000000 | model as u32).to_le_bytes()
++        && data[RECEIPT58+12..RECEIPT58+16] == (n as u32).to_le_bytes()
++}
++
++#[derive(Default)]
++struct Basis58 {
++    packed: bool, stamp: bool, valid: bool,
++    geometry: bool, grid: usize, score: PoseScore48, pixels: Footprint57,
++    complete: bool, cpu_geometry: bool, cpu_covered: bool,
++}
++
++impl Basis58 {
++    fn score(m: &Model56, id: u64, packet: &Packet48, body: &Body56, data: &[u8],
++             indices: bool, fields: bool) -> Self {
++        let mut result = Self::default();
++        let n = body.points.len();
++        let stride = m.constants[1] as usize;
++        let Some(local) = m.local58.as_ref() else { return result };
++        if m.constants[15] != 58 || local.len() != n || m.seed.len() != n
++            || packet.id != id || m.epoch >= packet.epoch || m.id >= id
++            || stride56(packet.pair) != Some(stride) {
++            return result;
++        }
++        result.packed = true;
++        result.stamp = stamp58(data, id, m.number, n);
++        let (Some(object), Some((camera, _))) = (object58(packet), blocks56(packet))
++            else { return result };
++        if inverse44(object).is_none() { return result; }
++        result.valid = true;
++        if !indices || body.indices != m.indices || data.len() != SPAN51 { return result; }
++
++        // High precision control, including unchanged orientations. Never
++        // substitute the CPU result for a missing or failing GPU receipt.
++        let cpu: Vec<_> = local.iter().map(|&p| {
++            multiply44(camera, multiply44(object, p, false), false)
++        }).collect();
++        result.cpu_geometry = score_pose48(&cpu, &body.points).is_some_and(|s| s.geometry_valid(n));
++        result.cpu_covered = result.cpu_geometry && fields
++            && compare_grid50(&m.indices, &cpu, &body.points).mismatch == 0
++            && footprint57(body, &cpu, data, stride).matched(true);
++
++        if !result.stamp { return result; }
++        let mut gpu = vec![[0.; 4]; n];
++        for (dst, word) in gpu.iter_mut().flatten().zip(data[LOCAL58..INDEX51].chunks_exact(4)) {
++            let Some(value) = float44(word) else { return result };
++            *dst = value;
++        }
++        let Some(score) = score_pose48(&gpu, &body.points) else { return result };
++        result.score = score;
++        result.geometry = score.geometry_valid(n);
++        if result.geometry {
++            result.grid = compare_grid50(&m.indices, &gpu, &body.points).mismatch;
++        }
++        result.pixels = footprint57(body, &gpu, data, stride);
++        result.complete = result.pixels.matched(result.geometry && fields && result.grid == 0);
++        result
++    }
++
++    fn write(&self, out: &mut File, s: &Sample, n: usize, tris: usize, model: usize) -> io::Result<()> {
++        let p = &self.pixels;
++        let status = p.status.unwrap_or("Invalid");
++        let counts = [
++            p.common+p.lost, p.common+p.added, p.lost, p.added, p.common, p.facing,
++            p.depth, p.fields, p.unknown, p.exact, self.complete as usize, 0,
++            self.packed as usize, self.stamp as usize, self.valid as usize, self.geometry as usize,
++            self.grid, self.score.milli_px as usize, self.score.depth_ppb as usize,
++            self.cpu_geometry as usize, self.cpu_covered as usize,
++        ];
++        writeln!(out, "{},{},{:016x},{:016x},{:016x},{},{n},{tris},{model},{status},{}",
++            s.utc, s.epoch, s.input27, s.pair.0, s.pair.1, s.stride,
++            counts.map(|v| v.to_string()).join(","))
++    }
++}
++
++#[cfg(test)]
++mod tests_basis58 {
++    use super::*;
++
++    fn eye() -> Matrix44 {
++        std::array::from_fn(|i| std::array::from_fn(|j| if i == j { 1. } else { 0. }))
++    }
++
++    #[test]
++    fn patrick58_row_basis_recovers_local_coordinates_and_homogeneous_scale() {
++        let mut camera = eye();
++        camera[0][3] = 2.;
++        let mut object = eye();
++        object[0] = [0., -1., 0., 4.];
++        object[1] = [1., 0., 0., -3.];
++        let seed = [[9., -5., 0.5, 2.]; 7];
++        let local = local58(camera, object, &seed).unwrap();
++        assert_eq!(local, vec![[1., 3., 0.5, 2.]; 7]);
++        let prior = transpose49(object);
++        assert_eq!(transformed57(&seed, camera, eye(), prior, eye(), true).unwrap(), local);
++        object[0] = object[1];
++        assert!(local58(camera, object, &seed).is_none());
++        assert!(local58(object, eye(), &seed).is_none());
++    }
++
++    #[test]
++    fn patrick58_independent_receipt_rejects_stale_or_crossed_results() {
++        let mut bytes = [0u8; SPAN51];
++        let id = (1u64 << 35) + 12;
++        for (offset, model) in [(STAMP51, 9u32), (RECEIPT58, 0x58000009)] {
++            bytes[offset..offset+8].copy_from_slice(&id.to_le_bytes());
++            bytes[offset+8..offset+12].copy_from_slice(&model.to_le_bytes());
++            bytes[offset+12..offset+16].copy_from_slice(&128u32.to_le_bytes());
++        }
++        assert!(stamp58(&bytes, id, 9, 128));
++        assert!(!stamp58(&bytes[..SPAN51-1], id, 9, 128));
++        for i in STAMP51..RECEIPT58+16 {
++            bytes[i] ^= 1;
++            assert!(!stamp58(&bytes, id, 9, 128));
++            bytes[i] ^= 1;
++        }
++    }
++
++    #[test]
++    fn patrick58_rotated_coverage_requires_matching_receipts_geometry_fields_and_indices() {
++        let mut ids = [0u8; 384];
++        ids[..6].copy_from_slice(&[1, 2, 3, 3, 4, 5]);
++        let mut raw = vec![0u8; 512+128*24];
++        let vertices = [[0f32,0.], [0.125,0.], [0.,0.125], [-0.125,0.], [0.,-0.125]];
++        for (dst, [x,y]) in raw[512..].chunks_exact_mut(24).zip(vertices) {
++            for (cell, v) in dst.chunks_exact_mut(4).zip([x,y,0.25,1.,0.125,0.5]) {
++                cell.copy_from_slice(&v.to_le_bytes());
++            }
++        }
++        let mut m = Model56::build(1, 1, 1, 1, 24, output(&raw,&ids,24).unwrap(),
++            (eye(), [0.;4]), unpack56(&raw,&ids,24).unwrap()).unwrap();
++        assert!(m.prepare58([[0.;4];4]).is_none());
++        assert_eq!(m.constants[15], 0);
++        m.prepare58(eye()).unwrap();
++        let mut b = m.bytes.clone();
++        let mut body = unpack56(&raw,&ids,24).unwrap();
++        for (dst, point) in b[LOCAL58..].chunks_exact_mut(16).zip(&mut body.points) {
++            *point = [-point[1], point[0], point[2], point[3]];
++            for (word, &x) in dst.chunks_exact_mut(4).zip(point.iter()) {
++                word.copy_from_slice(&(x as f32).to_le_bytes());
++            }
++        }
++        for (w,v) in b[STAMP51..].chunks_exact_mut(4).zip([2u32,0,1,5,2,0,0x58000001,5]) {
++            w.copy_from_slice(&v.to_le_bytes());
++        }
++        let mut packet = Packet48::new(2, PAIR56, 2).unwrap();
++        let mut rotation = eye();
++        rotation[0] = [0.,1.,0.,0.];
++        rotation[1] = [-1.,0.,0.,0.];
++        let encode = |matrix: Matrix44| {
++            let mut bytes = [0u8; 64];
++            for (word, v) in bytes.chunks_exact_mut(4).zip(matrix.into_iter().flatten()) {
++                word.copy_from_slice(&(v as f32).to_le_bytes());
++            }
++            bytes
++        };
++        let mut heap = [0u8; 480];
++        heap[CAMERA_OFFSET49..CAMERA_OFFSET49+64].copy_from_slice(&encode(eye()));
++        packet.put(1, 32, &heap);
++        packet.put(1, 24, &encode(rotation));
++        let run = |p: &Packet48, data: &[u8], indices, fields| {
++            Basis58::score(&m, 2, p, &body, data, indices, fields)
++        };
++        let ok = run(&packet, &b, true, true);
++        assert!(ok.complete && ok.cpu_covered && ok.pixels.common > 0);
++        assert!(!run(&packet, &b, false, true).complete);
++        assert!(!run(&packet, &b, true, false).complete);
++        b[RECEIPT58] ^= 1;
++        let stale = run(&packet, &b, true, true);
++        assert!(!stale.complete && !stale.stamp && stale.cpu_covered);
++        b[RECEIPT58] ^= 1;
++        b[LOCAL58..LOCAL58+4].copy_from_slice(&0.25f32.to_le_bytes());
++        let damaged = run(&packet, &b, true, true);
++        assert!(!damaged.complete && !damaged.geometry && damaged.cpu_covered);
++        packet.put(1, 24, &[0u8; 64]);
++        assert!(!run(&packet, &b, true, true).valid);
++    }
++}
+diff --git a/crates/larp-gpu/src/device51.rs b/crates/larp-gpu/src/device51.rs
+index 7aca420..df9e03f 100644
+--- a/crates/larp-gpu/src/device51.rs
++++ b/crates/larp-gpu/src/device51.rs
+@@ -13,7 +13,7 @@ cbuffer Args : register(b0) {
+     float4 oldOrigin;
+     uint2 ticket;
+     uint surface;
+-    uint reserved;
++    uint basisMode;
+ };
+ ByteAddressBuffer bank : register(t0);
+ ByteAddressBuffer objectData : register(t1);
+@@ -34,6 +34,22 @@ void main(uint i : SV_GroupIndex) {
+                    asfloat(cameraData.Load4(384))*localPos.z +
+                    asfloat(cameraData.Load4(400))*localPos.w;
+     candidate.Store4(off,asuint(clipPos));
++    // An extra position stream fits precisely between 128x48 and the
++    // indices. Reuse the same recorded inputs, attributes and index list.
++    if (basisMode == 58 && (stride == 24 || stride == 48)) {
++        uint loc = 6144 + i * 16;
++        float4 q = asfloat(bank.Load4(loc));
++        float3 world = asfloat(objectData.Load3(0)) * q.x +
++                       asfloat(objectData.Load3(16)) * q.y +
++                       asfloat(objectData.Load3(32)) * q.z +
++                       asfloat(objectData.Load3(48)) * q.w;
++        float4 rotated = asfloat(cameraData.Load4(352)) * world.x +
++                         asfloat(cameraData.Load4(368)) * world.y +
++                         asfloat(cameraData.Load4(384)) * world.z +
++                         asfloat(cameraData.Load4(400)) * q.w;
++        candidate.Store4(loc,asuint(rotated));
++        if (i == 0) candidate.Store4(8976, uint4(ticket, 0x58000000u | model, vertexCount));
++    }
+     for(uint w=16;w<stride;w+=4) {
+         uint v=bank.Load(off+w);
+         if(surface!=0) {
+@@ -132,7 +148,8 @@ fn record51(l:&ID3D12GraphicsCommandList,p:&Program,out:&ID3D12Resource,back:&ID
+     let n=constants[3] as usize;
+     if n==0 || n>512 || n*source::SPAN51>p.length || !(5..=128).contains(&constants[0])
+         || !matches!(constants[1],24|48|56|64) || !(2..=192).contains(&constants[2])
+-        || (constants[14]!=0 && constants[1]!=64) {return false;}
++        || (constants[14]!=0 && constants[1]!=64)
++        || (constants[15]!=0 && (constants[15]!=58 || !matches!(constants[1],24|48))) {return false;}
+     // SAFETY: the exact ranges are retained in the private, append-only
+     // card_constants_at slabs until list retirement. No table is rebound.
+     // The bank index and destination are checked on the CPU. The following
+@@ -217,6 +234,10 @@ fn patrick51_warp_executes_packed_mesh_kernel_and_preserves_indices(){
+                 let k=index+i*(stride/4);
+                 bank[k..k+4].copy_from_slice(&[i as f32,2.,0.25,1.].map(f32::to_bits));
+                 for w in 4..stride/4{bank[k+w]=0xab000000+k as u32+w as u32;}
++                if stride<=48 {
++                    let q=index+1536+i*4;
++                    bank[q..q+4].copy_from_slice(&[i as f32,3.,0.5,2.].map(f32::to_bits));
++                }
+                 if stride==64{bank[k+11..k+14].copy_from_slice(&[0.25f32,-1.5,0.125].map(f32::to_bits));}
+             }
+             for i in 0..192 {bank[index+2048+i]=0x00020001+i as u32+j as u32;}
+@@ -224,6 +245,10 @@ fn patrick51_warp_executes_packed_mesh_kernel_and_preserves_indices(){
+         let program=Program{bank:make(D3D12_HEAP_TYPE_UPLOAD,D3D12_RESOURCE_STATE_GENERIC_READ,D3D12_RESOURCE_FLAG_NONE,length),length,
+             pipeline:create_mesh_prep_root(&device,SHADER,16,true).unwrap()};
+         let mut params=[0u32;192];
++        // Row-vector quarter turn about Z, then translation and camera shift.
++        params[1]=1f32.to_bits();
++        params[4]=(-1f32).to_bits();
++        params[10]=1f32.to_bits();
+         params[12]=4f32.to_bits();
+         for i in 0..4 {params[64+88+i*5]=1f32.to_bits();}
+         params[64+88+12]=2f32.to_bits();
+@@ -242,6 +267,11 @@ fn patrick51_warp_executes_packed_mesh_kernel_and_preserves_indices(){
+             let i=j as u32;
+             let mut c=[0;16];c[..4].copy_from_slice(&[128,stride as u32,192,i+1]);
+             c[4]=1f32.to_bits();c[8]=3f32.to_bits();c[12]=75+i;c[13]=123;c[14]=u32::from(j==1);
++            c[15]=58;
++            if stride>48 {
++                assert!(!record51(&list,&program,&scratch,&back,u64::from(i)*span as u64,c,[va,va+256]));
++                c[15]=0;
++            }
+             assert!(record51(&list,&program,&scratch,&back,u64::from(i)*span as u64,c,[va,va+256]));
+             // Reusing a slot must never overwrite a previously recorded model.
+             assert!(ensure56(&program,&mut ready,j+1,&blank));
+@@ -269,10 +299,17 @@ fn patrick51_warp_executes_packed_mesh_kernel_and_preserves_indices(){
+                 let x=i as f32+4.;
+                 assert_eq!(words[k..k+4],[x,2.,0.25,1.].map(f32::to_bits));
+                 assert_eq!(words[k+4],bank[k+4]);
++                if stride<=48 {
++                    let q=first+1536+i*4;
++                    assert_eq!(words[q..q+4],[9.,i as f32,0.5,2.].map(f32::to_bits));
++                }
+                 if j==1 {assert_eq!(words[k+11..k+14],[x+0.25,0.5,1.125].map(f32::to_bits));}
+                 else{assert_eq!(words[k+4..k+stride/4],bank[k+4..k+stride/4]);}
+             }
+             assert_eq!(words[first+2048..first+2240],bank[first+2048..first+2240]);
++            if stride<=48 {
++                assert_eq!(words[first+2244..first+2248],[75+j as u32,123,0x58000000|(1+j as u32),128]);
++            }
+             assert_eq!(words[first+2240..first+2244],[75+j as u32,123,1+j as u32,128]);
+         }
+     }
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+index aad9079..53efeae 100644
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -487,7 +487,7 @@ fn patrick_native_start() -> bool {
+             &setting("LARP_RENDER_SCALE"), &setting("LARP_RESOLUTION"),
+         );
+         if pin {
+-            tracing::info!("Patrick Test 57 native sizing from first query");
++            tracing::info!("Patrick Test 58 native sizing from first query");
+         }
+         pin
+     })
+diff --git a/crates/larp-gpu/src/input27.rs b/crates/larp-gpu/src/input27.rs
+index 82e2da5..f926b94 100644
+--- a/crates/larp-gpu/src/input27.rs
++++ b/crates/larp-gpu/src/input27.rs
+@@ -1411,6 +1411,7 @@ pub(crate) mod descriptor39 {
+     struct Log {
+         lineage42: Option<Lineage42>,
+         transform44: Option<Transform44>,
++        basis58: Option<File>,
+         footprint57: Option<File>,
+         input57: Option<File>,
+         anchor56: Option<File>,
+@@ -1428,6 +1429,7 @@ pub(crate) mod descriptor39 {
+             writeln!(summary,"UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Slot1Declared,Slot1Resolved,CpuViews,GpuViews,MissingViews,OtherTables,RootViews,DynamicPicks,ConstantsKnown,OtherRisk,StaticInputs,AllInputs,StaticPrediction,FullPrediction").ok()?;
+             writeln!(sites,"InputId,Dword,Origin,Bytes,Status,SourceChange").ok()?;
+             Some(Self {summary,sites,
++                basis58:crate::tiles23::writer("patrick-basis58.txt",HEADER58),
+                 footprint57:crate::tiles23::writer("patrick-footprint57.txt",HEADER_FOOTPRINT57),
+                 input57:crate::tiles23::writer("patrick-input57.txt",HEADER57),
+                 anchor56:crate::tiles23::writer("patrick-anchor56.txt",HEADER56),
+@@ -1440,7 +1442,7 @@ pub(crate) mod descriptor39 {
+             if let Some(log)=self.input57.as_mut()
+                 && study57(log,s,&input,live,raw,ids).is_err(){self.input57=None;}
+             if let Some(log)=self.anchor56.as_mut()
+-                && study56(log,&mut self.footprint57,s,&input,live,raw,ids).is_err(){self.anchor56=None;}
++                && study56(log,&mut self.footprint57,&mut self.basis58,s,&input,live,raw,ids).is_err(){self.anchor56=None;}
+             if let Some(study)=self.indirect55.as_mut()
+                 && study.indirect55(s,live,raw,ids).is_err(){self.indirect55=None;}
+             let mut cpu=0;
