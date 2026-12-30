@@ -26,7 +26,7 @@ Track the following evidence separately for roads and guardrails.
 
 Keep the original path available when inputs cannot be verified. Count each fallback as remaining work. Cached indices with live attributes, private depth comparisons and draws that still run the original expansion do not qualify as full replacements.
 
-**Status at Test 61.** [Test 60](#test-60-driving-results) found four surface models with repeated private geometry matches at the probe. No road or guardrail has been confirmed in the displayed scene. [Test 61](#test-61-implementation) adds original draw sample counts and an independent search for guardrail shapes. Both asset types still have zero verified full replacements.
+**Status at Test 62.** [Test 60](#test-60-driving-results) found four surface models with repeated private geometry matches at the probe. No road or guardrail has been confirmed in the displayed scene. [Test 61](#test-61-implementation) adds original draw sample counts and an independent search for guardrail shapes. [Test 62](#test-62-implementation) carries these checks into the FSR and native profiles. Both asset types still have zero verified full replacements.
 
 ## Reference hardware
 
@@ -2749,3 +2749,32 @@ If the same model repeatedly matches geometry and the original draws pass sample
 ### Automated verification
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52777073566) at `d536d02454a5` recorded **3,837 passes, zero failures and 79 ignored tests**. New native tests covered ticket and pass mismatches, duplicate reservations, readback bounds and the distinction between a zero sample count and a skipped draw. The [shader checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52777073474), [cache checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52777322574) and [Windows script tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52777322632) passed. Synthetic cases included two positive guardrail leads, negative shapes, a 513-lead input, invalid and missing receipts, repeated observations and interrupted recording recovery. These checks establish the reporting behavior. The first T61 drive must establish actual query coverage and guardrail candidates on the RX 5500 XT.
+
+## Test 62 implementation
+
+[Guide](../dev/test62/README.md) · [Renderer changes](../dev/test62/runtime.patch) · [Build identity](../dev/test62/build.json)
+
+The maintainer reported higher frame rate, better mesh detail and improved lighting in Larp-Navi using Stock Series S, 1080p FSR Quality and frame generation off. [Test 60](#test-60-driving-results) rendered native 1080p, with 10.87 FPS and 396 MiB minimum local headroom during the marked Diagnostic drive. A 1280×720 input has 44.4% of the pixels of native 1080p. Upscaling has its own cost, and mesh work need not fall with pixel count. No matched Larp-Navi timing or visual comparison is available yet.
+
+### Renderer integration
+
+The source reference is [kazin1898/Larp-Navi v17.6](https://github.com/kazin1898/Larp-Navi/tree/eefd504ae69929e47e9a705726d6ac64a4a0a27a). The changes build on the Patrick Test 61 source chain. Navi's FastMesh path recomputes vertices from indices. Enabling that path globally in this version of Vodka excludes Patrick's packed asset pipeline. Test 62 keeps the original expansion and vertex layout, layout cache, discovery, local geometry generation, occlusion queries and pass-specific instrumentation. Retain the shared shader identity and check the inventory against the actual driver and inputs.
+
+| Area | Changes for Test 62 |
+|---|---|
+| [Mesh scheduling](https://github.com/kazin1898/Larp-Navi/blob/eefd504ae69929e47e9a705726d6ac64a4a0a27a/crates/larp-gpu/src/mesh_emu.rs) | Group independent mesh compute work by root signature and pipeline, with original order for ties. Keep preparation, private reconstruction, index ownership and raster order unchanged. Store two stage bindings inline and cache the resident index buffer address for its resource lifetime. |
+| Large mesh outputs | Adapt Navi's 12 MiB output capacity to the existing 20-slot pool, in groups of four. Each slot keeps 6,208 KiB for compact indices. The planner checks the 5% local budget ceiling, the 2 GiB reserve and the original pool limit. If unavailable, it retries the previous sizes. The full attempt costs 80 MiB more than Test 60's pool. |
+| [Indirect light](https://github.com/kazin1898/Larp-Navi/blob/eefd504ae69929e47e9a705726d6ac64a4a0a27a/crates/larp-gpu/src/ambient.rs) | Scale excessive probe brightness proportionally so the cap preserves hue. Limit bright glints by the strongest channel against the room estimate and filter green and cyan spikes. Lower the estimated light share from 0.72 to 0.60 and crease strength from 1 to 0.70. Cut the probe grid from 80×45 to 64×36 and occlusion samples from 12 to 8. The smaller grid and fewer samples reduce requested work. A brightness change alone does not measure performance. |
+| [Display profile](https://github.com/kazin1898/Larp-Navi/blob/eefd504ae69929e47e9a705726d6ac64a4a0a27a/launcher/LarpNaviCore.cs) | Request FSR Quality by default. Load the verified AMD upscaler from the loader directory by absolute path. Keep frame generation off. Both native and FSR modes use the same shadow policy and one-level texture reduction as Patrick. The existing shared lighting tiles support 720p and 1080p when depth and render dimensions agree. |
+
+In Test 60, **one of 13,025** verified indirect X counts was clamped, for mesh `9bfc2a16c35cb95b` with pixel shader `8a5351822b1a4929`. The difference was 268 groups. At 14,848 bytes per group, 8 MiB fits 564 groups and 12 MiB fits 847. This is a capacity example. The sample does not prove a visible hole, identify a road or establish what caused the reported quality difference.
+
+### Static generation and comparison rules
+
+Keep the Test 61 checks for live sample counts, the private depth and field tests, the local asset archive and the independent guardrail search. Private raster tests retain the 1080p reference grid, even on the 720p input. Actual passing sample counts can change with internal size and cannot be compared directly across the modes. A cached index draw with live attributes, a direct vertex skip and a private comparison each test different pieces of the pipeline. Full stored replay still requires a safe pre-expansion match, the correct pose and inputs and a verified live stored draw with expansion skipped.
+
+Test 62 records the first successful FSR dispatch and flags a skipped, failed or wrong-size call. A size message by itself could describe a fallback. Require consistent sizing and dispatch evidence, inspect frame generation counters and compare Clean runs only. The FSR profile cannot produce a native Test 60 timing delta. Option 8 uses the same PresentMon scorer on a separate running Larp-Navi process, filters by PID and application and exports only timing summaries and the clock. The external settings are user reported. No performance or image-quality parity has been established.
+
+### Automated verification
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52785511992) at `ea972d8ae7df` recorded **3,840 passed, 0 failed and 79 ignored**. It tested mesh ordering, binding spill order, pool limits and shared lighting footprints. [Shader compilation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52785512023) passed. [Windows launcher checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52786359792) verified the signed provider files, warm reuse, FSR and native mode selection, mixed-size rejection and external capture isolation. The [manifest](../dev/test62/build.json) pins the candidate and AMD sampler. These checks did not run the game on the RX 5500 XT.
