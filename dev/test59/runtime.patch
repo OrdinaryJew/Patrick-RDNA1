@@ -156,7 +156,7 @@ diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
          }
          pub(super) fn active()->bool {
              enabled() && crate::static24::manual(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64)
-@@ -16878,7 +16896,12 @@ mod compute24 {
+@@ -16878,7 +16896,18 @@ mod compute24 {
                      e.bindings.push(Binding{name:"Arguments",status:"Unavailable",..Default::default()});
                  }
              }
@@ -165,12 +165,18 @@ diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
 +            match tx.try_send(e) {
 +                Ok(()) => {},
 +                Err(TrySendError::Full(_)) => lost59(&FULL59,&DROPPED),
-+                Err(TrySendError::Disconnected(_)) => lost59(&CLOSED59,&DROPPED),
++                Err(TrySendError::Disconnected(_)) => {
++                    // The receiver can no longer report a disconnected send.
++                    DROPPED.fetch_add(1,Ordering::Relaxed);
++                    if CLOSED59.fetch_add(1,Ordering::Relaxed)==0 {
++                        tracing::warn!("Patrick Test 59 census worker disconnected. Detail collection is incomplete");
++                    }
++                }
 +            }
          }
  
          // Edges are possible overlaps in CPU recording order, including
-@@ -16902,7 +16925,7 @@ mod compute24 {
+@@ -16902,7 +16931,7 @@ mod compute24 {
                  let pair=dst.epoch/64;
                  if (self.segment,self.pair)!=(e.segment,pair) || self.order.len()>=12288 {
                      if self.segment!=e.segment {self.prior.clear();}
@@ -179,7 +185,7 @@ diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
                      self.segment=e.segment; self.pair=pair;
                      self.writers=Default::default(); self.order.clear(); self.links.clear();
                  }
-@@ -17542,7 +17565,8 @@ mod compute24 {
+@@ -17542,7 +17571,8 @@ mod compute24 {
          fn worker()->Option<&'static SyncSender<Event>> {
              WORKER.get_or_init(||{
                  let path=std::path::PathBuf::from(std::env::var_os("LARP_BENCH_CSV")?);
@@ -189,7 +195,7 @@ diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
                  std::thread::Builder::new().name("Patrick compute census".into()).spawn(move ||{
                      let run=|| ->IoResult<()> {
                          let open=|name:&str,header:&str|->IoResult<File>{
-@@ -17570,6 +17594,7 @@ mod compute24 {
+@@ -17570,6 +17600,7 @@ mod compute24 {
                          let mut uses47=open("patrick-uses47.txt",HEAD47).ok();
                          let mut graph=Graph::default();
                          let mut scratch=Map::new();
@@ -197,7 +203,7 @@ diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
                          let mut last=Instant::now();
                          loop {
                              match rx.recv_timeout(Duration::from_millis(250)) {
-@@ -17592,6 +17617,13 @@ mod compute24 {
+@@ -17592,6 +17623,13 @@ mod compute24 {
                              }
                              if last.elapsed()>=Duration::from_secs(4) ||
                                  !crate::static24::manual(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64) {
@@ -205,7 +211,7 @@ diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
 +                                if total!=previous59 {
 +                                    previous59=total;
 +                                    tracing::info!(total, sample_limit=LIMIT59.load(Ordering::Relaxed),
-+                                        channel_full=FULL59.load(Ordering::Relaxed), disconnected=CLOSED59.load(Ordering::Relaxed),
++                                        channel_full=FULL59.load(Ordering::Relaxed),
 +                                        graph_reset=RESET59.load(Ordering::Relaxed), "Patrick Test 59 cumulative census loss");
 +                                }
                                  write_counts(&mut raw,&mut scratch,&mut epochs,&mut left46)?;
