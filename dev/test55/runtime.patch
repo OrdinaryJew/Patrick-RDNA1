@@ -1,0 +1,532 @@
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+index b5a6fd4..6e37d7c 100644
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -487,7 +487,7 @@ fn patrick_native_start() -> bool {
+             &setting("LARP_RENDER_SCALE"), &setting("LARP_RESOLUTION"),
+         );
+         if pin {
+-            tracing::info!("Patrick Test 54 native sizing from first query");
++            tracing::info!("Patrick Test 55 native sizing from first query");
+         }
+         pin
+     })
+diff --git a/crates/larp-gpu/src/input27.rs b/crates/larp-gpu/src/input27.rs
+index c1300f2..9881367 100644
+--- a/crates/larp-gpu/src/input27.rs
++++ b/crates/larp-gpu/src/input27.rs
+@@ -1407,6 +1407,7 @@ pub(crate) mod descriptor39 {
+     struct Log {
+         lineage42: Option<Lineage42>,
+         transform44: Option<Transform44>,
++        indirect55: Option<Motion45>,
+         summary:File, sites:File,
+         lanes:Option<Lanes40>,
+         prior:HashMap<((u64,u64),u32),(u64,u64,bool,Key)>,
+@@ -1419,11 +1420,14 @@ pub(crate) mod descriptor39 {
+             let mut sites=File::create_new(root.with_file_name("patrick-descriptor-sites39.txt")).ok()?;
+             writeln!(summary,"UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Slot1Declared,Slot1Resolved,CpuViews,GpuViews,MissingViews,OtherTables,RootViews,DynamicPicks,ConstantsKnown,OtherRisk,StaticInputs,AllInputs,StaticPrediction,FullPrediction").ok()?;
+             writeln!(sites,"InputId,Dword,Origin,Bytes,Status,SourceChange").ok()?;
+-            Some(Self {summary,sites,transform44:Transform44::open(&root),lineage42:Lineage42::open(&root),lanes:Lanes40::open(&root),prior:HashMap::new(),history:HashMap::new(),rows:0})
++            Some(Self {summary,sites,indirect55:Motion45::file55(root.with_file_name("patrick-indirect55.txt"),true),
++                transform44:Transform44::open(&root),lineage42:Lineage42::open(&root),lanes:Lanes40::open(&root),prior:HashMap::new(),history:HashMap::new(),rows:0})
+         }
+         fn write(&mut self, s:&Sample, input:Input, live:Output, raw:&[u8],ids:&[u8;384]) -> io::Result<()> {
+             if self.rows>=16384 {return Ok(());}
+             self.rows+=1;
++            if let Some(study)=self.indirect55.as_mut()
++                && study.indirect55(s,live,raw,ids).is_err(){self.indirect55=None;}
+             let mut cpu=0;
+             let mut gpu=0;
+             let mut mapped=0;
+diff --git a/crates/larp-gpu/src/layers54.rs b/crates/larp-gpu/src/layers54.rs
+index 598da78..9d3c26c 100644
+--- a/crates/larp-gpu/src/layers54.rs
++++ b/crates/larp-gpu/src/layers54.rs
+@@ -1,13 +1,19 @@
+ // Private native-density surface replay. One fenced scratch target is
+ // reused for the live reference, packed model and guarded affine model.
++// Test 55 retains the first reference across both batches of draws.
+ // Only a nonempty surface crop pays for the extra draws and readbacks.
+ const HEADER54:&str="UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Model,Triangles,Method,Available,Reference,Generated,Lost,Added,FaceMismatch,DepthMismatch,Overflow,Multilayer,Fragments,Near,Exact,MaxPpm,Center,Skipped";
++const HEADER55:&str="UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Model,Triangles,Method,Available,Reference,Generated,Lost,Added,FaceMismatch,DepthMismatch,Overflow,Multilayer,Fragments,Near,Exact,MaxPpm,Center,NearX,NearY,NearW,Opposite,Skipped";
++struct Trial55 {
++    packed:Layers54,alt:Option<Layers54>,repeat:Layers54,
++    position:Layers54,fields:Layers54,analytic:Layers54,
++}
+ const LIMIT54:usize=8;
+ const WORDS54:usize=VIEW*(1+LIMIT54*5);
+ const BYTES54:usize=WORDS54*4;
+ const PS54:&str=r#"
+ RWByteAddressBuffer layers:register(u0);
+-void main(float4 p:SV_Position,float3 attr:TEXCOORD0,uint tri:SV_PrimitiveID,bool front:SV_IsFrontFace) {
++void recordLayer(float4 p,float3 attr,uint tri,bool front) {
+     if(p.x>=320 || p.y>=180 || tri>=128) return;
+     uint pixelIndex=(uint)p.y*320u+(uint)p.x;
+     uint slot;
+@@ -17,10 +23,21 @@ void main(float4 p:SV_Position,float3 attr:TEXCOORD0,uint tri:SV_PrimitiveID,boo
+     layers.Store(offset,tri*2u+(front?1u:0u));
+     layers.Store4(offset+4u,asuint(float4(p.z,attr)));
+ }
++void main(float4 p:SV_Position,float3 attr:TEXCOORD0,uint tri:SV_PrimitiveID,bool front:SV_IsFrontFace) {
++    recordLayer(p,attr,tri,front);
++}
++// Perspective interpolation of clip XYW is analytically determined by
++// pixel center and reciprocal W. Interpolate only the local residual.
++// Include the native crop origin in the inverse viewport transform.
++void analyticPS(float4 p:SV_Position,float3 attr:TEXCOORD0,uint tri:SV_PrimitiveID,bool front:SV_IsFrontFace) {
++    float2 ndc=float2((p.x-160.0)/960.0,(-191.0-p.y)/540.0);
++    recordLayer(p,float3(ndc,1.0)/p.w+attr,tri,front);
++}
+ "#;
+ 
+ #[derive(Default,Debug)]
+ struct Layers54 {
++    axis:[u32;3],opposite:u32,
+     live:u32, generated:u32, lost:u32, added:u32, faces:u32, depth:u32,
+     overflow:u32, multi:u32, fragments:u32, near:u32, exact:u32, ppm:u32, center:bool,
+ }
+@@ -31,6 +48,10 @@ impl Layers54 {
+             self.depth,self.overflow,self.multi,self.fragments,self.near,self.exact,self.ppm,
+             u8::from(self.center))
+     }
++    fn row55(&self,key:&str,method:&str)->String{
++        let base=self.row(key,method,true);
++        format!("{},{},{},{},{},0",&base[..base.len()-2],self.axis[0],self.axis[1],self.axis[2],self.opposite)
++    }
+     fn compare(local:&[u32],live:&[u32],triangles:u32)->Option<Self>{
+         if local.len()!=WORDS54 || live.len()!=WORDS54 || !(1..=128).contains(&triangles){return None;}
+         let mut s=Self::default();
+@@ -59,6 +80,7 @@ impl Layers54 {
+             if n==0 || m==0 {continue;}
+             if n!=m || (0..n).any(|k|a[k][0]!=b[k][0]){s.faces+=1;continue;}
+             s.multi+=u32::from(n>1);
++            s.opposite+=u32::from(n==2 && ((b[0][0]^b[1][0])&1)==1);
+             let mut depth=true;
+             let mut near=true;
+             for (x,y) in a[..n].iter().zip(&b[..n]){
+@@ -67,8 +89,9 @@ impl Layers54 {
+                 let mut worst=0f64;
+                 for j in 2..5{
+                     let (u,v)=(f64::from(f32::from_bits(x[j])),f64::from(f32::from_bits(y[j])));
+-                    if !u.is_finite() || !v.is_finite(){worst=f64::INFINITY;break;}
+-                    worst=worst.max((u-v).abs()/v.abs().max(1.));
++                    let error=if u.is_finite() && v.is_finite(){(u-v).abs()/v.abs().max(1.)}else{f64::INFINITY};
++                    s.axis[j-2]+=u32::from(error<=1e-5);
++                    worst=worst.max(error);
+                 }
+                 s.fragments+=1;
+                 s.near+=u32::from(worst<=1e-5);
+@@ -86,20 +109,29 @@ impl Layers54 {
+ impl Lane {
+     // Caller must invoke this only after run() has retired this exact pair.
+     // There is no intervening update to either upload or the frozen bank.
+-    fn layers54(&mut self,pair:&Pair)->Option<(Layers54,Option<Layers54>)>{
++    fn layers54(&mut self,pair:&Pair)->Option<Trial55>{
+         if !pair.surface{return None;}
+-        let l=&self.list;
+         let base=pair.slot;
+         let alt=self.packed_len+base;
+         let size=pair.count as usize*2;
+         let affine=pair.affine.as_ref().is_some_and(|pose|
+             pose[0..16]==pair.pose[0..16] && pose[56..60]==pair.pose[56..60]
+             && self.check.get(alt+8192..alt+8192+size)==Some(&pair.bytes[INDEX..INDEX+size]));
+-        let count=if affine {3usize}else{2};
+-        // SAFETY: run validated every index, view and slot. The third
++        // Two fenced batches keep the first reference in slot zero. Reuse
++        // slots one to three only after all first-batch reads have finished.
++        self.batch55(pair,affine,false)?;
++        let [packed,alt,repeat]=self.read55(pair,affine)?;
++        self.batch55(pair,affine,true)?;
++        let [position,fields,analytic]=self.read55(pair,true)?;
++        Some(Trial55{packed,alt:affine.then_some(alt),repeat,position,fields,analytic})
++    }
++    fn batch55(&mut self,pair:&Pair,affine:bool,crossed:bool)->Option<()> {
++        let l=&self.list;
++        let base=pair.slot;
++        let alt=self.packed_len+base;
++        // SAFETY: run validated every index, view and slot. The affine
+         // pipeline also requires the same topology in its own frozen bank.
+-        // Transitions order every use of the common UAV. Three disjoint
+-        // readback ranges stay mapped only after the fence is complete.
++        // Transitions order every use of the common UAV.
+         unsafe {
+             let va=self.input.GetGPUVirtualAddress();
+             let model=self.bank.GetGPUVirtualAddress();
+@@ -111,12 +143,16 @@ impl Lane {
+             l.OMSetRenderTargets(0,None,false,None);
+             l.RSSetScissorRects(&[windows::Win32::Foundation::RECT{right:320,bottom:180,..Default::default()}]);
+             l.RSSetViewports(&[D3D12_VIEWPORT{TopLeftX:-800.,TopLeftY:-731.,Width:1920.,Height:1080.,MaxDepth:1.,..Default::default()}]);
+-            for i in 0..count {
++            let schedule=if crossed{[None,Some(3),Some(4),Some(5)]}
++                else{[Some(0),Some(1),affine.then_some(2),Some(0)]};
++            for (slot,program) in schedule.into_iter().enumerate(){
++                let Some(i)=program else{continue;};
+                 let (src,index,constants)=match i{
+                     0=>(va,va+INDEX as u64,pose),
+-                    1=>(model+base as u64,model+base as u64+8192,pose),
+-                    _=>(model+alt as u64,model+alt as u64+8192,pose+256),
++                    2=>(model+alt as u64,model+alt as u64+8192,pose+256),
++                    _=>(model+base as u64,model+base as u64+8192,pose),
+                 };
++                l.SetGraphicsRootShaderResourceView(3,if matches!(i,3|4){va}else{src});
+                 transition(l,&self.target,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_COPY_DEST);
+                 // Only counts need clearing. Payloads outside the new counts
+                 // are ignored even when a previous draw filled all 8 layers.
+@@ -130,20 +166,26 @@ impl Lane {
+                 l.SetGraphicsRootUnorderedAccessView(1,self.target.GetGPUVirtualAddress());
+                 l.DrawIndexedInstanced(pair.count,1,0,0,0);
+                 transition(l,&self.target,D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_COPY_SOURCE);
+-                l.CopyBufferRegion(&self.read,(i*BYTES54) as u64,&self.target,0,BYTES54 as u64);
++                l.CopyBufferRegion(&self.read,(slot*BYTES54) as u64,&self.target,0,BYTES54 as u64);
+                 transition(l,&self.target,D3D12_RESOURCE_STATE_COPY_SOURCE,D3D12_RESOURCE_STATE_COMMON);
+             }
+-            self.finish54()?;
++            self.finish54()
++        }
++    }
++    fn read55(&self,pair:&Pair,middle:bool)->Option<[Layers54;3]> {
++        // SAFETY: every accessed slot has a completed copy. Do not form a
++        // slice over the optional affine readback if it was never written.
++        unsafe {
+             let mut data=std::ptr::null_mut();
+             self.read.Map(0,None,Some(&mut data)).ok()?;
+             if data.is_null(){self.read.Unmap(0,None);return None;}
+-            let words=std::slice::from_raw_parts(data.cast::<u32>(),count*WORDS54);
+-            let (reference,generated)=words.split_at(WORDS54);
+-            let (packed,other)=generated.split_at(WORDS54);
+-            let first=Layers54::compare(packed,reference,pair.count/3);
+-            let second=if affine{Layers54::compare(other,reference,pair.count/3)}else{None};
++            let row=|i:usize|std::slice::from_raw_parts(data.cast::<u32>().add(i*WORDS54),WORDS54);
++            let reference=row(0);
++            let scores=[1usize,2,3].map(|i|if i==2 && !middle{Some(Layers54::default())}
++                else{Layers54::compare(row(i),reference,pair.count/3)});
+             self.read.Unmap(0,None);
+-            Some((first?,second))
++            let [a,b,c]=scores;
++            Some([a?,b?,c?])
+         }
+     }
+ }
+@@ -175,3 +217,20 @@ fn patrick54_multilayer_joins_orientation_behind_top_face_and_overflow(){
+     a[pixel]=1;a[offset]=6;
+     assert!(Layers54::compare(&a,&r,2).is_none());
+ }
++
++#[test]
++fn patrick55_independent_axes_pair_winding_and_nonfinite_fields(){
++    let mut r=vec![0u32;WORDS54];
++    r[0]=2;
++    r[VIEW+5]=3;
++    let mut local=r.clone();
++    local[VIEW+2]=f32::NAN.to_bits();
++    local[VIEW+8]=0.01f32.to_bits();
++    let s=Layers54::compare(&local,&r,2).unwrap();
++    assert_eq!((s.axis,s.near,s.opposite,s.ppm),([1,1,2],0,1,99_999_999));
++    let row=s.row55("1,2,3,4,5,6,7,8,9","Analytic");
++    assert_eq!(row.split(',').count(),HEADER55.split(',').count());
++    assert!(row.ends_with(",1,1,2,1,0"));
++    r[VIEW+5]=2;
++    assert_eq!(Layers54::compare(&r,&r,2).unwrap().opposite,0);
++}
+diff --git a/crates/larp-gpu/src/lineage42.rs b/crates/larp-gpu/src/lineage42.rs
+index ab55c35..3019de0 100644
+--- a/crates/larp-gpu/src/lineage42.rs
++++ b/crates/larp-gpu/src/lineage42.rs
+@@ -736,17 +736,30 @@ struct MotionScore45 {
+     anchors:usize,held:usize,projected:usize,exact:bool,near:bool,clip:bool,subpixel:bool,milli_px:u32,
+ }
+ struct Reference45 {
+-    epoch:u64,pos:Key,chart:Result<Chart45,&'static str>,
++    id:u64,epoch:u64,pos:Key,chart:Result<Chart45,&'static str>,
+ }
+ struct Motion45 {
++    track55:bool,
+     out:File,rows:usize,
+     refs:HashMap<Key,std::sync::Arc<Reference45>>,
+ }
+ impl Motion45 {
+     fn open(path:&std::path::Path)->Option<Self> {
+-        let mut out=File::create_new(path.with_file_name("patrick-motion45.txt")).ok()?;
+-        writeln!(out,"UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Reference,Status,Vertices,Anchors,HeldOut,Projected,Exact,Near,ClipMatch,QuarterPixelDepth,MaxMilliPx,AuthorizesReplay").ok()?;
+-        Some(Self{out,rows:0,refs:HashMap::new()})
++        Self::file55(path.with_file_name("patrick-motion45.txt"),false)
++    }
++    fn file55(path:std::path::PathBuf,track55:bool)->Option<Self>{
++        let mut out=File::create_new(path).ok()?;
++        writeln!(out,"UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Reference,Status,Vertices,Anchors,HeldOut,Projected,Exact,Near,ClipMatch,QuarterPixelDepth,MaxMilliPx,AuthorizesReplay{}",if track55{",PriorEpoch,PriorInputId"}else{""}).ok()?;
++        Some(Self{out,track55,rows:0,refs:HashMap::new()})
++    }
++    // Only called after the indirect trailer and single-group count have
++    // been verified in tiles23. Never feed retired output to a live draw.
++    // This independent bank does not train or evict any direct models.
++    fn indirect55(&mut self,s:&Sample,live:Output,raw:&[u8],ids:&[u8;384])->io::Result<()> {
++        if s.epoch==0 || s.input27==0 || s.direct!=0 || !s.dynamic25 || s.trial32 ||
++            s.pos!=512 || s.vertices!=128 || self.rows>=MOTION_ROWS45 {return Ok(());}
++        let p=points44(raw,ids,s.stride as usize);
++        self.record(s,live,p.as_deref())
+     }
+     fn record(&mut self,s:&Sample,live:Output,p:Option<&[Point44]>)->io::Result<()> {
+         if self.rows>=MOTION_ROWS45 {return Ok(());}
+@@ -758,6 +771,7 @@ impl Motion45 {
+         hash.update(&live.attr);
+         let attr=*hash.finalize().as_bytes();
+         let mut label="None";
++        let mut from=(0u64,0u64);
+         let mut r=MotionScore45::default();
+         let mut status="Invalid";
+         let mut vertices=0;
+@@ -769,6 +783,7 @@ impl Motion45 {
+                 .or_else(||self.refs.get(&shape).map(|e|("Shape",e)));
+             if let Some((name,base))=prior {
+                 label=name;
++                from=(base.epoch,base.id);
+                 status=if s.epoch<=base.epoch {"SameEpoch"}
+                     else if live.pos==base.pos {"Stationary"}
+                     else {match &base.chart {
+@@ -780,7 +795,7 @@ impl Motion45 {
+                 let need=if self.refs.contains_key(&shape){1}else{2};
+                 if self.refs.len()+need<=MOTION_REFS45 {
+                     let anchor=std::sync::Arc::new(Reference45 {
+-                        epoch:s.epoch,pos:live.pos,chart:Chart45::learn(points),
++                        id:s.input27,epoch:s.epoch,pos:live.pos,chart:Chart45::learn(points),
+                     });
+                     self.refs.entry(shape).or_insert_with(||anchor.clone());
+                     self.refs.insert(attr,anchor);
+@@ -788,7 +803,8 @@ impl Motion45 {
+             }
+         }
+         self.rows+=1;
+-        writeln!(self.out,"{},{},{:016x},{:016x},{:016x},{},{label},{status},{vertices},{},{},{},{},{},{},{},{},0",
++        let suffix=if self.track55{format!(",{},{:016x}",from.0,from.1)}else{String::new()};
++        writeln!(self.out,"{},{},{:016x},{:016x},{:016x},{},{label},{status},{vertices},{},{},{},{},{},{},{},{},0{suffix}",
+             s.utc,s.epoch,s.input27,s.pair.0,s.pair.1,s.stride,r.anchors,r.held,r.projected,
+             u8::from(r.exact),u8::from(r.near),u8::from(r.clip),u8::from(r.subpixel),r.milli_px)
+     }
+@@ -1071,6 +1087,36 @@ mod tests_motion45 {
+         assert!(lines[3].contains(",Shape,Compared,9,3,6,6,"));
+         assert!(lines[4].contains(",Attribute,Compared,9,3,6,6,"));
+         assert!(lines[1..].iter().all(|s|s.ends_with(",0")));
++        let mut indirect=Motion45::file55(path.join("patrick-indirect55.txt"),true).unwrap();
++        let mut ids=[0u8;384];
++        ids[..9].copy_from_slice(&[1,2,3,4,5,6,7,8,9]);
++        sample.stride=28;
++        sample.bytes=4096;
++        let encode=|points:&[Point44]|{
++            let mut b=vec![0u8;4096];
++            for (v,p) in b[512..].chunks_exact_mut(28).zip(points) {
++                for (dst,&x) in v.chunks_exact_mut(4).zip(p) {dst.copy_from_slice(&(x as f32).to_le_bytes());}
++            }
++            b
++        };
++        let a=encode(&p);
++        let b=encode(&later);
++        let first=output(&a,&ids,28).unwrap();
++        let second=output(&b,&ids,28).unwrap();
++        indirect.indirect55(&sample,first,&a,&ids).unwrap();
++        assert_eq!(indirect.rows,0);
++        sample.dynamic25=true;sample.direct=0;
++        indirect.indirect55(&sample,first,&a,&ids).unwrap();
++        sample.epoch+=1;sample.input27+=1;
++        indirect.indirect55(&sample,second,&b,&ids).unwrap();
++        sample.pass38+=1;sample.epoch+=1;sample.input27+=1;
++        indirect.indirect55(&sample,second,&b,&ids).unwrap();
++        drop(indirect);
++        let out=std::fs::read_to_string(path.join("patrick-indirect55.txt")).unwrap();
++        assert_eq!(out.matches(",None,First,").count(),2);
++        assert!(out.lines().all(|line|line.split(',').count()==20));
++        assert!(out.lines().nth(2).unwrap().ends_with(",0,3,0000000000000005"));
++        assert_eq!(out.matches(",Attribute,Compared,9,3,6,6,").count(),1);
+         std::fs::remove_dir_all(path).unwrap();
+     }
+ }
+diff --git a/crates/larp-gpu/src/raster52.rs b/crates/larp-gpu/src/raster52.rs
+index 4dc56c2..a0a1e1c 100644
+--- a/crates/larp-gpu/src/raster52.rs
++++ b/crates/larp-gpu/src/raster52.rs
+@@ -1,5 +1,5 @@
+ // Diagnostic only. The native draw binds one immutable prior model, its
+-// own R16 indices and a transform. Only the second PSO sees the live stream.
++// own R16 indices and a transform. Only controls see the live stream.
+ // No guest address, heap, PSO or target crosses into the worker.
+ use super::*;
+ use crate::input27::descriptor39::{SPAN51,bank51};
+@@ -21,7 +21,7 @@ const VS:&str=r#"
+ ByteAddressBuffer modelData:register(t0);
+ ByteAddressBuffer pose:register(t1);
+ struct V {float4 p:SV_Position; float3 f:TEXCOORD0;};
+-V main(uint i:SV_VertexID) {
++V packedVertex(uint i) {
+     uint off=i*pose.Load(4);
+     float4 v=asfloat(modelData.Load4(off))+asfloat(pose.Load4(16));
+     float3 delta=asfloat(pose.Load3(112))-asfloat(pose.Load3(32));
+@@ -33,6 +33,26 @@ V main(uint i:SV_VertexID) {
+     if(pose.Load(56)!=0) o.f=o.p.xyw+asfloat(modelData.Load3(off+44));
+     return o;
+ }
++V main(uint i:SV_VertexID) { return packedVertex(i); }
++// Two crossed controls isolate the effect of rasterizing slightly different
++// positions from the effect of feeding slightly different surface values.
++// The analytic candidate never reads the live buffer.
++ByteAddressBuffer retired:register(t2);
++V livePositionVS(uint i:SV_VertexID) {
++    V o=packedVertex(i);
++    o.p=asfloat(retired.Load4(i*32u));
++    return o;
++}
++V liveFieldsVS(uint i:SV_VertexID) {
++    V o=packedVertex(i);
++    o.f=asfloat(retired.Load3(i*32u+16u));
++    return o;
++}
++V residualVS(uint i:SV_VertexID) {
++    V o=packedVertex(i);
++    o.f=asfloat(modelData.Load3(i*64u+44u));
++    return o;
++}
+ // Coordinates relative to a fixed model anchor. The CPU projects
+ // the anchor in double precision once for this camera. The remaining
+ // per-vertex math uses only short local offsets and the camera basis.
+@@ -143,7 +163,7 @@ fn score(words:&[u32],surface:bool)->Score{
+     s
+ }
+ struct Lane {
+-    layers:[ID3D12PipelineState;3], packed_len:usize,
++    layers:[ID3D12PipelineState;6], packed_len:usize,
+     list:ID3D12GraphicsCommandList, alloc:ID3D12CommandAllocator, queue:ID3D12CommandQueue, fence:ID3D12Fence,
+     serial:u64, root:ID3D12RootSignature, pso:ID3D12PipelineState, reference:ID3D12PipelineState,
+     bank:ID3D12Resource, check:Vec<u8>, pose:ID3D12Resource,
+@@ -159,12 +179,12 @@ impl Lane {
+         // alive through creation. Everything is private to this worker.
+         unsafe{
+             let params=[(D3D12_ROOT_PARAMETER_TYPE_SRV,0),(D3D12_ROOT_PARAMETER_TYPE_UAV,0),
+-                (D3D12_ROOT_PARAMETER_TYPE_SRV,1)].map(|(ty,register)|
++                (D3D12_ROOT_PARAMETER_TYPE_SRV,1),(D3D12_ROOT_PARAMETER_TYPE_SRV,2)].map(|(ty,register)|
+                 D3D12_ROOT_PARAMETER {ParameterType:ty,ShaderVisibility:D3D12_SHADER_VISIBILITY_ALL,
+                     Anonymous:D3D12_ROOT_PARAMETER_0{Descriptor:D3D12_ROOT_DESCRIPTOR{ShaderRegister:register,RegisterSpace:0}}});
+             let mut blob=None;
+             D3D12SerializeRootSignature(&D3D12_ROOT_SIGNATURE_DESC{
+-                NumParameters:3,pParameters:params.as_ptr(),Flags:D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT,
++                NumParameters:params.len() as u32,pParameters:params.as_ptr(),Flags:D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT,
+                 ..Default::default()},D3D_ROOT_SIGNATURE_VERSION_1_0,&mut blob,None).ok()?;
+             let blob=blob?;
+             let root:ID3D12RootSignature=d.CreateRootSignature(0,std::slice::from_raw_parts(
+@@ -177,6 +197,12 @@ impl Lane {
+             D3DCompile(VS.as_ptr().cast(),VS.len(),s!("patrick54"),None,None,s!("affineVS"),s!("vs_5_1"),0,0,&mut relative,None).ok()?;
+             D3DCompile(PS54.as_ptr().cast(),PS54.len(),s!("patrick54"),None,None,s!("main"),s!("ps_5_1"),0,0,&mut layers,None).ok()?;
+             let (vs,original,ps,relative,layers)=(vs?,original?,ps?,relative?,layers?);
++            let (mut positions,mut fields,mut residual,mut analytic)=(None,None,None,None);
++            D3DCompile(VS.as_ptr().cast(),VS.len(),s!("patrick55"),None,None,s!("livePositionVS"),s!("vs_5_1"),0,0,&mut positions,None).ok()?;
++            D3DCompile(VS.as_ptr().cast(),VS.len(),s!("patrick55"),None,None,s!("liveFieldsVS"),s!("vs_5_1"),0,0,&mut fields,None).ok()?;
++            D3DCompile(VS.as_ptr().cast(),VS.len(),s!("patrick55"),None,None,s!("residualVS"),s!("vs_5_1"),0,0,&mut residual,None).ok()?;
++            D3DCompile(PS54.as_ptr().cast(),PS54.len(),s!("patrick55"),None,None,s!("analyticPS"),s!("ps_5_1"),0,0,&mut analytic,None).ok()?;
++            let (positions,fields,residual,analytic)=(positions?,fields?,residual?,analytic?);
+             let sample=DXGI_SAMPLE_DESC{Count:1,Quality:0};
+             let keep=D3D12_DEPTH_STENCILOP_DESC{StencilFailOp:D3D12_STENCIL_OP_KEEP,StencilDepthFailOp:D3D12_STENCIL_OP_KEEP,
+                 StencilPassOp:D3D12_STENCIL_OP_KEEP,StencilFunc:D3D12_COMPARISON_FUNC_ALWAYS};
+@@ -193,14 +219,15 @@ impl Lane {
+             let pso:windows::core::Result<ID3D12PipelineState>=d.CreateGraphicsPipelineState(&desc);
+             desc.VS=D3D12_SHADER_BYTECODE{pShaderBytecode:original.GetBufferPointer(),BytecodeLength:original.GetBufferSize()};
+             let reference:windows::core::Result<ID3D12PipelineState>=d.CreateGraphicsPipelineState(&desc);
+-            desc.PS=D3D12_SHADER_BYTECODE{pShaderBytecode:layers.GetBufferPointer(),BytecodeLength:layers.GetBufferSize()};
+-            let programs=[&original,&vs,&relative].map(|shader|{
++            let programs=[(&original,&layers),(&vs,&layers),(&relative,&layers),
++                (&positions,&layers),(&fields,&layers),(&residual,&analytic)].map(|(shader,pixel)|{
++                desc.PS=D3D12_SHADER_BYTECODE{pShaderBytecode:pixel.GetBufferPointer(),BytecodeLength:pixel.GetBufferSize()};
+                 desc.VS=D3D12_SHADER_BYTECODE{pShaderBytecode:shader.GetBufferPointer(),BytecodeLength:shader.GetBufferSize()};
+                 d.CreateGraphicsPipelineState::<ID3D12PipelineState>(&desc).ok()
+             });
+             drop(ManuallyDrop::into_inner(desc.pRootSignature));
+-            let [Some(reference54),Some(packed54),Some(affine54)]=programs else{return None;};
+-            let layers=[reference54,packed54,affine54];
++            let [Some(reference54),Some(packed54),Some(affine54),Some(position55),Some(field55),Some(analytic55)]=programs else{return None;};
++            let layers=[reference54,packed54,affine54,position55,field55,analytic55];
+             let reference=reference.ok()?;
+             let pso=pso.ok()?;
+             let buffer=|heap,state,flags,size:usize|{
+@@ -227,7 +254,7 @@ impl Lane {
+             ptr.cast::<u8>().write_bytes(0,DATA);
+             zero.Unmap(0,None);
+             let target=buffer(D3D12_HEAP_TYPE_DEFAULT,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,DATA.max(BYTES54))?;
+-            let read=buffer(D3D12_HEAP_TYPE_READBACK,D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_FLAG_NONE,DATA.max(3*BYTES54))?;
++            let read=buffer(D3D12_HEAP_TYPE_READBACK,D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_FLAG_NONE,DATA.max(4*BYTES54))?;
+             let alloc:ID3D12CommandAllocator=d.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).ok()?;
+             let list:ID3D12GraphicsCommandList=d.CreateCommandList(0,D3D12_COMMAND_LIST_TYPE_DIRECT,&alloc,None).ok()?;
+             list.Close().ok()?;
+@@ -296,6 +323,7 @@ impl Lane {
+             transition(l,&self.target,D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+             l.SetGraphicsRootSignature(&self.root);
+             l.SetGraphicsRootShaderResourceView(2,pose);
++            l.SetGraphicsRootShaderResourceView(3,model);
+             l.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+             l.OMSetRenderTargets(0,None,false,None);
+             l.RSSetScissorRects(&[windows::Win32::Foundation::RECT{right:320,bottom:180,..Default::default()}]);
+@@ -332,21 +360,28 @@ pub(crate) fn submit(key:&str,c:[u32;16],object:&[u8;64],camera:&[u8;64],live:&[
+     pair.affine=affine;
+     let tx=TX.get_or_init(||{
+         let (tx,rx)=sync_channel::<Pair>(24);
+-        std::thread::Builder::new().name("patrick-native54".into()).spawn(move||{
++        std::thread::Builder::new().name("patrick-native55".into()).spawn(move||{
+             let Some(mut f)=crate::tiles23::writer("patrick-raster52.txt",HEADER) else{return;};
+             let Some(d)=crate::host::host_if_initialized() else{return;};
+             let Some(mut evidence)=crate::tiles23::writer("patrick-native53.txt",NATIVE) else{return;};
+             let Some(bank)=bank51() else{return;};
+             let mut layers=crate::tiles23::writer("patrick-layers54.txt",HEADER54);
++            let mut control=crate::tiles23::writer("patrick-control55.txt",HEADER55);
+             let alt=crate::input27::descriptor39::bank54();
+             let Some(mut lane)=Lane::build(&d.device,bank,alt) else{return;};
+             for p in rx.iter().take(1280) {
+                 let Some(results)=lane.run(&p) else{std::mem::forget(lane);return;};
+                 if p.surface && results[1].live+results[1].local>0 && let Some(log)=layers.as_mut(){
+-                    let Some((packed,alt))=lane.layers54(&p) else{std::mem::forget(lane);return;};
++                    let Some(Trial55{packed,alt,repeat,position,fields,analytic})=lane.layers54(&p) else{std::mem::forget(lane);return;};
+                     let first=packed.row(&p.key,"Packed",true);
+                     let second=alt.as_ref().unwrap_or(&Layers54::default()).row(&p.key,"Affine",alt.is_some());
+                     if writeln!(log,"{first}\n{second}").is_err(){return;}
++                    if let Some(out)=control.as_mut(){
++                        for (method,score) in [("Packed",packed),("Repeat",repeat),("LivePosition",position),
++                            ("LiveFields",fields),("Analytic",analytic)] {
++                            if writeln!(out,"{}",score.row55(&p.key,method)).is_err(){return;}
++                        }
++                    }
+                 }
+                 for (name,s) in ["Overview","NativeCrop"].iter().zip(results) {
+                     if writeln!(evidence,"{},{name},{},{},{},{},{},{},0",p.key,u8::from(p.surface),
+@@ -414,15 +449,33 @@ fn patrick53_warp_static_bank_vs_reference_catches_pose_fields_depth_and_indices
+         trial.affine=Some(alt);
+         let result=worker.run(&trial).unwrap();
+         assert!(result[1].overlaps>0 && result[1].compared==0);
+-        let (first,second)=worker.layers54(&trial).unwrap();
+-        for s in [first,second.unwrap()]{
++        let t=worker.layers54(&trial).unwrap();
++        assert_eq!(t.repeat.exact,t.repeat.fragments);
++        assert_eq!(t.packed.opposite,t.packed.live);
++        for s in [t.packed,t.alt.unwrap(),t.repeat,t.position,t.fields,t.analytic]{
+             assert!(s.live>1000 && s.multi==s.live && s.fragments==2*s.live && s.near==s.fragments && s.center,"{s:?}");
+             assert_eq!(s.added+s.lost+s.overflow+s.depth+s.faces,0);
+         }
+         for i in 0..5{put(&mut trial.bytes,32*i+24,2.);}
+         worker.run(&trial).unwrap();
+-        let (bad,other)=worker.layers54(&trial).unwrap();
+-        assert!(bad.near==0 && !bad.center && other.unwrap().near==0);
++        let bad=worker.layers54(&trial).unwrap();
++        assert!(bad.packed.near==0 && !bad.packed.center && bad.alt.unwrap().near==0);
++        assert_eq!(bad.repeat.exact,bad.repeat.fragments);
++        assert_eq!(bad.fields.exact,bad.fields.fragments);
++        assert_eq!(bad.position.axis,[bad.position.fragments,bad.position.fragments,0]);
++        assert_eq!(bad.analytic.near,0);
++        // Revert the fields, then change only the retired clip positions.
++        // The two control results must exchange roles with no affine model.
++        trial.affine=None;
++        for i in 0..5{
++            put(&mut trial.bytes,32*i+24,1.25);
++            put(&mut trial.bytes,32*i,a[i][0] as f32+0.0625);
++        }
++        worker.run(&trial).unwrap();
++        let shifted=worker.layers54(&trial).unwrap();
++        assert!(shifted.alt.is_none() && shifted.position.exact>0);
++        assert_eq!(shifted.position.exact,shifted.position.fragments);
++        assert!(shifted.fields.fragments>0 && shifted.fields.near==0);
+     }
+     let pair=|v:&[u8;64],b:&[u8]|Pair::new("sample",c,&object,v,&a,b).unwrap();
+     for s in lane.run(&pair(&camera,&body)).unwrap(){
