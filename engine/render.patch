@@ -1,0 +1,63 @@
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index b647183..1087e0c 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -14014,7 +14014,7 @@ impl HostList {
+         if d.mesh_emu_batch.is_empty() {
+             return false;
+         }
+-        d.mesh_emu_om_tail.push(change);
++        crate::mesh_emu::defer_raster_state(&mut d.mesh_emu_om_tail, change);
+         true
+     }
+ 
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index e9ca79f..c5bb9e4 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -1035,6 +1035,21 @@ pub(crate) enum OmChange {
+     DepthBounds(f32, f32),
+ }
+ 
++// Patrick Render: a pending viewport or scissor array is replaced in full
++// by the next array of its kind. Never cross a draw, a flush or another state
++// update. Retain the change itself as a depth-ordering boundary.
++pub(crate) fn defer_raster_state(tail: &mut Vec<OmChange>, change: OmChange) {
++    if let Some(last) = tail.last_mut()
++        && matches!((&*last, &change),
++            (OmChange::Viewports(_), OmChange::Viewports(_)) |
++            (OmChange::Scissors(_), OmChange::Scissors(_)))
++    {
++        *last = change;
++        return;
++    }
++    tail.push(change);
++}
++
+ fn apply_om(list: &crate::host::HostList, changes: &[OmChange]) {
+     for change in changes {
+         match change {
+@@ -4982,6 +4997,23 @@ mod tests {
+     use super::*;
+     use crate::host::host;
+ 
++    #[test]
++    fn patrick_raster_state_retains_draw_and_atlas_boundaries() {
++        use OmChange::*;
++        let mut tail = Vec::new();
++        defer_raster_state(&mut tail, Viewports(vec![D3D12_VIEWPORT::default()]));
++        defer_raster_state(&mut tail, Viewports(Vec::new()));
++        defer_raster_state(&mut tail, Scissors(Vec::new()));
++        defer_raster_state(&mut tail, Scissors(vec![windows::Win32::Foundation::RECT::default()]));
++        defer_raster_state(&mut tail, StencilRef(4));
++        defer_raster_state(&mut tail, Scissors(Vec::new()));
++        let first_draw = std::mem::take(&mut tail);
++        defer_raster_state(&mut tail, Scissors(Vec::new()));
++        assert!(matches!(first_draw.as_slice(), [Viewports(v), Scissors(a), StencilRef(4), Scissors(b)]
++            if v.is_empty() && a.len() == 1 && b.is_empty()));
++        assert_eq!(tail.len(), 1);
++    }
++
+     #[test]
+     fn mesh_root_binding_comparison_requires_exact_match() {
+         let mut a = ResolvedStage { user_data: Some((0, InlineList::with_zeros(2))), views: InlineList::new() };

@@ -1,0 +1,171 @@
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+index 3f2cccc..e9ca79f 100644
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -1524,6 +1524,10 @@ pub(crate) fn flush_batch(
+         unsafe {
+             l.SetComputeRootSignature(&bufs.prep_compact_root);
+             l.SetPipelineState(&bufs.prep_compact_pso);
++            // Patrick PREP reuse is local to this signature and flush. Only
++            // immutable root values are compared. GPU arguments stay live.
++            let mut prev_words = None;
++            let mut prev_base = None;
+             for item in items {
+                 let slot = bufs.slot(item.slot_index);
+                 let consts: [u32; 4] = [
+@@ -1532,11 +1536,13 @@ pub(crate) fn flush_batch(
+                     item.args_off,
+                     item.direct_groups,
+                 ];
+-                l.SetComputeRoot32BitConstants(0, 4, consts.as_ptr().cast(), 0);
+-                l.SetComputeRootShaderResourceView(
+-                    1,
+-                    if item.direct_groups == 0 { item.args_base } else { bufs.dummy_srv_va },
+-                );
++                if update_mesh_root(&mut prev_words, consts, delta) {
++                    l.SetComputeRoot32BitConstants(0, 4, consts.as_ptr().cast(), 0);
++                }
++                let base = if item.direct_groups == 0 { item.args_base } else { bufs.dummy_srv_va };
++                if update_mesh_root(&mut prev_base, base, delta) {
++                    l.SetComputeRootShaderResourceView(1, base);
++                }
+                 l.SetComputeRootUnorderedAccessView(2, slot.indirect_va);
+                 l.SetComputeRootUnorderedAccessView(3, slot.compact_va);
+                 note_dred(list, || format!(
+@@ -1777,11 +1783,12 @@ pub(crate) fn flush_batch(
+                     let max_arena_indices = bufs.fast_arena_max_indices();
+                     let mut cur_base = 0u64;
+                     let mut count = 0usize;
+-                    let flush_prep_arena = |l: &ID3D12GraphicsCommandList,
+-                                            base: u64,
+-                                            n: usize,
+-                                            solo: bool,
+-                                            c: &mut [u32; 4 + MAX_ARENA_CHUNK * 2]| {
++                    let mut prev_base = None;
++                    let mut flush_prep_arena = |l: &ID3D12GraphicsCommandList,
++                                                base: u64,
++                                                n: usize,
++                                                solo: bool,
++                                                c: &mut [u32; 4 + MAX_ARENA_CHUNK * 2]| {
+                         if n == 0 {
+                             return;
+                         }
+@@ -1790,7 +1797,9 @@ pub(crate) fn flush_batch(
+                         c[2] = ARENA_CURSOR_OFFSET as u32;
+                         c[3] = u32::from(solo);
+                         l.SetComputeRoot32BitConstants(0, (4 + n * 2) as u32, c.as_ptr().cast(), 0);
+-                        l.SetComputeRootShaderResourceView(1, base);
++                        if update_mesh_root(&mut prev_base, base, delta) {
++                            l.SetComputeRootShaderResourceView(1, base);
++                        }
+                         l.Dispatch(1, 1, 1);
+                     };
+                     for &idx in &prep_order[..n_prep_items] {
+@@ -1858,13 +1867,16 @@ pub(crate) fn flush_batch(
+                 }
+                 let mut cur_base = 0u64;
+                 let mut count = 0usize;
+-                let flush_prep = |l: &ID3D12GraphicsCommandList, base: u64, n: usize, c: &mut [u32; 4 + MAX_BATCH * 2]| {
++                let mut prev_base = None;
++                let mut flush_prep = |l: &ID3D12GraphicsCommandList, base: u64, n: usize, c: &mut [u32; 4 + MAX_BATCH * 2]| {
+                     if n == 0 {
+                         return;
+                     }
+                     c[0] = n as u32;
+                     l.SetComputeRoot32BitConstants(0, (4 + n * 2) as u32, c.as_ptr().cast(), 0);
+-                    l.SetComputeRootShaderResourceView(1, base);
++                    if update_mesh_root(&mut prev_base, base, delta) {
++                        l.SetComputeRootShaderResourceView(1, base);
++                    }
+                     l.Dispatch(1, 1, 1);
+                 };
+                 for &idx in &prep_order[..n_prep_items] {
+@@ -1886,6 +1898,8 @@ pub(crate) fn flush_batch(
+             if has_fallback_single {
+                 l.SetComputeRootSignature(&bufs.prep_fast_root);
+                 l.SetPipelineState(&bufs.prep_fast_pso);
++                let mut prev_words = None;
++                let mut prev_base = None;
+                 for item in items {
+                     if item.arena_draw.is_some()
+                         || item.direct_groups != 0
+@@ -1905,8 +1919,12 @@ pub(crate) fn flush_batch(
+                         )
+                     });
+                     let fast_consts: [u32; 4] = [item.cap, item.max_primitives, item.args_off, 0];
+-                    l.SetComputeRoot32BitConstants(0, 4, fast_consts.as_ptr().cast(), 0);
+-                    l.SetComputeRootShaderResourceView(1, item.args_base);
++                    if update_mesh_root(&mut prev_words, fast_consts, delta) {
++                        l.SetComputeRoot32BitConstants(0, 4, fast_consts.as_ptr().cast(), 0);
++                    }
++                    if update_mesh_root(&mut prev_base, item.args_base, delta) {
++                        l.SetComputeRootShaderResourceView(1, item.args_base);
++                    }
+                     l.SetComputeRootUnorderedAccessView(2, slot.indirect_va);
+                     l.Dispatch(1, 1, 1);
+                 }
+@@ -1914,6 +1932,9 @@ pub(crate) fn flush_batch(
+             if has_multi {
+                 l.SetComputeRootSignature(&bufs.prep_root);
+                 l.SetPipelineState(&bufs.prep_pso);
++                let mut prev_words = None;
++                let mut prev_base = None;
++                let mut prev_count = None;
+                 for item in items {
+                     let Some(m) = item.multi else {
+                         continue;
+@@ -1939,9 +1960,15 @@ pub(crate) fn flush_batch(
+                         m.has_count,
+                         0,
+                     ];
+-                    l.SetComputeRoot32BitConstants(0, 8, prep_consts.as_ptr().cast(), 0);
+-                    l.SetComputeRootShaderResourceView(1, item.args_base);
+-                    l.SetComputeRootShaderResourceView(2, m.count_base);
++                    if update_mesh_root(&mut prev_words, prep_consts, delta) {
++                        l.SetComputeRoot32BitConstants(0, 8, prep_consts.as_ptr().cast(), 0);
++                    }
++                    if update_mesh_root(&mut prev_base, item.args_base, delta) {
++                        l.SetComputeRootShaderResourceView(1, item.args_base);
++                    }
++                    if update_mesh_root(&mut prev_count, m.count_base, delta) {
++                        l.SetComputeRootShaderResourceView(2, m.count_base);
++                    }
+                     l.SetComputeRootUnorderedAccessView(3, slot.indirect_va);
+                     l.SetComputeRootUnorderedAccessView(4, slot.slot_map_va);
+                     l.Dispatch(1, 1, 1);
+@@ -4992,6 +5019,35 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn patrick_prep_rebinds_each_changed_word_and_address() {
++        // One signature at a time, including an identical first item after reset.
++        fn check<const N: usize>(delta: bool) {
++            for _ in 0..2 {
++                let mut words = [0u32; N];
++                let mut prior = None;
++                assert!(update_mesh_root(&mut prior, words, delta));
++                for i in 0..N {
++                    assert_eq!(update_mesh_root(&mut prior, words, delta), !delta);
++                    words[i] ^= 0x8000_0001;
++                    assert!(update_mesh_root(&mut prior, words, delta));
++                }
++                let (mut args, mut count) = (None, None);
++                for binding in [&mut args, &mut count] {
++                    assert!(update_mesh_root(binding, 0u64, delta));
++                    assert_eq!(update_mesh_root(binding, 0u64, delta), !delta);
++                    assert!(update_mesh_root(binding, 1u64 << 32, delta));
++                    assert_eq!(update_mesh_root(binding, 1u64 << 32, delta), !delta);
++                    assert!(update_mesh_root(binding, 0u64, delta));
++                }
++            }
++        }
++        for delta in [false, true] {
++            check::<4>(delta);
++            check::<8>(delta);
++        }
++    }
++
+     #[test]
+     fn delta_view_bindings_match_exact_replay() {
+         let mut state = [(0u8, 0u64); 8];

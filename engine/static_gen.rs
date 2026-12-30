@@ -318,6 +318,39 @@ mod tests {
     }
 
     #[test]
+    fn private_returns_require_the_same_program_base_groups_and_index_order() {
+        let path = std::env::temp_dir().join(format!("patrick-static-{}.csv", std::process::id()));
+        let make = |frame, family, base, groups, indices: Vec<u32>| Observation {
+            frame, ms: 5, groups, count: indices.len() as u32, indices, status: "Complete",
+            draw: Draw { family, slot: 0, direct: 0, cap: 4, primitives: 3, base, compacted: true },
+        };
+        let (tx, rx) = sync_channel(1);
+        let ids = vec![981237456, 2, 3, 2, 3, 5];
+        tx.send(vec![
+            make(1, 3, 4, 2, ids.clone()),
+            make(1, 3, 4, 2, ids.clone()),
+            make(32, 3, 4, 2, ids.clone()),
+            make(32, 3, 5, 2, ids.clone()),
+            make(32, 3, 4, 3, ids.clone()),
+            make(32, 4, 4, 2, ids),
+            make(32, 3, 4, 2, vec![2, 981237456, 3, 2, 3, 5]),
+        ]).unwrap();
+        drop(tx);
+        record(File::create_new(&path).unwrap(), rx).unwrap();
+        let report = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert!(!report.contains("981237456"));
+        let hits: Vec<_> = report.lines().skip(1).map(|line| {
+            let cols: Vec<_> = line.split(',').collect();
+            assert_eq!(cols.len(), 12);
+            assert_eq!(cols[7].len(), 64);
+            assert_eq!(&cols[8..10], &["4", "28"]);
+            cols[10]
+        }).collect();
+        assert_eq!(hits, ["0", "0", "1", "0", "0", "0", "0"]);
+    }
+
+    #[test]
     fn a_late_batch_cannot_reopen_the_frame_budget() {
         let b = AtomicU64::new(0);
         assert_eq!((0..300).filter(|_| select(32, &b)).count(), 4);

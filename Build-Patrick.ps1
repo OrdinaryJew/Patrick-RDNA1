@@ -26,7 +26,7 @@ try {
     # git apply may silently skip diff --git paths when invoked below the parent checkout.
     git init -q
     Assert-Exit 'Initialize isolated snapshot'
-    foreach ($patch in 'branding','geometry','fsr','preload') {
+    foreach ($patch in 'branding','geometry','fsr','preload','compute','render') {
         git apply --no-index --whitespace=error "$root\engine\$patch.patch"
         Assert-Exit $patch
     }
@@ -35,6 +35,8 @@ try {
         @('crates/larp-gpu/src/host.rs','sample.completed();'),
         @('crates/larp-gpu/src/draw.rs','patrick_program:'),
         @('crates/larp-gpu/src/mesh_emu.rs','crate::static_gen::capture('),
+        @('crates/larp-gpu/src/mesh_emu.rs','Patrick PREP reuse'),
+        @('crates/larp-gpu/src/host.rs','crate::mesh_emu::defer_raster_state('),
         @('crates/larp-gpu/src/pipeline/make.rs','input_held = holding_input()'),
         @('crates/larp-gpu/src/pipeline/blobs.rs','fn preload_counts()'),
         @('crates/larp-gpu/src/mesh_emu.rs','crate::geometry::batch('),
