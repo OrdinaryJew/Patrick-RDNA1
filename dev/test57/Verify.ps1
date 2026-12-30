@@ -1,0 +1,127 @@
+param([Parameter(Mandatory)][string]$Root)
+$ErrorActionPreference='Stop'
+if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike 'Patrick Test57 *') { throw 'Expected isolated fixture' }
+$failures38=[Collections.Generic.List[string]]::new()
+foreach ($case38 in 'KernelDetails','RasterDetails','ProofDetails','Costs','Roads','WordDetails','Compute37','Source37','ReplayDetails','Gates','Compute38','Timeline','Queues','Streaming','Descriptors','Compute40','Residency','Compact','Stalls','Rotation','RoadBuild','Surface42','Cleanup','Consumers41','Static41','Outcome42','Compute42','Prewarm42','Highlight42','Readiness','Direct','Transform','Compute44','Events45','Motion','Coverage','Witness','Templates','Follow','Fit','Join','Roots','Pose48','Proof49','Stream50','Device51','Clipping51','Attrs51','Bias52','Surface52','Precision53','Native53','Layers54','Control55','Perspective56','Targets55','Anchor56','Footprint57','Input57','Compute47','Compute48','Compute49','Compute50','Compute51') {
+    try { & "$PSScriptRoot\Verify-$case38.ps1" -Root $Root }
+    catch {
+        $failures38.Add($case38)
+        Write-Warning "$case38 failed. $($_.Exception.Message) $($_.InvocationInfo.PositionMessage) $($_.ScriptStackTrace)"
+    }
+}
+& "$PSScriptRoot\Verify-AssetProof.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Reuse.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Catalog.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Objects.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Compute.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Masks.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Samples.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Raster.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Hybrid.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Bake.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Apply.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Discovery.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Resolution.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Bindings.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Static.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Profile.ps1"
+& "$PSScriptRoot\Verify-Geometry.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Render.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Engine.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Indirect.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Inputs.ps1" -Root $Root
+& "$PSScriptRoot\Verify-Trace.ps1" -Root $Root
+& "$PSScriptRoot\..\test19\Verify-Profile.ps1"
+& "$PSScriptRoot\..\test19\Verify-Priority.ps1" -Generation 57
+& "$PSScriptRoot\..\test17\Verify.ps1" -Root $Root -Generation 57
+. "$PSScriptRoot\..\test16\Assets.ps1"
+if ((Get-PatrickPairLimit 57) -ne 4508) { throw 'Test 57 catalog size changed' }
+$out="$Root\draw-test"
+$manual="$out\Manual01-20"
+[void][IO.Directory]::CreateDirectory($manual)
+@('Segment,BenchmarkEligible','Manual01-20,True') | Set-Content "$out\test57-capture.csv"
+$file="$manual\bottleneck-windows.csv"
+$draws="$out\test57-draws.csv"
+$keys=@(& "$PSScriptRoot\..\test16\Counters.ps1" -Generation 57)
+$w=[ordered]@{ Complete='True'; native_present_ok_delta=200 }
+foreach ($key in $keys) { $w[$key+'_delta']=0 }
+$w.assets20_draws_delta=100
+$w.assets20_any_delta=80
+$w.assets20_paired_delta=45
+$w.assets20_compact_delta=55
+$w.assets20_stores_delta=5
+$w.assets20_indexed_reader_delta=50
+$w.assets20_standard_reader_delta=12
+$w.assets20_compact_reader_delta=3
+$w.assets20_gpu_reader_delta=7
+$w.assets20_gpu_compute_delta=11
+$w.assets20_stable_joint_delta=15
+$w.assets20_stable_direct_delta=15
+$w.assets20_stable_indirect_delta=45
+$w.pipeline20_hits_delta=2; $w.pipeline20_misses_delta=3
+$w.mesh19_index_records_delta=20; $w.mesh19_index_dispatches_delta=7; $w.mesh19_dispatches_saved_delta=13
+$w.assets20_direct_saved_bytes_delta=400MB
+$ok=[pscustomobject]$w
+$bad=$ok.PSObject.Copy(); $bad.Complete='False'
+@($ok,$bad) | Export-Csv $file -NoTypeInformation
+@('Generation=57','Trial=PatrickUnified','Scene=Driving','CoarseGpu=False','FrameGeneration=Off',
+    'ManualSeconds=180','LayoutsEnabled=True','TopologyRequested=False','ProfileGpu=True',
+    'CaptureMode=Diagnostic','Rgp=False') | Set-Content "$out\active-profile.txt"
+@('Segment,Complete,CaptureMode,ProfileGpu,Gaps','Manual01-20,True,Diagnostic,True,0') |
+    Set-Content "$out\test57-peaks.csv"
+@('Internal,Output,Matched,FirstInternal,FirstQueryPin','1920x1080,1920x1080,True,1920x1080,True') |
+    Set-Content "$out\resolution.csv"
+'RequestedSeconds=180' | Set-Content "$manual\capture-clock.txt"
+@('Checks','OK') | Set-Content "$manual\workload-summary.csv"
+@('Frames,Windows,TimingStatus,MainMs,MeshMs,ComputeMs,CoveragePct,LostMarks',
+    '2000,33,OK,85.0,20.0,40.0,95.25,0') | Set-Content "$manual\gpu-summary.csv"
+@('Program,TimingStatus,Frames,Windows,ActiveWindows,MeanMs,SpansPerFrame,UsPerSpan',
+    '39f0e9aeb156a61c,OK,2000,33,33,7.0,2.0,3500') | Set-Content "$manual\compute-sensitivity.csv"
+& "$PSScriptRoot\Compare-Route.ps1" -Output $out
+$proof=Import-Csv $draws
+if ($proof.WithGeneratedPct -ne 80 -or $proof.Paired -ne 45 -or $proof.ComputeCommands -ne 60 -or
+    $proof.ReaderCommands -ne 65 -or $proof.WindowsUsed -ne 1 -or $proof.StableBindingPct -ne 25 -or
+    $proof.ValidatorHitPct -ne 40 -or $proof.LogicalMiBPerPresent -ne 2 -or $proof.GpuReaderSpans -ne 7 -or
+    $proof.Status -notlike '*completed GPU spans*') { throw "Command or timing accounting failed $proof" }
+$comparison=Import-Csv "$out\test57-program-comparison.csv" | Where-Object Program -eq '39f0e9aeb156a61c'
+if ([double]$comparison.DeltaMs -ne 0.13874 -or [double]$comparison.T57MeanMs -ne 7 -or
+    [double]$comparison.T56MeanMs -ne 6.86126) { throw "Test 56 program reference failed $comparison" }
+@('Segment,BenchmarkEligible','Manual01-20,False') | Set-Content "$out\test57-capture.csv"
+& "$PSScriptRoot\Compare-Route.ps1" -Output $out
+if (Test-Path "$out\test57-program-comparison.csv") { throw 'Interrupted run scored' }
+if ((Import-Csv "$out\test57-execution.csv").GroupedIndexDispatchReductionPct -ne 65) { throw 'Lost grouping counters' }
+@('Generation=57','ProfileGpu=False','CaptureMode=Clean','LayoutsEnabled=True') | Set-Content "$out\active-profile.txt"
+& "$PSScriptRoot\Compare-Route.ps1" -Output $out
+$clean=Import-Csv $draws
+if ($clean.StableBindingPct -or $clean.GpuComputeSpans -or $clean.Status -notlike '*timing off' -or
+    (Test-Path "$out\test57-program-comparison.csv")) { throw 'GPU evidence claimed for Clean' }
+$ok.assets20_paired_delta=0
+$ok | Export-Csv $file -NoTypeInformation
+& "$PSScriptRoot\Compare-Route.ps1" -Output $out
+if ((Import-Csv $draws).WithGeneratedPct) { throw 'Unbalanced counters were scored' }
+$ok.assets20_paired_delta=$null
+$ok | Export-Csv $file -NoTypeInformation
+& "$PSScriptRoot\Compare-Route.ps1" -Output $out
+if ((Import-Csv $draws).Status -ne 'Missing draw counters') { throw 'Missing data became a result' }
+@('Generation=57','ProfileGpu=False','CaptureMode=Clean','LayoutsEnabled=False') | Set-Content "$out\active-profile.txt"
+foreach ($key in $keys) { $ok.($key+'_delta')=0 }
+$ok.assets20_draws_delta=50
+$ok | Export-Csv $file -NoTypeInformation
+& "$PSScriptRoot\Compare-Route.ps1" -Output $out
+if ((Import-Csv $draws).Status -ne 'Disabled by comparison') { throw 'Control drive mislabeled' }
+Write-Host 'Test 57 asset usage, GPU attribution, disabled and missing counters, and reference comparisons passed.'
+@('Generation=57','ProfileGpu=True','CoarseGpu=False','CaptureMode=Diagnostic') | Set-Content "$out\active-profile.txt"
+@('Segment,BenchmarkEligible','Manual01-20,True') | Set-Content "$out\test57-capture.csv"
+@('Frames,Windows,TimingStatus,CoveragePct,LostMarks','1200,16,OK,96,0') | Set-Content "$manual\gpu-summary.csv"
+@('Frames,Main,Compute,MeshCS,Raster,Compact,Prepare,Draws,Ambient,Gaps'
+    foreach ($i in 1..8) { '50,80,40,7,12,3,1,12,1,4'; '100,90,42,9,14,3,1,16,1,4' }
+) | Set-Content "$manual\gpu-windows.csv"
+& "$PSScriptRoot\Pressure.ps1" -Output $out
+$pressure=Import-Csv "$out\test57-pressure.csv" | Where-Object Category -eq 'Draws'
+if ($pressure.FastFrames -ne '400' -or $pressure.SlowFrames -ne '800' -or
+    $pressure.DeltaMs -ne '4' -or $pressure.ShareOfSpreadPct -ne '40') { throw 'Diagnostic spread misattributed' }
+@('Frames,Windows,TimingStatus,CoveragePct,LostMarks','1200,16,OK,89,0') | Set-Content "$manual\gpu-summary.csv"
+& "$PSScriptRoot\Pressure.ps1" -Output $out
+if (Test-Path "$out\test57-pressure.csv") { throw 'Incomplete GPU window comparison survived rerun' }
+Write-Host 'Test 57 verified fast and slow GPU window comparison.'
+if ($failures38.Count) { throw "Test 57 fixtures failed in $($failures38 -join ', ')" }
