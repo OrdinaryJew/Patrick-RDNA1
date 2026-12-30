@@ -75,11 +75,32 @@ if ($clean.FullEpochs -ne '2' -or $clean.RepeatedAtProbe -ne 'True' -or $clean.G
     $clean.Multilayer -ne '2' -or $clean.Fragments -ne '6' -or $clean.Near -ne '6' -or $clean.Exact -ne '4' -or
     $clean.MaxPpm -ne '10') { throw 'Missing model-specific layer evidence' }
 
-# Removing both methods on an eligible draw must block repeatability.
-$rows[0..4+7..20] | Set-Content -LiteralPath $raw -Encoding ASCII
+# Missing work blocks repeatability even after two successful epochs.
+$k='0000000000000009'
+$receipts=@($valid.Device[$k],$valid.DeviceRows53[$k],$valid.Surface52[$k],
+    $valid.Raster52[$k].Overview,$valid.Raster52[$k].NativeCrop)
+foreach ($receipt in $receipts) { $receipt[7]='13' }
 & $check -Output $out -Validated51 $valid
 $clean=Import-Csv -LiteralPath $byModel | Where-Object { $_.Method -eq 'Affine' -and $_.Model -eq '13' }
-if ($clean.MissingLayers -ne '1' -or $clean.RepeatedFull -ne 'False') { throw 'Ignored a missing comparison' }
+if ($clean.FullEpochs -ne '2' -or $clean.MissingLayers -ne '1' -or $clean.RepeatedFull -ne 'False') {
+    throw 'Ignored a missing comparison'
+}
+foreach ($receipt in $receipts) { $receipt[7]='17' }
+
+# Two full matches in one epoch still count as one observation in time.
+$k='0000000000000002'
+$receipts=@($valid.Device[$k],$valid.DeviceRows53[$k],$valid.Surface52[$k],
+    $valid.Raster52[$k].Overview,$valid.Raster52[$k].NativeCrop)
+foreach ($receipt in $receipts) { $receipt[1]='1' }
+$copy=$rows.Clone()
+foreach ($j in 3,4) { $copy[$j]=$copy[$j] -replace ",2,$k,",",1,$k," }
+$copy | Set-Content -LiteralPath $raw -Encoding ASCII
+& $check -Output $out -Validated51 $valid
+$clean=Import-Csv -LiteralPath $byModel | Where-Object { $_.Method -eq 'Packed' -and $_.Model -eq '12' }
+if ($clean.FullMatches -ne '2' -or $clean.FullEpochs -ne '1' -or $clean.RepeatedFull -ne 'False') {
+    throw 'Duplicate epoch repeated'
+}
+foreach ($receipt in $receipts) { $receipt[1]='2' }
 
 function Assert-RejectedLayers54 {
     & $check -Output $out -Validated51 $valid

@@ -60,15 +60,18 @@ if ([IO.File]::Exists($raw)) {
             if ($line.Length -gt 240 -or $line -cnotmatch $pattern) { return }
             $f=$line.Split(','); $k=$f[2]; $method=$f[9]
             $s=$Validated51.Surface52[$k]; $d=$Validated51.Receipts52[$k]
-            $gpu=$Validated51.DeviceRows53[$k]; $pair=$Validated51.Raster52[$k]
-            if (!$s -or $s[17] -cne '1' -or $s[9] -cne '1' -or !$d -or !$gpu -or
+            $gpu=$Validated51.DeviceRows53[$k]; $pair=$Validated51.Raster52[$k]; $stream=$Validated51.Device[$k]
+            if (!$s -or $s[17] -cne '1' -or $s[9] -cne '1' -or !$d -or !$gpu -or !$stream -or
                 $d[8] -cne 'Scored' -or $d[9] -cne $f[8] -or $d[10] -cne '1' -or $d[11] -cne '1' -or
+                $gpu[9] -cne $d[9] -or $gpu[10] -cne '1' -or $gpu[11] -cne '1' -or
                 $pair.Count -ne 2 -or !$pair.Overview -or !$pair.NativeCrop -or
+                $pair.NativeCrop[9] -cne 'NativeCrop' -or $pair.Overview[9] -cne 'Overview' -or
                 [int]$f[6] -lt 5 -or [int]$f[6] -gt 128 -or [int]$f[7] -gt 512 -or [int]$f[8] -gt 128) { return }
             $crop=$pair.NativeCrop
             for ($j=0;$j -le 8;$j++) {
-                if ($f[$j] -cne $crop[$j] -or $f[$j] -cne $s[$j] -or
-                    ($j -lt 8 -and $f[$j] -cne $d[$j]) -or $gpu[$j] -cne $d[$j]) { return }
+                if ($f[$j] -cne $crop[$j] -or $f[$j] -cne $pair.Overview[$j] -or $f[$j] -cne $s[$j] -or
+                    ($j -lt 8 -and ($f[$j] -cne $d[$j] -or $f[$j] -cne $stream[$j])) -or
+                    $gpu[$j] -cne $d[$j]) { return }
             }
             if ([int]$crop[10]+[int]$crop[11] -eq 0 -or !(Test-PatrickCounts54 $f $crop)) { return }
             if (!$layers.ContainsKey($k)) {

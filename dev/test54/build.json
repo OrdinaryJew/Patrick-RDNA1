@@ -1,0 +1,12 @@
+{
+  "generation": 54,
+  "kind": "Unified",
+  "commit": "232d52267755031022f0eabc89a324c45d4030ce",
+  "cachePrefix": "3edca40b7952",
+  "run": 52717343772,
+  "artifact": 18227695530,
+  "sha256": "59a9620dd3aca18dd68d427899db1872a5a2fc78f14e78c085b75bc64b96092e",
+  "amd_sha256": "7531857dae1c80e705825b4672d34eb0525efb79ff8aa30e107e1a4077ffbd9d",
+  "exe_sha256": "56a9b7482c72e3116b36fd615e064b5a1490a051653d3e6c3fcb19ac380b57aa",
+  "expires_at": "2027-01-29T09:11:16Z"
+}
