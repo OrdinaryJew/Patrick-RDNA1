@@ -5,12 +5,14 @@ $ErrorActionPreference = 'Stop'
 $profile = Get-Content -LiteralPath "$Output\active-profile.txt" -Raw | ConvertFrom-StringData
 # Early T12 labels included the capture mode in the scene. Separate it
 # before selecting targets, including when reviewing historical reports.
-if ($profile.Generation -in '12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61' -and $profile.Scene -match '^(\w+) - (Clean|Diagnostic|AMD Profile)$') {
+if ($profile.Generation -in '12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61','62' -and $profile.Scene -match '^(\w+) - (Clean|Diagnostic|AMD Profile)$') {
     $profile.Scene=$Matches[1]
     $profile.CaptureMode=$Matches[2]
 }
 $res = Import-Csv -LiteralPath "$Output\resolution.csv"
 $native = $res.Matched -eq 'True' -and $res.Internal -eq '1920x1080' -and $res.Output -eq '1920x1080'
+$fsr62 = $profile.Generation -eq '62' -and $profile.Navi62 -eq 'True'
+$accepted62 = $false
 $log = Get-ChildItem -LiteralPath $Output -Filter 'larp-*.log' -File | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
 $capture = @{}
 if (Test-Path -LiteralPath "$Output\capture-status.txt") {
@@ -22,7 +24,7 @@ if ($log) {
     # Keep evidence even if the process exited before PresentMon captured a frame.
     $sizes = [regex]::Matches($body,'renders\s+at\s+(\d+x\d+)\s+of\s+a\s+(\d+x\d+)\s+output')
     $pairs = @($sizes | ForEach-Object { "$($_.Groups[1].Value) -> $($_.Groups[2].Value)" } | Select-Object -Unique)
-    $generation = if ($profile.Generation -in '8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61') { [int]$profile.Generation } else { 7 }
+    $generation = if ($profile.Generation -in '8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61','62') { [int]$profile.Generation } else { 7 }
     $pinned = $body -match "Patrick\s+Test\s+$generation\s+native\s+sizing\s+from\s+first\s+query"
     # This specific T37 package retained the T36 sizing log label. Accept it
     # only before the first render and only for a single native size throughout.
@@ -69,7 +71,22 @@ if ($log) {
         $res | Export-Csv "$Output\resolution.csv" -NoTypeInformation
         return
     }
-    if (!$native -or $pairs.Count -ne 1 -or $pairs[0] -ne '1920x1080 -> 1920x1080' -or !$pinned) {
+    if ($fsr62) {
+        # Equal input and output sizes alone cannot distinguish FSR from the game's fallback.
+        $ok62 = $body -match 'Patrick\s+Test\s+62\s+FSR\s+accepted\s+1280x720\s+to\s+1920x1080\b'
+        $bad62 = $body -match 'Patrick\s+Test\s+62\s+FSR\s+dispatch\s+mismatch' -or
+            $body -match 'Patrick\s+Test\s+\d+\s+native\s+sizing\s+from\s+first\s+query'
+        $accepted62 = $ok62 -and !$bad62 -and $profile.FrameGeneration62 -eq 'Off' -and
+            $res.Matched -eq 'True' -and $res.Internal -eq '1280x720' -and $res.Output -eq '1920x1080' -and
+            $pairs.Count -eq 1 -and $pairs[0] -eq '1280x720 -> 1920x1080'
+        $native = $false
+        $res.Matched = [string]$accepted62
+        $res | Add-Member NoteProperty FsrDispatchSeen $ok62 -Force
+        $res | Add-Member NoteProperty FsrQualityVerified $accepted62 -Force
+        $res | Export-Csv "$Output\resolution.csv" -NoTypeInformation
+        if (!$accepted62) { Add-Content "$Output\status.txt" 'FSR Quality unconfirmed. Check upscaler messages and render sizes.' }
+    } elseif (!$native -or $pairs.Count -ne 1 -or $pairs[0] -ne '1920x1080 -> 1920x1080' -or !$pinned -or
+        ($generation -eq 62 -and ($profile.Navi62 -ne 'False' -or $body -match 'Patrick\s+Test\s+62\s+FSR\s+accepted'))) {
         $native = $false
         $res.Matched = 'False'
         $res | Export-Csv "$Output\resolution.csv" -NoTypeInformation
@@ -84,15 +101,21 @@ if ($log) {
         $events[$id][$key][$hit.Groups[3].Value] = [long]$hit.Groups[2].Value
     }
 }
+if (!$log -and $profile.Generation -eq '62') {
+    $native=$false
+    $res.Matched='False'
+    $res | Export-Csv "$Output\resolution.csv" -NoTypeInformation
+    Add-Content "$Output\status.txt" 'Missing renderer log. Display mode unverified.'
+}
 function Get-Delay($Row,$From,$To) {
     if ($Row[$From] -and $Row[$To] -ge $Row[$From]) { [math]::Round(($Row[$To]-$Row[$From])/1000.0,3) }
 }
-$eleven=$profile.Generation -in '11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61'
-$ten=$profile.Generation -in '10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61'
+$eleven=$profile.Generation -in '11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61','62'
+$ten=$profile.Generation -in '10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61','62'
 $requiredSeconds=if ($ten) { 162 } else { 270 }
 $requiredSamples=if ($ten) { 150 } else { 250 }
 $requiredWindows=if ($ten) { 18 } else { 29 }
-$target = switch ($profile.Scene) { Driving { if ($profile.Generation -in '16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61') { 60 } elseif ($ten) { 1000.0/60 } elseif ($profile.Generation -in '8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61') { 15 } else { 20 } } Quiet { 30 } default { 0 } }
+$target = switch ($profile.Scene) { Driving { if ($profile.Generation -in '16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61','62') { 60 } elseif ($ten) { 1000.0/60 } elseif ($profile.Generation -in '8','9','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61','62') { 15 } else { 20 } } Quiet { 30 } default { 0 } }
 $summary = foreach ($dir in (Get-ChildItem -LiteralPath $Output -Directory -Filter 'Manual*')) {
     if ($dir.Name -notmatch '^Manual\d+-(\d+)$') { continue }
     $id = $Matches[1]
@@ -142,15 +165,18 @@ $summary = foreach ($dir in (Get-ChildItem -LiteralPath $Output -Directory -Filt
         $capture.ForcedStop -eq 'False' -and $capture.PresentMonExit -eq '0' -and
         $profile.ProfileGpu -eq 'False' -and $profile.TraceBindings -eq 'False' -and
         $w.Checks -eq 'OK' -and [int]$w.ObsKnownSamples -ge $requiredSamples
-    $verdict = if (!$native) { 'Check resolution' } elseif (!$enough -or !$target -or $frameCoverage -lt $requiredWindows -or !$s.Worst30sFPS) { 'Review' }
-        elseif ($profile.Generation -in '15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61' -and $profile.ProfileGpu -eq 'False' -and $w.Checks -and $w.Checks -ne 'OK') { "Review Clean capture - $($w.Checks)" }
+    $verdict = if ($fsr62 -and !$accepted62) { 'FSR Quality unconfirmed' }
+        elseif ($fsr62 -and (!$enough -or !$clean -or $frameCoverage -lt $requiredWindows -or !$s.Worst30sFPS)) { 'FSR Quality review only' }
+        elseif ($fsr62) { 'FSR Quality only, exclude from native comparison' }
+        elseif (!$native) { 'Check resolution' } elseif (!$enough -or !$target -or $frameCoverage -lt $requiredWindows -or !$s.Worst30sFPS) { 'Review' }
+        elseif ($profile.Generation -in '15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61','62' -and $profile.ProfileGpu -eq 'False' -and $w.Checks -and $w.Checks -ne 'OK') { "Review Clean capture - $($w.Checks)" }
         elseif (!$clean) { 'Diagnostic only' }
         elseif ($eleven -and $profile.Scene -eq 'Driving') {
-            if ($profile.Generation -in '13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61' -and $s.PeakBelow100ms -notin 'True','False') { 'Review peak data' }
-            elseif ($profile.Generation -in '13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61' -and $s.PeakBelow100ms -ne 'True') { 'Peak at or above 100 ms' }
+            if ($profile.Generation -in '13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61','62' -and $s.PeakBelow100ms -notin 'True','False') { 'Review peak data' }
+            elseif ($profile.Generation -in '13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61','62' -and $s.PeakBelow100ms -ne 'True') { 'Peak at or above 100 ms' }
             elseif ($s.MeanWithin60 -ne 'True') { 'Above 60 ms mean' }
             elseif ([double]$s.MinHeadroomMiB -lt 1024) { 'Mean met, below VRAM margin' }
-            elseif ($profile.Generation -in '16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61') { '60 ms milestone met. Check 60 FPS timing separately.' }
+            elseif ($profile.Generation -in '16','17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','37','38','39','40','41','42','43','44','45','46','47','48','49','50','51','52','53','54','55','56','57','58','59','60','61','62') { '60 ms milestone met. Check 60 FPS timing separately.' }
             else { 'Mean and margin met. Verify visuals and pacing.' }
         }
         elseif (($ten -and [long]$s.Over60ms -gt 0) -or $slow -or [double]$s.MinHeadroomMiB -lt 1024 -or [double]$s.Worst30sFPS -lt $target -or [double]$s.AverageFPS -lt $target) { 'Below target' }

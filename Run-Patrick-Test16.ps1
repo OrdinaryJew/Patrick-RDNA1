@@ -154,7 +154,8 @@ if ($Trial) {
     $runtimeVersion = if ($Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt")) {
         Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt"
     }
-    $test61 = $runtimeVersion -eq 'patrick-1.0.2-test61'
+    $test62 = $runtimeVersion -eq 'patrick-1.0.2-test62'
+    $test61 = $test62 -or $runtimeVersion -eq 'patrick-1.0.2-test61'
     $test60 = $test61 -or $runtimeVersion -eq 'patrick-1.0.2-test60'
     $test59 = $test60 -or $runtimeVersion -eq 'patrick-1.0.2-test59'
     $test58 = $test59 -or $runtimeVersion -eq 'patrick-1.0.2-test58'
@@ -208,7 +209,7 @@ if ($Trial) {
     }
     # All of these generations share the same repair, replay and blocking contract.
     $test17 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
-        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -in 'patrick-1.0.2-test17','patrick-1.0.2-test18','patrick-1.0.2-test19','patrick-1.0.2-test20','patrick-1.0.2-test21','patrick-1.0.2-test22','patrick-1.0.2-test23','patrick-1.0.2-test24','patrick-1.0.2-test25','patrick-1.0.2-test26','patrick-1.0.2-test27','patrick-1.0.2-test28','patrick-1.0.2-test29','patrick-1.0.2-test30','patrick-1.0.2-test31','patrick-1.0.2-test32','patrick-1.0.2-test33','patrick-1.0.2-test34','patrick-1.0.2-test35','patrick-1.0.2-test36','patrick-1.0.2-test37','patrick-1.0.2-test38','patrick-1.0.2-test39','patrick-1.0.2-test40','patrick-1.0.2-test41','patrick-1.0.2-test42','patrick-1.0.2-test43','patrick-1.0.2-test44','patrick-1.0.2-test45','patrick-1.0.2-test46','patrick-1.0.2-test47','patrick-1.0.2-test48','patrick-1.0.2-test49','patrick-1.0.2-test50','patrick-1.0.2-test51','patrick-1.0.2-test52','patrick-1.0.2-test53','patrick-1.0.2-test54','patrick-1.0.2-test55','patrick-1.0.2-test56','patrick-1.0.2-test57','patrick-1.0.2-test58','patrick-1.0.2-test59','patrick-1.0.2-test60','patrick-1.0.2-test61'
+        (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -in 'patrick-1.0.2-test17','patrick-1.0.2-test18','patrick-1.0.2-test19','patrick-1.0.2-test20','patrick-1.0.2-test21','patrick-1.0.2-test22','patrick-1.0.2-test23','patrick-1.0.2-test24','patrick-1.0.2-test25','patrick-1.0.2-test26','patrick-1.0.2-test27','patrick-1.0.2-test28','patrick-1.0.2-test29','patrick-1.0.2-test30','patrick-1.0.2-test31','patrick-1.0.2-test32','patrick-1.0.2-test33','patrick-1.0.2-test34','patrick-1.0.2-test35','patrick-1.0.2-test36','patrick-1.0.2-test37','patrick-1.0.2-test38','patrick-1.0.2-test39','patrick-1.0.2-test40','patrick-1.0.2-test41','patrick-1.0.2-test42','patrick-1.0.2-test43','patrick-1.0.2-test44','patrick-1.0.2-test45','patrick-1.0.2-test46','patrick-1.0.2-test47','patrick-1.0.2-test48','patrick-1.0.2-test49','patrick-1.0.2-test50','patrick-1.0.2-test51','patrick-1.0.2-test52','patrick-1.0.2-test53','patrick-1.0.2-test54','patrick-1.0.2-test55','patrick-1.0.2-test56','patrick-1.0.2-test57','patrick-1.0.2-test58','patrick-1.0.2-test59','patrick-1.0.2-test60','patrick-1.0.2-test61','patrick-1.0.2-test62'
     $test16 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
         (Get-Content -LiteralPath "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test16'
     $test15 = $Trial -eq 'PatrickUnified' -and (Test-Path -LiteralPath "$RuntimeRoot\VERSION.txt") -and
@@ -341,6 +342,20 @@ if ($Trial) {
             $values.LARP_RENDER_SCALE = '1/1'
             $values.LARP_UPSCALER_SCALE = '1.0'
         }
+        if ($test62) {
+            # Leave geometry inputs, shadow draws and the asset cache contract intact.
+            $values.LARP_AMBIENT='0.60'
+            $values.LARP_AMBIENT_CHROMA_SCRUB='1'
+            $values.LARP_AMBIENT_PROBE_GRID='64'
+            $values.LARP_AMBIENT_AO_TAPS='8'
+            $values.LARP_AMBIENT_SHADE='0.70,0.6'
+            if ($env:PATRICK_NAVI62 -eq '1') {
+                $values.LARP_FSR_PATH=Join-Path $env:LOCALAPPDATA 'Patrick\Prerelease-1.0.2\Test62\FidelityFX-v2.4.0'
+                $values.LARP_UPSCALER='fsr'
+                $values.LARP_UPSCALER_SCALE='0.6666667'
+                $values.LARP_RENDER_SCALE=$null
+            }
+        }
         $values.PATRICK_SEGMENTS = Join-Path (Split-Path $RuntimeRoot -Parent) 'Capture\markers.csv'
         if ($eight) {
             $values.LARP_KEEP_GRAPHICS_PIPELINES = 'off'
@@ -428,9 +443,10 @@ try {
     $manifest = Join-Path $logDir "patrick-test16-profile-$stamp.txt"
     if ($values.ContainsKey('PATRICK_SEGMENTS')) {
         if ($Trial -eq 'PatrickUnified') {
-            $unified = if ($test61) { 61 } elseif ($test60) { 60 } elseif ($test59) { 59 } elseif ($test58) { 58 } elseif ($test57) { 57 } elseif ($test56) { 56 } elseif ($test55) { 55 } elseif ($test54) { 54 } elseif ($test53) { 53 } elseif ($test52) { 52 } elseif ($test51) { 51 } elseif ($test50) { 50 } elseif ($test49) { 49 } elseif ($test48) { 48 } elseif ($test47) { 47 } elseif ($test46) { 46 } elseif ($test45) { 45 } elseif ($test44) { 44 } elseif ($test43) { 43 } elseif ($test42) { 42 } elseif ($test41) { 41 } elseif ($test40) { 40 } elseif ($test39) { 39 } elseif ($test38) { 38 } elseif ($test37) { 37 } elseif ($test36) { 36 } elseif ($test35) { 35 } elseif ($test34) { 34 } elseif ($test33) { 33 } elseif ($test32) { 32 } elseif ($test31) { 31 } elseif ($test30) { 30 } elseif ($test29) { 29 } elseif ($test28) { 28 } elseif ($test27) { 27 } elseif ($test26) { 26 } elseif ($test25) { 25 } elseif ($test24) { 24 } elseif ($test23) { 23 } elseif ($test22) { 22 } elseif ($test21) { 21 } elseif ($test20) { 20 } elseif ($test19) { 19 } elseif ($test18) { 18 } elseif ($test17) { 17 } elseif ($test16) { 16 } elseif ($test15) { 15 } elseif ($test14) { 14 } elseif ($test13) { 13 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test12') { 12 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test11') { 11 } else { 10 }
+            $unified = if ($test62) { 62 } elseif ($test61) { 61 } elseif ($test60) { 60 } elseif ($test59) { 59 } elseif ($test58) { 58 } elseif ($test57) { 57 } elseif ($test56) { 56 } elseif ($test55) { 55 } elseif ($test54) { 54 } elseif ($test53) { 53 } elseif ($test52) { 52 } elseif ($test51) { 51 } elseif ($test50) { 50 } elseif ($test49) { 49 } elseif ($test48) { 48 } elseif ($test47) { 47 } elseif ($test46) { 46 } elseif ($test45) { 45 } elseif ($test44) { 44 } elseif ($test43) { 43 } elseif ($test42) { 42 } elseif ($test41) { 41 } elseif ($test40) { 40 } elseif ($test39) { 39 } elseif ($test38) { 38 } elseif ($test37) { 37 } elseif ($test36) { 36 } elseif ($test35) { 35 } elseif ($test34) { 34 } elseif ($test33) { 33 } elseif ($test32) { 32 } elseif ($test31) { 31 } elseif ($test30) { 30 } elseif ($test29) { 29 } elseif ($test28) { 28 } elseif ($test27) { 27 } elseif ($test26) { 26 } elseif ($test25) { 25 } elseif ($test24) { 24 } elseif ($test23) { 23 } elseif ($test22) { 22 } elseif ($test21) { 21 } elseif ($test20) { 20 } elseif ($test19) { 19 } elseif ($test18) { 18 } elseif ($test17) { 17 } elseif ($test16) { 16 } elseif ($test15) { 15 } elseif ($test14) { 14 } elseif ($test13) { 13 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test12') { 12 } elseif ((Test-Path "$RuntimeRoot\VERSION.txt") -and (Get-Content "$RuntimeRoot\VERSION.txt") -eq 'patrick-1.0.2-test11') { 11 } else { 10 }
             $manifest = Join-Path $logDir "patrick-test$unified-profile-$stamp.txt"
-            Write-Host "Patrick Unified | Test $unified | native 1920x1080"
+            $display62=if ($test62 -and $env:PATRICK_NAVI62 -eq '1') { 'FSR Quality requested, 1280x720 to 1920x1080' } else { 'Native 1920x1080' }
+            Write-Host "Patrick Unified | Test $unified | $display62"
         } elseif ($nine) {
             $manifest = Join-Path $logDir "patrick-test9-profile-$stamp.txt"
             Write-Host "Patrick Render + Patrick Mesh + Patrick Pipeline | Test 9 | $Trial | native 1920x1080"
@@ -478,7 +494,10 @@ try {
     Write-Host "Patrick $Tuning | output $($values.LARP_RESOLUTION) | texture drop $($values.LARP_TEXTURE_DETAIL) | draw scale $($values.LARP_DRAW_SCALE)"
     if ($Tuning -eq 'Reference') { Write-Host 'Reference: original Test 16 Release memory policy.' }
     if ($lowTargets) { Write-Host 'Graphics overrides apply to this run. In-game settings changes will be reverted on exit.' }
-    if ($test61) {
+    if ($test62) {
+        Write-Host "Test 62    Mesh and lighting comparison    $display62    Frame generation off"
+    }
+    elseif ($test61) {
         Write-Host "Test 61    Road and guardrail candidates    Native 1080p"
     }
     elseif ($test60) {
@@ -602,7 +621,8 @@ try {
     if ($exitCode -ne 0 -and $values.ContainsKey('PATRICK_SEGMENTS')) {
         throw "Patrick $Trial exited with code $exitCode. Keep the Desktop ZIP for diagnosis."
     }
-    if ($exitCode -ne 0) { if ($RuntimeRoot -match '[\\/]Test61[\\/]') { throw "Test 61 exited with code $exitCode. Check the Desktop ZIP or use option 4 to recover the run." }
+    if ($exitCode -ne 0) { if ($RuntimeRoot -match '[\\/]Test62[\\/]') { throw "Test 62 exited with code $exitCode. Check the Desktop ZIP or use option 4 to recover the run." }
+        if ($RuntimeRoot -match '[\\/]Test61[\\/]') { throw "Test 61 exited with code $exitCode. Check the Desktop ZIP or use option 4 to recover the run." }
         if ($RuntimeRoot -match '[\\/]Test60[\\/]') { throw "Test 60 exited with code $exitCode. Check the Desktop ZIP or use option 4 to recover the run." }
         if ($RuntimeRoot -match '[\\/]Test59[\\/]') { throw "Test 59 exited with code $exitCode. Check the Desktop ZIP or use option 4 to recover the run." }
         if ($RuntimeRoot -match '[\\/]Test58[\\/]') { throw "Test 58 exited with code $exitCode. Check the Desktop ZIP or use option 4 to recover the run." }

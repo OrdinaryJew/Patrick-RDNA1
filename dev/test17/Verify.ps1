@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Root,[ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61)][int]$Generation=17)
+param([Parameter(Mandatory)][string]$Root,[ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62)][int]$Generation=17)
 $ErrorActionPreference='Stop'
 if ($env:LOCALAPPDATA -ne $Root -or (Split-Path $Root -Leaf) -notlike "Patrick Test$Generation *") { throw 'Expected isolated fixture' }
 $fixtureDir="$PSScriptRoot\..\test$Generation"
@@ -31,6 +31,7 @@ $f | Add-Member NoteProperty SampledSeconds 176
 $f | Add-Member NoteProperty MinHeadroomMiB 1200
 $f | Export-Csv "$dir\scene-summary.csv" -NoTypeInformation
 @("Generation=$Generation",'Trial=PatrickUnified','Scene=Driving - Clean','ProfileGpu=False','TraceBindings=False','RouteKeys=319','TraceTriggerFrame=0') | Set-Content "$out\active-profile.txt"
+if ($Generation -eq 62) { Add-Content "$out\active-profile.txt" 'Navi62=False' }
 @('ForcedStop=False','PresentMonExit=0') | Set-Content "$out\capture-status.txt"
 @('DiagnosticCounters,Checks,ObsKnownSamples,indirect_records_clipped','True,OK,175,0') | Set-Content "$dir\workload-summary.csv"
 @('Profile,Matched,Internal,Output','PatrickUnified,True,1920x1080,1920x1080') | Set-Content "$out\resolution.csv"
