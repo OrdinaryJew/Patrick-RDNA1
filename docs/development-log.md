@@ -2552,3 +2552,47 @@ Test 58 compares full object transforms with translation alone for both indirect
 - Original rendering remains active. These private comparisons do not authorize live replay or estimate a performance gain. The shared cache identity, native 1080p settings, automatic eight-minute opening capture and three-minute checkpoint drive are unchanged.
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52753675172) at `45967301259a` recorded **3,828 passes, 0 failures and 79 ignored tests**. The software D3D12 test exercised both position streams through the last of 128 vertices at strides of 24 and 48 bytes. It also verified the original attributes, shared indices and separate receipts. The native fixtures exercised rotation, translation, homogeneous scale, singular matrices and damaged results. [Shader compilation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52753675168), [cache verification](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52753861501) and [Windows report tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52753861496) passed. The RX 5500 XT result still requires a Diagnostic drive.
+
+## Test 58 driving results
+
+The December 30 Diagnostic drive ran build `45967301259a` on the RX 5500 XT at native 1920 × 1080 with full effects. The manual capture was complete, with 1,996 presents over 179.86 seconds. The automatic opening segment is excluded.
+
+| Marked drive | Average FPS | Slowest 1% FPS | P99 frame time | Longest frame | Frames at least 100 ms | Minimum VRAM headroom |
+|---|---:|---:|---:|---:|---:|---:|
+| Test 57 | 11.14 | 7.98 | 116.23 ms | 175.14 ms | 169 | 519 MiB |
+| Test 58 | 11.09 | 8.55 | 112.35 ms | 155.94 ms | 231 | 501 MiB |
+
+The mean was 90.15 ms and GPU busy averaged 99.05%. The slowest 1% improved, but more frames reached 100 ms. These two drives do not establish a speedup. GPU timing covered 1,924 frames in 33 windows (96.39%). The main queue averaged 89.88 ms per timed frame. Compute used 40.52 ms, mesh work 27.50 ms and conventional draws 13.32 ms.
+
+### Rotation and field agreement
+
+Both predictions used the same earlier model. Only draws with two completed, covered comparisons and equal reference coverage enter this table. A win means only the full object transform matched. A loss means only translation matched.
+
+| Mesh prefix and orientation | Paired | Translation matched | Full transform matched | Wins | Losses |
+|---|---:|---:|---:|---:|---:|
+| e2bf, changed basis | 24 | 0 | 17 | 17 | 0 |
+| e2bf, unchanged basis | 51 | 38 | 38 | 2 | 2 |
+| 674b, unchanged basis | 6 | 6 | 5 | 0 | 1 |
+
+Applying a rule after the drive that uses the full transform only on changed bases gives 61 matches out of 81, versus 60 for the full transform and 44 for translation. This is a retrospective comparison. The recorded pose is available to the analysis worker after the draw.
+
+- Across all 102 marked e2bf predictions, 20 were empty and one exceeded the work limit. Of 81 with coverage, 58 matched. All 23 failures disagreed on interpolated fields despite byte-identical vertex fields. There were 11,890 field mismatches among 656,268 common samples, with zero facing or depth mismatches. Three of the 23 also differed in coverage, losing seven samples and adding seven in total. Models 26 and 13 accounted for 9,398 field mismatches.
+- For 674b, all 36 invalid full transforms belonged to model 12. None had a packed object-space seed. Their translation results included 28 matches, four failures and four empty observations. The Test 58 logs cannot distinguish a rejected matrix from an unrepresentable coordinate.
+- Both families retained input warnings on all 144 predictions. Combined expansion for the two entire shader pairs cost 0.00711 ms per timed frame. Even complete reuse here would leave most of the frame time unchanged.
+- No full input key was verified in 53,664 attempts. The marked window counted zero full stored skips, 3,777 cached-index commands with live attributes and 3,796 direct-vertex skips. These last two counters can overlap. The direct receipt log was empty. On the separate large-surface check the generated split method matched 1,676,312 of 7,920,775 comparable fragments versus 7,849,202 for the live split control. No generated method matched a complete crop or confirmed a road.
+
+### Compute capture
+
+Programs `39f0` and `8bbc` used 6.863 and 3.143 ms per timed frame. A cumulative loss of 378 details caused the old report to suppress all binding counts. The surviving binding rows agree with the inventory and the separate event counts on all 14 tracked sites. Each site had 60 samples, for 840 total. Of those, 132 and 362 respectively were placed event images. Seven sites also had resolved samples for other shapes. No tracked shape was fully resolved. The aggregate loss counter does not identify which events were lost.
+
+## Test 59 implementation
+
+[Diagnostic guide](../dev/test59/README.md) · [Runtime patch](../dev/test59/runtime.patch) · [Windows manifest](../dev/test59/build.json)
+
+- Evaluate two perspective interpolation planes for the same common pixel centers in the existing retirement loop. One uses the original eight-bit subpixel grid. The other uses screen coordinates before rounding. Keep coverage, depth, winding, field tolerances and the per-draw work limit fixed. Count failures unique to each method and failures shared by both. A degenerate plane or unstable denominator leaves the alternate sample unscored.
+- Keep the original object inverse when it passes. If it fails, subtract the translation multiplied by homogeneous W and solve the linear 3 × 3 transform in double precision. Apply the condition check to that linear part. Reject singular transforms and unrepresentable coordinates. Record the path at both ends of the prediction. This tests a possible explanation for the missing 674b seed.
+- Compare the fixed orientation rule on paired draws with verified pose observations. Report original and alternate matches by model and segment. Keep source warnings independent. No comparison authorizes live replay, changes the displayed image or claims time saved.
+- Preserve internally consistent binding counts as partial whenever the census reports loss. Separate event count agreement from completeness and block full-resolution claims on partial data. Increase the bounded event queue from 4,096 to 5,120 entries and record losses at the sampling limit, full channel and graph reset. A disconnected sender warns once. Keep Test 57 as the lossless binding reference and use Test 58 for the overall timing report.
+- Keep the shared shader cache identity, the verified Test 58 discovery index, native 1080p, full effects, the automatic eight-minute capture and the three-minute manual drive.
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52762464984) at `abf9b74baad9` recorded **3,832 passes, 0 failures and 79 ignored tests**. Native tests covered translation with rotation, scale and varying W, opposite interpolation outcomes, unknown fields, work limits and loss accounting. The existing software D3D12 test also passed. [Shader compilation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52762464962), [cache verification](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52762627637) and [Windows report tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52762627853) passed. The next measurement is one Diagnostic drive on the RX 5500 XT.
