@@ -14,7 +14,7 @@ git pull --ff-only origin prerelease-1.0.2
 .\Patrick-Test64.cmd
 ~~~
 
-Check for **Test 64** and **877dcb8d46dc**. Keep the default **Series S · RDNA1 Optimized · 1920×1080 · FSR Native · frame generation off · borderless** for both drives. Close OBS and use the same save, route, camera and time of day. No submodule download, manual shader cleanup or source build is required to play.
+Check for **Test 64** and **b7c37a340e79**. Keep the default **Series S · RDNA1 Optimized · 1920×1080 · FSR Native · frame generation off · borderless** for both drives. Close OBS and use the same save, route, camera and time of day. No submodule download, manual shader cleanup or source build is required to play.
 
 1. **1 · Prepare** verifies the runtime, graphics libraries and PresentMon. If the download fails, use the signed-in GitHub link, save the original ZIP to Downloads and leave it zipped. Use **5 · Folders** if Patrick needs your game or source save location.
 2. **6 · Preload** opens the game menu with disposable data. Leave it alone until Patrick exits the menu automatically. The first run uses a fresh Navi cache. Look for the result in the launcher. **Observed** means the known queue finished and passed the cache checks. New scenes can still compile shaders. An incomplete result is recorded in the next drive ZIP.
@@ -44,4 +44,4 @@ Patrick defaults to `Desktop\GTA VI Game Files` and `%LOCALAPPDATA%\Patrick\User
 
 Under `%LOCALAPPDATA%\Patrick\Prerelease-1.0.2`, Test64 holds runs and reports. Compatible tests share `SharedCache\Navi\eefd504ae699\v1`. Earlier Patrick and standalone Navi data stay separate. The reports exclude save files, GPU cache blobs and raw index buffers. Review logs for personal paths before sharing.
 
-[Development log](docs/development-log.md) · [Windows runtime](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52812152683) · [Build identity and expiry](launcher/build.json) · [Credits](THIRD-PARTY-NOTICES.md) · [Test 63](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/29c117df4b2d65d7613ca186772b458c7974115e)
+[Development log](docs/development-log.md) · [Windows runtime](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52813033272) · [Build identity and expiry](launcher/build.json) · [Credits](THIRD-PARTY-NOTICES.md) · [Test 63](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/29c117df4b2d65d7613ca186772b458c7974115e)

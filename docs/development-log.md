@@ -1,10 +1,46 @@
 # Patrick development log
 
-[Run Test 64](../README.md) · [Development through Test 62](../legacy/docs/development-log.md) · [Previous test guide](../legacy/dev/test62/README.md)
+[Run Test 64](../README.md) · [Development through Test 62](../legacy/docs/development-log.md) · [Test 63 guide](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/29c117df4b2d65d7613ca186772b458c7974115e)
 
-## Test 64 · Package verification
+## Test 64 · December 30, 2026
 
-The [first Test 64 runtime](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52812152683) exercises the new launcher, preload evidence and Navi geometry diagnostics. The render and compute additions are undergoing separate [Windows validation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52813033272). Use the final build identity in the test instructions for driving comparisons.
+The 1.0.2 road and guardrail milestone needs a visible, correct replacement on a later drive with its original mesh generation omitted. Test 64 starts by asking which Navi draws actually submit indices, which index streams recur and which ones are more common when the camera faces the target. It makes no substitutions. Performance on the RX 5500 XT remains unmeasured.
+
+### Patrick on Navi
+
+| Component | Active in Test 64 | Boundary |
+|---|---|---|
+| Render | [Deferred viewport and scissor handling](../engine/render.patch) keeps the last consecutive array of each kind within a pending state list, preserving draw and state boundaries. The launcher supports Native and Quality scale and tracks actual FSR dispatch samples. | Navi retains its RDNA1 lighting, shadows, focus and resource policies. The old VODKA depth atlas, ambient kernels and focus workaround used different pipeline contracts. |
+| Mesh | [Navi batch integration](../engine/geometry.patch) groups draws by shader programs, pass, layout, fast-path flags and binding shape. The probe separately checks exact binding fingerprints within the process. | Navi owns expansion, compact indices, indirect arguments and arena allocation. A binding or shader match never licenses skipping a draw. |
+| Compute | [PREP reuse](../engine/compute.patch) avoids setting identical argument addresses and fixed-size constants again inside a matching root signature and flush. Varying-length constants, dispatches, output bindings and barriers remain live. Diagnostic reports include graphics and compute submissions and waits. | Navi's translator, asynchronous compute and barriers stay active. Old shader-specific masks and byte offsets are incompatible. Queue counts do not measure GPU time. |
+| Assets | [Static generation](../engine/static_gen.rs) checks complete sampled index streams against their lossless private packing. The [marker analysis](../launcher/Static.ps1) compares candidate families and topology digests across visits. | No source or material proof yet. The old packed-output archive and private depth replay remain in [legacy](../legacy/). |
+| Unified | [Launcher](../launcher/Menu.ps1), [shared cache](../launcher/Shared.ps1), [preload](../launcher/Prepare-Shaders.ps1), [workload report](../launcher/Workload.ps1), PresentMon, AMD monitoring, save isolation, recovery and standalone timing work together. | Only Clean timings with a matching scale and comparable route should be used for performance claims. |
+
+No legacy files are required at runtime. Test 63's launcher and code remain available at the [last Test 63 commit](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/29c117df4b2d65d7613ca186772b458c7974115e).
+
+### Cache and preload
+
+The new namespace under `Prerelease-1.0.2\SharedCache\Navi\eefd504ae699\v1` checks the full Navi source and dependency archive identifiers, console and profile. A file lock covers the session. The runtime install path stays stable for the D3D12Core identity, with freshly verified binaries per invocation. Navi keeps its adapter, driver, capture and translation checks. The runtime cache is shared between preload and both drives. Static discovery histories are separated by FSR scale. Changing a test number alone does not invalidate them.
+
+Option 6 verifies the disposable data path and the normal runtime cache with the packaged executable. It blocks input while the queue drains and the writer flushes. **Observed** requires a successful exit, one ordered list/drain/completion sequence, matching counts, no missing shaders, input held at exit, no outstanding pipelines or writes, no reported write or host blob failures, complete catalogue framing, and evidence of a blob written or reused. A successful exit alone is insufficient. **Incomplete**, **Unconfirmed** and **Failed** require review of `preload-summary.json` and `preload-err.log`. The launcher retains the last attempt per build and scale, included as `last-preload.json` when available. Check `cache-before.json` and `cache-after.json` separately on the drive. A warmup cannot cover every future scene.
+
+### What the diagnostic records
+
+1. Every 31st frame, the worker aggregates batched draws. Up to 2,048 closed samples are retained. `geometry.csv` records layouts and binding returns. `families.csv` retains up to 96 families per sample. The family identifier excludes addresses, constant values and allocation order. The full binding fingerprints stay in memory.
+2. Up to four selected arena batches per sample contribute up to 32 eligible draws each. After raster commands, Patrick copies the headers, indirect dispatch counts when needed, and a 128 KiB index prefix to a private readback buffer, then restores the original resource states. At most 16 staging buffers are retained. The existing list completion path reads the buffers after GPU completion. A dropped or reset list cannot supply a completed sample.
+3. The worker rejects impossible instance, count and range combinations. It distinguishes empty draws, index ranges outside the readback, failed checks and fully captured streams. It generates first-use 16-bit local indices with a table of the original 32-bit IDs. It reconstructs and compares **every index** in order. The packed size includes the ID table and may exceed the source size. A return requires a later sampled frame and an exact reconstruction from the same in-memory plan. Up to 128 plans are kept. The disk report contains counts and digests, never raw vertex IDs, index buffers or GPU handles.
+4. Patrick compares independent eight-second marker windows with samples on both sides. A family must occur on multiple target frames and exceed the conservative reference rate. A candidate topology must join by frame, family and time, and reference matches are excluded from the shortlist. `static-summary.json`, `static-candidates.csv`, `topology-summary.json` and `topology-candidates.csv` separate matches, losses and incomplete samples. The history keeps up to 128 keys per drive over 32 drives. Re-exporting one run cannot count it twice.
+5. Read `workload.json` and `workload-windows.csv` alongside `resources.csv`, `resolution.json` and each manual `scene-summary.csv`. Check actual dimensions, missing pipelines, mesh clipping, device failures, OBS and local memory headroom. The readback and private reconstruction add diagnostic overhead.
+
+**Next gate.** Revisit a candidate across camera turns, distances and separate launches. Prove the original visible draw and validate source contents, transforms, attributes, materials, LOD and indirect dependencies before any live substitution. A matching index stream can describe many surfaces. A nonzero argument count can still include degenerate or occluded geometry. Only a correct replacement with measured omitted work and positive net savings advances the release goal.
+
+### Validation
+
+[Windows runtime b7c37a340e79](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52813033272) passed 186 selected tests with four hardware tests skipped. They cover private index reconstruction, changed base and dispatch counts, same-frame duplicates, overflow, binding changes, viewport and scissor boundaries, native driver scoping and preload behavior. The [build pin](../launcher/build.json) records the verified package and executable digests.
+
+[Launcher tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/workflows/launcher.yml?query=branch%3Aprerelease-1.0.2) exercised both Windows PowerShell 5.1 and PowerShell 7. The packaged runtime resolved the normal and disposable preload profiles and shared cache. A synthetic child tested the preload lifecycle, including warm and cold queues, incomplete catalogues, missing writes and immediate release of the settings file on error. The remaining checks cover isolated save copies, the two FSR settings, marker timing, cross-drive history, recovery and a short software Direct3D timing capture. No game files or RX 5500 XT were used. Actual on-card cache hits, visible object identity, visual regressions and frame times need the driving test.
+
+For a reproducible source build, use the Patrick commit in the pin with the recorded Navi submodule and the [Windows workflow](../.github/workflows/engine.yml). The [build script](../Build-Patrick.ps1) applies the ordered patches to an isolated snapshot. Keep the source checkout separate from local game data and caches.
 
 ## Test 63 · December 30, 2026
 
