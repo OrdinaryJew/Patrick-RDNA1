@@ -728,3 +728,92 @@ index a59fc00..13c3ebd 100644
      }
      let flag=|x|u32::from(x);
      if let Ok(mut f)=log.lock(){
+diff --git a/crates/larp-pipeline/src/cache.rs b/crates/larp-pipeline/src/cache.rs
+index e1dea20..5226a30 100644
+--- a/crates/larp-pipeline/src/cache.rs
++++ b/crates/larp-pipeline/src/cache.rs
+@@ -88,6 +88,19 @@ impl Cache {
+         let _zone = larp_tracy::zone!("cache: write");
+         let dir = path.parent().expect("hashed path has a parent");
+         std::fs::create_dir_all(dir)?;
++        // Two misses can finish conversion together. Replacing a file the
++        // first reader just opened can briefly deny a Windows read even
++        // when both writes succeeded. Serialize publication per hash stripe
++        // and keep an identical winner. No lock spans converter callbacks
++        // or ordinary cache hits. Leave mismatched outputs repairable.
++        static WRITERS: [std::sync::Mutex<()>; 1024] =
++            [const { std::sync::Mutex::new(()) }; 1024];
++        let hash = key.as_bytes();
++        let stripe = usize::from(u16::from_le_bytes([hash[0], hash[1]])) % WRITERS.len();
++        let _publication = WRITERS[stripe].lock().unwrap_or_else(|e| e.into_inner());
++        if matches_output53(&path, output) {
++            return Ok(());
++        }
+         // Write-then-rename so readers never see partial output.
+         static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+         let (tmp, mut file) = tempfile_in(dir, &COUNTER)?;
+@@ -97,7 +110,7 @@ impl Cache {
+             let _ = std::fs::remove_file(&tmp);
+             // Windows can refuse replacement while another writer's result
+             // is open for reading. Only identical contents settle that race.
+-            if !std::fs::read(&path).is_ok_and(|bytes| bytes == output) {
++            if !matches_output53(&path, output) {
+                 return Err(error.into());
+             }
+         }
+@@ -105,6 +118,21 @@ impl Cache {
+     }
+ }
+ 
++// A duplicate writer must compare every byte. Avoid a second full
++// allocation for large conversions and never accept a matching prefix.
++fn matches_output53(path: &Path, output: &[u8]) -> bool {
++    use std::io::Read;
++    let Ok(meta) = std::fs::symlink_metadata(path) else { return false; };
++    if !meta.is_file() || meta.len() != output.len() as u64 { return false; }
++    let Ok(mut file) = std::fs::File::open(path) else { return false; };
++    let mut buf = [0u8; 8192];
++    for part in output.chunks(buf.len()) {
++        let dst = &mut buf[..part.len()];
++        if file.read_exact(dst).is_err() || &*dst != part { return false; }
++    }
++    matches!(file.read(&mut buf[..1]), Ok(0))
++}
++
+ fn tempfile_in(dir: &Path, counter: &std::sync::atomic::AtomicU64) -> std::io::Result<(PathBuf, std::fs::File)> {
+     // An interrupted session can leave a temporary file under a recycled
+     // process ID. Never truncate or remove another writer's work.
+@@ -336,6 +364,33 @@ mod tests {
+         assert_eq!(nothing.0.load(Ordering::Relaxed), 1);
+     }
+ 
++    #[test]
++    fn patrick53_identical_publications_leave_the_winner_and_repair_different_bytes() {
++        use std::time::{Duration, SystemTime};
++        let scratch = Scratch::new("publish53");
++        let cache = Cache::open(&scratch.0).unwrap();
++        let key = CacheKey::for_version("publish53", 1, b"sample");
++        let mut output = vec![17u8; 16385];
++        cache.store(&key, &output).unwrap();
++        let path = cache.path_for(&key);
++        let old = SystemTime::UNIX_EPOCH + Duration::from_secs(946684800);
++        std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_modified(old).unwrap();
++        let modified = || std::fs::metadata(&path).unwrap().modified().unwrap();
++        let first = modified();
++        std::thread::scope(|scope| {
++            for _ in 0..8 {
++                scope.spawn(|| cache.store(&key, &output).unwrap());
++            }
++        });
++        assert_eq!(modified(), first);
++        output[16384] ^= 1;
++        cache.store(&key, &output).unwrap();
++        assert_eq!(std::fs::read(&path).unwrap(), output);
++        cache.store(&key, &output[..8192]).unwrap();
++        assert_eq!(std::fs::read(&path).unwrap(), &output[..8192]);
++        assert_eq!(files(&scratch.0).len(), 1);
++    }
++
+     #[test]
+     fn threads_converting_the_same_input_all_get_the_whole_output() {
+         let scratch = Scratch::new("threads");
