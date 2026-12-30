@@ -1,0 +1,483 @@
+diff --git a/crates/larp-gpu/src/anchor56.rs b/crates/larp-gpu/src/anchor56.rs
+--- a/crates/larp-gpu/src/anchor56.rs
++++ b/crates/larp-gpu/src/anchor56.rs
+@@ -15,6 +15,7 @@ pub(crate) struct Model56{
+     epoch:u64,id:u64,number:usize,shape:Key,attr:Key,pass:u64,
+     camera:Matrix44,origin:Point44,seed:Vec<Point44>,indices:Vec<u16>,
+     local58:Option<Vec<Point44>>,
++    seed59:Option<&'static str>,
+     constants:[u32;16],pub(crate) bytes:Vec<u8>,
+ }
+ pub(super) fn piece56(id:u64){
+@@ -114,7 +115,7 @@ impl Model56{
+         for (word,i) in bytes[INDEX51..STAMP51].chunks_exact_mut(2).zip(&indices){
+             word.copy_from_slice(&i.to_le_bytes());
+         }
+-        Some(Self{local58:None,number,epoch,id,shape:output.shape,attr:output.attr,pass,camera,origin,seed,indices,constants,bytes})
++        Some(Self{seed59:None,local58:None,number,epoch,id,shape:output.shape,attr:output.attr,pass,camera,origin,seed,indices,constants,bytes})
+     }
+     // Independent high precision controls. Both use only the stored seed,
+     // the earlier camera, and inputs captured on the current command list.
+@@ -134,6 +135,7 @@ impl Model56{
+ 
+ include!("footprint57.rs");
+ include!("basis58.rs");
++include!("fields59.rs");
+ 
+ #[derive(Default)]
+ struct Result56{
+@@ -231,7 +233,7 @@ fn evaluate56(s:&Sample,input:&Input,live:Output,body:Body56,packet:Option<&Pack
+     }
+     "Scored"
+ }
+-fn study56(log:&mut File,footprint:&mut Option<File>,basis:&mut Option<File>,s:&Sample,input:&Input,live:Output,raw:&[u8],ids:&[u8;384])->io::Result<()>{
++fn study56(log:&mut File,footprint:&mut Option<File>,basis:&mut Option<File>,fields59:&mut Option<File>,s:&Sample,input:&Input,live:Output,raw:&[u8],ids:&[u8;384])->io::Result<()>{
+     if s.epoch==0 || input.id!=s.input27 || s.direct!=0 || !s.dynamic25 || s.trial32
+         || stride56(s.pair)!=Some(s.stride as usize){return Ok(());}
+     let packet=Packet48::take(input.id,s.pair,s.epoch);
+@@ -247,6 +249,10 @@ fn study56(log:&mut File,footprint:&mut Option<File>,basis:&mut Option<File>,s:&
+         && r.basis.write(out,s,vertices,faces,r.number).is_err() {
+         *basis=None;
+     }
++    if status=="Scored" && r.moving && r.stamp && let Some(out)=fields59.as_mut()
++        && r.basis.write59(out,s,vertices,faces,r.number).is_err() {
++        *fields59=None;
++    }
+     let metrics=[r.packet as u32,r.topology as u32,r.attr as u32,r.moving as u32,
+         r.device as u32,r.stamp as u32,r.indices as u32,r.fields as u32,r.score.axes as u32,
+         r.score.clip as u32,r.score.projected as u32,r.score.milli_px,r.score.depth_ppb,
+diff --git a/crates/larp-gpu/src/basis58.rs b/crates/larp-gpu/src/basis58.rs
+--- a/crates/larp-gpu/src/basis58.rs
++++ b/crates/larp-gpu/src/basis58.rs
+@@ -27,12 +27,19 @@ impl Model56 {
+             || self.bytes.len() != SPAN51 || !(5..=128).contains(&self.seed.len()) {
+             return None;
+         }
+-        let local = local58(self.camera, object, &self.seed)?;
++        let (local, path) = if let Some(local) = local58(self.camera, object, &self.seed) {
++            (local, "Original")
++        } else {
++            self.seed59 = Some("Rejected");
++            (relative59(self.camera, object, &self.seed)?, "Relative")
++        };
++        self.seed59 = Some("Unpackable");
+         // Publish the mode only after the last coordinate is representable.
+         // The original translation model remains usable if this fails.
+         for (dst, &x) in self.bytes[LOCAL58..INDEX51].chunks_exact_mut(4).zip(local.iter().flatten()) {
+             dst.copy_from_slice(&attr_bytes50(x)?);
+         }
++        self.seed59 = Some(path);
+         self.local58 = Some(local);
+         self.constants[15] = 58;
+         Some(())
+@@ -48,6 +55,7 @@ fn stamp58(data: &[u8], id: u64, model: usize, n: usize) -> bool {
+ 
+ #[derive(Default)]
+ struct Basis58 {
++    seed59: Option<&'static str>, current59: Option<&'static str>,
+     packed: bool, stamp: bool, valid: bool,
+     geometry: bool, grid: usize, score: PoseScore48, pixels: Footprint57,
+     complete: bool, cpu_geometry: bool, cpu_covered: bool,
+@@ -56,7 +64,7 @@ struct Basis58 {
+ impl Basis58 {
+     fn score(m: &Model56, id: u64, packet: &Packet48, body: &Body56, data: &[u8],
+              indices: bool, fields: bool) -> Self {
+-        let mut result = Self::default();
++        let mut result = Self { seed59: m.seed59, ..Self::default() };
+         let n = body.points.len();
+         let stride = m.constants[1] as usize;
+         let Some(local) = m.local58.as_ref() else { return result };
+@@ -69,7 +77,9 @@ impl Basis58 {
+         result.stamp = stamp58(data, id, m.number, n);
+         let (Some(object), Some((camera, _))) = (object58(packet), blocks56(packet))
+             else { return result };
+-        if inverse44(object).is_none() { return result; }
++        result.current59 = Some(if inverse44(object).is_some() { "Original" }
++            else if linear59(object).is_some() { "Relative" }
++            else { result.current59 = Some("Rejected"); return result; });
+         result.valid = true;
+         if !indices || body.indices != m.indices || data.len() != SPAN51 { return result; }
+ 
+@@ -95,7 +105,7 @@ impl Basis58 {
+         if result.geometry {
+             result.grid = compare_grid50(&m.indices, &gpu, &body.points).mismatch;
+         }
+-        result.pixels = footprint57(body, &gpu, data, stride);
++        result.pixels = footprint59(body, &gpu, data, stride, true);
+         result.complete = result.pixels.matched(result.geometry && fields && result.grid == 0);
+         result
+     }
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -487,7 +487,7 @@
+             &setting("LARP_RENDER_SCALE"), &setting("LARP_RESOLUTION"),
+         );
+         if pin {
+-            tracing::info!("Patrick Test 58 native sizing from first query");
++            tracing::info!("Patrick Test 59 native sizing from first query");
+         }
+         pin
+     })
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -16474,6 +16474,24 @@ mod compute24 {
+         }
+         static COUNTS: OnceLock<Mutex<(Map,Epochs46)>>=OnceLock::new();
+         static DROPPED:AtomicU64=AtomicU64::new(0);
++        // Keep the aggregate census schema. Attribute losses independently
++        // without ever blocking the render thread on the diagnostics worker.
++        static LIMIT59:AtomicU64=AtomicU64::new(0);
++        static FULL59:AtomicU64=AtomicU64::new(0);
++        static CLOSED59:AtomicU64=AtomicU64::new(0);
++        static RESET59:AtomicU64=AtomicU64::new(0);
++        fn lost59(reason:&AtomicU64,total:&AtomicU64) {
++            reason.fetch_add(1,Ordering::Relaxed);
++            total.fetch_add(1,Ordering::Relaxed);
++        }
++        #[test]
++        fn patrick59_loss_reason_preserves_cumulative_counter() {
++            let isolated=AtomicU64::new(0);
++            let total=AtomicU64::new(7);
++            lost59(&isolated,&total);
++            assert_eq!(isolated.load(Ordering::Relaxed),1);
++            assert_eq!(total.load(Ordering::Relaxed),8);
++        }
+         static WORKER:OnceLock<Option<SyncSender<Event>>>=OnceLock::new();
+ 
+         pub(in crate::draw) fn record(list:&HostList,p:&HostPipeline,dims:Option<[u32;3]>,
+@@ -16806,7 +16824,7 @@ mod compute24 {
+             arguments:bool, counter:Option<usize>, unknown:u32, special:bool,
+         }
+         pub(super) fn skipped() {
+-            if active() { DROPPED.fetch_add(1,Ordering::Relaxed); }
++            if active() { lost59(&LIMIT59,&DROPPED); }
+         }
+         pub(super) fn active()->bool {
+             enabled() && crate::static24::manual(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64)
+@@ -16878,7 +16896,12 @@ mod compute24 {
+                     e.bindings.push(Binding{name:"Arguments",status:"Unavailable",..Default::default()});
+                 }
+             }
+-            if tx.try_send(e).is_err(){DROPPED.fetch_add(1,Ordering::Relaxed);}
++            use std::sync::mpsc::TrySendError;
++            match tx.try_send(e) {
++                Ok(()) => {},
++                Err(TrySendError::Full(_)) => lost59(&FULL59,&DROPPED),
++                Err(TrySendError::Disconnected(_)) => lost59(&CLOSED59,&DROPPED),
++            }
+         }
+ 
+         // Edges are possible overlaps in CPU recording order, including
+@@ -16902,7 +16925,7 @@ mod compute24 {
+                 let pair=dst.epoch/64;
+                 if (self.segment,self.pair)!=(e.segment,pair) || self.order.len()>=12288 {
+                     if self.segment!=e.segment {self.prior.clear();}
+-                    if self.order.len()>=12288 {DROPPED.fetch_add(1,Ordering::Relaxed);}
++                    if self.order.len()>=12288 {lost59(&RESET59,&DROPPED);}
+                     self.segment=e.segment; self.pair=pair;
+                     self.writers=Default::default(); self.order.clear(); self.links.clear();
+                 }
+@@ -17542,7 +17565,8 @@ mod compute24 {
+         fn worker()->Option<&'static SyncSender<Event>> {
+             WORKER.get_or_init(||{
+                 let path=std::path::PathBuf::from(std::env::var_os("LARP_BENCH_CSV")?);
+-                let (tx,rx)=sync_channel::<Event>(4096);
++                // Permit one additional 1024-event burst during file flushes.
++                let (tx,rx)=sync_channel::<Event>(5120);
+                 std::thread::Builder::new().name("Patrick compute census".into()).spawn(move ||{
+                     let run=|| ->IoResult<()> {
+                         let open=|name:&str,header:&str|->IoResult<File>{
+@@ -17570,6 +17594,7 @@ mod compute24 {
+                         let mut uses47=open("patrick-uses47.txt",HEAD47).ok();
+                         let mut graph=Graph::default();
+                         let mut scratch=Map::new();
++                        let mut previous59=0;
+                         let mut last=Instant::now();
+                         loop {
+                             match rx.recv_timeout(Duration::from_millis(250)) {
+@@ -17592,6 +17617,13 @@ mod compute24 {
+                             }
+                             if last.elapsed()>=Duration::from_secs(4) ||
+                                 !crate::static24::manual(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64) {
++                                let total=DROPPED.load(Ordering::Relaxed);
++                                if total!=previous59 {
++                                    previous59=total;
++                                    tracing::info!(total, sample_limit=LIMIT59.load(Ordering::Relaxed),
++                                        channel_full=FULL59.load(Ordering::Relaxed), disconnected=CLOSED59.load(Ordering::Relaxed),
++                                        graph_reset=RESET59.load(Ordering::Relaxed), "Patrick Test 59 cumulative census loss");
++                                }
+                                 write_counts(&mut raw,&mut scratch,&mut epochs,&mut left46)?;
+                                 graph.write_edges(&mut edges)?;
+                                 views.flush()?;
+diff --git a/crates/larp-gpu/src/fields59.rs b/crates/larp-gpu/src/fields59.rs
+new file mode 100644
+index 0000000..0fab1fc
+--- /dev/null
++++ b/crates/larp-gpu/src/fields59.rs
+@@ -0,0 +1,157 @@
++// Position and field diagnostics only. Neither the unrounded comparison
++// nor the affine fallback may relax a pass in the snapped reference test.
++const HEADER_FIELDS59: &str = "UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Triangles,Model,Status,Seed,Current,Common,SnappedMismatch,SnappedUnknown,BothFail,SnappedOnly,UnroundedOnly,BothPass,Uncomparable,ChangedXY,Skipped";
++
++// Large translations can make a homogeneous matrix ill-conditioned even
++// when the linear part is orthogonal. Keep the original path where valid.
++// Otherwise apply B^-1 * (world.xyz - origin * world.w) in f64.
++fn linear59(object: Matrix44) -> Option<[[f64; 3]; 3]> {
++    if object[3] != [0., 0., 0., 1.] || !object.iter().flatten().all(|x| x.is_finite()) {
++        return None;
++    }
++    inverse44(std::array::from_fn(|i| std::array::from_fn(|j| object[i][j])))
++}
++
++fn relative59(camera: Matrix44, object: Matrix44, seed: &[Point44]) -> Option<Vec<Point44>> {
++    let view = inverse44(camera)?;
++    let inv = linear59(object)?;
++    let mut local = Vec::with_capacity(seed.len());
++    for &p in seed {
++        let world = multiply44(view, p, false);
++        let delta: [f64; 3] = std::array::from_fn(|j| world[j] - object[j][3] * world[3]);
++        let mut q = world;
++        for i in 0..3 {
++            q[i] = (0..3).map(|j| inv[i][j] * delta[j]).sum();
++        }
++        if !q.iter().all(|x| x.is_finite()) { return None; }
++        local.push(q);
++    }
++    Some(local)
++}
++
++#[derive(Default)]
++struct Fields59 {
++    both_fail: usize, snapped_only: usize, unrounded_only: usize,
++    both_pass: usize, uncomparable: usize, changed_xy: usize,
++}
++
++impl Triangle57 {
++    // Coverage and depth were already determined with the 8-bit grid.
++    // Re-evaluate only the interpolation plane on this same pixel center.
++    fn unrounded59(&self, p: XY57) -> Option<[f64; 8]> {
++        let edge = |a: [f64; 2], b: [f64; 2], q: [f64; 2]| {
++            (b[0]-a[0])*(q[1]-a[1]) - (b[1]-a[1])*(q[0]-a[0])
++        };
++        let [a,b,c] = self.v.map(|v| v.raw59);
++        if edge(a,b,c) <= 1e-9 { return None; }
++        let p = p.map(|v| v as f64);
++        let mut weights = [edge(b,c,p), edge(c,a,p), edge(a,b,p)];
++        for (w,v) in weights.iter_mut().zip(&self.v) { *w *= v.iw; }
++        let sum = weights.iter().sum::<f64>();
++        let magnitude = weights.iter().map(|v| v.abs()).sum::<f64>();
++        if !sum.is_finite() || sum <= magnitude * 1e-12 { return None; }
++        let values = self.fields(weights.map(|v| v / sum))?;
++        values.iter().all(|x| x.is_finite()).then_some(values)
++    }
++}
++
++impl Fields59 {
++    fn note(&mut self, a: &Triangle57, b: &Triangle57, p: XY57, failed: bool) {
++        if failed && a.v.iter().zip(&b.v).any(|(u,v)| u.xy != v.xy) { self.changed_xy += 1; }
++        let (Some(x),Some(y)) = (a.unrounded59(p), b.unrounded59(p)) else {
++            self.uncomparable += 1;
++            return;
++        };
++        let raw_failed = x.iter().zip(&y).any(|(&v,&pred)| !near44(pred,v));
++        match (failed, raw_failed) {
++            (true,true) => self.both_fail += 1,
++            (true,false) => self.snapped_only += 1,
++            (false,true) => self.unrounded_only += 1,
++            (false,false) => self.both_pass += 1,
++        }
++    }
++}
++
++impl Basis58 {
++    fn write59(&self, out: &mut File, s: &Sample, n: usize, tris: usize, model: usize) -> io::Result<()> {
++        let p = &self.pixels;
++        let d = &p.fields59;
++        let counts = [p.common, p.fields, p.unknown, d.both_fail, d.snapped_only,
++            d.unrounded_only, d.both_pass, d.uncomparable, d.changed_xy, 0];
++        writeln!(out, "{},{},{:016x},{:016x},{:016x},{},{n},{tris},{model},{},{},{},{}",
++            s.utc, s.epoch, s.input27, s.pair.0, s.pair.1, s.stride, p.status.unwrap_or("Invalid"),
++            self.seed59.unwrap_or("Missing"), self.current59.unwrap_or("Missing"),
++            counts.map(|v| v.to_string()).join(","))
++    }
++}
++
++#[cfg(test)]
++mod tests_fields59 {
++    use super::*;
++
++    #[test]
++    fn patrick59_large_translation_preserves_rotated_scaled_points_and_w() {
++        let camera: Matrix44 = std::array::from_fn(|i| std::array::from_fn(|j| if i == j {1.} else {0.}));
++        let mut object = [[0.,-2.,0.,64000.], [4.,0.,0.,-50000.], [0.,0.,0.5,300.], [0.,0.,0.,1.]];
++        assert!(inverse44(object).is_none());
++        let seed = [[127994.,-99996.,601.,2.], [0.,4.,0.,0.]];
++        let local = relative59(camera,object,&seed).unwrap();
++        assert_eq!(local, vec![[1.,3.,2.,2.],[1.,0.,0.,0.]]);
++        for (x, y) in local.into_iter().zip(seed) { assert_eq!(multiply44(object,x,false),y); }
++        object[2][2] = 1e-12;
++        assert!(relative59(camera,object,&seed).is_none());
++        object[2][2] = 0.;
++        assert!(relative59(camera,object,&seed).is_none());
++        object[2][2] = 1.;
++        object[1][3] = f64::NAN;
++        assert!(linear59(object).is_none());
++    }
++
++    fn triangle() -> [Vertex57; 3] {
++        [[0,0],[1024,0],[0,1024]].map(|xy| Vertex57 {
++            xy, raw59: xy.map(|v| v as f64), depth:0.25, iw:1., fields:Some([0.;8]),
++        })
++    }
++
++    #[test]
++    fn patrick59_rounding_crossing_separates_field_deltas_without_forgiving_either() {
++        let mut a = triangle();
++        a[1].fields = Some([1.;8]);
++        a[1].raw59[0] = 1024.4999;
++        let mut b = a;
++        b[1].raw59[0] = 1024.5001;
++        b[1].xy[0] = 1025;
++        let r = raster59(&[0,1,2],&a,&b,true);
++        assert!(r.common>0 && r.fields==r.common && !r.matched(true));
++        assert_eq!(r.fields59.snapped_only, r.fields);
++        assert_eq!(r.fields59.changed_xy, r.fields);
++        assert_eq!(r.fields59.uncomparable, 0);
++        b[1] = a[1];
++        b[1].raw59[0] = 1023.5001;
++        let other = raster59(&[0,1,2],&a,&b,true);
++        assert!(other.matched(true) && other.fields59.unrounded_only == other.common);
++        b[1].fields = Some([2.;8]);
++        let both = raster59(&[0,1,2],&a,&b,true);
++        assert_eq!(both.fields59.both_fail, both.common);
++    }
++
++    #[test]
++    fn patrick59_nonprojectable_planes_unknown_fields_and_work_limit_do_not_pass() {
++        let mut a = triangle();
++        a[1].iw = 0.5;
++        a[1].fields = Some([1.;8]);
++        let x = Triangle57::new(&a,&[0,1,2]).unrounded59([256,256]).unwrap();
++        assert!((x[0] - 1./7.).abs()<1e-12);
++        let mut b = a;
++        b[1].raw59 = b[0].raw59;
++        let r = raster59(&[0,1,2],&a,&b,true);
++        assert!(r.common>0 && r.fields59.uncomparable==r.common);
++        b[1].fields = None;
++        let r = raster59(&[0,1,2],&a,&b,true);
++        assert_eq!((r.unknown,r.fields59.both_pass),(r.common,0));
++        b[1].xy[0] = 1920*256;
++        b[2].xy[1] = 1080*256;
++        let r = raster59(&[0,1,2],&a,&b,true);
++        assert_eq!((r.status,r.common,r.fields59.both_pass),(Some("Limited"),0,0));
++    }
++}
+diff --git a/crates/larp-gpu/src/footprint57.rs b/crates/larp-gpu/src/footprint57.rs
+--- a/crates/larp-gpu/src/footprint57.rs
++++ b/crates/larp-gpu/src/footprint57.rs
+@@ -7,6 +7,7 @@ const HEADER_FOOTPRINT57:&str="UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Tr
+ const BUDGET57:usize=1_048_576;
+ #[derive(Default)]
+ struct Footprint57 {
++    fields59: Fields59,
+     status:Option<&'static str>,
+     lost:usize, added:usize, common:usize, facing:usize, depth:usize,
+     fields:usize, unknown:usize, exact:usize,
+@@ -29,6 +30,7 @@ impl Footprint57 {
+ type XY57=[i64;2];
+ #[derive(Clone,Copy)]
+ struct Vertex57 {
++    raw59: [f64;2],
+     xy:XY57, depth:f64, iw:f64, fields:Option<[f64;8]>,
+ }
+ impl Vertex57 {
+@@ -44,7 +46,7 @@ impl Vertex57 {
+         let known=values.iter_mut().zip(bytes.chunks_exact(4)).all(|(v,b)| {
+             if let Some(f)=float44(b) {*v=f;true} else {false}
+         });
+-        Some(Self{xy:xy.map(|v|v.round_ties_even() as i64),depth:z/w,iw:1./w,
++        Some(Self{raw59:xy,xy:xy.map(|v|v.round_ties_even() as i64),depth:z/w,iw:1./w,
+             fields:known.then_some(values)})
+     }
+ }
+@@ -89,7 +91,11 @@ impl Triangle57 {
+         Some(f)
+     }
+ }
++#[cfg(test)]
+ fn raster57(indices:&[u16],live:&[Vertex57],generated:&[Vertex57])->Footprint57 {
++    raster59(indices,live,generated,false)
++}
++fn raster59(indices:&[u16],live:&[Vertex57],generated:&[Vertex57],audit:bool)->Footprint57 {
+     if live.len()!=generated.len() || indices.is_empty() || indices.len()>384 ||
+         indices.len()%3!=0 || indices.iter().any(|&v|v as usize>=live.len()) {
+         return Footprint57::default();
+@@ -126,7 +132,9 @@ fn raster57(indices:&[u16],live:&[Vertex57],generated:&[Vertex57])->Footprint57
+                         r.facing+=usize::from(a.inverted!=b.inverted);
+                         r.depth+=usize::from((za-zb).abs()>1e-5);
+                         if let (Some(fa),Some(fb))=(a.fields(wa),b.fields(wb)) {
+-                            if fa.iter().zip(&fb).any(|(&v,&pred)|!near44(pred,v)) {r.fields+=1;}
++                            let failed=fa.iter().zip(&fb).any(|(&v,&pred)|!near44(pred,v));
++                            if audit {r.fields59.note(&a,&b,p,failed);}
++                            if failed {r.fields+=1;}
+                             else if fa.iter().zip(&fb).all(|(&v,&pred)|
+                                 (v as f32).to_bits()==(pred as f32).to_bits()){r.exact+=1;}
+                         } else {r.unknown+=1;}
+@@ -139,6 +147,9 @@ fn raster57(indices:&[u16],live:&[Vertex57],generated:&[Vertex57])->Footprint57
+     r
+ }
+ fn footprint57(body:&Body56,pts:&[Point44],data:&[u8],stride:usize)->Footprint57 {
++    footprint59(body,pts,data,stride,false)
++}
++fn footprint59(body:&Body56,pts:&[Point44],data:&[u8],stride:usize,audit:bool)->Footprint57 {
+     if !matches!(stride,24|48) || pts.len()!=body.points.len() || pts.len()>128 ||
+         body.fields.len()!=pts.len()*(stride-16) || data.len()<pts.len()*stride {
+         return Footprint57::default();
+@@ -153,7 +164,7 @@ fn footprint57(body:&Body56,pts:&[Point44],data:&[u8],stride:usize)->Footprint57
+         live.push(a);
+         generated.push(b);
+     }
+-    raster57(&body.indices,&live,&generated)
++    raster59(&body.indices,&live,&generated,audit)
+ }
+ 
+ #[cfg(test)]
+@@ -162,7 +173,7 @@ mod tests_footprint57 {
+ 
+     fn square()->[Vertex57;4] {
+         [[0,0],[4,0],[4,4],[0,4]].map(|xy|Vertex57 {
+-            xy:xy.map(|v|v*256), depth:0.5, iw:1., fields:Some([1.;8]),
++            raw59:xy.map(|v|(v*256) as f64),xy:xy.map(|v|v*256), depth:0.5, iw:1., fields:Some([1.;8]),
+         })
+     }
+     #[test]
+diff --git a/crates/larp-gpu/src/input27.rs b/crates/larp-gpu/src/input27.rs
+--- a/crates/larp-gpu/src/input27.rs
++++ b/crates/larp-gpu/src/input27.rs
+@@ -1411,6 +1411,7 @@
+     struct Log {
+         lineage42: Option<Lineage42>,
+         transform44: Option<Transform44>,
++        fields59: Option<File>,
+         basis58: Option<File>,
+         footprint57: Option<File>,
+         input57: Option<File>,
+@@ -1429,6 +1430,7 @@
+             writeln!(summary,"UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Slot1Declared,Slot1Resolved,CpuViews,GpuViews,MissingViews,OtherTables,RootViews,DynamicPicks,ConstantsKnown,OtherRisk,StaticInputs,AllInputs,StaticPrediction,FullPrediction").ok()?;
+             writeln!(sites,"InputId,Dword,Origin,Bytes,Status,SourceChange").ok()?;
+             Some(Self {summary,sites,
++                fields59:crate::tiles23::writer("patrick-fields59.txt",HEADER_FIELDS59),
+                 basis58:crate::tiles23::writer("patrick-basis58.txt",HEADER58),
+                 footprint57:crate::tiles23::writer("patrick-footprint57.txt",HEADER_FOOTPRINT57),
+                 input57:crate::tiles23::writer("patrick-input57.txt",HEADER57),
+@@ -1442,7 +1444,7 @@
+             if let Some(log)=self.input57.as_mut()
+                 && study57(log,s,&input,live,raw,ids).is_err(){self.input57=None;}
+             if let Some(log)=self.anchor56.as_mut()
+-                && study56(log,&mut self.footprint57,&mut self.basis58,s,&input,live,raw,ids).is_err(){self.anchor56=None;}
++                && study56(log,&mut self.footprint57,&mut self.basis58,&mut self.fields59,s,&input,live,raw,ids).is_err(){self.anchor56=None;}
+             if let Some(study)=self.indirect55.as_mut()
+                 && study.indirect55(s,live,raw,ids).is_err(){self.indirect55=None;}
+             let mut cpu=0;
