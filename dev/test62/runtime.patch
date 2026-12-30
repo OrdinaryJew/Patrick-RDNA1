@@ -296,7 +296,7 @@ diff --git a/crates/larp-gpu/src/ffx.rs b/crates/larp-gpu/src/ffx.rs
      let w = wide(&absolute.to_string_lossy());
 +    // Larp-Navi loads the provider by absolute path before the SDK loader.
 +    // Only use the upscaler paired with this loader. No frame generation.
-+    if library == Library::Amd && std::env::var_os("PATRICK_NAVI62").is_some_and(|v| v == "1") {
++    if library.name() == "FSR" && std::env::var_os("PATRICK_NAVI62").is_some_and(|v| v == "1") {
 +        let provider = absolute.with_file_name("amd_fidelityfx_upscaler_dx12.dll");
 +        if !provider.is_file() { return Err("Missing Patrick FSR upscaler provider".to_owned()); }
 +        let path62 = wide(&provider.to_string_lossy());
@@ -312,19 +312,36 @@ diff --git a/crates/larp-gpu/src/ffx.rs b/crates/larp-gpu/src/ffx.rs
 diff --git a/crates/larp-gpu/src/fsr.rs b/crates/larp-gpu/src/fsr.rs
 --- a/crates/larp-gpu/src/fsr.rs
 +++ b/crates/larp-gpu/src/fsr.rs
-@@ -462,6 +462,17 @@
+@@ -390,6 +390,17 @@
+     let _zone = larp_tracy::zone!("upscaler: FSR dispatch");
+     // SAFETY: the title's description of this type.
+     let title = unsafe { desc.cast::<DispatchUpscale>().read_unaligned() };
++    // Record a missing context, invalid input or skipped list as a mismatch too.
++    struct Attempt62(std::cell::Cell<bool>);
++    impl Drop for Attempt62 {
++        fn drop(&mut self) {
++            if self.0.get() {
++                static BAD: std::sync::Once = std::sync::Once::new();
++                BAD.call_once(|| tracing::warn!("Patrick Test 62 FSR dispatch mismatch"));
++            }
++        }
++    }
++    let attempt62 = Attempt62(std::cell::Cell::new(ctx.name() == "FSR"));
+     let Some(runtime) = ctx.runtime.clone() else {
+         crate::dlssfg::missing(title_list);
+         SKIPPED.fetch_add(1, Relaxed);
+@@ -462,6 +473,16 @@
                      // SAFETY: the runtime context, an open host list and live host resources.
                      let status = unsafe { (api.dispatch)(&mut *context, &d.header) };
                      history.record(title.render, output_size, frame, status == ffx::OK);
-+                    if runtime.library == ffx::Library::Amd {
++                    if ctx.name() == "FSR" {
 +                        static FIRST62: std::sync::Once = std::sync::Once::new();
-+                        static BAD62: std::sync::Once = std::sync::Once::new();
 +                        if status == ffx::OK {
 +                            FIRST62.call_once(|| tracing::info!("Patrick Test 62 FSR accepted {}x{} to {}x{}",
 +                                title.render[0], title.render[1], output_size[0], output_size[1]));
 +                        }
-+                        if status != ffx::OK || title.render != [1280,720] || output_size != [1920,1080] {
-+                            BAD62.call_once(|| tracing::warn!("Patrick Test 62 FSR dispatch mismatch"));
++                        if status == ffx::OK && title.render == [1280,720] && output_size == [1920,1080] {
++                            attempt62.0.set(false);
 +                        }
 +                    }
                      let result = (status, reset);
