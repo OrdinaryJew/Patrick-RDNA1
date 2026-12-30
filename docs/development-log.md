@@ -26,7 +26,7 @@ Track the following evidence separately for roads and guardrails.
 
 Keep the original path available when inputs cannot be verified. Count each fallback as remaining work. Cached indices with live attributes, private depth comparisons and draws that still run the original expansion do not qualify as full replacements.
 
-**Status at Test 60.** Test 59 recorded zero verified full replacements. Test 60 checks depth and layer order on candidate surfaces in a private buffer. Its slope check cannot establish road identity or validate guardrails. Both asset types still need independent evidence of live replacement.
+**Status at Test 61.** [Test 60](#test-60-driving-results) found four surface models with repeated private geometry matches at the probe. No road or guardrail has been confirmed in the displayed scene. [Test 61](#test-61-implementation) adds original draw sample counts and an independent search for guardrail shapes. Both asset types still have zero verified full replacements.
 
 ## Reference hardware
 
@@ -2677,3 +2677,75 @@ Test 60 isolates the geometry needed for a local depth draw. A reliable depth re
 If a model repeatedly matches at the probe with unchanged layer order, test it against actual scene visibility and material inputs before considering replacement. If ordering changes inside the depth tolerance, investigate the projection and depth precision. If the broad surfaces consistently fail the slope or repeat checks, expand the search beyond this shader pair. The final goal requires an independently verified local draw that can replace the original before mesh expansion and fall back when its inputs change.
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52768525200) at `7e1d29941312` recorded **3,834 passes, zero failures and 79 ignored tests**. Synthetic tests covered stride isolation, invalid geometry, slopes and hidden layer order changes within depth tolerance. The software D3D12 checks exercised the compact bank, repeated overlapping triangles, changed live fields and a deliberately changed reference depth. [Shader compilation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52768524967), [cache validation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52768772498) and [Windows reporting tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52768772394) passed. The next evidence comes from one Diagnostic drive on the RX 5500 XT.
+
+## Test 60 driving results
+
+The December 30 Diagnostic capture used Windows build `7e1d29941312`, Patrick Unified, native 1920 × 1080 and full effects. The marked drive completed with both AMD and presentation coverage. The opening capture had a gap and is excluded. Use the marked window for comparisons.
+
+| Marked drive | Result |
+|---|---:|
+| Presentation intervals | 1,955 across 179.798 s |
+| Average | 10.87 FPS (92.016 ms) |
+| Slowest 1% | 8.55 FPS |
+| 99th percentile and longest interval | 111.61 ms and 157.64 ms |
+| Intervals at least 100 ms | 370 |
+| GPU busy time as a fraction of frame time | 99.08% |
+| Minimum local budget headroom | 396 MiB |
+
+Test 59 averaged 11.07 FPS. This single pair of Diagnostic drives cannot isolate the effect of the depth test.
+
+### Road candidates
+
+Patrick saved 6,066 newly tagged records for the session, including startup. The local chart store passed its integrity checks. Nine shader pairs contributed 181 candidate charts. One pair, `f5267481806849cf/61d47169dce53a3b`, contributed 162. A chart is a projected piece of connected geometry. Neither the chart count nor the model count measures road coverage.
+
+The private local draw for that pair had 903 scored moving observations across 50 slots and four unscored observations. Of those 903, 823 had empty lower-center crops. Six slots contributed the remaining 80, all with usable comparisons. The point check at (960, 821) also requires every matched layer there to be approximately horizontal in the stored model.
+
+| Model slot | Full geometry / nonempty | Bit-exact depth on a full match | Passing point / point present |
+|---|---:|---:|---:|
+| 2 | 22 / 22 | 0 | 20 / 20 |
+| 7 | 18 / 18 | 0 | 17 / 17 |
+| 12 | 13 / 13 | 0 | 12 / 12 |
+| 22 | 9 / 9 | 1 | 8 / 8 |
+| 37 | 14 / 14 | 1 | 13 / 13 |
+| 117 | 3 / 4 | 0 | 2 / 3 |
+| **Total** | **79 / 80** | **2** | **72 / 73** |
+
+The 4,258,376 reference pixels had no coverage loss or additions. One pixel on slot 117 disagreed on face matching at epoch 6731. There were no depth errors beyond 0.00001 or ordering errors among comparable layers. All 3,200,512 multilayer pixels had a reference depth range above that tolerance. The drive leaves close and tied depths untested. All 129 layers at the probe passed the slope check. Slots 2, 12, 22 and 37 met the repeated point criterion. Slot 7 had an unscored observation. No model repeatedly reproduced exact depth.
+
+The changing vertex fields remain a separate blocker. Across the 79 matching crops, the generated split calculation matched 1,577,309 of 7,363,484 comparable fragments (21.42%). Using the original vertex data matched 7,321,534 (99.43%). **Zero generated crops passed every required field.** The private depth result alone cannot identify the road or supply its material.
+
+### Guardrails and remaining emulation
+
+Test 60 had no dedicated guardrail classifier or confirmed guardrail replacement. For the marked drive, 54,283 source checks yielded 40,885 guarded inputs, 13,357 limited attempts and 41 table cases. None supplied a verified source key. There were 3,888 uses of cached indices with live attributes across 23 shader pairs, none on the main surface pair. Patrick verified **zero complete dispatch replacements** for either asset type. No saved time is assigned.
+
+GPU timestamps covered 1,891 frames in 33 windows (96.68%) with zero lost marks. The main queue averaged 91.68 ms. General compute took 40.71 ms and conventional draws took 13.34 ms. Mesh work took 29.18 ms, including 8.68 ms of expansion, 15.35 ms of rasterization, 3.52 ms of compaction and 1.63 ms of preparation.
+
+All uses of the leading surface pair together cost 0.00525 ms in expansion and 0.04682 ms in rasterization per timed frame. Eight of the nine session candidate pairs had manual timing. Counting each of those pairs once gives 0.18287 ms of expansion. Those timings include unrelated draws that share the shaders and omit untimed work. They cannot establish attributable road cost or recoverable time.
+
+The binding census dropped 611 detail records when its channel filled. Counts agreed for the 14 retained sites with 882 observations and 487 placed event images. Use T60 for general timing comparisons and keep the complete T59 reference for detailed binding comparisons.
+
+## Test 61 implementation
+
+[Diagnostic guide](../dev/test61/README.md) · [Runtime patch](../dev/test61/runtime.patch) · [Windows manifest](../dev/test61/build.json)
+
+### Original samples for road candidates
+
+The renderer pairs a sampled 64-byte-stride surface with its queued reconstruction on the same graphics list. It checks the input ID, epoch, shader pair, locator and result slot. Only a matching original indexed command with that same ticket and render pass can start a query. The sample timestamp comes from the body used for device scoring. Patrick leaves the original shaders, command arguments, depth state and draw order in place.
+
+The counter brackets one original indexed draw. It avoids nesting with the existing bank survey and excludes direct replacements. A list can have up to four such queries, with up to 192 retained sets of query resources. Patrick resolves sample counts and timestamps before closing the list and reads them after the submission retires. The report contains aggregate counts and identifiers. No depth texture or vertex data is exported.
+
+The report checks the sample against its device receipt and the independent private depth controls. It distinguishes missing queries, unmatched queries and measured zeros. Positive samples can come from anywhere in the draw. A repeated result requires the private repeat checks, a receipt for each admitted crop, no unmatched queries for that model and passing samples in at least two epochs. A positive result cannot establish which pixel survived, whether a later draw covered it, or whether the object was a road.
+
+### Independent guardrail search
+
+The local geometry builder examines newly tagged connected components before the central road corridor and planar fit can discard them. It clips to the viewport, requires at least two supported faces and looks for a narrow strip at least 120 pixels wide on one side. A lead must recede toward the center and show an outward horizontal reciprocal-W gradient across at least 75% of the projected area. Fences and walls can pass. Short, curved or distant sections can be missed.
+
+The search reports counts at each step, up to 512 leads with projected bounds, and any matching local chart rows. Three existing probes keep priority. Up to two additional shader pairs get priority for a later launch within the 24-pair budget. The ranking selects what Patrick measures. It cannot enable replacement.
+
+### Decision after the drive
+
+If the same model repeatedly matches geometry and the original draws pass samples, establish which visible pixels and material belong to it and resolve the changing fields. If the counts are zero, inspect the render pass, draw arguments and depth state before treating that model as visible. If receipts are missing, check the command path and sampling coverage first. Check guardrail leads independently for persistent shape and placement across camera movement. Neither search authorizes skipping emulation, and both retain the original rendering path.
+
+### Automated verification
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52777073566) at `d536d02454a5` recorded **3,837 passes, zero failures and 79 ignored tests**. New native tests covered ticket and pass mismatches, duplicate reservations, readback bounds and the distinction between a zero sample count and a skipped draw. The [shader checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52777073474), [cache checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52777322574) and [Windows script tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52777322632) passed. Synthetic cases included two positive guardrail leads, negative shapes, a 513-lead input, invalid and missing receipts, repeated observations and interrupted recording recovery. These checks establish the reporting behavior. The first T61 drive must establish actual query coverage and guardrail candidates on the RX 5500 XT.
