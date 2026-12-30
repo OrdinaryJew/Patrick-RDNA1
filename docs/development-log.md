@@ -2511,3 +2511,44 @@ The independent repeat matched on all 90 occupied crops. Generated geometry miss
 - Preserve SharedCache, full effects, native 1080p, the eight-minute opening capture and one three-minute manual drive. Test 56 supplies both program timings and binding comparisons because its binding census reported no lost details.
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52743503104) at `2459ba99b9c3` recorded **3,825 passes, 0 failures and 79 ignored tests**. The five new tests covered constant and pass changes, orientation changes, both vertex strides, perspective interpolation, winding, depth, shared edges, blank samples and budget limits. [Shader compilation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52743503041), [cache verification](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52744003914) and the [Windows report tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52744537892) passed. The report scripts reuse the same validated record set for each capture. Hardware evidence still requires a Diagnostic drive.
+
+## Test 57 driving results
+
+The December 30 Diagnostic ran build `2459ba99b9c3` on the RX 5500 XT at native 1920 × 1080. The marked drive captured 2,004 presents over 179.813 seconds. The automatic opening window includes loading and is excluded from this comparison.
+
+| Marked drive | Average FPS | Slowest 1% FPS | P99 frame time | Longest frame | Frames at least 100 ms | Minimum VRAM headroom |
+|---|---:|---:|---:|---:|---:|---:|
+| Test 56 | 11.04 | 8.23 | 117.02 ms | 132.84 ms | 288 | 489 MiB |
+| Test 57 | 11.14 | 7.98 | 116.23 ms | 175.14 ms | 169 | 519 MiB |
+
+The small average change and mixed tail results do not establish a speedup. GPU busy reached 99.05% on average. The GPU timer covered 1,994 frames in 34 windows (99.45%) with no lost marks. Of 89.65 ms per timed frame on the main queue, compute accounted for 40.71 ms, mesh work for 27.44 ms and conventional draws for 13.17 ms. Mesh expansion took 7.95 ms overall. The two families below accounted for just 0.00610 ms of expansion across all their draws.
+
+### What the pixel check changed
+
+| Mesh prefix | Moving GPU predictions | Empty | Over budget | With coverage | Matched | Failed despite passing coarse checks |
+|---|---:|---:|---:|---:|---:|---:|
+| 674b | 51 | 8 | 0 | 43 | 37 | 5 |
+| e2bf | 102 | 19 | 2 | 81 | 35 | 12 |
+
+Of 124 observations with coverage, **72 matched and 52 failed**. All 43 covered 674b observations had missed the coarse grid. The two e2bf models with repeated error-free coverage were model 5 (34,636 common samples, three epochs) and model 35 (936 samples, two epochs). Neither repeated through the pass and constants filter.
+
+The e2bf object basis changed on 36 moving predictions across seven models. Translation missed the position tolerances on all 36. Recomputing positions on the CPU using rows of the object matrix recovered all 36, while the column calculation recovered none. Of these draws, 34 finished the pixel comparison and two exceeded its work limit. The 34 accounted for all 91,170 lost samples and all 87,418 depth mismatches in e2bf. The CPU result established a position match only. The 17 coarse passes that failed at pixel centers were all on unchanged bases.
+
+### Remaining limits
+
+- All 157 linked draws, including four model conflicts, retained a table warning. The filter admitted ten links and excluded 106 otherwise passing vertex predictions. No verified full input key emerged from 53,333 source attempts. Patrick recorded zero full stored skips, 2,463 cached-index commands with live attributes and 3,600 direct-vertex skips. The latter two counters can overlap. The direct receipt file was empty.
+- On the separate large-surface test, 81 comparable crops contained 8,722,091 fragments. The generated split method matched 1,764,395 within tolerance and the live split control matched 8,587,285. No generated method completed a full match. No road identity was confirmed.
+- Compute programs `39f0` and `8bbc` cost 6.899 and 3.127 ms per timed frame. All 14 previously unresolved binding sites were sampled again. None resolved fully. The binding census had no lost detail, so Test 58 uses Test 57 for both timing and binding comparisons. Neither program has evidence supporting removal.
+
+## Test 58 implementation
+
+[Diagnostic guide](../dev/test58/README.md) · [Runtime patch](../dev/test58/runtime.patch) · [Windows manifest](../dev/test58/build.json)
+
+Test 58 compares full object transforms with translation alone for both indirect families. The unchanged bases provide a control for regressions. The previous lookup selects one immutable model before expansion. The additional calculation inverts the seed camera and object transforms to store object-space coordinates. The GPU applies the current object rows and camera, preserving homogeneous W.
+
+- Both GPU predictions run in one dispatch. Up to 128 extra positions fit in bytes 6144 through 8191 of the existing private buffer, between the largest eligible vertex stream and the shared indices. A separate receipt checks the draw, method, model and vertex count. No extra GPU allocation, readback or dispatch is needed for the second prediction.
+- The retirement worker also projects the object-space points in double precision. It checks geometry, depth, coverage, facing and interpolated fields against the original draw, with the same tolerances and per-comparison work limit as Test 57. A CPU match cannot replace a GPU result.
+- The report joins both observations by draw and model. It counts a win or loss only when both methods completed a comparison with the same reference coverage. It separates changes in orientation, missing evidence, repeated matches and input warnings. A failed translation alone cannot disqualify the new method.
+- Original rendering remains active. These private comparisons do not authorize live replay or estimate a performance gain. The shared cache identity, native 1080p settings, automatic eight-minute opening capture and three-minute checkpoint drive are unchanged.
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52753675172) at `45967301259a` recorded **3,828 passes, 0 failures and 79 ignored tests**. The software D3D12 test exercised both position streams through the last of 128 vertices at strides of 24 and 48 bytes. It also verified the original attributes, shared indices and separate receipts. The native fixtures exercised rotation, translation, homogeneous scale, singular matrices and damaged results. [Shader compilation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52753675168), [cache verification](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52753861501) and [Windows report tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52753861496) passed. The RX 5500 XT result still requires a Diagnostic drive.
