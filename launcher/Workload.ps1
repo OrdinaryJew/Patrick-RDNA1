@@ -152,10 +152,22 @@ function Export-PatrickWorkload([string]$Session,$Segments) {
     $topology = if ($mode -eq 'Diagnostic' -and [IO.File]::Exists("$Session\topology-summary.json")) {
         [IO.File]::ReadAllText("$Session\topology-summary.json") | ConvertFrom-Json
     }
+    $last = if ([IO.File]::Exists("$Session\last-preload.json")) {
+        [IO.File]::ReadAllText("$Session\last-preload.json") | ConvertFrom-Json
+    }
+    $cache = if ([IO.File]::Exists("$Session\cache-after.json")) {
+        [IO.File]::ReadAllText("$Session\cache-after.json") | ConvertFrom-Json
+    }
     if ($windows.Count) { $windows | Export-Csv -LiteralPath "$Session\workload-windows.csv" -Encoding UTF8 -NoTypeInformation }
     [ordered]@{
         Mode=$mode; RuntimeExit=$exitCode; GpuFailure=$failure; GpuCode=$code; UnparsedReports=$bad
         Render=[ordered]@{RuntimeWindows=$windows.Count; NativeFsrSamplesOnly=$native; RequestedScale=$scale; ScaleMatchesSamples=$matchesScale; Segments=$scenes}
+        Cache=[ordered]@{
+            LastPreload=$last.Result.Status; PreloadUtc=$last.Utc; PreloadWrites=$last.Result.BlobsWritten
+            StartupListed=$cache.Startup.Listed; StartupQueued=$cache.Startup.Queued
+            MissingShaders=$cache.Startup.MissingShaders; ManifestState=$cache.Startup.ManifestState
+            ManifestEntries=$cache.Startup.ManifestEntries; CacheWarning=$cache.Startup.CacheWarning
+        }
         Mesh=$mesh
         Compute=[ordered]@{
             QueueWindows=@($windows | Where-Object { $null -ne $_.ComputeSubmits }).Count

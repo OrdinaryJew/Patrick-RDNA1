@@ -37,12 +37,20 @@ try {
     @('[info] Patrick FSR ok input=1920x1072 output=1920x1080',
       'Patrick FSR ok input=1280x720 output=1920x1080',
       'Patrick FSR ok input=1280x720 output=') | Set-Content -LiteralPath "$run\play.err"
+    [IO.File]::WriteAllText("$run\scale.txt",'Native')
+    [IO.File]::WriteAllText("$run\last-preload.json",'{"Result":{"Status":"Observed","BlobsWritten":41}}')
+    [IO.File]::WriteAllText("$run\cache-after.json",'{"Startup":{"ManifestState":"Loaded","MissingShaders":3}}')
     $first = Export-PatrickReport -Session $run -Cache $cache -Desktop $desktop
-    if ($first -ne "$desktop\Patrick 1.0.2 T63 - Navi - Driving - Diagnostic - diagnostic-sample.zip") { throw 'Wrong archive path.' }
+    if ($first -ne "$desktop\Patrick 1.0.2 T64 - Navi - Driving - Diagnostic - diagnostic-sample.zip") { throw 'Wrong archive path.' }
     $out = Join-Path $root 'Extracted'
     [IO.Compression.ZipFile]::ExtractToDirectory($first,$out)
     if ((Test-Path "$out\saves") -or (Test-Path "$out\private.csv") -or !(Test-Path "$out\preset.txt") -or
+        !(Test-Path "$out\workload.json") -or !(Test-Path "$out\static-summary.json") -or
         !(Test-Path "$out\geometry-summary.json") -or !(Test-Path "$out\Opening-1000\scene-summary.csv")) { throw 'Diagnostic archive entries incorrect.' }
+    $workload = Get-Content -LiteralPath "$out\workload.json" -Raw | ConvertFrom-Json
+    if (![IO.File]::Exists("$out\last-preload.json") -or $workload.Cache.LastPreload -ne 'Observed' -or
+        $workload.Cache.PreloadWrites -ne 41 -or $workload.Cache.MissingShaders -ne 3 -or
+        $workload.Cache.ManifestState -ne 'Loaded') { throw 'Previous preload and actual drive evidence were conflated.' }
     $fsr = Get-Content -LiteralPath "$out\resolution.json" -Raw | ConvertFrom-Json
     if ($fsr.SuccessfulSamples -ne 3 -or $fsr.Dimensions.Count -ne 2 -or $fsr.Dimensions[1].Samples -ne 2) { throw 'FSR sample accounting failed.' }
     $rows = Import-Csv -LiteralPath "$out\resources.csv"
@@ -57,14 +65,17 @@ try {
 
     [IO.File]::WriteAllText("$clean\mode.txt",'Clean')
     [IO.File]::WriteAllText("$clean\capture-error.txt",'No ETW')
-    [IO.File]::WriteAllText("$clean\geometry.csv",'Ignored in Clean')
+    foreach ($raw in 'geometry.csv','families.csv','topology.csv','static-summary.json','topology-summary.json') {
+        [IO.File]::WriteAllText("$clean\$raw",'Ignored in Clean')
+    }
     $second = Export-PatrickReport -Session $clean -Cache $cache -Desktop $desktop
     $third = Export-PatrickReport -Session $clean -Cache $cache -Desktop $desktop
     if ($second -eq $third -or !(Test-Path -LiteralPath $second) -or !(Test-Path -LiteralPath $third)) { throw 'Recovery overwrote a report.' }
     [IO.Compression.ZipFile]::ExtractToDirectory($third,"$root\Recovered")
     $missing = Get-Content -LiteralPath "$root\Recovered\resolution.json" -Raw | ConvertFrom-Json
     if ($missing.Status -ne 'Missing' -or $missing.MissingLogs.Count -ne 2 -or !(Test-Path "$root\Recovered\capture-error.txt") -or
-        (Test-Path "$root\Recovered\geometry*")) { throw 'Clean recovery failed with missing logs.' }
+        !(Test-Path "$root\Recovered\workload.json") -or (Test-Path "$root\Recovered\topology*") -or
+        (Test-Path "$root\Recovered\families*") -or (Test-Path "$root\Recovered\static*") -or (Test-Path "$root\Recovered\geometry*")) { throw 'Clean recovery failed with missing logs.' }
     $reference = Join-Path $root 'external-sample'
     [void][IO.Directory]::CreateDirectory($reference)
     [IO.File]::WriteAllText("$reference\mode.txt",'External')

@@ -1,6 +1,10 @@
 # Patrick development log
 
-[Run Test 63](../README.md) · [Development through Test 62](../legacy/docs/development-log.md) · [Previous test guide](../legacy/dev/test62/README.md)
+[Run Test 64](../README.md) · [Development through Test 62](../legacy/docs/development-log.md) · [Previous test guide](../legacy/dev/test62/README.md)
+
+## Test 64 · Package verification
+
+The [first Test 64 runtime](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52812152683) exercises the new launcher, preload evidence and Navi geometry diagnostics. The render and compute additions are undergoing separate [Windows validation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52813033272). Use the final build identity in the test instructions for driving comparisons.
 
 ## Test 63 · December 30, 2026
 

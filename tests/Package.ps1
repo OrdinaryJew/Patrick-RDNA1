@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $pin = Get-Content "$PSScriptRoot\..\launcher\build.json" -Raw | ConvertFrom-Json
 $navi = Get-Content "$PSScriptRoot\..\engine\navi.json" -Raw | ConvertFrom-Json
 $packages = New-PatrickFolder "$Root\Packages"
-$name = "Patrick-102-T63-$($pin.commit).zip"
+$name = "Patrick-102-T64-$($pin.commit).zip"
 $zip = & "$PSScriptRoot\..\launcher\Get-Candidate.ps1" -Packages $packages -Pin $pin -Name $name -GitHubOnly
 $env:GH_TOKEN = $null
 $libs = Get-PatrickLibraries $packages $navi
@@ -22,7 +22,9 @@ $fixture = New-PatrickFolder "$Root\test game"
 $fake = Join-Path $fixture 'game_scarlett_master.exe'
 $source = New-PatrickFolder "$Root\source\storage"
 [IO.File]::WriteAllText("$source\sample",'fixture')
-$cache = New-PatrickFolder "$Root\Cache\$($navi.commit.Substring(0,12))"
+$testRoot = New-PatrickFolder "$Root\Prerelease-1.0.2\Test64"
+$shared = Open-PatrickSharedCache $testRoot $navi
+$cache = $shared.Runtime
 $normal = New-PatrickSession $Root 'clean-test' Clean "$Root\source" $bin
 $debug = New-PatrickSession $Root 'diagnostic-test' Diagnostic "$Root\source" $bin
 $clean = New-PatrickStartInfo $bin $fake $normal.Data $cache ''
@@ -38,10 +40,26 @@ if ($LASTEXITCODE) { throw 'Packaged AMD helper failed.' }
 if ($LASTEXITCODE) { throw 'Runtime failed to start.' }
 Assert-PatrickProfile $clean $normal.Profile $cache
 Assert-PatrickProfile $diag $debug.Profile $cache
+$warmRoot = New-PatrickFolder "$testRoot\warm check"
+$warm = New-PatrickPreloadStartInfo $diag $warmRoot
+Assert-PatrickProfile $warm "$warmRoot\preload-data\7952987A" $cache
+if ($warm.EnvironmentVariables['LARP_PRELOAD'] -ne '1' -or $warm.EnvironmentVariables['LARP_PIPELINE_NO_HOLD'] -ne '0' -or
+    @($warm.EnvironmentVariables.Keys | Where-Object { $_ -like 'PATRICK_*' }).Count -or
+    [IO.Directory]::Exists("$warmRoot\preload-data\7952987A\storage") -or
+    (Get-FileHash "$warmRoot\preload-data\7952987A\settings.ini").Hash -ne (Get-FileHash "$($normal.Profile)\settings.ini").Hash) {
+    throw 'Warm mode isolation or graphics mismatch.'
+}
+$quality = New-PatrickSession $testRoot 'quality-test' Clean "$Root\source" $bin Quality
+if ([IO.File]::ReadAllText("$($quality.Profile)\settings.ini") -cne
+    [IO.File]::ReadAllText("$($normal.Profile)\settings.ini").Replace('upscaler_mode = native','upscaler_mode = quality')) {
+    throw 'Unexpected Quality settings.'
+}
+Write-Host 'Verified real preload profile resolution, cache identity, input hold flags, isolation and optional FSR scale.'
 [IO.File]::WriteAllText("$fixture\MicrosoftGame.config",'<Game><TitleId>12345678</TitleId></Game>')
 try { Assert-PatrickProfile $diag $debug.Profile $cache; throw 'Wrong profile was accepted.' }
 catch { if ($_.Exception.Message -notlike '*original MicrosoftGame.config*') { throw } }
 # Exercise a second install through the same menu action a player invokes.
-Invoke-PatrickTest -Mode Prepare -Root $Root -Desktop $Root -GameExe $fake -Save "$Root\source" -Build $pin -Navi $navi
+Invoke-PatrickTest -Mode Prepare -Root $Root -Desktop $Root -GameExe $fake -Save "$Root\source" -Build $pin -Navi $navi -Shared $shared
+$shared.Lease.Dispose()
 if ([IO.File]::ReadAllText("$source\sample") -ne 'fixture') { throw 'Prepare touched the source profile.' }
 Write-Host 'Verified real package download, isolated install, executable startup, runtime profile and cache paths, mode equality and Prepare.'

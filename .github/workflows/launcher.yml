@@ -1,8 +1,8 @@
-name: Patrick 1.0.2 Test 63 launcher
+name: Patrick 1.0.2 Test 64 launcher
 on:
   push:
     branches: [prerelease-1.0.2]
-    paths: ['launcher/**','tests/**','Patrick-Test63.cmd','.github/workflows/launcher.yml']
+    paths: ['launcher/**','tests/**','Patrick-Test64.cmd','.github/workflows/launcher.yml']
   workflow_dispatch:
 permissions:
   contents: read

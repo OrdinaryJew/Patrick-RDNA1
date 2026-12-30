@@ -6,9 +6,9 @@ $repo = Split-Path -Parent $PSScriptRoot
 $navi = Get-Content -LiteralPath "$repo\engine\navi.json" -Raw | ConvertFrom-Json
 if ($Check) { return }
 $buildPath = "$repo\launcher\build.json"
-if (![IO.File]::Exists($buildPath)) { throw 'This checkout has no verified Test 63 package yet. Update after Windows validation.' }
+if (![IO.File]::Exists($buildPath)) { throw 'This checkout has no verified Test 64 package yet. Update after Windows validation.' }
 $build = Get-Content -LiteralPath $buildPath -Raw | ConvertFrom-Json
-$root = New-PatrickFolder "$env:LOCALAPPDATA\Patrick\Prerelease-1.0.2\Test63"
+$root = New-PatrickFolder "$env:LOCALAPPDATA\Patrick\Prerelease-1.0.2\Test64"
 $desktop = [Environment]::GetFolderPath('Desktop')
 $game = Join-Path $desktop 'GTA VI Game Files\game_scarlett_master.exe'
 $save = "$env:LOCALAPPDATA\Patrick\UserData\data\7952987A"
@@ -25,23 +25,28 @@ function Read-PatrickPath([string]$Label,[string]$Default) {
     if (!$answer) { return $Default }
     return (Get-Item -LiteralPath $answer).FullName
 }
-$mutex = [Threading.Mutex]::new($false,'Local\Patrick102Test63')
+$scale = 'Native'
+$shared = $null
+$mutex = [Threading.Mutex]::new($false,'Local\Patrick102NaviSharedV1')
 $owner = $false
 try {
     try { $owner = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owner = $true }
-    if (!$owner) { throw 'A Patrick Test 63 launcher is already open.' }
+    if (!$owner) { throw 'A Patrick Test 64 launcher is already open.' }
+    $shared = Open-PatrickSharedCache $root $navi
     while ($true) {
         Write-Host ''
-        Write-Host '  PATRICK    /    RDNA1                              1.0.2   TEST 63' -ForegroundColor Cyan
+        Write-Host '  PATRICK    /    RDNA1                              1.0.2   TEST 64' -ForegroundColor Cyan
         Write-Host "  Larp-Navi $($navi.tag)    $($build.commit.Substring(0,12))    Radeon RX 5000"
-        Write-Host '  Series S    1920 x 1080    FSR Native    FG off    Borderless'
+        Write-Host "  Series S    1920 x 1080    FSR $scale    FG off    Borderless"
+        Show-PatrickSharedCache $shared $build $scale
         Write-Host ''
         Write-Host '  1   Prepare         Verify the runtime, graphics libraries and recorder'
-        Write-Host '  2   Diagnostic      Drive with geometry sampling'
+        Write-Host '  2   Diagnostic      Sample mesh, compute, road and guardrail work'
         Write-Host '  3   Clean           Measure the same drive with sampling off'
         Write-Host '  4   Recover         Finish reports for interrupted drives'
         Write-Host '  5   Folders         Choose game and source save'
-        Write-Host '  6   Warm pipelines  Optional menu preload, closes automatically'
+        Write-Host '  6   Preload         Warm known pipelines and verify cache writes'
+        Write-Host '  7   FSR scale       Toggle Native or Quality for this session'
         Write-Host '  8   Compare Navi    Record an already running standalone larp.exe'
         Write-Host '  0   Exit'
         if (![IO.File]::Exists($game)) { Write-Host '  Choose 5 to locate the game folder.' -ForegroundColor Yellow }
@@ -49,6 +54,10 @@ try {
         $choice = Read-Host '  Choose'
         if ($choice -in '0','q') { break }
         try {
+            if ($choice -eq '7') {
+                $scale = if ($scale -eq 'Native') { 'Quality' } else { 'Native' }
+                continue
+            }
             if ($choice -eq '5') {
                 $newGame = Read-PatrickPath 'Game folder or executable' $game
                 if ([IO.Directory]::Exists($newGame)) { $newGame = Join-Path $newGame game_scarlett_master.exe }
@@ -64,7 +73,7 @@ try {
             }
             if (Get-Process -Name PatrickRuntime -ErrorAction SilentlyContinue) { throw 'Exit the running Patrick session before continuing.' }
             if ($choice -eq '4') {
-                Restore-PatrickReports $root $desktop "$root\Cache\$($navi.commit.Substring(0,12))"
+                Restore-PatrickReports $root $desktop $shared.Static
                 continue
             }
             if ($choice -eq '8') {
@@ -76,13 +85,14 @@ try {
             if ($mode -in 'Diagnostic','Clean' -and (Get-Process 'obs64','obs32' -ErrorAction SilentlyContinue)) {
                 Write-Warning 'OBS is running. Close it for a comparable measurement.'
             }
-            Invoke-PatrickTest -Mode $mode -Root $root -Desktop $desktop -GameExe $game -Save $save -Build $build -Navi $navi
+            Invoke-PatrickTest -Mode $mode -Root $root -Desktop $desktop -GameExe $game -Save $save -Build $build -Navi $navi -Shared $shared -Scale $scale
         } catch {
             Write-Host $_.Exception.Message -ForegroundColor Yellow
             Write-Host $_.InvocationInfo.PositionMessage -ForegroundColor DarkGray
         }
     }
 } finally {
+    if ($shared) { $shared.Lease.Dispose() }
     if ($owner) { $mutex.ReleaseMutex() }
     $mutex.Dispose()
 }

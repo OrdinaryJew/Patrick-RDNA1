@@ -67,6 +67,7 @@ function Show-PatrickSharedCache($Shared,$Build,[string]$Scale) {
     try {
         $receipt = Get-PatrickWarmReceipt $Shared $Build $Scale
         $last = if ($receipt) { $receipt.Result.Status } else { 'No record' }
+        if ($last -eq 'Running') { $last = 'Interrupted' }
         $cache = $Shared.Runtime
         $catalogs = @(foreach ($file in 'created-pipelines.bin','created-shaders.bin') {
             $info = [IO.FileInfo]::new("$cache\pipelines\$file")

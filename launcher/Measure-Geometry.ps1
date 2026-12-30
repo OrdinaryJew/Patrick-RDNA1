@@ -1,6 +1,7 @@
-# Offline aggregate of the Test 63 mesh probe. Recovering a session replaces its entry.
+# Offline aggregate of the Test 64 mesh probe. Recovering a session replaces its entry.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Session, [Parameter(Mandatory)][string]$Cache)
+param([Parameter(Mandatory)][string]$Session, [Parameter(Mandatory)][string]$Cache, [switch]$ReadOnly)
+. "$PSScriptRoot\Storage.ps1"
 $ErrorActionPreference = 'Stop'
 $dir = Get-Item -LiteralPath $Session
 $source = Join-Path $dir.FullName 'geometry.csv'
@@ -27,7 +28,7 @@ $reader = $null
 try {
     if (![IO.File]::Exists($source)) { throw 'Missing geometry.csv' }
     $report.Status = 'Invalid'
-    if ((Get-Item -LiteralPath $source).Length -gt 80MB) { throw 'Probe file exceeds Test 63 limits' }
+    if ((Get-Item -LiteralPath $source).Length -gt 80MB) { throw 'Probe file exceeds Test 64 limits' }
     # Rust writes a newline after every record. Even a numeric-looking last field
     # may be only the beginning of a number after an interrupted write.
     $raw = [IO.File]::ReadAllText($source)
@@ -93,10 +94,12 @@ $ordered = @($classes.Keys | Sort-Object @{Expression={$classes[$_][0]};Descendi
 $prior = @{}
 $lock = $null
 $temporary = $null
-if ($report.Status -eq 'Valid' -and $ordered.Count) {
+if (!$ReadOnly -and $report.Status -eq 'Valid' -and $ordered.Count) {
     try {
         $cacheDir = [IO.Directory]::CreateDirectory($Cache)
         $index = Join-Path $cacheDir.FullName 'geometry-catalogue-v1.json'
+        Assert-PlainPath $index
+        Assert-PlainPath "$index.lock"
         $lock = [IO.File]::Open("$index.lock",'OpenOrCreate','ReadWrite','None')
         $drives = @()
         $sessions = @{}

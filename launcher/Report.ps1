@@ -1,5 +1,7 @@
 # The session contains Patrick diagnostics. Only named diagnostics can enter an archive.
 . "$PSScriptRoot\Storage.ps1"
+. "$PSScriptRoot\Static.ps1"
+. "$PSScriptRoot\Workload.ps1"
 
 function Write-PatrickResolution([string]$Session) {
     $counts = @{}
@@ -110,8 +112,15 @@ function Export-PatrickReport {
     try { & "$PSScriptRoot\Mark-Patrick.ps1" -Session $Session -Split }
     catch { Write-Warning "Timing analysis interrupted. Keeping raw data. $_" }
     if ($mode -eq 'Diagnostic') {
-        try { & "$PSScriptRoot\Measure-Geometry.ps1" -Session $Session -Cache $Cache }
-        catch { Write-Warning "Geometry analysis interrupted. Keeping raw data. $_" }
+        try {
+            $scale = if ([IO.File]::Exists("$Session\scale.txt")) { [IO.File]::ReadAllText("$Session\scale.txt").Trim() } else { 'Unknown' }
+            if ($scale -cnotin 'Native','Quality','Unknown') { throw 'Unknown FSR scale.' }
+            $static = New-PatrickFolder "$Cache\$scale"
+            $publish = $scale -ne 'Unknown' -and [IO.File]::Exists("$Session\exit.txt") -and
+                [IO.File]::ReadAllText("$Session\exit.txt").Trim() -ceq '0'
+            & "$PSScriptRoot\Measure-Geometry.ps1" -Session $Session -Cache $static -ReadOnly:(!$publish)
+            Export-PatrickStatic $Session $Session $static $dir.Name -Publish:$publish
+        } catch { Write-Warning "Geometry analysis interrupted. Keeping raw data. $_" }
     }
     $segments = @(Get-ChildItem -LiteralPath $Session -Directory | Where-Object {
         $_.Name -match '^(Opening|Manual[0-9]+)-[0-9]+$' -and !($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
@@ -133,11 +142,17 @@ function Export-PatrickReport {
             else { Write-Warning 'No sensor samples available.' }
         } catch { Write-Warning "Sensor analysis unavailable. $_" }
 
-        $allowed = @('mode.txt','build.json','requested.ini','after.ini','preset.txt','source.txt','capture-error.txt','exit.txt',
+        try { Export-PatrickWorkload $Session $segments }
+        catch { Write-Warning "Runtime workload summary unavailable. $_" }
+        $allowed = @('mode.txt','scale.txt','last-preload.json','workload.json','workload-windows.csv','build.json','requested.ini','after.ini','preset.txt','source.txt','capture-error.txt','exit.txt',
             'play.log','play.err','opening-anchor.csv','continuous.csv','markers.csv','events.csv',
             'presentmon-stderr.txt','capture-status.txt','capture-ready.txt','capture-stop.txt','process-memory.csv',
             'amd-adlx.csv','amd-status.txt','resolution.json','resources.csv','cache-before.json','cache-after.json')
-        if ($mode -eq 'Diagnostic') { $allowed += 'geometry.csv','geometry-summary.json','geometry-layouts.csv' }
+        if ($mode -eq 'Diagnostic') {
+            $allowed += 'geometry.csv','geometry-summary.json','geometry-layouts.csv','families.csv',
+                'static-summary.json','static-windows.csv','static-candidates.csv',
+                'topology.csv','topology-summary.json','topology-candidates.csv'
+        }
     }
     $entries = @(foreach ($file in $allowed) { $file }
         foreach ($part in $segments) {
@@ -147,8 +162,8 @@ function Export-PatrickReport {
     )
     [void][IO.Directory]::CreateDirectory($Desktop)
     $stem = if ($mode -eq 'External') {
-        Join-Path $Desktop "Patrick 1.0.2 T63 - External Larp-Navi - $($dir.Name)"
-    } else { Join-Path $Desktop "Patrick 1.0.2 T63 - Navi - Driving - $mode - $($dir.Name)" }
+        Join-Path $Desktop "Patrick 1.0.2 T64 - External Larp-Navi - $($dir.Name)"
+    } else { Join-Path $Desktop "Patrick 1.0.2 T64 - Navi - Driving - $mode - $($dir.Name)" }
     $path = "$stem.zip"
     $index = 1
     while (Test-Path -LiteralPath $path) { $path = "$stem - Recovery $index.zip"; $index++ }

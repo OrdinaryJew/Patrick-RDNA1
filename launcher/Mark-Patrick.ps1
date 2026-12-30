@@ -195,6 +195,13 @@ try {
             if ($external) { break }
             if ([PatrickSceneKeys]::RegisterMarker($key)) { $markerKeys += $key }
         }
+        if (!$external -and [IO.File]::ReadAllText($modeFile).Trim() -eq 'Diagnostic') {
+            foreach ($key in 7..9) {
+                if ($markerKeys -notcontains $key) {
+                    Write-Warning "Ctrl+Shift+$key unavailable. The $($eventLabels[$key-2]) view cannot be marked."
+                }
+            }
+        }
         if ($markerKeys.Count) {
             $keys = foreach ($k in $markerKeys) { "$k $($eventLabels[$k-2])" }
             Write-Host "Optional markers    Ctrl+Shift plus $($keys -join ' / ')"
