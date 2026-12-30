@@ -2417,3 +2417,57 @@ Within the marked drive, only one of 5,225 sampled single-group outputs fell int
 - Use the same SharedCache format, visible rendering and full effects. One Diagnostic drive tests all methods. Clean remains optional.
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52732077283) at `5ac4f8935877` recorded 3,817 passes, 0 failures and 79 ignored tests. The Windows software rasterizer exercised opposite-facing overlap, an altered field, a shifted position and the absence of an affine bank. [Report tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52732517459) covered independent reference repeats, failed and missing evidence, distinct observation epochs and timing joins. The manifest pins the runtime archive, executable and AMD helper by SHA-256. Hardware validation requires a new Diagnostic drive.
+
+## Test 55 driving results
+
+The RX 5500 XT diagnostic drive recorded 1,951 frames over 179.87 seconds at native 1920 × 1080. The drive averaged **10.84 FPS and 92.24 ms per frame**. P99 reached 115.69 ms, the peak was 128.78 ms and the slowest 1% averaged 8.4 FPS. GPU busy time reached 99.04%. Local memory peaked at 6,594 MiB with 504 MiB of minimum budget headroom. The run included diagnostic overhead.
+
+GPU timing covered 1,879 frames in 33 windows (96.26%). The main queue averaged 91.95 ms. General compute accounted for 40.86 ms. The 29.37 ms of mesh work included 8.78 ms for expansion, 15.45 ms for rasterization, 3.53 ms for compaction and 1.62 ms for preparation. Replacing expansion on a particular draw cannot be credited with that draw's raster time or any unrelated compute.
+
+The local index buffer passed the binding and width checks on 1,030 sampled commands. None of 52,074 source attempts yielded a verified full key. The direct-vertex counter reported 4,016 skips but the separate direct receipt log was empty. **Full stored geometry replays remained at zero.** No verified road replacement or frame time saving was measured.
+
+### Surface comparison
+
+In 918 scored moving observations of the large-surface candidate, 80 crops contained geometry. An independent reference draw reproduced all 7,920,116 compared fragments exactly. The packed model missed geometry on three crops. On the remaining 77 crops, the methods shared 7,690,687 comparable fragments.
+
+| Method | Fragments within tolerance | Complete crops matched |
+|---|---:|---:|
+| Stored positions and fields | 25.65% | 0 |
+| Original positions with generated fields | 77.85% | 4 |
+| Generated positions with original fields | 27.15% | 0 |
+| Pixel-center reconstruction | 0% | 0 |
+
+Original positions helped more than original fields. Neither substitution restored 73 of the 77 crops. The pixel-center formula failed even the W comparison. The earlier synthetic case used a constant W of one and could not distinguish the two scaling conventions. A new test needs varying W and an independent control that bypasses pixel-center reconstruction.
+
+### Indirect draws
+
+Of 5,423 single-group samples in the marked drive, none were exact repeats. Of 1,700 timed indirect observations, 1,005 had a matching motion record. Only 29 comparisons shared shape and attributes with a prior sample and had usable motion evidence. The earlier predictor used four live anchors from the current expansion. It passed 24 comparisons covering 584 held-out vertices. No comparison was bit-exact.
+
+| Shader pair by mesh prefix | Passed / compared | Whole pair expansion per frame | Whole pair raster per frame |
+|---|---:|---:|---:|
+| 674b | 13 / 15 | 0.00223 ms | 0.00214 ms |
+| e2bf | 9 / 9 | 0.00573 ms | 0.02625 ms |
+| 0f50 | 2 / 2 | 0.03709 ms | 0.07400 ms |
+| ff2a | 0 / 3 | 0.52456 ms | 0.51993 ms |
+
+The same two CPU input records recurred in all 24 comparisons from 674b and e2bf. Two 674b predictions failed the coordinate tolerance even though their screen error rounded up to only 0.001 pixels. The more expensive ff2a pair missed by up to 36.109 pixels. These measurements motivated a small independent reconstruction test on the two better-supported families. Their combined expansion time is only 0.00796 ms per frame, even before filtering for eligible draws.
+
+## Test 56 implementation
+
+[Diagnostic guide](../dev/test56/README.md) · [Runtime patch](../dev/test56/runtime.patch) · [Windows manifest](../dev/test56/build.json)
+
+### Indirect reconstruction before expansion
+
+1. Use a complete root-slot 3 snapshot, a CPU snapshot at table 1 dword 16 and the shader pair to find a prior model. Freeze the selection when recording. Leave complete source verification independent.
+2. Learn only from verified, retired single-group observations in the manual window. Pack referenced vertices and attributes in compact order and encode triangle indices as R16. Limit the private bank to 256 immutable slots for this process. Retire conflicting keys without recycling storage used by outstanding GPU work.
+3. Collect the 64-byte object and 480-byte camera views in retained list buffers. Add the e2bf pair at table 1 dwords 24 and 32. Use the existing 674b sites at 32 and 40. Dispatch into private scratch before the original expansion. A separate receipt checks the input ID, model number and vertex count.
+4. Compare the result against the retired original. Require the same pass, shape, attributes and indices, moving vertices, coordinate and clip agreement, projection of all vertices, at most 0.25 pixel error and at most 0.00001 normalized depth error. Check coverage, winding and depth on a 32 × 18 grid and at the lower-center probe. Separate matches with sampled coverage from matches with no sampled hits.
+5. Test high-precision homogeneous and affine transforms separately. Join observations to the original model across verified recording windows. Report missing data, conflicting results, unresolved input risks and repeated matches by model. Keep the original dispatch and draw in all cases.
+
+### Perspective investigation
+
+Use the earlier private native-density crop and four fenced batches, retaining the reference while reusing three readback slots. Compare multiplication and division by the pixel shader's W input against explicit interpolation of projected coordinates. Test a generated model using interpolated W with pixel-center X and Y. Live-only controls isolate interpolation from model errors. Only generated methods receive generated credit. The software D3D12 fixture exercises different camera positions, clip W values of 2, 4 and 8, nonuniform fields and a deliberate error in the live data.
+
+This diagnostic retains the existing SharedCache format, full effects and optional Clean mode. Program timings use Test 55. Binding comparisons use the last complete Test 52 reference because the Test 55 census lost 2,239 details. The new private bank does not persist between launches. Green highlighting, confirmed road identity, complete input verification and visible replay remain pending.
+
+The [Windows x64 native run](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52738485445) at `cdcd7574019f` recorded 3,820 passes, 0 failures and 79 ignored tests. Software D3D12 exercised all four buffer slots with 24-, 48- and 64-byte vertices and tested changing clip W under camera motion. [Shader compilation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52738485556), [Windows report tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52738930562) and [cache verification](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52738930573) passed. The manifest records the archive, executable and AMD helper hashes for staging. The RX 5500 XT results still require a Diagnostic drive.
