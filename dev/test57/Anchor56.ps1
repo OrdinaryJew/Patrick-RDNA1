@@ -1,7 +1,8 @@
 # Compare preselected models with retired indirect singletons. Motion55's
 # retrospective reference is independent and cannot establish preselection.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Output,[switch]$PassThru57)
+param([Parameter(Mandatory)][string]$Output,[switch]$PassThru57,[hashtable]$Validated57)
+if ($null -ne $Validated57) { $Validated57.Clear() }
 $ErrorActionPreference='Stop'
 Set-StrictMode -Off
 . "$PSScriptRoot\..\test1\Storage.ps1"
@@ -186,11 +187,11 @@ foreach ($tag in $epochs.Keys) {
     }
 }
 if (!$groups.Count) { return }
-if ($PassThru57) {
-    return @{Bound=$bound;SegmentOf=$segmentOf;Descriptors=$descriptors;Models=$models;Groups=$groups;Seeds=$seeds}
-}
+$joined=@{Bound=$bound;SegmentOf=$segmentOf;Descriptors=$descriptors;Models=$models;Groups=$groups;Seeds=$seeds}
+if ($PassThru57) { return $joined }
+if ($null -ne $Validated57) { $Validated57.Output=$Output; $Validated57.Anchor=$joined }
 if ($models.Count) { $models.Values | Sort-Object Segment,Mesh,Model | Export-Csv -LiteralPath $detail -NoTypeInformation }
 $groups.Values | Sort-Object Segment,Mesh | Export-Csv -LiteralPath $summary -NoTypeInformation
 foreach ($g in ($groups.Values | Sort-Object Segment,Mesh)) {
-    Write-Host "  $($g.Segment)    $($g.Mesh)    Linked $($g.Linked)/$($g.Preselected)    Moving comparisons $($g.Comparable)    CPU $($g.CpuPass)    Affine $($g.AffinePass)    GPU full $($g.Full)    With hits $($g.FullWithHits)    Repeated models $($g.RepeatedModels)"
+    Write-Host "  $($g.Segment)    $($g.Mesh)    Linked $($g.Linked)/$($g.Preselected)    Moving comparisons $($g.Comparable)    CPU $($g.CpuPass)    Affine $($g.AffinePass)    GPU predictions matched $($g.Full)    With grid hits $($g.FullWithHits)    Repeated models $($g.RepeatedModels)"
 }

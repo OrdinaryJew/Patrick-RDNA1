@@ -1,7 +1,8 @@
 # Audit the frozen pass/constants filter against the same preselected models
 # as Anchor56. Never treat retired view agreement as pre-draw verification.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Output,[switch]$PassThru57)
+param([Parameter(Mandatory)][string]$Output,[switch]$PassThru57,[hashtable]$Validated57)
+if ($null -ne $Validated57) { $Validated57.Remove('Audit') }
 $ErrorActionPreference='Stop'
 Set-StrictMode -Off
 . "$PSScriptRoot\..\test1\Storage.ps1"
@@ -43,7 +44,9 @@ for ($i=1;$i -lt $lines.Count;$i++) {
 if (!$records.Count) { return }
 # This path independently validates both endpoints, proof and motion files,
 # descriptor identity, unique manual windows and the geometry counters.
-$evidence=& "$PSScriptRoot\Anchor56.ps1" -Output $Output -PassThru57
+if ($null -eq $Validated57) { $evidence=& "$PSScriptRoot\Anchor56.ps1" -Output $Output -PassThru57 }
+elseif ($Validated57.Output -ceq $Output) { $evidence=$Validated57.Anchor }
+else { return }
 if (!$evidence.Bound.Count) { return }
 $counters=@('Anchors','Missing','Joined','OtherRisk','MissingSlot','OtherTables')+$fields[6..35]+@(
     'ObjectMismatch','Linked','MissingSeed','PairRisk','FilteredLinks','FilterFull','FilterMiss',
@@ -117,7 +120,9 @@ foreach ($a in $evidence.Bound.Values) {
     }
 }
 if (!$groups.Count) { return }
-if ($PassThru57) { return @{Records=$records;Models=$models;Groups=$groups} }
+$joined=@{Records=$records;Models=$models;Groups=$groups}
+if ($PassThru57) { return $joined }
+if ($null -ne $Validated57) { $Validated57.Audit=$joined }
 if ($models.Count) { $models.Values | Sort-Object Segment,Mesh,Model | Export-Csv -LiteralPath $detail -NoTypeInformation }
 $groups.Values | Sort-Object Segment,Mesh | Export-Csv -LiteralPath $summary -NoTypeInformation
 foreach ($g in ($groups.Values | Sort-Object Segment,Mesh)) {

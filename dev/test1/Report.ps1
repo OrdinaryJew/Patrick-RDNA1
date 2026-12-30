@@ -533,9 +533,12 @@ try {
     if ($metadata.Generation -eq '57') {
         # Stream50 runs Proof49 once and reuses its validated draw IDs and windows.
         $validated57=@{}
-        foreach ($step57 in 'Readiness','Direct','Transform','Coverage','Motion','Witness','Templates','Follow','Fit','Join','Roots','Pose48','Stream50','Device51','Clipping51','Attrs51','Bias52','Surface52','Precision53','Native53','Layers54','Control55','Perspective56','Targets55','Anchor56','Footprint57','Input57') {
+        # Use one validated set of anchor rows for both indirect reports.
+        $indirect57=@{}
+        foreach ($step57 in 'Readiness','Direct','Transform','Coverage','Motion','Witness','Templates','Follow','Fit','Join','Roots','Pose48','Stream50','Device51','Clipping51','Attrs51','Bias52','Surface52','Precision53','Native53','Layers54','Control55','Perspective56','Targets55','Anchor56','Input57','Footprint57') {
             try {
                 $args57=@{Output=$Output}
+                if ($step57 -in 'Anchor56','Input57','Footprint57') { $args57.Validated57=$indirect57 }
                 if ($step57 -in 'Stream50','Device51','Clipping51','Attrs51','Bias52','Surface52','Precision53','Native53','Layers54','Control55','Perspective56') { $args57.Validated51=$validated57 }
                 if ($step57 -eq 'Direct' -and $CacheRoot) { $args57.Cache=$CacheRoot }
                 if ($step57 -eq 'Anchor56' -and $flags -contains 'CaptureMode=Diagnostic') {

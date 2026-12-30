@@ -26,6 +26,15 @@ if ($r.Predictions -ne '4' -or $r.RepeatedModels -ne '1' -or $r.RepeatedFilterMo
     $m.AuthorizesReplay -ne 'False' -or $m.VerifiedRoad -ne 'False' -or $m.SavedMs -or $m.Skipped -ne '0') {
     throw "Coverage, filter join or risk accounting failed $m"
 }
+$shared=@{}
+foreach ($name in 'Anchor56','Input57','Footprint57') {
+    & "$PSScriptRoot\$name.ps1" -Output $out -Validated57 $shared
+}
+$reused=Import-Csv $detail
+if ($reused.RepeatedWithFilter -ne 'True' -or $reused.CoveredMatch -ne '2') { throw 'Shared report join failed' }
+$shared.Output='different capture'
+& $run -Output $out -Validated57 $shared
+if ((Test-Path $summary) -or (Test-Path $detail)) { throw 'Reused a foreign capture' }
 foreach ($failure in 'Compared,11,10,1,0,10,0,0,0,0,9,0,0','Compared,10,10,0,0,10,0,1,0,0,9,0,0',
     'Compared,10,10,0,0,10,0,0,0,1,9,0,0','Compared,10,10,0,0,10,0,0,1,0,9,0,0') {
     $copy=$rows.Clone(); $copy[3]=$copy[3].Replace($empty,$failure)

@@ -1,7 +1,7 @@
 # Compare native pixel centers within each triangle. The software model
 # cannot establish material behavior, scene visibility or safe replay.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Output)
+param([Parameter(Mandatory)][string]$Output,[hashtable]$Validated57)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Off
 . "$PSScriptRoot\..\test1\Storage.ps1"
@@ -36,9 +36,14 @@ for ($i=1;$i -lt $lines.Count;$i++) {
     $records[$id]=$f
 }
 # Require the independently validated seed, motion and descriptor joins.
-$proof=& "$PSScriptRoot\Anchor56.ps1" -Output $Output -PassThru57
-if (!$proof.Bound.Count) { return }
-$audit=& "$PSScriptRoot\Input57.ps1" -Output $Output -PassThru57
+if ($null -eq $Validated57) {
+    $proof=& "$PSScriptRoot\Anchor56.ps1" -Output $Output -PassThru57
+    if (!$proof.Bound.Count) { return }
+    $audit=& "$PSScriptRoot\Input57.ps1" -Output $Output -PassThru57
+} elseif ($Validated57.Output -ceq $Output -and $Validated57.Anchor.Bound.Count) {
+    $proof=$Validated57.Anchor
+    $audit=$Validated57.Audit
+} else { return }
 $groups=@{}; $models=@{}; $epochs=@{}; $blocks=@{}
 $counters=@('Predictions','Missing','MissingSeed','Invalid','Limited','Empty','Compared','WithoutGridHit',
     'CoveredMatch','Failed','GridPassFailed','MissingInput','FilterMatch','FilterFailure','InputRisk','BothCopiesMatch')+$names[10..19]
