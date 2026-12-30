@@ -25,3 +25,10 @@ jobs:
         run: |
           & "${{ matrix.hostexe }}.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/Verify.ps1
           if ($LASTEXITCODE) { throw 'Fixture process failed' }
+      - name: Verify the published candidate through the launcher
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          & "${{ matrix.hostexe }}.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/Package.ps1 -Root "$env:RUNNER_TEMP\Patrick Install"
+          if ($LASTEXITCODE) { throw 'Candidate verification failed' }

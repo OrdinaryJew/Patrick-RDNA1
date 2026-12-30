@@ -1,0 +1,47 @@
+# Run with the real, pinned Windows artifact, without a title, GPU, ETW or user data.
+param([Parameter(Mandatory)][string]$Root)
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\..\launcher\Drive.ps1"
+$pin = Get-Content "$PSScriptRoot\..\launcher\build.json" -Raw | ConvertFrom-Json
+$navi = Get-Content "$PSScriptRoot\..\engine\navi.json" -Raw | ConvertFrom-Json
+$packages = New-PatrickFolder "$Root\Packages"
+$name = "Patrick-102-T63-$($pin.commit).zip"
+$zip = & "$PSScriptRoot\..\launcher\Get-Candidate.ps1" -Packages $packages -Pin $pin -Name $name -GitHubOnly
+$env:GH_TOKEN = $null
+$libs = Get-PatrickLibraries $packages $navi
+$pm = & "$PSScriptRoot\..\launcher\Get-PatrickPresentMon.ps1" -Directory $packages
+$bin = Join-Path (New-PatrickFolder "$Root\package check") 'bin'
+Install-PatrickRuntime $zip $libs $bin $pin $navi
+if (Test-Path "$bin\larp.exe") { throw 'Unexpected second runtime.' }
+$ini = Get-Content "$bin\preset\settings.ini"
+foreach ($key in 'upscaler_mode = native','frame_generation = off','resolution = 1920x1080','global_illumination_quality = low','crowd_density = 15%','traffic_density = 20%') {
+    if ($ini -notcontains $key) { throw "Preset missing $key" }
+}
+$fixture = New-PatrickFolder "$Root\test game"
+[IO.File]::WriteAllText("$fixture\MicrosoftGame.config",'<Game><TitleId>7952987A</TitleId></Game>')
+$fake = Join-Path $fixture 'game_scarlett_master.exe'
+$source = New-PatrickFolder "$Root\source\storage"
+[IO.File]::WriteAllText("$source\sample",'fixture')
+$cache = New-PatrickFolder "$Root\Cache\$($navi.commit.Substring(0,12))"
+$normal = New-PatrickSession $Root 'clean-test' Clean "$Root\source" $bin
+$debug = New-PatrickSession $Root 'diagnostic-test' Diagnostic "$Root\source" $bin
+$clean = New-PatrickStartInfo $bin $fake $normal.Data $cache ''
+$diag = New-PatrickStartInfo $bin $fake $debug.Data $cache "$($debug.Report)\geometry.csv"
+foreach ($name in $diag.EnvironmentVariables.Keys) {
+    if ($name -in 'LARP_DATA_DIR','PATRICK_GEOMETRY_CSV') { continue }
+    if ($clean.EnvironmentVariables[$name] -cne $diag.EnvironmentVariables[$name]) { throw "Unexpected mode difference $name" }
+}
+if ((Get-FileHash "$($debug.Profile)\settings.ini").Hash -ne (Get-FileHash "$($normal.Profile)\settings.ini").Hash) { throw 'Settings differ.' }
+& "$bin\PatrickAmd.exe" --self-test
+if ($LASTEXITCODE) { throw 'Packaged AMD helper failed.' }
+& "$bin\PatrickRuntime.exe" --version
+if ($LASTEXITCODE) { throw 'Runtime failed to start.' }
+Assert-PatrickProfile $clean $normal.Profile $cache
+Assert-PatrickProfile $diag $debug.Profile $cache
+[IO.File]::WriteAllText("$fixture\MicrosoftGame.config",'<Game><TitleId>12345678</TitleId></Game>')
+try { Assert-PatrickProfile $diag $debug.Profile $cache; throw 'Wrong profile was accepted.' }
+catch { if ($_.Exception.Message -notlike '*original MicrosoftGame.config*') { throw } }
+# Exercise a second install through the same menu action a player invokes.
+Invoke-PatrickTest -Mode Prepare -Root $Root -Desktop $Root -GameExe $fake -Save "$Root\source" -Build $pin -Navi $navi
+if ([IO.File]::ReadAllText("$source\sample") -ne 'fixture') { throw 'Prepare touched the source profile.' }
+Write-Host 'Verified real package download, isolated install, executable startup, runtime profile and cache paths, mode equality and Prepare.'

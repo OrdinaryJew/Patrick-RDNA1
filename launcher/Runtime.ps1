@@ -55,13 +55,13 @@ function Install-PatrickRuntime([string]$Package,[string]$Libraries,[string]$Bin
     if (Test-Path -LiteralPath $Bin) { throw 'Runtime staging requires a fresh folder.' }
     Assert-PatrickFile $Package $Build.sha256
     Assert-PatrickFile $Libraries $Navi.sha256
+    $inner = "$Bin.$([guid]::NewGuid().ToString('N')).zip"
     $zip = [IO.Compression.ZipFile]::OpenRead($Package)
     try {
-        if ($zip.Entries.Count -ne 1 -or $zip.Entries[0].FullName -ne 'Patrick-Navi.zip') { throw 'Unexpected build layout.' }
-        $inner = "$Bin.zip"
-        [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.Entries[0],$inner)
-    } finally { $zip.Dispose() }
-    try {
+        try {
+            if ($zip.Entries.Count -ne 1 -or $zip.Entries[0].FullName -ne 'Patrick-Navi.zip') { throw 'Unexpected build layout.' }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.Entries[0],$inner)
+        } finally { $zip.Dispose() }
         Assert-PatrickFile $inner $Build.bundle_sha256
         [IO.Compression.ZipFile]::ExtractToDirectory($inner,$Bin)
     } finally { [IO.File]::Delete($inner) }
@@ -89,6 +89,7 @@ function New-PatrickStartInfo([string]$Bin,[string]$GameExe,[string]$Data,[strin
     $vars['LARP_GAME_DIR'] = Split-Path -Parent $GameExe
     $vars['LARP_CACHE_DIR'] = $Cache
     $vars['LARP_DATA_DIR'] = $Data
+    $vars['LARP_LOG'] = 'info'
     $vars['LARP_SHADER_REPLACE'] = Join-Path $Bin 'shader-replace'
     $vars['LARP_XESS_PATH'] = Join-Path $Bin 'xess'
     $vars['LARP_FSR_PATH'] = Join-Path $Bin 'fsr'
@@ -107,4 +108,40 @@ function New-PatrickStartInfo([string]$Bin,[string]$GameExe,[string]$Data,[strin
         $vars['LARP_SKIP_SHADOW_MESH'] -ne 'keep=3' -or $vars['LARP_MESH_FAST_AMD'] -ne '1' -or
         $vars['LARP_FRAME_RATE'] -or $vars['LARP_CARD_TIMES'] -ne '0') { throw 'Invalid RDNA1 settings.' }
     return $psi
+}
+
+# Ask this build to resolve the manifest and data paths before opening the title.
+function Assert-PatrickProfile([Diagnostics.ProcessStartInfo]$Info,[string]$Profile,[string]$Cache) {
+    $probe = [Diagnostics.ProcessStartInfo]::new($Info.FileName,'config')
+    $probe.WorkingDirectory = $Info.WorkingDirectory
+    $probe.UseShellExecute = $false
+    $probe.CreateNoWindow = $true
+    $probe.RedirectStandardOutput = $true
+    $probe.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $probe.EnvironmentVariables.Clear()
+    foreach ($key in $Info.EnvironmentVariables.Keys) {
+        $probe.EnvironmentVariables[$key] = $Info.EnvironmentVariables[$key]
+    }
+    $proc = [Diagnostics.Process]::Start($probe)
+    try {
+        $read = $proc.StandardOutput.ReadToEndAsync()
+        if (!$proc.WaitForExit(30000)) {
+            $proc.Kill()
+            throw 'Patrick timed out checking the profile.'
+        }
+        $output = $read.GetAwaiter().GetResult()
+        if ($proc.ExitCode -or $output.Contains('POLICY VIOLATION')) {
+            throw 'Patrick could not validate its folders. Keep game files and user data outside the source checkout.'
+        }
+        $paths = @{}
+        foreach ($line in ($output -split '\r?\n')) {
+            if ($line -match '^([a-z_]+)\s*:\s*(.+)$') { $paths[$Matches[1]] = $Matches[2] }
+        }
+        if ($paths.title_id -ne '7952987A') {
+            throw 'Choose the game folder with option 5. Patrick needs the original MicrosoftGame.config beside the executable for profile 7952987A.'
+        }
+        if ($paths.profile_dir -ne $Profile -or $paths.storage_dir -ne "$Profile\storage" -or $paths.cache_dir -ne $Cache) {
+            throw 'Patrick resolved an unexpected save or cache path. Launch stopped before opening the title.'
+        }
+    } finally { $proc.Dispose() }
 }
