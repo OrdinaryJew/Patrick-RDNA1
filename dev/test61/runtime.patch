@@ -1,0 +1,319 @@
+diff --git a/crates/larp-gpu/src/cardzones.rs b/crates/larp-gpu/src/cardzones.rs
+--- a/crates/larp-gpu/src/cardzones.rs
++++ b/crates/larp-gpu/src/cardzones.rs
+@@ -256,4 +256,5 @@ pub(crate) struct OnList {
+     direct44:OnceLock<Mutex<direct44::State>>,
+     visible42:OnceLock<Mutex<visible42::State>>,
++    scene61:OnceLock<Mutex<scene61::State>>,
+     road37:OnceLock<Mutex<Observations37>>,
+     /// What the last mark was for (0: none since the reset).
+@@ -270,4 +271,5 @@ pub(crate) struct OnList {
+     pub(crate) fn reset(&self) {
+         if let Some(r)=self.visible42.get(){r.lock().unwrap_or_else(|e|e.into_inner()).reset();}
++        if let Some(r)=self.scene61.get(){r.lock().unwrap_or_else(|e|e.into_inner()).reset();}
+         if let Some(r)=self.clean46.get(){r.lock().unwrap_or_else(|e|e.into_inner()).pending=None;}
+         if let Some(r)=self.join47.get(){r.lock().unwrap_or_else(|e|e.into_inner()).reset();}
+@@ -410,4 +412,5 @@ pub(crate) struct OnList {
+ fn close_on(list: &ID3D12GraphicsCommandList, zones: &OnList) {
+     if let Some(r)=zones.visible42.get(){r.lock().unwrap_or_else(|e|e.into_inner()).resolve(list);}
++    if let Some(r)=zones.scene61.get(){r.lock().unwrap_or_else(|e|e.into_inner()).resolve(list);}
+     let mut m = zones.marks();
+     let count = m.marks.len() as u32;
+@@ -1291,4 +1294,5 @@ thread_local! {
+ pub(crate) fn landed(queue: usize, list: &HostList, sent: Sending) {
+     if let Some(r)=list.zones.visible42.get(){r.lock().unwrap_or_else(|e|e.into_inner()).landed(queue);}
++    if let Some(r)=list.zones.scene61.get(){r.lock().unwrap_or_else(|e|e.into_inner()).landed(queue);}
+     // The matching constants must land before scoring the Clean draw.
+     if let Some(r)=list.zones.join47.get(){r.lock().unwrap_or_else(|e|e.into_inner()).landed();}
+@@ -2089,4 +2093,5 @@ pub(crate) fn observe37(list:&HostList,resource:&ID3D12Resource,cmd:u64,pair:(u6
+ 
+ pub(crate) mod visible42 {include!("visible42.rs");}
++pub(crate) mod scene61 {include!("scene61.rs");}
+ pub(crate) mod clean46 {include!("clean46.rs");}
+ pub(crate) mod join47 {include!("join47.rs");}
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -488,5 +488,5 @@
+         );
+         if pin {
+-            tracing::info!("Patrick Test 60 native sizing from first query");
++            tracing::info!("Patrick Test 61 native sizing from first query");
+         }
+         pin
+diff --git a/crates/larp-gpu/src/join47.rs b/crates/larp-gpu/src/join47.rs
+--- a/crates/larp-gpu/src/join47.rs
++++ b/crates/larp-gpu/src/join47.rs
+@@ -524,4 +524,20 @@ pub(crate) fn issue51(list:&HostList,id:u64,key:Key) {
+ }
+ 
++// Match the sampled body on this recording, including its exact timestamp.
++// A queued table copy on its own cannot establish a generated model.
++pub(super) fn model61(list:&HostList,s:&crate::tiles23::Sample)->Option<u32>{
++    if s.pair!=THIRD || s.input27==0 || s.direct!=1 || s.stride!=64 || s.trial32
++        || !s.short || list.compute || !times() || !crate::static24::manual(s.utc) {
++        return None;
++    }
++    let key=s.locator41?;
++    let state=list.zones.join47.get()?.try_lock().ok()?;
++    let i=state.pending.iter().position(|r|r.input==s.input27 && r.pair==s.pair
++        && r.epoch==s.epoch && r.locator50==Some(key))?;
++    if state.failed || state.pending[i].result51!=Some(destination51(i)?) {return None;}
++    let args=crate::input27::descriptor39::command51(key,s.pair,s.input27)?;
++    (args[1]==64 && args[14]==1 && args[3]!=0).then_some(args[3])
++}
++
+ pub(crate) fn issue56(list:&HostList,id:u64) {
+     if id==0 || list.compute {return;}
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -2746,4 +2746,6 @@ pub(crate) struct PendingMeshDraw {
+     pre_cs_buf.record(l);
+ 
++    // At most one original body sampled by this batch can own the query.
++    let mut scene61 = None;
+     // Phase 1b: reconstruct selected stored streams into isolated scratch.
+     // Original dispatches still run. Phase 2 starts with empty state caches,
+@@ -3100,4 +3102,5 @@ pub(crate) struct PendingMeshDraw {
+                     pre_cs_buf.push(&slot.output,srv,copy);
+                     pre_cs_buf.push(&slot.compact,COMPACT_READ_STATE,copy);
++                    scene61=crate::cardzones::scene61::sample(list,&s);
+                     let dynamic=s.dynamic25;
+                     if dynamic {pre_cs_buf.push(&slot.indirect,D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT,copy);}
+@@ -3260,4 +3263,6 @@ pub(crate) struct PendingMeshDraw {
+                 indexed_draw(item),||pair21(label)));
+             if indexed_draw(item) {
++                let sampled61=scene61.filter(|s|s.owns(item.cs_binding.input27,
++                    item.cs_binding.ticket48,item.road37,item.pass38));
+                 if ordered(item) {
+                     if optimize {
+@@ -3301,5 +3306,8 @@ pub(crate) struct PendingMeshDraw {
+                                 grouped19.as_ref().map_or(0,|(_,p)|p.proof42[item.slot_index])))
+                         } else {None};
++                        let q=sampled61.filter(|_|query42.is_none())
++                            .and_then(|s|s.begin(list,"Extended"));
+                         l.ExecuteIndirect(extended,1,&slot.compact,cmd-8,Some(&slot.compact),gate);
++                        if let Some(q)=q {q.end(list);}
+                         if let Some(index)=query42{crate::cardzones::visible42::end(list,index,&slot.compact,cmd);}
+                         // Explicitly restore the parameter reset by ExecuteIndirect.
+@@ -3312,6 +3320,8 @@ pub(crate) struct PendingMeshDraw {
+                         }
+                     } else {
++                        let q=sampled61.and_then(|s|s.begin(list,"Compact"));
+                         l.ExecuteIndirect(signature, 1, &slot.compact, cmd,
+                             enabled26.then_some(&slot.compact),if enabled26 {gate}else{0});
++                        if let Some(q)=q {q.end(list);}
+                         if trim36 && route32(item) && let Some(pair)=item.road37
+                             && compact_fits(bufs.compact_allocation17-WIDTH_TAIL25-24,item.cap,128) {
+@@ -3381,6 +3391,11 @@ pub(crate) struct PendingMeshDraw {
+                         if let (Some(t),Some(r))=(ticket,bank44) {
+                             crate::cardzones::direct44::draw(list,&r.bank,t);
+-                        } else {l.DrawIndexedInstanced(n, 1, first_index, 0, 0);}
++                        } else {
++                            let q=sampled61.and_then(|s|s.begin(list,"Ordered"));
++                            l.DrawIndexedInstanced(n, 1, first_index, 0, 0);
++                            if let Some(q)=q {q.end(list);}
++                        }
+                     } else {
++                        let q=sampled61.and_then(|s|s.begin(list,"Indexed"));
+                         l.ExecuteIndirect(
+                             &bufs.draw_indexed_sig,
+@@ -3391,4 +3406,5 @@ pub(crate) struct PendingMeshDraw {
+                             0,
+                         );
++                        if let Some(q)=q {q.end(list);}
+                     }
+                 }
+diff --git a/crates/larp-gpu/src/scene61.rs b/crates/larp-gpu/src/scene61.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/larp-gpu/src/scene61.rs
+@@ -0,0 +1,187 @@
++// Count samples of the original indexed command under its actual pass state.
++// A positive result can come from anywhere on that draw. It is neither
++// visibility at the private probe nor evidence of a particular material.
++use super::*;
++use windows::Win32::Graphics::Direct3D12::D3D12_QUERY_TYPE_OCCLUSION as OCC;
++
++const LIMIT: usize = 4;
++const TICKS: u64 = 8 * LIMIT as u64;
++const BYTES: u64 = TICKS + 16 * LIMIT as u64;
++const HEADER: &str = "UtcMs,Epoch,InputId,Mesh,Pixel,Model,Pass,Route,PassedSamples,DrawTicks,Frequency,Skipped";
++static HEAPS: AtomicU64 = AtomicU64::new(0);
++
++#[derive(Clone, Copy)]
++pub(crate) struct Sample {
++    utc: u64, epoch: u64, input: u64, pair: (u64,u64), model: u32, pass: u64,
++}
++pub(crate) fn sample(list: &HostList, s: &crate::tiles23::Sample) -> Option<Sample> {
++    let model = super::join47::model61(list,s)?;
++    Some(Sample {utc:s.utc, epoch:s.epoch, input:s.input27, pair:s.pair, model, pass:s.pass38})
++}
++#[derive(Clone, Copy)]
++struct Record { sample: Sample, route: &'static str }
++#[derive(Default)]
++pub(super) struct State {
++    heaps: Option<(ID3D12QueryHeap,ID3D12QueryHeap,ID3D12Resource)>,
++    pending: Vec<Record>,
++    closed: bool,
++    failed: bool,
++}
++impl Drop for State {
++    fn drop(&mut self) {
++        if self.heaps.is_some() { HEAPS.fetch_sub(1,Ordering::Relaxed); }
++    }
++}
++impl State {
++    fn reserve(&mut self, input: u64) -> Option<u32> {
++        let i = self.pending.len();
++        if self.failed || self.closed || i >= LIMIT || input == 0
++            || self.pending.iter().any(|r| r.sample.input == input) { return None; }
++        Some(i as u32)
++    }
++    fn allocate(&mut self) -> Option<()> {
++        if self.heaps.is_none() {
++            HEAPS.fetch_update(Ordering::Relaxed,Ordering::Relaxed,
++                |n| (n < 192).then_some(n+1)).ok()?;
++            self.heaps = super::visible42::allocate_for(BYTES,LIMIT as u32);
++            if self.heaps.is_none() {
++                HEAPS.fetch_sub(1,Ordering::Relaxed);
++                self.failed = true;
++                return None;
++            }
++        }
++        Some(())
++    }
++    pub(super) fn reset(&mut self) {
++        self.pending.clear();
++        self.closed = false;
++    }
++    pub(super) fn resolve(&mut self, list: &ID3D12GraphicsCommandList) {
++        let n = self.pending.len() as u32;
++        if self.closed || n == 0 { return; }
++        let Some((oc,clock,back)) = &self.heaps else { return; };
++        // SAFETY: each slot ends synchronously before the list closes.
++        unsafe {
++            list.ResolveQueryData(oc,OCC,0,n,back,0);
++            list.ResolveQueryData(clock,D3D12_QUERY_TYPE_TIMESTAMP,0,2*n,back,TICKS);
++        }
++        self.closed = true;
++    }
++    pub(super) fn landed(&mut self, queue: usize) {
++        if !self.closed || self.pending.is_empty() { return; }
++        let Some((_,_,back)) = &self.heaps else { return; };
++        let hz = crate::host::host().and_then(|h|h.queue_clock(queue)).map_or(0,|(_,hz)|hz);
++        let mut ptr = std::ptr::null_mut();
++        // SAFETY: the fence has retired and all reads are in this list's
++        // query buffer. The original draw's resources are never mapped.
++        unsafe {
++            if back.Map(0,None,Some(&mut ptr)).is_ok() {
++                if !ptr.is_null() {
++                    let get = |off:u64| ptr.cast::<u8>().add(off as usize).cast::<u64>().read_unaligned();
++                    for (i,&r) in self.pending.iter().enumerate() {
++                        let t = TICKS + 16*i as u64;
++                        report(r,get(i as u64*8),get(t+8).saturating_sub(get(t)),hz);
++                    }
++                }
++                back.Unmap(0,None);
++            }
++        }
++        self.reset();
++    }
++}
++
++#[must_use]
++pub(crate) struct Query(u32);
++impl Sample {
++    pub(crate) fn owns(self,id:u64,ticket:Option<u64>,pair:Option<(u64,u64)>,pass:u64)->bool {
++        id != 0 && self.input == id && ticket == Some(id)
++            && pair == Some(self.pair) && self.pass == pass
++    }
++    pub(crate) fn begin(self,list:&HostList,route:&'static str)->Option<Query> {
++        let mut s = list.zones.scene61.get_or_init(||Mutex::new(State::default())).try_lock().ok()?;
++        let i = s.reserve(self.input)?;
++        s.allocate()?;
++        s.pending.push(Record{sample:self,route});
++        let (oc,clock,_) = s.heaps.as_ref()?;
++        // SAFETY: single recorder. Call sites never nest this with either
++        // the bank's visibility survey or a direct replacement command.
++        unsafe {
++            list.list.EndQuery(clock,D3D12_QUERY_TYPE_TIMESTAMP,2*i);
++            list.list.BeginQuery(oc,OCC,i);
++        }
++        Some(Query(i))
++    }
++}
++impl Query {
++    pub(crate) fn end(self,list:&HostList) {
++        let s = list.zones.scene61.get().unwrap().lock().unwrap_or_else(|e|e.into_inner());
++        let (oc,clock,_) = s.heaps.as_ref().unwrap();
++        // SAFETY: consumed once immediately after the original command.
++        unsafe {
++            list.list.EndQuery(oc,OCC,self.0);
++            list.list.EndQuery(clock,D3D12_QUERY_TYPE_TIMESTAMP,2*self.0+1);
++        }
++    }
++}
++fn line(r:Record,passed:u64,ticks:u64,hz:u64)->String {
++    let s = r.sample;
++    format!("{},{},{:016x},{:016x},{:016x},{},{:016x},{},{passed},{ticks},{hz},0\n",
++        s.utc,s.epoch,s.input,s.pair.0,s.pair.1,s.model,s.pass,r.route)
++}
++fn report(r:Record,passed:u64,ticks:u64,hz:u64) {
++    use std::io::Write;
++    use std::sync::mpsc;
++    static SEND:OnceLock<Option<mpsc::SyncSender<String>>>=OnceLock::new();
++    let Some(tx)=SEND.get_or_init(||{
++        let path=std::path::PathBuf::from(std::env::var_os("LARP_BENCH_CSV")?).with_file_name("patrick-scene61.txt");
++        let (tx,rx)=mpsc::sync_channel::<String>(128);
++        std::thread::Builder::new().name("Patrick original samples".into()).spawn(move||{
++            let Ok(mut f)=std::fs::File::create_new(path) else{return;};
++            if writeln!(f,"{HEADER}").is_err(){return;}
++            for row in rx {if f.write_all(row.as_bytes()).is_err(){return;}}
++        }).ok()?;
++        Some(tx)
++    }) else{return;};
++    let _=tx.try_send(line(r,passed,ticks,hz));
++}
++#[cfg(test)]
++mod tests {
++    use super::*;
++    fn record(input:u64)->Record {
++        Record{sample:Sample{utc:1234567890123,epoch:7,input,pair:(91,92),model:3,pass:33},route:"Ordered"}
++    }
++    #[test]
++    fn patrick61_same_input_pass_and_ticket_only() {
++        let s=record(4).sample;
++        assert!(s.owns(4,Some(4),Some(s.pair),33));
++        assert!(!s.owns(3,Some(3),Some(s.pair),33));
++        assert!(!s.owns(4,None,Some(s.pair),33));
++        assert!(!s.owns(4,Some(3),Some(s.pair),33));
++        assert!(!s.owns(4,Some(4),Some((91,93)),33));
++        assert!(!s.owns(4,Some(4),Some(s.pair),32));
++        assert!(!record(0).sample.owns(0,Some(0),Some(s.pair),33));
++    }
++    #[test]
++    fn patrick61_reservations_and_readback_bounds() {
++        let mut s=State::default();
++        for id in 1..=LIMIT as u64 {
++            let i=u64::from(s.reserve(id).unwrap());
++            assert!(8*i+8<=TICKS && TICKS+16*i+16<=BYTES);
++            s.pending.push(record(id));
++            assert_eq!(s.reserve(id),None);
++        }
++        assert_eq!(s.reserve(99),None);
++        s.reset();
++        s.closed=true;
++        assert_eq!(s.reserve(1),None);
++        s.reset();
++        assert_eq!(s.reserve(1),Some(0));
++    }
++    #[test]
++    fn patrick61_zero_is_a_result_and_never_a_skip() {
++        let row=line(record(4),0,8,100);
++        assert_eq!(row.split(',').count(),HEADER.split(',').count());
++        assert!(row.ends_with(",Ordered,0,8,100,0\n"));
++        assert!(line(record(4),981,8,100).ends_with(",Ordered,981,8,100,0\n"));
++    }
++}
