@@ -1,0 +1,44 @@
+name: Patrick 1.0.2
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  engine:
+    uses: ./.github/workflows/engine.yml
+  desktop:
+    uses: ./.github/workflows/launcher.yml
+  package:
+    name: Package and verify Patrick.exe
+    needs: [engine, desktop]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-package
+          path: out/Release
+      - name: Publish the self-contained desktop application
+        shell: pwsh
+        run: ./Build-Launcher.ps1
+      - name: Verify embedded runtime, installation repair and profile handoff
+        shell: pwsh
+        run: |
+          foreach ($hostexe in 'powershell','pwsh') {
+            & "$hostexe.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/Package.ps1 -Root "$env:RUNNER_TEMP\Patrick $hostexe"
+            if ($LASTEXITCODE) { throw "Packaged application failed on $hostexe" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Patrick-1.0.2-win-x64
+          path: out/Desktop/publish/Patrick.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

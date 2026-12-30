@@ -1,0 +1,40 @@
+name: Patrick desktop checks
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [release-1.0.2]
+    paths: ['launcher/**','tests/**','Build-Launcher.ps1','.github/workflows/launcher.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        hostexe: [powershell, pwsh]
+    name: Windows ${{ matrix.hostexe }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Parse and run isolated Windows fixtures
+        shell: pwsh
+        run: |
+          & "${{ matrix.hostexe }}.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/Verify.ps1
+          if ($LASTEXITCODE) { throw 'Fixture process failed' }
+      - name: Compile WPF desktop launcher
+        shell: pwsh
+        run: |
+          dotnet build launcher/PatrickLauncher.Wpf.csproj -c Release
+          if ($LASTEXITCODE) { throw 'WPF compile failed.' }
+      - name: Exercise PresentMon on a software Direct3D swap chain
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          mkdir "%RUNNER_TEMP%\Patrick Install\fixture"
+          cl.exe /nologo /EHsc /std:c++17 tests\Trace.cpp /Fe:"%RUNNER_TEMP%\Patrick Install\fixture\PatrickRuntime.exe" user32.lib d3d11.lib
+          if errorlevel 1 exit /b 1
+          ${{ matrix.hostexe }}.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests\Trace.ps1 -Root "%RUNNER_TEMP%\Patrick Install"

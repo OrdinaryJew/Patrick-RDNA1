@@ -1,49 +1,40 @@
-# Patrick-RDNA1
+<img src="launcher/Patrick-Logo.png" width="80" alt="Patrick">
 
-Patrick is an experimental AMD RDNA1 compatibility project built on VODKA NoMesh / Vodka Legacy. **Our goal is to match Xbox Series S visual quality and gameplay performance on AMD RDNA1 hardware.** We aim for 30 rendered FPS during typical gameplay, with comparable image detail and smooth frame pacing during driving and combat. Patrick 1.0.1 has yet to reach that goal.
+# Patrick 1.0.2
 
-## Patrick 1.0.1
+Patrick is a Windows compatibility launcher for AMD RDNA1 graphics cards. This release candidate moves the desktop launcher to [Larp-Navi v17.6](https://github.com/kazin1898/Larp-Navi/tree/eefd504ae69929e47e9a705726d6ac64a4a0a27a). The project aims for Xbox Series S image quality and 30 rendered FPS. Neither is a measured result for this candidate.
 
-Final Test 16 results on an RX 5500 XT 8 GB, Ryzen 5 3600 and 32 GB RAM, Release preset at 1664 × 936 (Patrick’s Series S profile). The maintainer observed **approximately 12–13 FPS while driving in free roam**. The measured later five-minute windows and memory results are below.
+[Published releases](https://github.com/OrdinaryJew/Patrick-RDNA1/releases) · [Build and verification](docs/release.md) · [Development log](docs/development-log.md) · [Credits](THIRD-PARTY-NOTICES.md)
 
-| Benchmark | Opening scenes | Free roam (driving) |
-|---|---:|---:|
-| Average FPS (later 5 minutes) | 18.51 | 14.60 |
-| Worst / best sustained FPS (30 seconds) | 13.53 / 25.37 | 13.03 / 16.07 |
-| High-demand FPS (GPU-heavy windows) | 18.01 | 14.52 |
-| Peak local VRAM | 6,433 MiB | 5,628 MiB |
-| Worst VRAM budget headroom | −244 MiB | +334 MiB |
-| At/over VRAM budget (whole capture) | 5.83% | 0% |
+## Start playing
 
-Startup activity inflates whole-capture FPS; the measured later-window average is a proxy, not an exact driving-only average. These separate workloads are not a controlled A/B comparison or a performance guarantee. The [full release benchmarks](https://github.com/OrdinaryJew/Patrick-RDNA1/releases/tag/v1.0.1) include the full memory and frame-time breakdown, and the [development log](docs/development-log.md) documents methodology.
+1. For a published version, download **Patrick.exe** from Releases. For the candidate, download the **Patrick-1.0.2-win-x64** artifact from the matching [Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/workflows/package.yml) and unzip it. Run Patrick.exe.
+2. Browse to the folder containing both **game_scarlett_master.exe** and **MicrosoftGame.config**. Keep your own game files outside the source checkout.
+3. In **Settings**, select a graphics profile and FSR mode. Start with **RDNA1 Optimized · Series S**, **Native AA** and a borderless window on the RX 5500 XT.
+4. Choose **Preload shaders and pipelines** to prepare in advance, or **Launch Game** to do the same check automatically. A first run may open a temporary game menu. Wait for it to close on its own. Keep Patrick running until you exit the game.
 
-[Releases](https://github.com/OrdinaryJew/Patrick-RDNA1/releases) · [Build and release instructions](docs/RELEASE-1.0.1.md)
+The launcher includes the Patrick runtime. The first session downloads the pinned Navi archive and checks its SHA-256 before extracting selected graphics libraries. PresentMon downloads separately when recording a benchmark. No game files or saves are bundled.
 
-For a published release, download **Patrick.exe** only. It includes the launcher and verified runtime; GitHub's asset digest provides the SHA-256. Source archives and a separate checksum file are not needed to install.
+## Graphics profiles
+
+| Settings choice | Console | What changes |
+|---|---|---|
+| RDNA1 Optimized · Series S | Series S | Tuned graphics settings, dynamic detail, 15% crowds and 20% traffic. Patrick keeps the full sun-shadow range. |
+| Xbox Series S Native | Series S | Default console detail, crowds and traffic. |
+| Xbox Series X Native | Series X | Stock Series X graphics. This may exceed the memory budget on an 8 GB GPU. |
+
+The profile controls game settings. FSR is a separate choice. Both modes output 1920 × 1080 with frame generation off. Quality requests a 1280 × 720 input. Patrick reapplies the selected preset on launch. In-game graphics changes last for that session.
+
+## Cache and saves
+
+A matching verified cache skips the separate generation run. The actual play process still loads the known pipelines through the graphics driver and waits for both the menu and world queues. Previously unseen scenes can request additional pipelines. A driver change, new pipeline records or a changed profile may require another preparation pass. There is no need to clear old caches.
+
+- Each graphics profile has its own cache in `%LOCALAPPDATA%\Patrick\Prerelease-1.0.2\SharedCache\Navi`. The optimized preset reuses compatible Test 64 data.
+- First play copies existing Patrick saves from `%LOCALAPPDATA%\Patrick\UserData\data\7952987A` into `%LOCALAPPDATA%\Patrick\UserData\Navi\data\7952987A`. The original files stay intact. All three profiles share the new saves. Preload uses temporary data.
+- Logs are in `%LOCALAPPDATA%\Patrick\UserData\Logs`. Optional benchmarks save a ZIP on the Desktop. Check logs for personal paths before sharing.
 
 ## Requirements
 
-- Windows 11 x64 and a Direct3D 12-capable GPU with current [AMD drivers](https://www.amd.com/en/support/download/drivers.html).
-- Reference test hardware: RX 5500 XT 8 GB, Ryzen 5 3600, 32 GB RAM (not validated minimum requirements).
-- [Visual C++ x64 redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
-- Legally obtained game files and sufficient SSD space for caches. No game files are included.
-- Source builds additionally require [Git](https://git-scm.com/download/win) and [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
+Windows 11 x64, an x86-64-v3 CPU, a compatible Direct3D 12 driver, the [Visual C++ x64 redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), SSD space for the caches, and your own game files. The reference machine is a Ryzen 5 3600, RX 5500 XT 8 GB and 32 GB RAM. Minimum hardware has not been established.
 
-## Development log
-
-[**Latest development log — all experiments, results and decisions**](docs/development-log.md)
-
-This is the canonical record for future testing. Raw captures stay outside Git; new experiments record source hashes, hardware, settings, scene, FPS, frame pacing, memory pressure and visual regressions.
-
-## Build from source
-
-Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\Build-Patrick.ps1` from the repository root. See the release instructions for pinned candidate retrieval and verification.
-
-## Credits
-
-- [Vodka Legacy / VODKA NoMesh](https://github.com/cgz12345/vodka-legacy) — cgz12345 and contributors; direct legacy GPU compatibility foundation, mesh emulation and fallback rendering.
-- [VODKA](https://github.com/skuza-oss/vodka) — skuza and contributors; performance and runtime improvements.
-- [LARP](https://github.com/larpcity/larp) — LarpCity and contributors; compatibility and graphics foundation.
-- [VIctory](https://github.com/Marvisak/VIctory) — Marvisak and contributors; original compatibility architecture.
-
-Patrick contributes integration, launcher, packaging, RDNA1 experiments and separately documented patches. Upstream work remains credited to its authors. See [third-party notices](THIRD-PARTY-NOTICES.md) and [license](LICENSE).
+[Performance and test history](docs/development-log.md) includes the Test 64 driving measurements. Those measurements predate the lighting and pipeline changes.

@@ -12,7 +12,11 @@ public partial class App : Application
         try
         {
             await RuntimeInstaller.EnsureInstalledAsync();
-            if (Array.Exists(e.Args, arg => arg == "--verify-runtime")) { Shutdown(0); return; }
+            if (Array.Exists(e.Args, arg => arg == "--verify-runtime")) {
+                _ = new MainWindow(verify: true);
+                Shutdown(0);
+                return;
+            }
             var window = new MainWindow();
             MainWindow = window;
             window.Show();

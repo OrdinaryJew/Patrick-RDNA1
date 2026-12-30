@@ -13,14 +13,11 @@ namespace PatrickLauncher.Wpf;
 internal static class RuntimeInstaller
 {
     private const string ResourceName = "PatrickLauncher.Wpf.RuntimeBundle.zip";
-    private const string RuntimeHash = "9021835215f12826199840e5ff6ee309e7ca8a6f6caeeeef79258b49953a9cb7";
     private static readonly string InstallRoot = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Patrick");
-    internal static readonly string RuntimeRoot = Path.Combine(InstallRoot, "Runtimes", "Patrick-1.0.1-5806dd79");
+    internal static readonly string RuntimeRoot = Path.Combine(InstallRoot, "Runtimes", "Patrick-1.0.2-Navi");
     internal static readonly string UserDataRoot = Path.Combine(InstallRoot, "UserData");
     internal static readonly string DataRoot = Path.Combine(UserDataRoot, "data");
-    internal static readonly string CacheRoot = Path.Combine(UserDataRoot, "cache-1.0.1-5806dd79");
-
     internal static Task EnsureInstalledAsync() => Task.Run(EnsureInstalled);
     private static string Hash(string path)
     {
@@ -30,10 +27,30 @@ internal static class RuntimeInstaller
 
     private static void ValidateRuntime(string root, Dictionary<string,string> expected)
     {
-        foreach (string required in new[] { "vodka.exe", "SDL3.dll", "Launch-LARP-NoMesh.ps1", "Test16.ps1", "Run-Patrick-Test16.ps1", "Get-Patrick-Test16LogPath.ps1", "test16-runtime-build.txt", ".patrick-test16-v080-candidate", "test16-artifact.json" })
-            if (!expected.ContainsKey(required)) throw new InvalidDataException("Missing runtime entry: " + required + "; manifest entries: " + string.Join(", ", System.Linq.Enumerable.Take(expected.Keys, 10)));
-        if (!string.Equals(expected["vodka.exe"], RuntimeHash, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Wrong runtime release identity.");
+        foreach (string required in new[] {
+            "Native/PatrickRuntime.exe", "Native/PatrickAmd.exe", "Native/preset/settings.ini",
+            "Native/preset/stock_s/settings.ini", "Native/preset/stock_x/settings.ini",
+            "launcher/Drive.ps1", "launcher/Session.ps1", "launcher/Prepare-Shaders.ps1",
+            "launcher/Shared.ps1", "engine/navi.json", "build.json"
+        }) if (!expected.ContainsKey(required)) throw new InvalidDataException("Missing runtime entry " + required);
+        if (!Directory.Exists(root)) throw new DirectoryNotFoundException(root);
+        var folders = new Stack<string>();
+        folders.Push(root);
+        while (folders.TryPop(out var dir))
+        {
+            if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Unexpected runtime directory link.");
+            foreach (string path in Directory.EnumerateFileSystemEntries(dir))
+            {
+                var attributes = File.GetAttributes(path);
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("Unexpected runtime link.");
+                if ((attributes & FileAttributes.Directory) != 0) { folders.Push(path); continue; }
+                string name = Path.GetRelativePath(root, path).Replace('\\','/');
+                if (name != "bundle-files.json" && !expected.ContainsKey(name))
+                    throw new InvalidDataException("Unexpected runtime file " + name);
+            }
+        }
         string prefix = Path.GetFullPath(root) + Path.DirectorySeparatorChar;
         foreach (var file in expected)
         {
@@ -48,7 +65,7 @@ internal static class RuntimeInstaller
 
     private static void EnsureInstalled()
     {
-        using var mutex = new Mutex(false, @"Local\PatrickRuntime101");
+        using var mutex = new Mutex(false, @"Local\PatrickRuntime102");
         bool taken = false;
         try
         {
@@ -92,7 +109,7 @@ internal static class RuntimeInstaller
                 finally { if (Directory.Exists(stage)) Directory.Delete(stage, recursive: true); }
             }
             MigratePersistentData();
-            Directory.CreateDirectory(CacheRoot);
+
         }
         finally { if (taken) mutex.ReleaseMutex(); }
     }

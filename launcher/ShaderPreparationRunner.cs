@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 
 namespace PatrickLauncher.Wpf;
 
-/// <summary>Runs the existing preparation script without a console and drains both pipes.</summary>
+/// <summary>Runs the preparation or play worker without a console and drains both pipes.</summary>
 internal static class ShaderPreparationRunner
 {
     internal static async Task<int> RunAsync(ProcessStartInfo info, string logPath, Action<string> reportLine)
@@ -17,7 +17,7 @@ internal static class ShaderPreparationRunner
         using var file = new StreamWriter(new FileStream(logPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
         { AutoFlush = true };
         using var process = Process.Start(info)
-            ?? throw new InvalidOperationException("Could not start shader preparation.");
+            ?? throw new InvalidOperationException("Could not start Patrick.");
 
         // Drain stdout and stderr concurrently. A full pipe must never block the compiler.
         var writer = TextWriter.Synchronized(file);
@@ -38,7 +38,7 @@ internal static class ShaderPreparationRunner
         var errors = Task.Run(() => DrainAsync(process.StandardError, "[stderr] "));
         await Task.WhenAll(output, errors, process.WaitForExitAsync()).ConfigureAwait(false);
         if (logError is not null)
-            throw new IOException("Shader output could not be saved in full.", logError);
+            throw new IOException("Session output could not be saved in full.", logError);
         writer.WriteLine("ExitCode=" + process.ExitCode);
         return process.ExitCode;
     }
