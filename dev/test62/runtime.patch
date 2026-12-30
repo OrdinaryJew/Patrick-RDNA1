@@ -1,0 +1,332 @@
+diff --git a/crates/larp-gpu/src/ambient.rs b/crates/larp-gpu/src/ambient.rs
+--- a/crates/larp-gpu/src/ambient.rs
++++ b/crates/larp-gpu/src/ambient.rs
+@@ -546,7 +546,10 @@ float3 cap_luma(float3 value, float ceiling) {
+ float3 limit_probe_light(float3 was, float3 found, float ceiling, uint no_ray) {
+     was = finite3(was) ? max(was, 0.0) : 0.0;
+     if (no_ray != 0) {
+-        return min(was, max(found, 0.0) * min(ceiling, 1.5));
++        ceiling = min(ceiling, 1.5);
++        if (chroma_scrub == 0) return min(was, max(found, 0.0) * ceiling);
++        // Navi proportional diffuse cap keeps the incoming hue under the limit.
++        return cap_luma(was, finite3(found) ? dot(max(found, 0.0), LUMA) * ceiling : 0.0);
+     }
+     float top = max(dot(found, LUMA) * ceiling, 1e-6);
+     return was * min(1.0, top / max(dot(was, LUMA), 1e-6));
+@@ -953,13 +956,18 @@ RWTexture2D<float3> radiance : register(u0);
+ void keep(uint3 at : SV_DispatchThreadID) {
+     uint w, h;
+     radiance.GetDimensions(w, h);
++    // Larp-Navi's brightest-channel glare limit. Reject invalid history.
++    float4 room62 = cells[CELLS];
++    bool steady62 = no_ray != 0 && chroma_scrub != 0 && room62.a == 1.0 && finite3(room62.rgb);
++    float limit62 = steady62 ? clamp(16.0 * max(room62.r, max(room62.g, room62.b)), 0.25, 20.0) : 20.0;
+     float3 sum = 0;
+     for (uint y = 0; y < 5; y++) for (uint x = 0; x < 5; x++) {
+         uint2 p = uint2((float2(at.xy) + (float2(x, y) + 0.5) / 5.0) * float2(w, h) / float2(CX, CY));
+         float3 c = max(radiance[p], 0.0);
+         c = any(isnan(c)) || any(isinf(c)) ? 0.0 : c;
+         // Lamps and glints count, but not for everything.
+-        c /= max(1.0, dot(c, LUMA) / 20.0);
++        float peak62 = steady62 ? max(c.r, max(c.g, c.b)) : dot(c, LUMA);
++        c /= max(1.0, peak62 / limit62);
+         // Not the stand-in's own light, reflected (`once`).
+         float4 share = cells[SHARES + (at.y * CX + at.x) * 25 + y * 5 + x];
+         sum += once > 0.0 && share.y > 0.0 ? c * saturate(share.x) : c;
+@@ -1521,7 +1529,7 @@ groupshared float localDepth[PROBE_COUNT];
+ groupshared uint tileHistory;
+ groupshared float4 tileTrace[PROBE_COUNT];
+ #ifdef PATRICK_RENDER20
+-// Native 1080p only. An 8x8 tile spans at most three clamped probes
++// For 1080p and 720p. An 8x8 tile spans at most three clamped probes
+ // on either axis, for every legal ready_grid() value. Fold the room
+ // safety floor once per group while loading the existing stencil.
+ groupshared float4 tileRoom20;
+@@ -2764,7 +2772,7 @@ pub(crate) fn after(list: &HostList, role: Role, views: &Views) -> bool {
+                     }
+                 }
+                 let (resolve, side) = if let Some(fast) = perf {
+-                    if views.size == [1920, 1080] && views.depth_size == views.size
++                    if matches!(views.size, [1920, 1080] | [1280, 720]) && views.depth_size == views.size
+                         && let Some(native) = fast.native20.as_ref()
+                     {
+                         crate::benchmark::probe(486, 1);
+@@ -2772,8 +2780,11 @@ pub(crate) fn after(list: &HostList, role: Role, views: &Views) -> bool {
+                             // Source-level shared-tile loads avoided. No claim
+                             // about physical cache hits, bytes or elapsed time.
+                             crate::benchmark::probe(514, 1);
+-                            crate::benchmark::probe(515, 240 * 135 * 96 - 120 * 68 * 320);
+-                            crate::benchmark::probe(516, 240 * 135 * 9 - 120 * 68 * 16);
++                            let (small, wide) = if views.size[0] == 1280 {
++                                (160 * 90, 80 * 45)
++                            } else { (240 * 135, 120 * 68) };
++                            crate::benchmark::probe(515, small * 96 - wide * 320);
++                            crate::benchmark::probe(516, small * 9 - wide * 16);
+                             (native, 16)
+                         } else { (native, 8) }
+                     } else { (&fast.raise, 8) }
+@@ -2869,7 +2880,9 @@ mod tests {
+             }
+         }
+         for (size, probes) in [(1920i32, 160i32), (1080, 90), (1920, 80), (1080, 45),
+-            (1920, 64), (1080, 36), (1920, 48), (1080, 27)] {
++            (1920, 64), (1080, 36), (1920, 48), (1080, 27),
++            (1280, 160), (720, 90), (1280, 80), (720, 45),
++            (1280, 64), (720, 36), (1280, 48), (720, 27)] {
+             let base = |p: i32| (((p as f32 + 0.5) / size as f32) * probes as f32 - 0.5).floor() as i32;
+             for pixel in 0..size {
+                 let tile = base(pixel & !15).max(0);
+@@ -2924,11 +2937,13 @@ mod tests {
+     }
+ 
+     // Exhaust the two independent axes of the shared resolve footprint.
+-    // At 1080p every clamped neighbour must use the original global index.
++    // At both tested sizes every clamped neighbour must use the original global index.
+     #[test]
+     fn render16_shared_probe_indices_match_full_resolution() {
+         for (size, count) in [(1920i32, 160i32), (1080, 90), (1920, 80), (1080, 45),
+-            (1920, 64), (1080, 36), (1920, 48), (1080, 27)] {
++            (1920, 64), (1080, 36), (1920, 48), (1080, 27),
++            (1280, 160), (720, 90), (1280, 80), (720, 45),
++            (1280, 64), (720, 36), (1280, 48), (720, 27)] {
+             let base = |p: i32| (((p as f32 + 0.5) / size as f32) * count as f32 - 0.5).floor() as i32;
+             for pixel in 0..size {
+                 let tile = base(pixel & !7).max(0);
+diff --git a/crates/larp-gpu/src/mesh_emu.rs b/crates/larp-gpu/src/mesh_emu.rs
+--- a/crates/larp-gpu/src/mesh_emu.rs
++++ b/crates/larp-gpu/src/mesh_emu.rs
+@@ -1139,10 +1139,8 @@ impl Buffers {
+     }
+ 
+     pub(crate) fn resident25(&self) -> u64 {
+-        let buffer = self.arena16.as_ref().and_then(|a| a.grouped19.as_ref())
+-            .and_then(|g| g._local25.as_ref());
+-        // SAFETY: resource lifetime is tied to the grouped pipeline.
+-        buffer.map_or(0, |b| unsafe { b.GetGPUVirtualAddress() })
++        self.arena16.as_ref().and_then(|a| a.grouped19.as_ref())
++            .and_then(|g| g.local_va62).unwrap_or(0)
+     }
+ 
+     pub(crate) fn slot_count(&self) -> usize {
+@@ -1456,14 +1454,18 @@ fn same_gfx_bindings(a: &GfxBindings, b: &GfxBindings) -> bool {
+ pub(crate) enum GfxBindings {
+     Zero,
+     One(ResolvedStage),
++    // Inline the common VS + PS pair as in kazin1898/Larp-Navi v17.6.
++    Two([ResolvedStage; 2]),
+     Many(Vec<ResolvedStage>),
+ }
+ 
+ impl GfxBindings {
++    #[inline]
+     pub(crate) fn push(&mut self, stage: ResolvedStage) {
+         match std::mem::replace(self, Self::Zero) {
+             Self::Zero => *self = Self::One(stage),
+-            Self::One(first) => *self = Self::Many(vec![first, stage]),
++            Self::One(first) => *self = Self::Two([first, stage]),
++            Self::Two([a, b]) => *self = Self::Many(vec![a, b, stage]),
+             Self::Many(mut v) => {
+                 v.push(stage);
+                 *self = Self::Many(v);
+@@ -1471,10 +1473,12 @@ impl GfxBindings {
+         }
+     }
+ 
++    #[inline]
+     pub(crate) fn as_slice(&self) -> &[ResolvedStage] {
+         match self {
+             Self::Zero => &[],
+             Self::One(s) => std::slice::from_ref(s),
++            Self::Two(pair) => pair.as_slice(),
+             Self::Many(v) => v.as_slice(),
+         }
+     }
+@@ -2184,6 +2188,26 @@ fn mesh_batch_masks_match_previous_selection() {
+     }
+ }
+ 
++// Larp-Navi phase 2 scheduling, adapted to Patrick's bounded private slots.
++// Only batch-safe (read-only source) draws can enter. Keep the index into
++// the ORIGINAL list as the tie-break, never reorder prep, probes or raster.
++fn compute_order62(order: &mut [usize], key: impl Fn(usize) -> (usize, usize)) {
++    for (i, n) in order.iter_mut().enumerate() { *n = i; }
++    if order.len() >= 3 && !order.windows(2).all(|w| key(w[0]) == key(w[1])) {
++        order.sort_unstable_by_key(|&i| (key(i), i));
++    }
++}
++
++#[test]
++fn compute_order_keeps_sources_and_ties62() {
++    let pairs = [(3,1), (2,2), (2,1), (3,1), (2,2)];
++    let mut order = [0; 5];
++    compute_order62(&mut order, |i| pairs[i]);
++    assert_eq!(order, [2, 1, 4, 0, 3]);
++    compute_order62(&mut order, |_| (1,1));
++    assert_eq!(order, [0, 1, 2, 3, 4]);
++}
++
+ /// Flushes a batch of up to `RING` deferred emulated mesh draws in batched GPU phases:
+ /// 1. All `N` `PREP` dispatches (1 root/PSO bind + 1 batched UAV transition)
+ /// 2. All `N` mesh compute dispatches (1 batched `UAV -> INDIRECT_ARGUMENT` / `output -> UAV` barrier)
+@@ -2776,8 +2800,15 @@ pub(crate) fn flush_batch(
+     let mut cur_cs_root = 0usize;
+     let mut cur_cs_pso = 0usize;
+     let mut prev_cs: Option<&PendingMeshDraw> = None;
++    let mut indices62 = [0usize; RING];
++    let dispatch62 = &mut indices62[..items.len()];
++    compute_order62(dispatch62, |i| (
++        windows::core::Interface::as_raw(&items[i].cs_root) as usize,
++        windows::core::Interface::as_raw(&items[i].cs_pso) as usize,
++    ));
+     unsafe {
+-        for item in items {
++        for &idx in dispatch62.iter() {
++            let item = &items[idx];
+             if (shared23|reuse24) & (1u64<<item.slot_index)!=0 {continue;}
+             pruned += u64::from(item.pruned_outputs);
+             let slot = bufs.slot(item.slot_index);
+@@ -4238,6 +4269,7 @@ struct Group19 {
+     signature: ID3D12CommandSignature,
+     draw25: Option<ID3D12CommandSignature>,
+     _local25: Option<ID3D12Resource>,
++    local_va62: Option<u64>,
+     trim36: bool,
+     lean39: bool,
+     compact40: bool,
+@@ -4357,7 +4389,9 @@ impl Group19 {
+         let mut sig: Option<ID3D12CommandSignature> = None;
+         // SAFETY: signature and root are created and installed as a unit.
+         unsafe { device.CreateCommandSignature(&desc, Some(&index.0), &mut sig) }.ok()?;
+-        Some(Self { prep, index, signature: sig?, draw25, _local25, trim36, road37, lean39, compact40 })
++        // SAFETY: this group owns the immutable bank for the lifetime of its VA.
++        let local_va62 = _local25.as_ref().map(|b| unsafe { b.GetGPUVirtualAddress() });
++        Some(Self { prep, index, signature: sig?, draw25, _local25, local_va62, trim36, road37, lean39, compact40 })
+     }
+ }
+ 
+@@ -4616,8 +4650,8 @@ impl Plan19 {
+         unsafe {
+             l.SetComputeRootSignature(&program.index.0);
+             l.SetPipelineState(&program.index.1);
+-            if let Some(bank)=program._local25.as_ref(){
+-                l.SetComputeRootShaderResourceView(3,bank.GetGPUVirtualAddress());
++            if let Some(va) = program.local_va62 {
++                l.SetComputeRootShaderResourceView(3, va);
+             }
+             if let Some(r)=&program.road37 { l.SetComputeRootShaderResourceView(4,r.bank.GetGPUVirtualAddress()); }
+             for i in arena_indices(self.leaders) {
+@@ -5672,6 +5706,27 @@ fn patrick_mesh_respects_budget_and_header() {
+     }
+ }
+ 
++// Adapt Navi's 12 MiB large-draw capacity to the full Patrick vertex
++// layout. Never exchange index space or concurrency for the larger output.
++// Only try the large pool inside both existing speculative budget limits.
++fn large_pool62(shared: bool, full: u64, ceiling: u64) -> Option<(usize, u64, usize, u64)> {
++    let bytes = 12u64 << 20;
++    (shared && mesh_pool_bytes(bytes, full, 20) <= ceiling).then_some((20, full, 4, bytes))
++}
++
++#[test]
++fn large_pool_preserves_coverage_and_limits62() {
++    let full = (6 << 20) + (64 << 10);
++    let cost = mesh_pool_bytes(12 << 20, full, 20);
++    assert!(large_pool62(false, full, cost).is_none());
++    assert!(large_pool62(true, full, cost - 1).is_none());
++    let (n, index, span, size) = large_pool62(true, full, cost).unwrap();
++    assert_eq!((n, index, span), (20, full, 4));
++    assert_eq!(bounded_group_cap(8 << 20, 14848, MAX_GROUP_CAP), 564);
++    assert_eq!(bounded_group_cap(size, 14848, MAX_GROUP_CAP), 847);
++    assert!(compact_fits(index, 2048, 256));
++}
++
+ fn create_buffers(h: &Host) -> Option<Buffers> {
+     let custom_bytes = mesh_output_size_for(std::env::var("LARP_MESH_EMU_MB").ok().as_deref());
+ 
+@@ -5717,8 +5772,10 @@ fn create_buffers(h: &Host) -> Option<Buffers> {
+         let full = (6u64 << 20) + (64 << 10);
+         let ceiling = budget.saturating_sub(used).saturating_sub(2 << 30).min(budget / 20);
+         let wide = (shared && mesh_pool_bytes(size, full, 20) <= ceiling).then_some((20, full));
+-        for (count, bytes, span) in wide.into_iter().chain(expanded).chain(baseline)
+-            .flat_map(|(n, b)| [(n, b, 4usize), (n, b, 1usize)]) {
++        let prior = wide.into_iter().chain(expanded).chain(baseline)
++            .flat_map(|(n, b)| [(n, b, 4usize, size), (n, b, 1usize, size)]);
++        let large = large_pool62(shared && custom_bytes.is_none(), full, ceiling);
++        for (count, bytes, span, size) in large.into_iter().chain(prior) {
+             if (span == 4 && (!shared || bytes != full)) || (span == 1 && count == 20) {
+                 continue;
+             }
+@@ -7283,6 +7340,20 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn two_inline_stages_preserve_order_on_spill62() {
++        let mut gfx = GfxBindings::Zero;
++        for i in 1..=4 {
++            gfx.push(ResolvedStage {
++                page_bytes42: 0, ticket48: None, prepared47: false, locator41: None,
++                input27: i, source24: None, source16: GeometrySource16::default(),
++                user_data: Some((0, InlineList::with_zeros(2))), views: InlineList::new(),
++            });
++            assert_eq!(matches!(gfx, GfxBindings::Two(_)), i == 2);
++            assert!(gfx.as_slice().iter().map(|v| v.input27).eq(1..=i));
++        }
++    }
++
+     #[test]
+     fn mesh_root_binding_comparison_requires_exact_match() {
+         let mut a = ResolvedStage { page_bytes42:0,ticket48:None,prepared47:false,locator41:None,input27:0, source24:None, source16: GeometrySource16::default(), user_data: Some((0, InlineList::with_zeros(2))), views: InlineList::new() };
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -488,5 +488,5 @@
+         );
+         if pin {
+-            tracing::info!("Patrick Test 61 native sizing from first query");
++            tracing::info!("Patrick Test 62 native sizing from first query");
+         }
+         pin
+diff --git a/crates/larp-gpu/src/ffx.rs b/crates/larp-gpu/src/ffx.rs
+--- a/crates/larp-gpu/src/ffx.rs
++++ b/crates/larp-gpu/src/ffx.rs
+@@ -479,6 +479,18 @@
+     }
+     let absolute = std::fs::canonicalize(&path).map_err(|e| format!("{path}: {e}"))?;
+     let w = wide(&absolute.to_string_lossy());
++    // Larp-Navi loads the provider by absolute path before the SDK loader.
++    // Only use the upscaler paired with this loader. No frame generation.
++    if library == Library::Amd && std::env::var_os("PATRICK_NAVI62").is_some_and(|v| v == "1") {
++        let provider = absolute.with_file_name("amd_fidelityfx_upscaler_dx12.dll");
++        if !provider.is_file() { return Err("Missing Patrick FSR upscaler provider".to_owned()); }
++        let path62 = wide(&provider.to_string_lossy());
++        // SAFETY: terminated absolute path. Hold this module for the lifetime of the API.
++        let handle62 = unsafe { LoadLibraryExW(path62.as_ptr(), std::ptr::null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH) };
++        if handle62.is_null() {
++            return Err(format!("FSR provider could not be loaded: {}", std::io::Error::last_os_error()));
++        }
++    }
+     // SAFETY: a terminated path. The altered search finds the effect
+     // libraries the loader loads from its own folder.
+     let module = unsafe { LoadLibraryExW(w.as_ptr(), std::ptr::null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH) };
+diff --git a/crates/larp-gpu/src/fsr.rs b/crates/larp-gpu/src/fsr.rs
+--- a/crates/larp-gpu/src/fsr.rs
++++ b/crates/larp-gpu/src/fsr.rs
+@@ -462,6 +462,17 @@
+                     // SAFETY: the runtime context, an open host list and live host resources.
+                     let status = unsafe { (api.dispatch)(&mut *context, &d.header) };
+                     history.record(title.render, output_size, frame, status == ffx::OK);
++                    if runtime.library == ffx::Library::Amd {
++                        static FIRST62: std::sync::Once = std::sync::Once::new();
++                        static BAD62: std::sync::Once = std::sync::Once::new();
++                        if status == ffx::OK {
++                            FIRST62.call_once(|| tracing::info!("Patrick Test 62 FSR accepted {}x{} to {}x{}",
++                                title.render[0], title.render[1], output_size[0], output_size[1]));
++                        }
++                        if status != ffx::OK || title.render != [1280,720] || output_size != [1920,1080] {
++                            BAD62.call_once(|| tracing::warn!("Patrick Test 62 FSR dispatch mismatch"));
++                        }
++                    }
+                     let result = (status, reset);
+                     drop(history);
+                     drop(context);

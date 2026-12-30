@@ -88,6 +88,7 @@ $patches += "$PSScriptRoot/../test58/runtime.patch"
 $patches += "$PSScriptRoot/../test59/runtime.patch"
 $patches += "$PSScriptRoot/../test60/runtime.patch"
 $patches += "$PSScriptRoot/../test61/runtime.patch"
+$patches += "$PSScriptRoot/../test62/runtime.patch"
 foreach ($patch in $patches) {
     git -C $target apply --whitespace=nowarn --include=crates/larp-gpu/src/ambient.rs --include=crates/larp-gpu/src/mesh_emu.rs $patch
     if ($LASTEXITCODE) { throw "Shader reconstruction failed: $patch" }
@@ -150,8 +151,10 @@ Test-Shader mesh_emu PATRICK_MESH main "#define PATRICK_GROUP19 1`n#define PATRI
 Test-Shader mesh_emu PATRICK_MESH main "#define PATRICK_GROUP19 1`n#define PATRICK_ARENA16 1`n#define PATRICK_PAIR128 1`n#define PATRICK_LIVE25 1`n#define PATRICK_RASTER36 1"
 Test-Shader ambient SOURCE raise ($render + "`n#define FAST_RESOLVE`n#define PROBE_Z_CACHE`n#define PATRICK_RENDER9`n#define PATRICK_RENDER10`n#define PATRICK_RENDER13`n#define PATRICK_RENDER16`n#define PATRICK_RENDER20")
 Test-Shader ambient SOURCE raise ($render + "`n#define FAST_RESOLVE`n#define PROBE_Z_CACHE`n#define PATRICK_RENDER9`n#define PATRICK_RENDER10`n#define PATRICK_RENDER13`n#define PATRICK_RENDER16`n#define PATRICK_RENDER20`n#define PATRICK_RENDER21")
+Test-Shader ambient SOURCE raise ($render + "`n#define FAST_RESOLVE`n#define PROBE_Z_CACHE`n#define PATRICK_RENDER9`n#define PATRICK_RENDER10`n#define PATRICK_RENDER13`n#define PATRICK_RENDER16`n#define PATRICK_RENDER20`n#define PATRICK_RENDER21`n#define AO_TAPS 8")
 $gather21 = "#define GATHER`n#define PROBE_Z_CACHE`n#define PERF_PROBES 80`n#define PATRICK_GATHER21"
 Test-Shader ambient SOURCE gather $gather21
 Test-Shader ambient SOURCE gather ($gather21 + "`n#define COHERENT_GATHER")
+Test-Shader ambient SOURCE gather ($gather21.Replace('PROBES 80','PROBES 64') + "`n#define COHERENT_GATHER")
 Test-Shader ambient SOURCE compact_cells '#define COMPACT_CELLS'
 Test-Shader ambient SOURCE compact_cells "#define COMPACT_CELLS`n#define PATRICK_COMPACT22"
