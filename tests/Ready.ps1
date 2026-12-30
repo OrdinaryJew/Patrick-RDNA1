@@ -89,6 +89,7 @@ INFO pipelines: preload done, leaving made=2 input_held=1 pending_pipelines=0 bl
     Check-Receipt first Observed
     Check-Receipt warm Ready
     if ((Get-PatrickWarmReceipt $shared $build Native).Result.DriverExclusions -ne 1) { throw 'Driver exclusion lost.' }
+    if ((Get-PatrickWarmReceipt $shared $build Native).Result.QuadFallbacks -ne 0) { throw 'Missing optional count did not default to zero.' }
     $damaged = Get-PatrickWarmReceipt $shared $build Native
     $damaged.Result.PendingPipelines = 1
     Write-PatrickState "$($shared.Base)\preload-Native.json" $damaged
@@ -127,9 +128,51 @@ INFO pipelines: preload done, leaving made=2 input_held=1 pending_pipelines=0 bl
     Check-Receipt skipped Incomplete $false
     $script:fixture = $good.Replace('no_blob_from_host=0','no_blob_from_host=1')
     Check-Receipt nonpersistent Incomplete
+    # Test 64 requested six optional variants with no usable pixel stage.
+    # One required pipeline was built and saved. Only this work counts.
+    $quad = @"
+INFO pipeline blobs: scoped entries folder=$dir\$scope
+INFO pipelines: those of the title's creations in earlier runs are queued listed=1 queued=1 without_a_stored_shader=0
+INFO pipelines: every queued one is made made=7 loaded_with_blob=0 skipped_with_blob=0 created_without_blob=1 manifest_skipped=0 shader_cache_hits=0 shader_cache_misses=1
+INFO pipelines: preload done, leaving made=7 input_held=1 pending_pipelines=0 blobs_not_written=0 blobs_written=1 write_failed=0 no_blob_from_host=0 host_failures=0 quad_fallbacks=6 stable=true
+"@
+    $script:fixture = $quad
+    Check-Receipt quad Observed
+    Check-Receipt quadWarm Ready
+    $receipt = Get-PatrickWarmReceipt $shared $build Native
+    $result = $receipt.Result
+    if ($result.QuadFallbacks -ne 6 -or $result.Made -ne 7 -or $result.Drained -ne 7 -or
+        $result.CreatedWithoutBlob -ne 1 -or $result.HostFailures -ne 0) { throw 'Incorrect quad fallback evidence.' }
+    $receipt.Result.QuadFallbacks = 7
+    Write-PatrickState "$($shared.Base)\preload-Native.json" $receipt
+    Check-Receipt quadDamagedReceipt Observed
+    Save-PatrickWarmReceipt $shared $build Native @{Status='Running'}
+    $script:fixture = $quad.Replace('host_failures=0','host_failures=1')
+    Check-Receipt quadHost Incomplete $false
+    $script:fixture = $quad.Replace('quad_fallbacks=6','quad_fallbacks=7')
+    Check-Receipt quadOnly Incomplete $false
+    $script:fixture = $quad.Replace('quad_fallbacks=6','quad_fallbacks=bad')
+    Check-Receipt quadMalformed Incomplete $false
+    $script:fixture = $quad.Replace('quad_fallbacks=6','quad_fallbacks=6 quad_fallbacks=6')
+    Check-Receipt quadDuplicate Incomplete $false
     $script:fixture = $good
     Check-Receipt restored Observed
     Check-Receipt restoredHit Ready
+    # Condensed counters from the failing warm RDNA1 run. Never infer a
+    # fallback from a warning or forgive a nonzero process exit in the UI.
+    $evidence = "$temp\warm-run.log"
+    $recorded = @"
+INFO pipelines: those of the title's creations in earlier runs are queued listed=83044 queued=83044 quad_mask_variants=287 without_a_stored_shader=0
+INFO pipelines: every queued one is made made=83333 loaded_with_blob=156885 skipped_with_blob=0 created_without_blob=0 manifest_skipped=0 shader_cache_hits=19066 shader_cache_misses=0
+INFO pipelines: preload done, leaving made=83333 input_held=1 pending_pipelines=0 blobs_not_written=0 blobs_written=0 write_failed=0 no_blob_from_host=0 host_failures=6 stable=true
+"@
+    [IO.File]::WriteAllText($evidence,$recorded)
+    if ((Get-PatrickPreloadEvidence $evidence $shared.Runtime 1).CanPlay -or
+        (Get-PatrickPreloadEvidence $evidence $shared.Runtime 0).CanPlay) { throw 'Accepted a failed host batch.' }
+    [IO.File]::WriteAllText($evidence,$recorded.Replace('host_failures=6','host_failures=0 quad_fallbacks=6'))
+    $fixed = Get-PatrickPreloadEvidence $evidence $shared.Runtime 0
+    if (!$fixed.CanPlay -or $fixed.QuadFallbacks -ne 6 -or $fixed.Made -ne 83333 -or
+        (Get-PatrickPreloadEvidence $evidence $shared.Runtime 1).CanPlay) { throw 'Warm startup regression.' }
     Write-Host 'Passed warm skip, automatic generation, profile, hardware, scope, catalogue, manifest and host-failure checks.'
 } finally {
     if ($shared) { $shared.Lease.Dispose() }

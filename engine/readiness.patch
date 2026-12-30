@@ -1,3 +1,35 @@
+diff --git a/crates/larp-gpu/src/pipeline.rs b/crates/larp-gpu/src/pipeline.rs
+index 9745dbc..0a8873b 100644
+--- a/crates/larp-gpu/src/pipeline.rs
++++ b/crates/larp-gpu/src/pipeline.rs
+@@ -479,12 +479,13 @@ fn depth_first(container: &[u8]) -> bool {
+ /// The pixel stage of the quad mask variant of a pipeline that has none, for
+ /// its first stage `first` (`larp_shader::emit::quad_mask_ps`): it reads
+ /// nothing of the title's and stores nothing.
+-pub(crate) fn quad_mask_stage(first: &Shader) -> Option<Arc<Shader>> {
++fn quad_mask_stage(first: &Shader, no_position: &std::cell::Cell<bool>) -> Option<Arc<Shader>> {
+     let first_dxil = first.dxil_bytes(false)?;
+     let mut host = match larp_shader::emit::quad_mask_ps(&first_dxil) {
+         Ok(host) => host,
+         Err(e) => {
+             tracing::warn!(first = %first.hash, error = %e, "quad mask variant: no pixel stage made");
++            no_position.set(quad_lacks_position(&e));
+             return None;
+         }
+     };
+@@ -514,6 +515,12 @@ pub(crate) fn quad_mask_stage(first: &Shader) -> Option<Arc<Shader>> {
+     }))
+ }
+ 
++// The pinned emitter distinguishes a missing position output from missing
++// DXIL, a bad signature or a translation failure. Only the former is optional.
++fn quad_lacks_position(error: &larp_shader::ShaderError) -> bool {
++    matches!(error, larp_shader::ShaderError::Malformed("a first stage that writes no position"))
++}
++
+ /// For a program that does not translate, what its replacement binds when
+ /// the folder has one with an interface (`shader_replace::without_translation`),
+ /// and the console resources its code reads, as [`translate`] gives them.
 diff --git a/crates/larp-gpu/src/pipeline/blobs.rs b/crates/larp-gpu/src/pipeline/blobs.rs
 index dcb1d80..272e7c8 100644
 --- a/crates/larp-gpu/src/pipeline/blobs.rs
@@ -11,8 +43,37 @@ index dcb1d80..272e7c8 100644
          } else {
              tracing::warn!("pipeline blobs: the native adapter or driver identity is unavailable, blobs are kept in this process");
          }
+diff --git a/crates/larp-gpu/src/pipeline/host.rs b/crates/larp-gpu/src/pipeline/host.rs
+index 453a341..64c6a8b 100644
+--- a/crates/larp-gpu/src/pipeline/host.rs
++++ b/crates/larp-gpu/src/pipeline/host.rs
+@@ -795,6 +795,15 @@ impl HostPipeline {
+     /// state `g`, or for one compute shader. With `quad`, the quad mask
+     /// variant of the graphics one (`super::quad_pipeline`).
+     pub(crate) fn new(shaders: &[Arc<Shader>], g: Option<&GraphicsState>, quad: bool) -> Option<HostPipeline> {
++        Self::new_tracked(shaders, g, quad, &std::cell::Cell::new(false))
++    }
++
++    pub(super) fn new_tracked(
++        shaders: &[Arc<Shader>],
++        g: Option<&GraphicsState>,
++        quad: bool,
++        no_position: &std::cell::Cell<bool>,
++    ) -> Option<HostPipeline> {
+         let _zone = larp_tracy::zone!("host pipeline", "{shaders:?}");
+         // For the report when the host device is removed: what this thread
+         // has on disk from here on.
+@@ -820,7 +829,7 @@ impl HostPipeline {
+         }
+         // The variant's pixel stage where the pipeline has none.
+         let quad_stage = match (quad, find("pixel"), mesh.or(find("vertex"))) {
+-            (true, None, Some(first)) => Some(super::quad_mask_stage(first)?),
++            (true, None, Some(first)) => Some(super::quad_mask_stage(first, no_position)?),
+             _ => None,
+         };
+         // Each stage, and whether it runs its program's quad mask variant.
 diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
-index e570611..2ba91d7 100644
+index e570611..077a1a5 100644
 --- a/crates/larp-gpu/src/pipeline/make.rs
 +++ b/crates/larp-gpu/src/pipeline/make.rs
 @@ -160,10 +160,8 @@ impl Pending {
@@ -28,7 +89,22 @@ index e570611..2ba91d7 100644
              return;
          }
          if let Some(why) = left_out(&self.shaders) {
-@@ -218,7 +216,10 @@ impl Pending {
+@@ -171,10 +169,13 @@ impl Pending {
+             self.finish_with(None);
+             return;
+         }
++        // Per attempt, local to this pending job. A driver failure on any
++        // worker must never be cancelled by an unrelated optional fallback.
++        let no_position = std::cell::Cell::new(false);
+         let host = || match &self.base {
+             None => HostPipeline::new(&self.shaders, self.graphics.as_deref(), false),
+             Some(base) => {
+-                let made = HostPipeline::new(&self.shaders, base.graphics.as_deref(), true);
++                let made = HostPipeline::new_tracked(&self.shaders, base.graphics.as_deref(), true, &no_position);
+                 if let Some(p) = &made {
+                     tracing::debug!(shaders = ?self.shaders, pixel_stage_added = p.quad_stage, "quad mask variant: made");
+                     #[cfg(feature = "diagnostics")]
+@@ -218,7 +219,10 @@ impl Pending {
          let always_keep = (compute && !defer_compute) || keep_graphics_pipelines();
          let guarded = keep_drawn || keep_quad || world;
          let keep_resident = always_keep || kept_under_commit_guard(guarded, commit_low);
@@ -40,17 +116,32 @@ index e570611..2ba91d7 100644
          let replace_digest = self.replace_digest();
          // A pipeline made only for its blob, whose blob the warm manifest
          // names (matching its per-pipeline replacement digest) and is on disk,
-@@ -274,6 +275,9 @@ impl Pending {
+@@ -274,6 +278,9 @@ impl Pending {
              notify_done();
              return;
          };
 +        if made.is_none() {
-+            HOST_FAILURES.fetch_add(1, Ordering::Relaxed);
++            self.record_failure(no_position.get(), &HOST_FAILURES, &QUAD_FALLBACKS);
 +        }
          // A worker or the progress thread can pause retention while the driver builds.
          // A draw that asked meanwhile still wins under the queue lock in release_if_unasked.
          let keep_finished = always_keep
-@@ -1185,9 +1189,14 @@ fn pipeline_wait_budget() -> Option<Duration> {
+@@ -304,6 +311,14 @@ impl Pending {
+         }
+     }
+ 
++    // listed() queues the base independently. draw.rs uses it when this
++    // optional mask cannot be synthesized. Keep the negative result final
++    // so a draw waiting for the variant will wake and use the base.
++    fn record_failure(&self, no_position: bool, failures: &AtomicU64, fallbacks: &AtomicU64) {
++        let counter = if self.base.is_some() && no_position { fallbacks } else { failures };
++        counter.fetch_add(1, Ordering::Relaxed);
++    }
++
+     /// Leaves a disk-warmed pipeline available to be queued by its first
+     /// draw. An ask racing the warmup observes this change under QUEUE.
+     pub(super) fn release_if_unasked(&self, keep_resident: bool) -> bool {
+@@ -1185,9 +1200,14 @@ fn pipeline_wait_budget() -> Option<Duration> {
  /// compile (a tenth of a second mostly; graphics ones are made on the
  /// waiting thread), so it is waited for too.
  fn waits_for_all() -> bool {
@@ -66,7 +157,7 @@ index e570611..2ba91d7 100644
          tracing::info!(
              on,
              "pipelines: draws and dispatches wait for every pipeline being made, however long (where the title's \
-@@ -1988,14 +1997,15 @@ fn listed() {
+@@ -1988,14 +2008,15 @@ fn listed() {
              ms = began.elapsed().as_millis() as u64,
              "pipelines: those of the title's creations in earlier runs are queued"
          );
@@ -85,7 +176,7 @@ index e570611..2ba91d7 100644
      }
      progress();
  }
-@@ -2044,7 +2054,8 @@ static HOLD: AtomicBool = AtomicBool::new(false);
+@@ -2044,7 +2065,8 @@ static HOLD: AtomicBool = AtomicBool::new(false);
  fn no_hold() -> bool {
      static ON: OnceLock<bool> = OnceLock::new();
      *ON.get_or_init(|| {
@@ -95,7 +186,7 @@ index e570611..2ba91d7 100644
          if on {
              tracing::info!("pipelines (LARP_PIPELINE_NO_HOLD): no hold at the menu or the world's load; draws use the frame's budget");
          }
-@@ -2067,6 +2078,45 @@ pub fn holding_input() -> bool {
+@@ -2067,6 +2089,50 @@ pub fn holding_input() -> bool {
  
  const HOLD_EMPTY: Duration = Duration::from_secs(3);
  
@@ -137,11 +228,16 @@ index e570611..2ba91d7 100644
 +}
 +
 +static HOST_FAILURES: AtomicU64 = AtomicU64::new(0);
++static QUAD_FALLBACKS: AtomicU64 = AtomicU64::new(0);
++
++fn patrick_preload_work_ok(made: u64, quad_fallbacks: u64, host_failures: u64) -> bool {
++    made > quad_fallbacks && host_failures == 0
++}
 +
  /// The title's render phases are built ([`wait_until_all_made`] returned):
  /// its creations from then are in play.
  static PHASES_DONE: AtomicBool = AtomicBool::new(false);
-@@ -2100,14 +2150,27 @@ pub fn wait_until_all_made() {
+@@ -2100,14 +2166,28 @@ pub fn wait_until_all_made() {
      }
      feeder();
      AT_PHASES.store(true, Ordering::Relaxed);
@@ -165,13 +261,14 @@ index e570611..2ba91d7 100644
          queued_at_its_start = waiting,
 +        loaded_with_blob = super::blobs::LOADED.load(Ordering::Relaxed),
 +        created_without_blob = super::blobs::MADE.load(Ordering::Relaxed),
-+        host_failures = HOST_FAILURES.load(Ordering::Relaxed),
++        host_failures = HOST_FAILURES.load(Ordering::Relaxed) + GUARD_CAUGHT.load(Ordering::Relaxed),
++        quad_fallbacks = QUAD_FALLBACKS.load(Ordering::Relaxed),
 +        resident_graphics = KEPT_FOR_DRAWS.load(Ordering::Relaxed),
 +        resident_compute = KEPT_COMPUTE.load(Ordering::Relaxed),
          ms = began.elapsed().as_millis() as u64,
          "pipelines: the title's render phases are built, it was held until every queued pipeline was made"
      );
-@@ -2126,7 +2189,7 @@ static FINISHED: AtomicU64 = AtomicU64::new(0);
+@@ -2126,7 +2206,7 @@ static FINISHED: AtomicU64 = AtomicU64::new(0);
  /// One left the queue made.
  fn finished() {
      FINISHED.fetch_add(1, Ordering::Relaxed);
@@ -180,7 +277,7 @@ index e570611..2ba91d7 100644
          say_drained();
      }
  }
-@@ -2141,10 +2204,13 @@ fn progress() {
+@@ -2141,10 +2221,13 @@ fn progress() {
      const SHOWN_FROM: u64 = 10;
      let spawned = std::thread::Builder::new().name("larp-pipelines-progress".into()).spawn(|| {
          // What was finished when the batch began, and since when the queue is empty.
@@ -196,7 +293,7 @@ index e570611..2ba91d7 100644
          let mut shown: Option<(u64, u64, bool)> = None;
          let mut last_commit_sample = Instant::now();
          let mut commit_warning_active = false;
-@@ -2173,22 +2239,43 @@ fn progress() {
+@@ -2173,22 +2256,43 @@ fn progress() {
                      }
                  }
              }
@@ -249,7 +346,7 @@ index e570611..2ba91d7 100644
                      }
                      let (shader_cache_hits, shader_cache_misses) = crate::shader_cache::counts();
                      // The `_s` times are thread-seconds summed over every
-@@ -2247,7 +2334,7 @@ fn progress() {
+@@ -2247,7 +2351,7 @@ fn progress() {
      });
      if let Err(e) = spawned {
          tracing::warn!(error = %e, "pipelines: no thread for their progress, the title is not held at its menu");
@@ -258,7 +355,7 @@ index e570611..2ba91d7 100644
              std::process::exit(1);
          }
          note_hold_ended();
-@@ -2533,6 +2620,10 @@ fn start(p: &Arc<Pending>, priority: u8) {
+@@ -2533,6 +2637,10 @@ fn start(p: &Arc<Pending>, priority: u8) {
          return;
      }
      if !workers() {
@@ -269,7 +366,7 @@ index e570611..2ba91d7 100644
          if p.queue_state.swap(MAKING, Ordering::Relaxed) == NOT_QUEUED {
              p.make();
          }
-@@ -3578,13 +3669,7 @@ fn lost(slot: usize) {
+@@ -3578,13 +3686,7 @@ fn lost(slot: usize) {
              let _ = writeln!(f, "{line}");
          }
      }
@@ -284,7 +381,7 @@ index e570611..2ba91d7 100644
      // The crashed worker never comes back from its compile: drop its busy
      // and worker counts before replacing it, and count its queue slot done.
      BUSY.fetch_sub(1, Ordering::Relaxed);
-@@ -3621,8 +3706,13 @@ fn preload_done(made: u64) {
+@@ -3621,8 +3723,14 @@ fn preload_done(made: u64) {
      while !flushed(super::blobs::queued_writes(), began.elapsed(), limit) {
          std::thread::sleep(Duration::from_millis(100));
      }
@@ -295,14 +392,16 @@ index e570611..2ba91d7 100644
      let not_written = super::blobs::queued_writes();
      let (blobs_written, write_failed, no_blob_from_host) = super::blobs::preload_counts();
 +    let host_failures = HOST_FAILURES.load(Ordering::Relaxed) + GUARD_CAUGHT.load(Ordering::Relaxed);
++    let quad_fallbacks = QUAD_FALLBACKS.load(Ordering::Relaxed);
      tracing::info!(
          made,
          input_held = holding_input() as u64,
-@@ -3631,9 +3721,16 @@ fn preload_done(made: u64) {
+@@ -3631,9 +3739,17 @@ fn preload_done(made: u64) {
          blobs_written,
          write_failed,
          no_blob_from_host,
 +        host_failures,
++        quad_fallbacks,
 +        stable,
          "pipelines: preload done, leaving"
      );
@@ -310,16 +409,45 @@ index e570611..2ba91d7 100644
 +    // An otherwise usable PSO may have no serializable blob. Allow play,
 +    // but keep no_blob_from_host visible so the launcher cannot certify a
 +    // persistent cache hit. No work at all cannot certify a preload either.
-+    let ok = made != 0 && stable && holding_input() && not_written == 0
-+        && write_failed == 0 && host_failures == 0;
++    let ok = patrick_preload_work_ok(made, quad_fallbacks, host_failures)
++        && stable && holding_input() && not_written == 0 && write_failed == 0;
 +    std::process::exit(if ok { 0 } else { 1 });
  }
  
  const PRELOAD_FLUSH_S: u64 = 120;
-@@ -3905,6 +4002,48 @@ mod tests {
+@@ -3905,6 +4021,77 @@ mod tests {
          }
      }
  
++    #[test]
++    fn patrick_preload_distinguishes_optional_masks_from_real_failures() {
++        use larp_shader::ShaderError::Malformed;
++        let base = pending("vertex", "base");
++        let variant = Pending::quad_of(&base);
++        let failures = AtomicU64::new(0);
++        let fallbacks = AtomicU64::new(0);
++        // Both cold and warm attempts on the same RDNA1 cache failed the
++        // old gate with six positionless masks and no other errors.
++        let missing = super::super::quad_lacks_position(&Malformed("a first stage that writes no position"));
++        for _ in 0..6 {
++            variant.record_failure(missing, &failures, &fallbacks);
++        }
++        let ok = |n| patrick_preload_work_ok(n, fallbacks.load(Ordering::Relaxed), failures.load(Ordering::Relaxed));
++        assert_eq!(fallbacks.load(Ordering::Relaxed), 6);
++        assert!(ok(83_331) && ok(83_333));
++        assert!(!ok(6));
++        assert!(!patrick_preload_work_ok(83_333, 6, 1)); // driver guard
++        variant.finish_with(None);
++        assert!(variant.is_done());
++        assert!(matches!(variant.made.get(), Some(None)));
++        base.record_failure(missing, &failures, &fallbacks);
++        assert!(!ok(83_333));
++        let other = super::super::quad_lacks_position(&Malformed("no DXIL part"));
++        variant.record_failure(other, &failures, &fallbacks);
++        assert_eq!(failures.load(Ordering::Relaxed), 2);
++        assert_eq!(fallbacks.load(Ordering::Relaxed), 6);
++    }
++
 +    #[test]
 +    fn patrick_preload_checks_every_known_driver_blob_before_held_play() {
 +        for blob_only in [false, true] {

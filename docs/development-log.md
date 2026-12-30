@@ -22,6 +22,12 @@ The first shadow summary omitted 1,312 of 1,312 draws for the far 640 × 640 cas
 
 The [native checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52820688453) ran 196 selected tests successfully. Four mesh tests were ignored and two additional device-dependent ambient cases were excluded. [Windows launcher checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52821605780) cover configuration, worker execution, cache invalidation, warm bypass, failed preparation, save persistence, reporting and capture. Verify the packaged program on hardware before publication.
 
+### Fix for a startup failure after shader preparation
+
+Five RX 5500 XT attempts finished the queue with no missing shaders, pending writes or write failures. The first finished 83,331 jobs and the next four finished 83,333 each. All five exited with code 1. Each counted the same six optional quad masks as host failures. The shaders for those masks produce no position output, so Navi cannot synthesize a pixel stage for them. Test 64 had already drawn with the original pipelines in this case.
+
+Patrick now records that specific outcome as `quad_fallbacks` and leaves the ordinary pipeline in use. It still checks each base pipeline independently. Other creation errors, driver faults and incomplete queues still prevent launch. The tests cover the recorded counts, fallback handling, cache reuse, failure cases and a simulated launch. These checks do not measure gameplay on the repaired build.
+
 ### Geometry milestone
 
 The Test 64 diagnostic verified 210 index plans and nine returns. It contained no road, guardrail or reference markers. There were no confirmed target matches or replaced draws. The release keeps the diagnostic path optional. For future collection, enable **Include geometry diagnostics** under benchmark recording. Mark road, guardrail and a view away from both with **Ctrl+Shift+7**, **8** and **9** respectively. Hold still for five seconds on each side of a marker. A matching index sequence alone cannot establish object identity or safe work removal.

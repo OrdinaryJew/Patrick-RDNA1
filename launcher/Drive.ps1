@@ -151,7 +151,23 @@ function Invoke-PatrickRelease {
         $info.WorkingDirectory = $run
         Assert-PatrickProfile $info $session.Profile $cache
         $result = Invoke-PatrickEnsurePreload -StartInfo $info -RunDirectory $run -Shared $shared -Build $build -Scale $Scale
-        if (!$result.CanPlay) { throw "Pipeline preparation did not finish. See $run\preload-summary.json and preload-err.log." }
+        if (!$result.CanPlay) {
+            # The desktop launcher reads PATRICK_ERROR one line at a time.
+            $details = @(
+                "Status $($result.Status), exit $($result.ExitCode)"
+                if ($null -eq $result.Made) { 'No completion record' }
+                else { "Completed $($result.Made), optional quad fallbacks $($result.QuadFallbacks)" }
+                if ($null -ne $result.HostFailures) { "Host failures $($result.HostFailures)" }
+                if ($result.MissingShaders) { "Missing shaders $($result.MissingShaders)" }
+                if ($result.PendingPipelines) { "Pending pipelines $($result.PendingPipelines)" }
+                if ($result.PendingWrites) { "Pending writes $($result.PendingWrites)" }
+                if ($result.WriteFailures) { "Failed writes $($result.WriteFailures)" }
+                if ($result.InvalidEvidence) { 'Invalid completion data' }
+                if ($result.QueueWarning) { 'Pipeline queue warning' }
+                if ($false -eq $result.Stable) { 'Queue changed during final checks' }
+            )
+            throw "Pipeline preparation did not finish. $($details -join '. '). See $run\preload-summary.json and preload-err.log."
+        }
         Write-Host "PATRICK_CACHE=$($result.Status)"
         if ($Action -eq 'Preload') { return }
 

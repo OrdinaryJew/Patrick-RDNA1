@@ -33,7 +33,7 @@ function Save-PatrickCacheState([string]$Cache,[string]$Session,[ValidateSet('be
         }
         if ($Phase -eq 'after' -and [IO.File]::Exists("$Session\play.err")) {
             $startup = Get-PatrickPreloadEvidence "$Session\play.err" $Cache 0
-            $state['Startup'] = $startup | Select-Object Listed,Queued,MissingShaders,ManifestState,ManifestEntries,CacheWarning,Drained,LoadedWithBlob,CreatedWithoutBlob,SkippedWithBlob,ManifestSkipped,ShaderCacheHits,ShaderCacheMisses,WorldHeld,WorldHostFailures
+            $state['Startup'] = $startup | Select-Object Listed,Queued,MissingShaders,ManifestState,ManifestEntries,CacheWarning,Drained,LoadedWithBlob,CreatedWithoutBlob,SkippedWithBlob,ManifestSkipped,ShaderCacheHits,ShaderCacheMisses,WorldHeld,WorldHostFailures,WorldQuadFallbacks
             $state['PipelineCatalogBytes'] = $startup.PipelineCatalogBytes
             $state['ShaderCatalogBytes'] = $startup.ShaderCatalogBytes
         } else {
@@ -57,8 +57,8 @@ function Get-PatrickPreloadEvidence([string]$LogPath,[string]$Cache,[int]$ExitCo
         PipelineCatalogBytes=$pipelines.Bytes; PipelineRecords=$pipelines.Records
         ShaderCatalogBytes=$shaders.Bytes; ShaderRecords=$shaders.Records
         CacheWarning=$false; QueueWarning=$false; InvalidEvidence=$false
-        BlobScope=$null; HostFailures=$null; Stable=$null; CanPlay=$false
-        WorldHeld=$false; WorldHostFailures=$null; DriverExclusions=0
+        BlobScope=$null; HostFailures=$null; QuadFallbacks=0L; Stable=$null; CanPlay=$false
+        WorldHeld=$false; WorldHostFailures=$null; WorldQuadFallbacks=$null; DriverExclusions=0
     }
     $listed = @{listed='Listed'; queued='Queued'; without_a_stored_shader='MissingShaders'}
     $drained = @{made='Drained'; shader_cache_hits='ShaderCacheHits'; shader_cache_misses='ShaderCacheMisses'
@@ -86,9 +86,23 @@ function Get-PatrickPreloadEvidence([string]$LogPath,[string]$Cache,[int]$ExitCo
                 $r.CacheWarning = $true
             } else { $r.BlobScope = $Matches[1] }
         }
-        if ($line.Contains('pipelines: the title''s render phases are built, it was held until every queued pipeline was made')) {
+        $worldDone = $line.Contains('pipelines: the title''s render phases are built, it was held until every queued pipeline was made')
+        $preloadDone = $line.Contains('pipelines: preload done, leaving')
+        if ($worldDone) {
             $r.WorldHeld = $true
             if ($line -match '\bhost_failures=([0-9]{1,18})(?:\s|$)') { $r.WorldHostFailures = [long]$Matches[1] }
+        }
+        # Older logs omit this field. Count empty or malformed occurrences too,
+        # so a second valid token cannot hide a corrupt one.
+        if ($worldDone -or $preloadDone) {
+            $quad = [regex]::Matches($line,'(?:^|\s)quad_fallbacks\b(\S*)')
+            if ($quad.Count -gt 1 -or ($quad.Count -eq 1 -and $quad[0].Groups[1].Value -cnotmatch '^=[0-9]{1,18}$')) {
+                $r.InvalidEvidence = $true
+            } elseif ($quad.Count -eq 1) {
+                $count = [long]$quad[0].Groups[1].Value.Substring(1)
+                if ($preloadDone) { $r.QuadFallbacks = $count }
+                if ($worldDone) { $r.WorldQuadFallbacks = $count }
+            }
         }
         if ($line.Contains('shader cache: cannot be opened')) { $r.CacheWarning = $true }
         if ($line -match 'listed creations could not be read|pipeline creations: the list for the next start is not saved|pipeline warm manifest: (not saved|off\b)|pipeline blobs: (the native adapter or driver identity is unavailable|off\b|the host gave none|no thread to write|an entry was not written)|pipeline blobs: (?:.*)failed|driver.s compiler crashed|no thread to queue the listed ones') {
@@ -102,7 +116,7 @@ function Get-PatrickPreloadEvidence([string]$LogPath,[string]$Cache,[int]$ExitCo
         }
         if ($line.Contains('pipelines: those of the title')) { $fields = $listed; $expected = 0 }
         elseif ($line.Contains('pipelines: every queued one is made')) { $fields = $drained; $expected = 1 }
-        elseif ($line.Contains('pipelines: preload done, leaving')) {
+        elseif ($preloadDone) {
             $fields = $done; $expected = 2
             # Only a release runtime emits both fields. Test 64 logs remain
             # readable for diagnostics but can never authorize a cache hit.
@@ -139,7 +153,7 @@ function Get-PatrickPreloadEvidence([string]$LogPath,[string]$Cache,[int]$ExitCo
             $r.PendingWrites -eq 0 -and $r.WriteFailures -eq 0 -and
             $r.MissingShaders -eq 0 -and $r.Queued -eq $r.Listed
         $r.CanPlay = $finished -and $r.Stable -eq $true -and $r.HostFailures -eq 0 -and
-            $r.ManifestSkipped -eq 0 -and $r.SkippedWithBlob -eq 0 -and $r.Made -gt 0
+            $r.ManifestSkipped -eq 0 -and $r.SkippedWithBlob -eq 0 -and $r.Made -gt $r.QuadFallbacks
         if ($finished -and ($null -eq $r.Stable -or $r.CanPlay) -and
             !$r.CacheWarning -and $hasBlobs -and $r.MissingBlobs -eq 0 -and
             $r.PipelineRecords -gt 0 -and $r.PipelineRecords -ge $r.Listed -and $r.ShaderRecords -gt 0) {
@@ -284,7 +298,9 @@ function Invoke-PatrickEnsurePreload {
         if ($last -and $saved.Status -ceq 'Observed' -and $last.Fingerprint -cmatch '^[A-F0-9]{64}$' -and
             $saved.CanPlay -eq $true -and $saved.ExitCode -eq 0 -and $saved.InputHeld -eq 1 -and
             $saved.HostFailures -eq 0 -and $saved.Stable -eq $true -and $saved.MissingShaders -eq 0 -and
-            $saved.Made -gt 0 -and $saved.Drained -eq $saved.Made -and $saved.Queued -eq $saved.Listed -and
+            $saved.Made -gt 0 -and ($null -eq $saved.QuadFallbacks -or
+                ([string]$saved.QuadFallbacks -cmatch '^[0-9]{1,18}$' -and $saved.Made -gt [long]$saved.QuadFallbacks)) -and
+            $saved.Drained -eq $saved.Made -and $saved.Queued -eq $saved.Listed -and
             $saved.Listed -ge 0 -and $saved.PipelineRecords -gt 0 -and $saved.ShaderRecords -gt 0 -and
             $saved.SkippedWithBlob -eq 0 -and $saved.ManifestSkipped -eq 0 -and
             ($saved.LoadedWithBlob -gt 0 -or $saved.BlobsWritten -gt 0) -and

@@ -73,6 +73,10 @@ class SessionRuntime {
         var signature = typeof(SessionRuntime).Assembly.Location + "|" + string.Join("|",args) + "|" +
             cache + "|" + Env("LARP_DISPLAY_MODE") + "|" + ini;
         string trace = game + @"\trace.txt", selected = cache + @"\session-fixture";
+        // Replay the six optional quad failures alongside one successful
+        // pipeline. Stock preloads exercise logs that predate the count.
+        string made = preset == "rdna1" ? "7" : "1";
+        string quad = preset == "rdna1" ? " quad_fallbacks=6" : "";
         if (Env("LARP_PRELOAD") == "1") {
             if (!data.EndsWith(@"\preload-data\7952987A") || Directory.Exists(data + @"\storage") ||
                 Directory.Exists(data + @"\saves")) return 11;
@@ -94,8 +98,8 @@ class SessionRuntime {
             Catalog(root + @"\created-shaders.bin","VICPSHD1");
             Console.Error.WriteLine("pipeline blobs: scoped entries folder=" + scoped);
             Console.Error.WriteLine("pipelines: those of the title's creations in earlier runs are queued listed=0 queued=0 without_a_stored_shader=0");
-            Console.Error.WriteLine("pipelines: every queued one is made made=1 loaded_with_blob=0 skipped_with_blob=0 created_without_blob=1 manifest_skipped=0 shader_cache_hits=0 shader_cache_misses=1");
-            Console.Error.WriteLine("pipelines: preload done, leaving made=1 input_held=1 pending_pipelines=0 blobs_not_written=0 blobs_written=1 write_failed=0 no_blob_from_host=0 host_failures=0 stable=true");
+            Console.Error.WriteLine("pipelines: every queued one is made made=" + made + " loaded_with_blob=0 skipped_with_blob=0 created_without_blob=1 manifest_skipped=0 shader_cache_hits=0 shader_cache_misses=1");
+            Console.Error.WriteLine("pipelines: preload done, leaving made=" + made + " input_held=1 pending_pipelines=0 blobs_not_written=0 blobs_written=1 write_failed=0 no_blob_from_host=0 host_failures=0" + quad + " stable=true");
             File.WriteAllText(selected,signature);
             File.AppendAllText(trace,"warm-" + preset + "\n");
             return 0;
@@ -105,7 +109,7 @@ class SessionRuntime {
             !File.Exists(data + @"\saves\slot") || Env("PATRICK_GEOMETRY_CSV") != null) return 13;
         File.AppendAllText(data + @"\storage\slot","+" + preset);
         File.AppendAllText(trace,"play-" + preset + "\n");
-        Console.Error.WriteLine("pipelines: the title's render phases are built, it was held until every queued pipeline was made host_failures=0");
+        Console.Error.WriteLine("pipelines: the title's render phases are built, it was held until every queued pipeline was made host_failures=0" + (quad == "" ? " quad_fallbacks=0" : quad));
         return 0;
     }
 }
@@ -163,6 +167,11 @@ class SessionRuntime {
     foreach ($file in $cacheReports) {
         $cache = [IO.File]::ReadAllText($file.FullName) | ConvertFrom-Json
         if (!$cache.Startup.WorldHeld -or $cache.Startup.WorldHostFailures -ne 0) { throw 'Missing world-load evidence.' }
+        $profileName = [IO.File]::ReadAllText((Join-Path $file.DirectoryName 'profile.txt'))
+        $expectedQuad = if ($profileName -eq 'rdna1') { 6 } else { 0 }
+        $receipt = [IO.File]::ReadAllText((Join-Path $file.DirectoryName 'last-preload.json')) | ConvertFrom-Json
+        if ($receipt.Result.QuadFallbacks -ne $expectedQuad -or $receipt.Result.HostFailures -ne 0 -or
+            $cache.Startup.WorldQuadFallbacks -ne $expectedQuad) { throw "Missing quad fallback evidence for $profileName." }
     }
     Write-Host 'Passed offline release sessions, failed preload, warm bypass, profile switching and one-time save import.'
 } finally {
