@@ -21,12 +21,13 @@ static class PatrickProfile
         LarpCore.WriteEnv(Path.Combine(dir, "user.env"), env);
         var ini = File.ReadAllLines(Path.Combine(dir, "settings.ini"));
         foreach (string required in new [] {"resolution = 1920x1080", "upscaler = fsr", "upscaler_mode = native",
-            "frame_generation = off", "crowd_density = 15%", "traffic_density = 20%"})
+            "frame_generation = off", "frame_rate = default", "grass_lod = 0.25", "global_illumination_quality = low", "crowd_density = 15%", "traffic_density = 20%"})
             if (!ini.Contains(required)) throw new InvalidDataException(required);
         foreach (string required in new [] {"LARP_DYN_LOD=22,28,0.50,0.75", "LARP_MESH_FAST_AMD=1",
             "LARP_SKIP_SHADOW_MESH=keep=3", "LARP_SKIP_SHADOW_VS=keep=3", "LARP_CARD_TIMES=0"})
             if (!env.Contains(required)) throw new InvalidDataException(required);
-        Console.WriteLine(String.Join(Environment.NewLine, ini));
+        File.Delete(Path.Combine(dir, "settings.rdna1.ini")); // selector backup in disposable build directory
+        Console.WriteLine("RDNA1 preset, FSR Native, FG off and borderless verified");
         return 0;
     }
 }

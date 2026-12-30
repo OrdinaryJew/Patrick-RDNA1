@@ -26,13 +26,14 @@ try {
     # git apply may silently skip diff --git paths when invoked below the parent checkout.
     git init -q
     Assert-Exit 'Initialize isolated snapshot'
-    foreach ($patch in 'branding','geometry') {
+    foreach ($patch in 'branding','geometry','fsr','preload') {
         git apply --no-index --whitespace=error "$root\engine\$patch.patch"
         Assert-Exit $patch
     }
     foreach ($pair in @(
         @('crates/larp-gpu/src/lib.rs','mod geometry;'),
         @('crates/larp-gpu/src/mesh_emu.rs','crate::geometry::batch('),
+        @('crates/larp-gpu/src/fsr.rs','Patrick FSR ok'),
         @('apps/larp/src/main.rs','name = "PatrickRuntime"'),
         @('crates/larp-gpu/src/host.rs',' | Patrick {fps')
     )) {
@@ -49,13 +50,29 @@ try {
     Assert-Exit 'Geometry tests'
     & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /out:Profile.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll launcher\LarpNaviCore.cs "$root\engine\Profile.cs"
     Assert-Exit 'Navi selector'
+    # Use the tuned INI shipped in the same release. The selector on a blank
+    # directory alone only writes picture keys and misses the RDNA1 overrides.
+    $url = "https://github.com/$($pin.repository)/releases/download/$($pin.tag)/$($pin.archive)"
+    curl.exe -q -fLsS --retry 3 --proto '=https' --proto-redir '=https' $url -o profile.zip
+    Assert-Exit 'Navi preset download'
+    if ((Get-FileHash profile.zip).Hash -ne $pin.sha256) { throw 'Unexpected Navi dependency archive' }
+    $zip = [IO.Compression.ZipFile]::OpenRead("$work\profile.zip")
+    try {
+        $entries = @($zip.Entries | Where-Object { $_.Name -eq 'settings.rdna1.ini' })
+        if ($entries.Count -ne 1) { throw 'Missing or ambiguous RDNA1 preset' }
+        [void][IO.Directory]::CreateDirectory("$payload\preset")
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entries[0], "$payload\preset\settings.ini")
+    } finally { $zip.Dispose() }
     .\Profile.exe "$payload\preset"
     Assert-Exit 'RDNA1 contract'
+    if (!$env:LARP_FFX_DIR) { & .\tools\fetch-ffx.ps1 }
     if ($Phase -eq 'Tests') {
         $driver = cargo test --locked -p larp-gpu --lib legacy_windows_blobs_are_ignored_and_incomplete_identity_reuses_only_memory
+        Assert-Exit 'Driver scoping'
         $driver | Write-Host
         if (!($driver -match 'ignored_and_incomplete_identity_reuses_only_memory .* ok')) { throw 'No driver test ran' }
-        Assert-Exit 'Driver scoping'
+        cargo test --locked -p larp-gpu --lib preload -- --test-threads=2
+        Assert-Exit 'Preload tests'
         cargo test --locked -p larp-gpu --lib mesh_emu -- --test-threads=2
         Assert-Exit 'Mesh emulation tests'
         cargo test --locked -p larp --bin larp -- --test-threads=2
