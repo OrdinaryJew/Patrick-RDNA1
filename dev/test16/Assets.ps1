@@ -2,13 +2,13 @@
 # shader binaries or game paths, cross into the next local preparation.
 # Leave space for 882/4096 built-in combinations on Test 16 or
 # 4125/8192 on Test 17 or 5723/10240 on Test 18 and 5732/10240 on Tests 19 and 20. A later preload alone consumes new observations.
-function Get-PatrickPairLimit([ValidateSet(16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57)][int]$Version) {
+function Get-PatrickPairLimit([ValidateSet(16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58)][int]$Version) {
     if ($Version -ge 19) { return 10240-5732 }
     if ($Version -eq 18) { return 10240-5723 }
     if ($Version -eq 17) { return 8192-4125 }
     return 4096-882
 }
-function Read-PatrickPairs16([string]$File,[ValidateSet(16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57)][int]$Version=16) {
+function Read-PatrickPairs16([string]$File,[ValidateSet(16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58)][int]$Version=16) {
     Assert-PlainPath $File
     if (!(Test-Path -LiteralPath $File -PathType Leaf)) { return }
     if ((Get-Item -LiteralPath $File).Length -gt 256KB) { throw 'Unexpected pair history size.' }
@@ -16,7 +16,7 @@ function Read-PatrickPairs16([string]$File,[ValidateSet(16,17,18,19,20,21,22,23,
         Sort-Object -Unique | Select-Object -First (Get-PatrickPairLimit $Version)
 }
 
-function Copy-PatrickPairs16([string]$Parent,[string]$Cache,[ValidateSet(16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57)][int]$Version=16) {
+function Copy-PatrickPairs16([string]$Parent,[string]$Cache,[ValidateSet(16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58)][int]$Version=16) {
     $rows=@(Read-PatrickPairs16 "$Parent\observed16.csv" $Version)
     if (!$rows.Count) { return }
     $dest=Join-Path $Cache 'patrick-pairs16.csv'
@@ -26,7 +26,7 @@ function Copy-PatrickPairs16([string]$Parent,[string]$Cache,[ValidateSet(16,17,1
     Write-Host "Including $($rows.Count) additional mesh and pixel pairs from local captures."
 }
 
-function Save-PatrickPairs16([string]$Parent,[string]$Audit,[ValidateSet(16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57)][int]$Version=16) {
+function Save-PatrickPairs16([string]$Parent,[string]$Audit,[ValidateSet(16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58)][int]$Version=16) {
     Assert-PlainPath $Audit
     if (!(Test-Path -LiteralPath $Audit -PathType Leaf)) { return }
     if ((Get-Item -LiteralPath $Audit).Length -gt 8MB) { throw 'Unexpected runtime audit size.' }
@@ -74,6 +74,6 @@ function Show-PatrickAssets16([string]$Cache) {
     $rows | Where-Object { $_.status -notin 'created','reused' } | Group-Object status |
         Sort-Object Count -Descending | Select-Object -First 5 | ForEach-Object { Write-Host "  $($_.Name)    $($_.Count)" }
     if (!$compact -and !$stores) { Write-Warning 'No reduced color layouts. Use Diagnostic to collect fallback details.' }
-    if ($Test28 -or $Test29 -or $Test30 -or $Test31 -or $Test32 -or $Test33 -or $Test34 -or $Test35 -or $Test36 -or $Test37 -or $Test38 -or $Test39 -or $Test40 -or $Test41 -or $Test42 -or $Test43 -or $Test44 -or $Test45 -or $Test46 -or $Test47 -or $Test48 -or $Test49 -or $Test50 -or $Test51 -or $Test52 -or $Test53 -or $Test54 -or $Test55 -or $Test56 -or $Test57) { Write-Host 'Patrick Assets report    patrick-assets16.csv' }
+    if ($Test28 -or $Test29 -or $Test30 -or $Test31 -or $Test32 -or $Test33 -or $Test34 -or $Test35 -or $Test36 -or $Test37 -or $Test38 -or $Test39 -or $Test40 -or $Test41 -or $Test42 -or $Test43 -or $Test44 -or $Test45 -or $Test46 -or $Test47 -or $Test48 -or $Test49 -or $Test50 -or $Test51 -or $Test52 -or $Test53 -or $Test54 -or $Test55 -or $Test56 -or $Test57 -or $Test58) { Write-Host 'Patrick Assets report    patrick-assets16.csv' }
     else { Write-Host "Patrick Assets report    $path" }
 }
