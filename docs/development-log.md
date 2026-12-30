@@ -2292,3 +2292,45 @@ The main queue averaged 90.38 ms across 1,907 frames in 33 windows, with 96.02% 
 - Correct the first-query sizing message and check for obsolete labels and mixed render sizes. Preserve the optional Clean menu entry and make Diagnostic the only requested run. There is no green highlight while the visible renderer still executes the original expansion.
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52543804093) at `9520333d9f58` recorded 3,806 passes, 0 failures and 79 ignored tests across the native summaries. The Windows software rasterizer exercised identical, displaced and depth-altered indexed triangles. This validates the private draw comparison on synthetic geometry. The RX 5500 XT drive will determine coverage on actual models. The launcher checks SHA-256 for the archive, renderer and AMD helper.
+
+## Test 52 driving results
+
+One complete three-minute Diagnostic drive at native 1920 × 1080 on the RX 5500 XT recorded 1,999 frames. It averaged **11.11 FPS and 89.98 ms per frame**. The 99th percentile was 117.09 ms, the peak was 145.74 ms and 264 frames took at least 100 ms. GPU busy time was 98.82%. Local memory use peaked at 6,641 MiB, with a minimum of 522 MiB of headroom in the sampled window. This run includes diagnostic overhead.
+
+### What the generated geometry reproduced
+
+The worker finished all 638 submitted pairs of private draws. Each pair produced a reduced overview and a native-density crop. The other two families, `4438/af0c` and `674b/8607`, matched 189 and 6 nonempty overviews respectively. Neither reached the native crop. For the large-surface family `f526/61d4`, 653 observations produced 651 input packets and 623 GPU comparisons. All 15 reference samples at the center probe had inputs.
+
+| Large-surface check | Result |
+|---|---|
+| Geometry within the vertex and grid limits | 459 fully projected and 101 passing after clipping, 63 failed |
+| Fixed attribute bytes | 623 of 623 exact |
+| All three changing attributes | 552 of 623 within tolerance, zero byte-exact draws |
+| Geometry and all field checks together | 541 of 623 |
+| Private raster comparisons | 302 paired trials, 298 matching overviews |
+| Nonempty native crops | 70 of 302 trials |
+| Native coverage | 3,977,668 accumulated pixels on each side, zero lost or added |
+| Triangle masks and maximum depth | Three pixels with different masks, zero depth differences over 0.00001 |
+| Matching native crops with vertex fields | 57 of 70, including 56 with matching center coverage |
+| Actual full mesh work skipped | Zero verified stored or direct skips |
+
+Only models 2, 7, 12 and 22 reached the crop. They produced 22, 21, 3 and 11 matching crops with fields respectively. Every one had a contradictory observation elsewhere. A crop can contain any surface in that part of the view. No road identity or replacement was established. The 3,748 indexed observations with live attributes still used original work.
+
+Of the 71 field misses, 52 also failed geometry. Substituting the observed position in the diagnostic residual calculation recovered 34 of 71. The remaining 37 still missed. More accurate projection alone is unlikely to resolve every changing field.
+
+### Where the time went
+
+GPU timestamps covered 1,933 frames in 33 windows (96.65%). The main queue averaged 89.75 ms, including 40.46 ms of general compute and 27.49 ms of mesh work. Mesh work comprised 7.93 ms of expansion, 14.74 ms of raster, 3.32 ms of compaction and 1.51 ms of preparation. The three complete shader pairs under study represented 0.116 ms of expansion and 0.188 ms of raster. The large-surface pair alone accounted for 0.004 ms and 0.042 ms respectively. These are measured costs across the entire pairs. Any replacement still has to transform vertices and rasterize triangles. Broader coverage of expensive pairs is essential for measurable frame-time gains.
+
+## Test 53 implementation
+
+[Diagnostic guide](../dev/test53/README.md) · [Runtime patch](../dev/test53/runtime.patch) · [Build manifest](../dev/test53/build.json)
+
+- Bind a frozen model and its own R16 indices to a native vertex shader. Supply only the current transform and model constants to the generated draw. Independently bind the retired original positions, fields and indices through a second pipeline. Reject mismatched topology before submission.
+- Compare perspective-interpolated values at pixels with exactly one matching triangle. Keep overlapping pixels and different triangle masks separate. Preserve maximum depth and coverage checks in both views. This private pass does not shade into the scene or remove the original expansion.
+- Include moving large surfaces that failed the earlier geometry check. Report those trials separately so a matching raster cannot conceal a failed input. The worker takes at most 1,280 pairs with a bounded queue of 24.
+- Compare the GPU control against four whole-draw CPU methods using higher-precision projection, stored anchors, motion before rounding and a guarded affine solve. Record gains, losses and unavailable observations. Live-coordinate substitution remains a diagnostic control.
+- Track full and partial crop matches by model. Require multiple epochs and reject repeatability claims with contradictory draws, missing fields, unscored inputs, missed submissions or incomplete queued pairs. Keep the existing SharedCache, full effects and one required Diagnostic drive. Clean remains optional.
+- The [first Windows build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52710571168) passed the new geometry tests but stopped on a concurrent cache read with Windows error 5. The cache now serializes publication by key stripe and compares files in bounded chunks before replacing them. A duplicate writer keeps the existing file when every byte matches. Conversion and regular cache hits stay outside the lock. An eight-writer regression checks that an identical winner keeps its timestamp and that different or shorter data still replaces it. The original concurrent conversion test stays enabled.
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52712330263) at `6e3b956c7a7a` recorded 3,810 passes, 0 failures and 79 ignored tests. The original cache test and the new concurrency regression both passed. The Windows software rasterizer verified that a frozen model at a nonzero buffer offset matched its reference after a change of origin and projection. It also caught altered fields, depth, position and indices in synthetic cases. The [Windows fixtures](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52710926578) exercised the 1,280-pair limit and rejection of incomplete evidence. The launcher verifies the archive, runtime and AMD helper against the pinned hashes. Hardware results require a new Diagnostic drive.

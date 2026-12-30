@@ -36,7 +36,7 @@ try {
         $s=$Validated51.Surface52[$k]; $d=$Validated51.Receipts52[$k]; $pair=$Validated51.Raster52[$k]
         if ($native.ContainsKey($key) -or $pair.Count -ne 2 -or !$pair.ContainsKey($view) -or
             !$s -or $s[17] -cne '1' -or $s[9] -cne '1' -or !$d -or $d[8] -cne 'Scored' -or
-            $d[11] -cne '1' -or $d[9] -cne $f[8] -or [int]$f[6] -lt 3 -or
+            $d[11] -cne '1' -or $d[9] -cne $f[8] -or [int]$f[6] -lt 5 -or
             [int]$f[6] -gt 128 -or [int]$f[7] -gt 512 -or [int]$f[8] -gt 128) { return }
         $r=$pair[$view]
         for ($i=0;$i -le 9;$i++) {
