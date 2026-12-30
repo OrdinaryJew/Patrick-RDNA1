@@ -28,7 +28,8 @@ jobs:
               if ($entries.Count -ne 1 -or !$entries[0].Length) { throw 'No unique RDNA1 preset in the upstream package.' }
               $reader = [IO.StreamReader]::new($entries[0].Open())
               try { $ini = $reader.ReadToEnd() } finally { $reader.Dispose() }
-              foreach ($key in 'grass_lod = 0.25','global_illumination_quality = low','crowd_density = 15%','traffic_density = 20%') {
+              # The selector sets traffic and crowd later. Package.ps1 checks those values on the final profile.
+              foreach ($key in 'grass_lod = 0.25','global_illumination_quality = low','frame_rate = default') {
                   if (!$ini.Contains($key)) { throw "Preset changed at $key" }
               }
           } finally { $zip.Dispose() }
