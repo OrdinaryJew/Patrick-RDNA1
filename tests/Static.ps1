@@ -87,6 +87,23 @@ try {
     if ($s.PriorDrives -ne 0 -or ($old | ConvertFrom-Json).Runs.Count -ne 2) { throw 'Counted future or recovered run twice' }
     New-ViewFixture copied 100000
     if ((Test-ViewReport copied).History -ne 'Unavailable') { throw 'Reused a renamed capture' }
+    New-ViewFixture dropped 250000
+    foreach ($file in 'geometry.csv','families.csv') {
+        $source = "$work\dropped\$file"
+        $lines = [IO.File]::ReadAllLines($source)
+        $lines[-1] = $lines[-1] -replace ',0$',',5'
+        if ($file -eq 'families.csv') {
+            $lines[-2] = $lines[-2] -replace ',0$',',5'
+            $lines[-3] = $lines[-3] -replace ',0$',',5'
+        }
+        [IO.File]::WriteAllLines($source,$lines)
+    }
+    & "$PSScriptRoot\..\launcher\Measure-Geometry.ps1" -Session "$work\dropped" -Cache "$work\layouts"
+    $dropped = Test-ViewReport dropped
+    if ($dropped.Status -ne 'Partial' -or $dropped.DroppedDraws -ne 5 -or $dropped.Leads -or
+        $dropped.History -ne 'Skipped' -or [IO.File]::ReadAllText($index) -cne $old) {
+        throw 'Dropped frames leaked into history or hid surviving observations.'
+    }
     New-ViewFixture third 300000
     if ((Test-ViewReport third $false).History -ne 'Skipped') { throw 'Recorded unconfirmed run' }
     $badTopology = "$work\third\topology.csv"

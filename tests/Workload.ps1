@@ -5,8 +5,8 @@ $root = Join-Path ([IO.Path]::GetTempPath()) ('Patrick workload ' + [guid]::NewG
 try {
     $part = [IO.Directory]::CreateDirectory("$root\Manual01-100")
     @('CaptureStartUTC=2026-12-30T12:00:00.000Z','CaptureEndUTC=2026-12-30T12:03:00.000Z',
-      'Scene=Manual01','RecorderOK=True','MarkerOK=True') | Set-Content -LiteralPath "$part\capture-clock.txt"
-    @('Scene,Complete,AverageFPS,Worst30sFPS,P99ms','Manual01,True,20,15,88') | Set-Content -LiteralPath "$part\scene-summary.csv"
+      'Scene=Manual01','RecorderOK=True','MarkerOK=True') | Set-Content -LiteralPath "$($part.FullName)\capture-clock.txt"
+    @('Scene,Complete,AverageFPS,Worst30sFPS,P99ms','Manual01,True,20,15,88') | Set-Content -LiteralPath "$($part.FullName)\scene-summary.csv"
     'Diagnostic' | Set-Content -LiteralPath "$root\mode.txt"
     '0' | Set-Content -LiteralPath "$root\exit.txt"
     '{"Status":"Observed","Dimensions":[{"Input":"1920x1080","Output":"1920x1080"}]}' | Set-Content -LiteralPath "$root\resolution.json"

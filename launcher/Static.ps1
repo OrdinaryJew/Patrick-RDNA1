@@ -149,7 +149,7 @@ function Read-PatrickFamilies([string]$Source,$Geometry,$Views,$Summary) {
         $n = [int]$parts[1]
         if (!$frames.ContainsKey($n)) {
             if ($frames.Count -ge 2048) { throw 'Too many layout frames' }
-            $frames[$n] = [long[]]@([long]$parts[0],0)
+            $frames[$n] = [long[]]@([long]$parts[0],0,[long]$parts[16])
         }
         $frames[$n][1] += [long]$parts[8]
     }
@@ -194,11 +194,11 @@ function Read-PatrickFamilies([string]$Source,$Geometry,$Views,$Summary) {
                     if ($ms -lt $active.UtcMs) { $active.Before++ } else { $active.After++ }
                 }
             }
-            if ($ms -ne $time -or $seen.ContainsKey($key) -or $seen.Count -ge 96 -or [long]$f[14] -ne 0 -or
+            if ($ms -ne $time -or $seen.ContainsKey($key) -or $seen.Count -ge 96 -or [long]$f[14] -ne $frames[$frame][2] -or
                 [long]$f[12] -gt $draws -or [long]$f[13] -gt $draws -or [int]$f[5] -gt 255 -or
                 [long]$f[7] -gt [uint32]::MaxValue -or [long]$f[8] -gt [uint32]::MaxValue -or
                 ($f[4] -eq 'direct' -and ([long]$f[10] -lt $draws -or [long]$f[11])) -or
-                ($f[4] -ne 'direct' -and [long]$f[10])) { throw 'Inconsistent or dropped family sample' }
+                ($f[4] -ne 'direct' -and [long]$f[10])) { throw 'Inconsistent family sample' }
             $layout = $f[3..8] -join '/'
             if ($layouts.ContainsKey($key) -and $layouts[$key] -cne $layout) { throw 'Family layout changed' }
             $layouts[$key] = $layout
@@ -262,7 +262,7 @@ function Export-PatrickStatic {
         [IO.File]::Delete($file)
     }
     $summary = [ordered]@{
-        Version=1; Status='Missing'; History='Skipped'; PriorDrives=$null; FirstUtcMs=$null
+        Version=1; Status='Missing'; DroppedDraws=$null; History='Skipped'; PriorDrives=$null; FirstUtcMs=$null
         SampledFrames=0; CappedFrames=0; CapturedDraws=0L; TotalDraws=0L; CoveragePct=$null
         RoadViews=0; GuardrailViews=0; ReferenceViews=0; ReferenceFrames=0; Leads=0
         Window='Four seconds either side of each marker. Require independent windows with at least three samples spanning the marker.'
@@ -277,9 +277,13 @@ function Export-PatrickStatic {
         Assert-PlainPath $geometry
         if ($RunId -cnotmatch '^[A-Za-z0-9_-]{1,80}$' -or [IO.FileInfo]::new($geometry).Length -gt 64KB) { throw 'Invalid survey metadata' }
         $survey = [IO.File]::ReadAllText($geometry) | ConvertFrom-Json
-        if ($survey.Status -cne 'Valid' -or $survey.DroppedDrawsTotal -ne 0 -or $survey.Session -cne $RunId) {
+        if ($survey.Status -cne 'Valid' -or $survey.Session -cne $RunId) {
             throw 'Incomplete or mismatched geometry survey'
         }
+        $summary.DroppedDraws = [long]$survey.DroppedDrawsTotal
+        # Retain local counts even after a queue overflow. Do not advance a
+        # candidate or write a cross-run record from an incomplete survey.
+        if ($summary.DroppedDraws) { $Publish = $false }
         $views = @(Get-PatrickViewWindows $Report)
         $layouts = Read-PatrickFamilies $source $survey $views $summary
         if (!$views.Count) {
@@ -309,7 +313,7 @@ function Export-PatrickStatic {
             Export-PatrickTopology $Session $Report $StaticRoot $RunId $usable @() $summary.FirstUtcMs $false
             return
         }
-        $summary.Status = if ($summary.ReferenceViews) { 'Compared' } else { 'NoReference' }
+        $summary.Status = if ($summary.DroppedDraws) { 'Partial' } elseif ($summary.ReferenceViews) { 'Compared' } else { 'NoReference' }
         $rows = @(foreach ($view in $usable) {
             if ($view.Event -eq 'Reference') { continue }
             $samples = $view.Before + $view.After
@@ -330,7 +334,7 @@ function Export-PatrickStatic {
                     Samples=$samples; PresentSamples=$v[0]; Draws=$v[1]; DirectGroups=$v[2]; IndirectCapSum=$v[3]
                     ComputeAcross=$v[4]; FullAcross=$v[5]; ReferenceSamples=$summary.ReferenceFrames
                     ReferenceDraws=$baseline; ReferenceUpper=$upper; ExcessPerSample=$delta
-                    Lead=($v[0] -ge 2 -and $null -ne $delta -and $delta -gt 0); PriorDrives=$null
+                    Lead=(!$summary.DroppedDraws -and $v[0] -ge 2 -and $null -ne $delta -and $delta -gt 0); PriorDrives=$null
                 }
             }
         })
@@ -449,7 +453,7 @@ function Export-PatrickTopology($Session,$Report,$Root,$RunId,$Views,$Leads,$Sta
         foreach ($item in $ranked) { $item.SeenInReference = $references.ContainsKey($item.Topology) }
         $selected = @($ranked | Where-Object { !$_.SeenInReference })
         $s.Candidates = $selected.Count
-        $s.Status = if ($s.Mismatch -or $s.LostBatches) { 'Partial' } elseif (!$n) { 'Empty' } else { 'Observed' }
+        $s.Status = if ($s.Mismatch -or $s.LostBatches -or $s.Invalid) { 'Partial' } elseif (!$n) { 'Empty' } else { 'Observed' }
         if ($Publish -and $s.Status -eq 'Observed' -and $selected.Count) {
             try {
                 $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
