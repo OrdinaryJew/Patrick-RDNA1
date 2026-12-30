@@ -22,7 +22,7 @@ function New-PatrickSession([string]$Root,[string]$Id,[string]$Mode,[string]$Sav
     [pscustomobject]@{ Data=$data; Report=$out; Profile=$profile; Directory=$dir }
 }
 
-function Start-PatrickDrive($Info,$Session,[string]$PresentMon,[string]$Sampler) {
+function Start-PatrickDrive($Info,$Session,[string]$PresentMon,[string]$Sampler,[switch]$SoftwareTrace) {
     $out = $Session.Report
     $Info.RedirectStandardOutput = $true
     $Info.RedirectStandardError = $true
@@ -35,7 +35,7 @@ function Start-PatrickDrive($Info,$Session,[string]$PresentMon,[string]$Sampler)
         $readOut = $game.StandardOutput.BaseStream.CopyToAsync($stdout)
         $readErr = $game.StandardError.BaseStream.CopyToAsync($stderr)
         try {
-            & "$PSScriptRoot\Mark-Patrick.ps1" -Session $out -PresentMon $PresentMon -GameId $game.Id -AmdSampler $Sampler
+            & "$PSScriptRoot\Mark-Patrick.ps1" -Session $out -PresentMon $PresentMon -GameId $game.Id -AmdSampler $Sampler -SoftwareTrace:$SoftwareTrace
         } catch {
             Write-Warning "Capture stopped. Runtime logs will still be saved. $_"
             [IO.File]::WriteAllText("$out\capture-error.txt",$_.Exception.Message)
@@ -99,10 +99,12 @@ function Invoke-PatrickTest {
         }
         Write-Host "Launching Patrick Test 63 | $Mode | 1080p FSR Native | Borderless" -ForegroundColor Cyan
         Write-Host 'Automatic opening 8 minutes. Ctrl+Shift+1 starts a 3-minute drive. Ctrl+Shift+0 cancels it.'
+        Save-PatrickCacheState $cache $out before
         [IO.File]::WriteAllText("$Root\pending-$id.txt",$Mode)
         try {
             Start-PatrickDrive $info $session $pm "$bin\PatrickAmd.exe"
         } finally {
+            Save-PatrickCacheState $cache $out after
             $settings = Join-Path $session.Profile 'settings.ini'
             if ([IO.File]::Exists($settings)) { [IO.File]::Copy($settings,"$out\after.ini",$true) }
             Write-Host 'Scoring the drive and saving the report...'

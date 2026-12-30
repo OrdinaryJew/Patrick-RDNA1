@@ -14,23 +14,22 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Verify and inspect the upstream runtime layout without executing it
+      - name: Verify the pinned package, RDNA1 preset and DLL layout
         shell: pwsh
         run: |
-          $p = Get-Content engine/navi.json -Raw | ConvertFrom-Json
-          curl.exe -fLsS --retry 3 "https://github.com/$($p.repository)/releases/download/$($p.tag)/$($p.archive)" -o pack.zip
-          if ((Get-FileHash pack.zip).Hash -ne $p.sha256) { throw 'Unexpected package' }
-          Expand-Archive pack.zip payload
-          $s = @(Get-ChildItem payload -Recurse -Filter launch.ps1)
-          if ($s.Count -ne 1) { throw 'Unexpected launch script count' }
-          $bin = $s[0].Directory
-          Get-ChildItem $bin.Parent.FullName | ForEach-Object { "ROOT $($_.Name)" }
-          Get-ChildItem $bin.FullName | ForEach-Object { "BIN $($_.Name)" }
-          if (!(Test-Path (Join-Path $bin.FullName larp.exe))) { throw 'Missing runtime' }
-          Get-Content $s[0].FullName | ForEach-Object { "SCRIPT $_" }
-          Get-Content (Join-Path $bin.Parent.FullName options.ini) | ForEach-Object { "OPTION $_" }
-          Get-ChildItem (Join-Path $bin.Parent.FullName data) -Recurse -File | ForEach-Object {
-            "DATA $($_.Name)"
-            if ($_.Name -in 'settings.ini','settings.mode','settings.rdna1.ini') { Get-Content $_.FullName | ForEach-Object { "SETTING $_" } }
-          }
-          Get-ChildItem $bin.FullName -Recurse -Filter *.dll | ForEach-Object { "LIB $($_.Directory.Name)/$($_.Name)" }
+          . ./launcher/Runtime.ps1
+          $pin = Get-Content engine/navi.json -Raw | ConvertFrom-Json
+          $root = New-PatrickFolder "$env:RUNNER_TEMP\upstream"
+          $archive = Get-PatrickLibraries $root $pin
+          Expand-PatrickLibraries $archive "$root\bin"
+          $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+          try {
+              $entries = @($zip.Entries | Where-Object { $_.Name -eq 'settings.rdna1.ini' })
+              if ($entries.Count -ne 1 -or !$entries[0].Length) { throw 'No unique RDNA1 preset in the upstream package.' }
+              $reader = [IO.StreamReader]::new($entries[0].Open())
+              try { $ini = $reader.ReadToEnd() } finally { $reader.Dispose() }
+              foreach ($key in 'grass_lod = 0.25','global_illumination_quality = low','crowd_density = 15%','traffic_density = 20%') {
+                  if (!$ini.Contains($key)) { throw "Preset changed at $key" }
+              }
+          } finally { $zip.Dispose() }
+          Write-Host "Verified $($pin.tag) archive and RDNA1 settings without launching any upstream program."

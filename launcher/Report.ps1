@@ -136,7 +136,7 @@ function Export-PatrickReport {
         $allowed = @('mode.txt','build.json','requested.ini','after.ini','preset.txt','source.txt','capture-error.txt','exit.txt',
             'play.log','play.err','opening-anchor.csv','continuous.csv','markers.csv','events.csv',
             'presentmon-stderr.txt','capture-status.txt','capture-ready.txt','capture-stop.txt','process-memory.csv',
-            'amd-adlx.csv','amd-status.txt','resolution.json','resources.csv')
+            'amd-adlx.csv','amd-status.txt','resolution.json','resources.csv','cache-before.json','cache-after.json')
         if ($mode -eq 'Diagnostic') { $allowed += 'geometry.csv','geometry-summary.json','geometry-layouts.csv' }
     }
     $entries = @(foreach ($file in $allowed) { $file }

@@ -14,6 +14,24 @@ function Get-PatrickCatalogBytes([string]$Path,[string]$Tag) {
     } finally { $file.Dispose() }
 }
 
+function Save-PatrickCacheState([string]$Cache,[string]$Session,[ValidateSet('before','after')][string]$Phase) {
+    # Observe only at the drive boundary. Recovery must never sample a later run's cache.
+    try {
+        $state = [ordered]@{
+            Phase=$Phase
+            Utc=[datetime]::UtcNow.ToString('o')
+            PipelineCatalogBytes=Get-PatrickCatalogBytes "$Cache\pipelines\created-pipelines.bin" 'VICPSOS1'
+            ShaderCatalogBytes=Get-PatrickCatalogBytes "$Cache\pipelines\created-shaders.bin" 'VICPSHD1'
+            Scope='Size of catalogues with a complete first record. Zero means missing or incomplete. Size does not establish reuse.'
+        }
+        if ($Phase -eq 'after' -and [IO.File]::Exists("$Session\play.err")) {
+            $startup = Get-PatrickPreloadEvidence "$Session\play.err" $Cache 0
+            $state['Startup'] = $startup | Select-Object Listed,Queued,MissingShaders,ManifestState,ManifestEntries,CacheWarning
+        }
+        $state | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath "$Session\cache-$Phase.json" -Encoding UTF8
+    } catch { Write-Warning "Unable to record the pipeline catalogue sizes. $_" }
+}
+
 function Get-PatrickPreloadEvidence([string]$LogPath,[string]$Cache,[int]$ExitCode) {
     $r = [ordered]@{
         Status='Unconfirmed'; ExitCode=$ExitCode; Listed=$null; Queued=$null; MissingShaders=$null

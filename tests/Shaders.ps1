@@ -58,6 +58,13 @@ exit 0
         [IO.File]::ReadAllText("$cache\pipelines\sentinel") -ne 'Earlier contents') { throw 'State leaked outside warmup.' }
     $log = Join-Path $root 'fixture.log'
     $good = [IO.File]::ReadAllText("$root\run 1\preload-err.log")
+    Save-PatrickCacheState $cache $root before
+    [IO.File]::WriteAllText("$root\play.err",$good)
+    Save-PatrickCacheState $cache $root after
+    $start = Get-Content "$root\cache-before.json" -Raw | ConvertFrom-Json
+    $end = Get-Content "$root\cache-after.json" -Raw | ConvertFrom-Json
+    if ($start.PipelineCatalogBytes -ne 13 -or $start.Startup -or $end.Startup.Listed -ne 9 -or
+        $end.Startup.ManifestState -ne 'Loaded' -or $end.Startup.MissingShaders -ne 0) { throw 'Bad drive cache observation.' }
     [IO.File]::WriteAllText($log,($good -replace 'blobs_not_written=0','blobs_not_written=3'))
     if ((Get-PatrickPreloadEvidence $log $cache 0).Status -ne 'Incomplete') { throw 'Pending writes accepted.' }
     [IO.File]::WriteAllText($log,($good -replace 'preload done, leaving','aborted'))

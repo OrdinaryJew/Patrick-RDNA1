@@ -5,6 +5,7 @@ param(
     [Parameter(ParameterSetName='Record',Mandatory)][string]$PresentMon,
     [Parameter(ParameterSetName='Record',Mandatory)][ValidateRange(1,2147483647)][int]$GameId,
     [Parameter(ParameterSetName='Record')][string]$AmdSampler,
+    [Parameter(ParameterSetName='Record')][switch]$SoftwareTrace,
     [Parameter(ParameterSetName='Export',Mandatory)][switch]$Split
 )
 $ErrorActionPreference = 'Stop'
@@ -164,8 +165,11 @@ try {
         'utc_ms,pid,working_set_bytes,private_bytes,obs_open,process_cpu_ms' | Set-Content -LiteralPath $ramFile -Encoding ASCII
         'Event,QPC,UTC' | Set-Content -LiteralPath "$Session\events.csv" -Encoding ASCII
     }
-    $pm = Start-Process -FilePath $PresentMon -ArgumentList @('--process_id',[string]$GameId,'--output_file',('"' + $raw + '"'),
-        '--qpc_time','--no_console_stats','--terminate_on_proc_exit','--session_name',$trace) -NoNewWindow -PassThru -RedirectStandardError "$Session\presentmon-stderr.txt"
+    $arguments = @('--process_id',[string]$GameId,'--output_file',('"' + $raw + '"'),
+        '--qpc_time','--no_console_stats','--terminate_on_proc_exit','--session_name',$trace)
+    # The WARP test has no hardware display or GPU queues. Player captures always use full telemetry.
+    if ($SoftwareTrace) { $arguments += @('--no_track_display','--no_track_gpu','--no_track_input') }
+    $pm = Start-Process -FilePath $PresentMon -ArgumentList $arguments -NoNewWindow -PassThru -RedirectStandardError "$Session\presentmon-stderr.txt"
     $null = $pm.Handle
     if (!$external -and $AmdSampler) {
         try {

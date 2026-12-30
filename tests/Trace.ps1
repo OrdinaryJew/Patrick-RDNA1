@@ -8,7 +8,7 @@ $out = New-PatrickFolder "$Root\Trace"
 $info = [Diagnostics.ProcessStartInfo]::new("$Root\fixture\PatrickRuntime.exe")
 $info.UseShellExecute = $false
 $info.WorkingDirectory = $out
-Start-PatrickDrive $info ([pscustomobject]@{Report=$out}) $pm ''
+Start-PatrickDrive $info ([pscustomobject]@{Report=$out}) $pm '' -SoftwareTrace
 foreach ($name in 'play.log','play.err','exit.txt','capture-status.txt','presentmon-stderr.txt','capture-error.txt') {
     if (Test-Path "$out\$name") { Get-Content "$out\$name" | Write-Host }
 }

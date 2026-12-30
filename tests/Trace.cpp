@@ -18,7 +18,7 @@ int main() {
     desc.BufferCount = 2;
     desc.OutputWindow = win;
     desc.Windowed = TRUE;
-    desc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+    desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
     ComPtr<IDXGISwapChain> swap;
@@ -30,14 +30,20 @@ int main() {
     if (FAILED(swap->GetBuffer(0, IID_PPV_ARGS(&buffer))) ||
         FAILED(device->CreateRenderTargetView(buffer.Get(), nullptr, &target))) return 3;
     MSG msg{};
+    unsigned visible = 0, occluded = 0;
+    std::printf("Virtual desktop %dx%d, %d monitors\n", GetSystemMetrics(SM_CXVIRTUALSCREEN),
+        GetSystemMetrics(SM_CYVIRTUALSCREEN), GetSystemMetrics(SM_CMONITORS));
     for (int frame = 0; frame < 240; ++frame) {
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
         float color[] = {0.1f, 0.25f, frame/480.f, 1.f};
         context->ClearRenderTargetView(target.Get(), color);
-        if (FAILED(swap->Present(0, 0))) return 4;
+        hr = swap->Present(0, 0);
+        if (FAILED(hr)) { std::fprintf(stderr, "Present failed %08lX\n", hr); return 4; }
+        visible += (hr == S_OK);
+        occluded += (hr == DXGI_STATUS_OCCLUDED);
         Sleep(32);
     }
-    std::puts("WARP completed");
+    std::printf("WARP completed. S_OK=%u, occluded=%u\n", visible, occluded);
     DestroyWindow(win);
     return 0;
 }
