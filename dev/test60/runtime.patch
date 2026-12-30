@@ -1,0 +1,436 @@
+diff --git a/crates/larp-gpu/src/depth60.rs b/crates/larp-gpu/src/depth60.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/larp-gpu/src/depth60.rs
+@@ -0,0 +1,220 @@
++// A separate position-only copy of the prior 64-byte surface records.
++// No retired vertices, material words or addresses enter this bank.
++// Retain fixed slots so the model selected before the draw cannot change.
++const POS60: usize = MAX * 16;
++const SLOT60: usize = POS60 + 384 * 2;
++const HEADER60: &str = "UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Model,Triangles,Reference,Generated,Lost,Added,FaceMismatch,DepthMismatch,Overflow,Fragments,ExactDepth,Single,Equal,Close,Separated,OrderMismatch,ZAligned,Other,Unknown,CenterLayers,CenterAligned,Skipped";
++
++fn compact60(packed: &[u8], surfaces: &[bool;512]) -> Option<Vec<u8>> {
++    if packed.is_empty() || packed.len() % SPAN51 != 0 || packed.len() > 512 * SPAN51 {
++        return None;
++    }
++    let mut local = Vec::with_capacity(packed.len() / SPAN51 * SLOT60);
++    for (i,slot) in packed.chunks_exact(SPAN51).enumerate() {
++        if !surfaces[i] {
++            local.resize(local.len()+SLOT60,0);
++            continue;
++        }
++        // Only stride-64 surface draws may ever bind a compact slot.
++        for v in slot[..8192].chunks_exact(64) {
++            local.extend_from_slice(&v[..16]);
++        }
++        local.extend_from_slice(&slot[8192..8960]);
++    }
++    Some(local)
++}
++
++// The slope test is a Z-up hypothesis in the prior model's coordinate
++// frame. Measure every represented face, including ones behind others.
++// This does not identify scene depth, visibility or road material.
++fn aligned60(slot: &[u8], pose: &[u8], tri: usize) -> Option<bool> {
++    let read = |data: &[u8], off: usize| -> Option<f64> {
++        let v = f32::from_le_bytes(data.get(off..off + 4)?.try_into().ok()?);
++        v.is_finite().then_some(f64::from(v))
++    };
++    let mut points = [[0.; 3]; 3];
++    for (j, p) in points.iter_mut().enumerate() {
++        let start = POS60 + 6 * tri + j * 2;
++        let i = usize::from(u16::from_le_bytes(slot.get(start..start + 2)?.try_into().ok()?));
++        if i >= MAX { return None; }
++        let w = read(slot, i * 16 + 12)? + read(pose, 28)?;
++        if w.abs() < 1e-7 { return None; }
++        // The shared origin delta cancels after homogeneous division.
++        for (k, x) in p.iter_mut().enumerate() {
++            *x = (read(slot, i * 16 + k * 4)? + read(pose, 16 + k * 4)?) / w;
++        }
++    }
++    let diff = |p: [f64; 3]| -> [f64; 3] { std::array::from_fn(|i| p[i] - points[0][i]) };
++    let (u, v) = (diff(points[1]), diff(points[2]));
++    let n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
++    let dot = |a: [f64; 3]| a.iter().map(|v| v*v).sum::<f64>();
++    let norm = dot(n);
++    if !norm.is_finite() || norm <= 1e-16 * dot(u) * dot(v) { return None; }
++    Some(n[2].abs() >= 0.94 * norm.sqrt())
++}
++
++#[derive(Default, Debug)]
++struct Depth60 {
++    live: u32, generated: u32, lost: u32, added: u32, faces: u32, depth: u32, overflow: u32,
++    fragments: u32, exact: u32, single: u32, equal: u32, close: u32, separated: u32,
++    order: u32, aligned: u32, other: u32, unknown: u32, center: u32, center_aligned: u32,
++}
++impl Depth60 {
++    fn row(&self, key: &str) -> String {
++        let counts = [self.live,self.generated,self.lost,self.added,self.faces,self.depth,self.overflow,
++            self.fragments,self.exact,self.single,self.equal,self.close,self.separated,self.order,
++            self.aligned,self.other,self.unknown,self.center,self.center_aligned,0];
++        format!("{key},{}", counts.map(|v| v.to_string()).join(","))
++    }
++    fn compare(local: &[u32], live: &[u32], slopes: &[Option<bool>]) -> Option<Self> {
++        if local.len()!=WORDS54 || live.len()!=WORDS54 || !(1..=128).contains(&slopes.len()) {
++            return None;
++        }
++        let mut s = Self::default();
++        for i in 0..VIEW {
++            let (n,m) = (local[i] as usize,live[i] as usize);
++            if n == 0 && m == 0 { continue; }
++            s.live += u32::from(m != 0);
++            s.generated += u32::from(n != 0);
++            s.lost += u32::from(n == 0);
++            s.added += u32::from(m == 0);
++            let mut a = [(0u32,0f32); LIMIT54];
++            let mut b = a;
++            let mut invalid = n > LIMIT54 || m > LIMIT54;
++            if !invalid {
++                let start = VIEW + i * LIMIT54 * 5;
++                for (src, buf, count) in [(local,&mut a,n),(live,&mut b,m)] {
++                    for (dst,row) in buf.iter_mut().zip(src[start..start+count*5].chunks_exact(5)) {
++                        let z = f32::from_bits(row[1]);
++                        if row[0] as usize / 2 >= slopes.len() { return None; }
++                        invalid |= !(0.0..=1.0).contains(&z);
++                        *dst = (row[0],z);
++                    }
++                    buf[..count].sort_unstable_by_key(|x| x.0);
++                    invalid |= buf[..count].windows(2).any(|x| x[0].0/2 == x[1].0/2);
++                }
++            }
++            if invalid { s.overflow += 1; continue; }
++            if n == 0 || m == 0 { continue; }
++            if n != m || (0..n).any(|k| a[k].0 != b[k].0) { s.faces += 1; continue; }
++            let mut lo = 1f32;
++            let mut hi = 0f32;
++            let mut mismatch = false;
++            let mut order = false;
++            for k in 0..n {
++                let (x,y) = (a[k].1,b[k].1);
++                lo = lo.min(y);
++                hi = hi.max(y);
++                s.fragments += 1;
++                s.exact += u32::from(x.to_bits() == y.to_bits());
++                mismatch |= (f64::from(x) - f64::from(y)).abs() > 1e-5;
++                // No assumption about normal or reversed scene depth.
++                order |= (0..k).any(|j| x.partial_cmp(&a[j].1) != y.partial_cmp(&b[j].1));
++                let slope = slopes[a[k].0 as usize/2];
++                match slope {
++                    Some(true) => s.aligned += 1,
++                    Some(false) => s.other += 1,
++                    None => s.unknown += 1,
++                }
++                if i == 90*320+160 {
++                    s.center += 1;
++                    s.center_aligned += u32::from(slope == Some(true));
++                }
++            }
++            s.depth += u32::from(mismatch);
++            s.order += u32::from(order);
++            if n==1 { s.single += 1; }
++            else if lo==hi { s.equal += 1; }
++            else if f64::from(hi)-f64::from(lo)<=1e-5 { s.close += 1; }
++            else { s.separated += 1; }
++        }
++        Some(s)
++    }
++}
++
++impl Lane {
++    fn depth60(&mut self, pair: &Pair) -> Option<Depth60> {
++        if !pair.surface || pair.slot % SPAN51 != 0 || pair.slot >= self.packed_len ||
++            pair.pose[4..8] != 64u32.to_le_bytes() || pair.count == 0 || pair.count > 384 ||
++            pair.count % 3 != 0 { return None; }
++        let offset = self.depth_offset + pair.slot / SPAN51 * SLOT60;
++        let slot = self.check.get(offset..offset+SLOT60)?;
++        let n = pair.count as usize * 2;
++        let vertices = u32::from_le_bytes(pair.pose[..4].try_into().ok()?) as usize;
++        if !(5..=MAX).contains(&vertices) { return None; }
++        let indices = &slot[POS60..POS60+n];
++        if indices != &pair.bytes[INDEX..INDEX+n] ||
++            indices.chunks_exact(2).any(|b| usize::from(u16::from_le_bytes([b[0],b[1]])) >= vertices) {
++            return None;
++        }
++        let slopes: Vec<_> = (0..pair.count as usize / 3).map(|i| aligned60(slot,&pair.pose,i)).collect();
++        // Preserve the original in slot 0. Read only the new, fenced slot 1.
++        self.batch56(pair,[None,Some(12),None,None])?;
++        unsafe {
++            let mut data = std::ptr::null_mut();
++            self.read.Map(0,None,Some(&mut data)).ok()?;
++            let result = if data.is_null() { None } else {
++                let both = std::slice::from_raw_parts(data.cast::<u32>(),2*WORDS54);
++                let (live,local) = both.split_at(WORDS54);
++                Depth60::compare(local,live,&slopes)
++            };
++            self.read.Unmap(0,None);
++            result
++        }
++    }
++}
++
++#[test]
++fn patrick60_surface_positions_are_independent_of_material_and_classify_slope() {
++    let mut src = vec![0u8; SPAN51*2];
++    let put = |v: &mut [u8],i: usize,x: f32| v[i..i+4].copy_from_slice(&x.to_le_bytes());
++    put(&mut src,SPAN51+64,1.);
++    put(&mut src,SPAN51+128+4,1.);
++    src[SPAN51+8192..SPAN51+8198].copy_from_slice(&[0,0,1,0,2,0]);
++    let mut mask = [false;512];
++    mask[1] = true;
++    src[0] = 255;
++    let compact = compact60(&src,&mask).unwrap();
++    assert_eq!(compact[0],0);
++    assert_eq!(compact.len(),2*SLOT60);
++    src[SPAN51+44..SPAN51+64].fill(255);
++    assert_eq!(compact60(&src,&mask).unwrap(), compact);
++    assert!(compact60(&src[1..],&mask).is_none());
++    let mut pose = [0;192];
++    let mut slot = compact[SLOT60..].to_vec();
++    assert_eq!(aligned60(&slot,&pose,0),None);
++    put(&mut pose,28,1.);
++    assert_eq!(aligned60(&slot,&pose,0),Some(true));
++    put(&mut slot,36,0.);
++    assert_eq!(aligned60(&slot,&pose,0),None);
++    put(&mut slot,40,1.);
++    assert_eq!(aligned60(&slot,&pose,0),Some(false));
++    slot[POS60]=128;
++    assert_eq!(aligned60(&slot,&pose,0),None);
++}
++
++#[test]
++fn patrick60_hidden_layers_reject_order_changes_even_inside_tolerance() {
++    let mut r = vec![0u32;WORDS54];
++    let i = 90*320+160;
++    let start = VIEW+i*40;
++    r[i]=2;
++    r[start+5]=2;
++    r[start+1]=0.5f32.to_bits();
++    r[start+6]=0.500001f32.to_bits();
++    let mut a = r.clone();
++    let compare = |v:&[u32]| Depth60::compare(v,&r,&[Some(true),Some(false)]).unwrap();
++    a[start..start+10].rotate_left(5);
++    let ok=compare(&a);
++    assert_eq!((ok.close,ok.exact,ok.order,ok.center,ok.center_aligned),(1,2,0,2,1));
++    assert_eq!(ok.row("1,2,3,4,5,6,7,8,9").split(',').count(),HEADER60.split(',').count());
++    a.swap(start+1,start+6);
++    let flipped=compare(&a);
++    assert_eq!((flipped.order,flipped.depth,flipped.exact),(1,0,0));
++    a[start+1]=f32::NAN.to_bits();
++    assert_eq!(compare(&a).overflow,1);
++    a[i]=9;
++    assert_eq!(compare(&a).overflow,1);
++    a[i]=0;
++    assert_eq!(compare(&a).lost,1);
++}
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -487,7 +487,7 @@
+             &setting("LARP_RENDER_SCALE"), &setting("LARP_RESOLUTION"),
+         );
+         if pin {
+-            tracing::info!("Patrick Test 59 native sizing from first query");
++            tracing::info!("Patrick Test 60 native sizing from first query");
+         }
+         pin
+     })
+diff --git a/crates/larp-gpu/src/layers54.rs b/crates/larp-gpu/src/layers54.rs
+--- a/crates/larp-gpu/src/layers54.rs
++++ b/crates/larp-gpu/src/layers54.rs
+@@ -1,11 +1,12 @@
+ // Private native-density surface replay. One fenced scratch target is
+ // reused for the live reference, packed model and guarded affine model.
+-// The first reference remains in slot zero across all four batches.
++// The first reference remains in slot zero across all five batches.
+ // Only a nonempty surface crop pays for the extra draws and readbacks.
+ const HEADER54:&str="UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Model,Triangles,Method,Available,Reference,Generated,Lost,Added,FaceMismatch,DepthMismatch,Overflow,Multilayer,Fragments,Near,Exact,MaxPpm,Center,Skipped";
+ const HEADER55:&str="UtcMs,Epoch,InputId,Mesh,Pixel,Stride,Vertices,Model,Triangles,Method,Available,Reference,Generated,Lost,Added,FaceMismatch,DepthMismatch,Overflow,Multilayer,Fragments,Near,Exact,MaxPpm,Center,NearX,NearY,NearW,Opposite,Skipped";
+ const METHODS56:[&str;6]=["LiveReciprocal","LiveDirect","LiveSplit","GeneratedDirect","GeneratedSplit","GeneratedW"];
+ struct Trial55 {
++    depth60:Depth60,
+     perspective:[Layers54;6],
+     packed:Layers54,alt:Option<Layers54>,repeat:Layers54,
+     position:Layers54,fields:Layers54,analytic:Layers54,
+@@ -133,7 +134,7 @@ impl Lane {
+         let base=pair.slot;
+         let alt=self.packed_len+base;
+         let size=pair.count as usize*2;
+-        let affine=pair.affine.as_ref().is_some_and(|pose|
++        let affine=self.depth_offset>self.packed_len && pair.affine.as_ref().is_some_and(|pose|
+             pose[0..16]==pair.pose[0..16] && pose[56..60]==pair.pose[56..60]
+             && self.check.get(alt+8192..alt+8192+size)==Some(&pair.bytes[INDEX..INDEX+size]));
+         // Keep the first reference in slot zero throughout. Reuse the other
+@@ -147,7 +148,8 @@ impl Lane {
+         self.batch56(pair,[None,Some(9),Some(10),Some(11)])?;
+         let [direct,split,w]=self.read55(pair,true)?;
+         let perspective=[live_inv,live_direct,live_split,direct,split,w];
+-        Some(Trial55{packed,alt:affine.then_some(alt),repeat,position,fields,analytic,perspective})
++        let depth60=self.depth60(pair)?;
++        Some(Trial55{depth60,packed,alt:affine.then_some(alt),repeat,position,fields,analytic,perspective})
+     }
+     fn batch56(&mut self,pair:&Pair,schedule:[Option<usize>;4])->Option<()> {
+         let l=&self.list;
+@@ -173,6 +175,10 @@ impl Lane {
+                     // The three live controls share the retired reference IB.
+                     // The generated paths have no live SRV at any root slot.
+                     0|6..=8=>(va,va+INDEX as u64,pose),
++                    12=>{
++                        let compact=model+(self.depth_offset+base/SPAN51*SLOT60) as u64;
++                        (compact,compact+POS60 as u64,pose)
++                    }
+                     2=>(model+alt as u64,model+alt as u64+8192,pose+256),
+                     _=>(model+base as u64,model+base as u64+8192,pose),
+                 };
+diff --git a/crates/larp-gpu/src/raster52.rs b/crates/larp-gpu/src/raster52.rs
+--- a/crates/larp-gpu/src/raster52.rs
++++ b/crates/larp-gpu/src/raster52.rs
+@@ -34,6 +34,16 @@ V packedVertex(uint i) {
+     return o;
+ }
+ V main(uint i:SV_VertexID) { return packedVertex(i); }
++// Position-only surface path. The SRV has no material or retired fields.
++V compactDepthVS(uint i:SV_VertexID) {
++    float4 v=asfloat(modelData.Load4(i*16u))+asfloat(pose.Load4(16));
++    v.xyz+=(asfloat(pose.Load3(112))-asfloat(pose.Load3(32)))*v.w;
++    V o;
++    o.p=asfloat(pose.Load4(128))*v.x + asfloat(pose.Load4(144))*v.y +
++        asfloat(pose.Load4(160))*v.z + asfloat(pose.Load4(176))*v.w;
++    o.f=0;
++    return o;
++}
+ // Two crossed controls isolate the effect of rasterizing slightly different
+ // positions from the effect of feeding slightly different surface values.
+ // The analytic candidate never reads the live buffer.
+@@ -114,6 +124,7 @@ void main(float4 p:SV_Position,float3 attr:TEXCOORD0,uint tri:SV_PrimitiveID) {
+ }
+ "#;
+ include!("layers54.rs");
++include!("depth60.rs");
+ struct Pair { affine:Option<[u8;192]>, key:String, bytes:Vec<u8>, pose:[u8;192], slot:usize, surface:bool, count:u32 }
+ impl Pair {
+     fn new(key:&str,c:[u32;16],object:&[u8;64],camera:&[u8;64],live:&[[f64;4]],body:&[u8])->Option<Self>{
+@@ -190,17 +201,24 @@ fn score(words:&[u32],surface:bool)->Score{
+     s
+ }
+ struct Lane {
+-    layers:[ID3D12PipelineState;12], packed_len:usize,
++    layers:[ID3D12PipelineState;13], packed_len:usize, depth_offset:usize,
+     list:ID3D12GraphicsCommandList, alloc:ID3D12CommandAllocator, queue:ID3D12CommandQueue, fence:ID3D12Fence,
+     serial:u64, root:ID3D12RootSignature, pso:ID3D12PipelineState, reference:ID3D12PipelineState,
+     bank:ID3D12Resource, check:Vec<u8>, pose:ID3D12Resource,
+     input:ID3D12Resource, zero:ID3D12Resource, target:ID3D12Resource, read:ID3D12Resource,
+ }
+ impl Lane {
+-    fn build(d:&ID3D12Device,mut check:Vec<u8>,affine:Option<Vec<u8>>)->Option<Self>{
++    #[cfg(test)]
++    fn build(d:&ID3D12Device,check:Vec<u8>,affine:Option<Vec<u8>>)->Option<Self>{
++        Self::with_surfaces60(d,check,affine,&[true;512])
++    }
++    fn with_surfaces60(d:&ID3D12Device,mut check:Vec<u8>,affine:Option<Vec<u8>>,surfaces:&[bool;512])->Option<Self>{
+         if check.is_empty() || check.len()%SPAN51!=0 || check.len()>512*SPAN51{return None;}
+         let packed_len=check.len();
++        let compact=compact60(&check,surfaces)?;
+         if let Some(alt)=affine.filter(|x|x.len()==packed_len){check.extend_from_slice(&alt);}
++        let depth_offset=check.len();
++        check.extend_from_slice(&compact);
+         use std::mem::ManuallyDrop;
+         // SAFETY: local descriptors, shader blobs and the signature stay
+         // alive through creation. Everything is private to this worker.
+@@ -256,10 +274,14 @@ impl Lane {
+             let pso:windows::core::Result<ID3D12PipelineState>=d.CreateGraphicsPipelineState(&desc);
+             desc.VS=D3D12_SHADER_BYTECODE{pShaderBytecode:original.GetBufferPointer(),BytecodeLength:original.GetBufferSize()};
+             let reference:windows::core::Result<ID3D12PipelineState>=d.CreateGraphicsPipelineState(&desc);
++            let mut position_only=None;
++            D3DCompile(VS.as_ptr().cast(),VS.len(),s!("patrick60"),None,None,s!("compactDepthVS"),s!("vs_5_1"),0,0,&mut position_only,None).ok()?;
++            let position_only=position_only?;
+             let programs=[(&original,&layers),(&vs,&layers),(&relative,&layers),
+                 (&positions,&layers),(&fields,&layers),(&residual,&analytic),
+                 (&live_res,&analytic),(&live_res,&direct),(&live_split,&split),
+-                (&residual,&direct),(&generated_split,&split),(&generated_split,&projected_w)
++                (&residual,&direct),(&generated_split,&split),(&generated_split,&projected_w),
++                (&position_only,&layers)
+             ].map(|(shader,pixel)|{
+                 desc.PS=D3D12_SHADER_BYTECODE{pShaderBytecode:pixel.GetBufferPointer(),BytecodeLength:pixel.GetBufferSize()};
+                 desc.VS=D3D12_SHADER_BYTECODE{pShaderBytecode:shader.GetBufferPointer(),BytecodeLength:shader.GetBufferSize()};
+@@ -300,7 +322,7 @@ impl Lane {
+             let queue:ID3D12CommandQueue=d.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC{
+                 Type:D3D12_COMMAND_LIST_TYPE_DIRECT,..Default::default()}).ok()?;
+             let fence:ID3D12Fence=d.CreateFence(0,D3D12_FENCE_FLAG_NONE).ok()?;
+-            Some(Self{layers,packed_len,list,alloc,queue,fence,serial:0,root,pso,reference,bank,check,pose,input,zero,target,read})
++            Some(Self{layers,packed_len,depth_offset,list,alloc,queue,fence,serial:0,root,pso,reference,bank,check,pose,input,zero,target,read})
+         }
+     }
+     fn finish54(&mut self)->Option<()>{
+@@ -406,13 +428,18 @@ pub(crate) fn submit(key:&str,c:[u32;16],object:&[u8;64],camera:&[u8;64],live:&[
+             let Some(bank)=bank51() else{return;};
+             let mut layers=crate::tiles23::writer("patrick-layers54.txt",HEADER54);
+             let mut control=crate::tiles23::writer("patrick-control55.txt",HEADER55);
++            let mut depth_log=crate::tiles23::writer("patrick-depth60.txt",HEADER60);
+             let mut perspective_log=crate::tiles23::writer("patrick-perspective56.txt",HEADER55);
+             let alt=crate::input27::descriptor39::bank54();
+-            let Some(mut lane)=Lane::build(&d.device,bank,alt) else{return;};
++            let Some(surfaces)=crate::input27::descriptor39::surface_slots60() else{return;};
++            let Some(mut lane)=Lane::with_surfaces60(&d.device,bank,alt,&surfaces) else{return;};
+             for p in rx.iter().take(1280) {
+                 let Some(results)=lane.run(&p) else{std::mem::forget(lane);return;};
+                 if p.surface && results[1].live+results[1].local>0 && let Some(log)=layers.as_mut(){
+-                    let Some(Trial55{packed,alt,repeat,position,fields,analytic,perspective})=lane.layers54(&p) else{std::mem::forget(lane);return;};
++                    let Some(Trial55{depth60,packed,alt,repeat,position,fields,analytic,perspective})=lane.layers54(&p) else{std::mem::forget(lane);return;};
++                    if let Some(out)=depth_log.as_mut() && writeln!(out,"{}",depth60.row(&p.key)).is_err(){
++                        depth_log=None;
++                    }
+                     let first=packed.row(&p.key,"Packed",true);
+                     let second=alt.as_ref().unwrap_or(&Layers54::default()).row(&p.key,"Affine",alt.is_some());
+                     if writeln!(log,"{first}\n{second}").is_err(){return;}
+@@ -567,6 +594,9 @@ fn patrick53_warp_static_bank_vs_reference_catches_pose_fields_depth_and_indices
+         assert!(result[1].overlaps>0 && result[1].compared==0);
+         let t=worker.layers54(&trial).unwrap();
+         assert_eq!(t.repeat.exact,t.repeat.fragments);
++        assert_eq!(t.depth60.fragments,t.repeat.fragments);
++        assert_eq!(t.depth60.equal,t.repeat.live);
++        assert_eq!(t.depth60.faces+t.depth60.order+t.depth60.depth+t.depth60.overflow,0);
+         assert_eq!(t.packed.opposite,t.packed.live);
+         for s in [t.packed,t.alt.unwrap(),t.repeat,t.position,t.fields,t.analytic]{
+             assert!(s.live>1000 && s.multi==s.live && s.fragments==2*s.live && s.near==s.fragments && s.center,"{s:?}");
+@@ -575,6 +605,8 @@ fn patrick53_warp_static_bank_vs_reference_catches_pose_fields_depth_and_indices
+         for i in 0..5{put(&mut trial.bytes,32*i+24,2.);}
+         worker.run(&trial).unwrap();
+         let bad=worker.layers54(&trial).unwrap();
++        assert_eq!(bad.depth60.fragments,t.depth60.fragments);
++        assert_eq!(bad.depth60.exact,t.depth60.exact);
+         assert!(bad.packed.near==0 && !bad.packed.center && bad.alt.unwrap().near==0);
+         assert_eq!(bad.repeat.exact,bad.repeat.fragments);
+         assert_eq!(bad.fields.exact,bad.fields.fragments);
+@@ -592,6 +624,11 @@ fn patrick53_warp_static_bank_vs_reference_catches_pose_fields_depth_and_indices
+         assert!(shifted.alt.is_none() && shifted.position.exact>0);
+         assert_eq!(shifted.position.exact,shifted.position.fragments);
+         assert!(shifted.fields.fragments>0 && shifted.fields.near==0);
++        // A retired depth change must be detected independently of fields.
++        for i in 0..5 { put(&mut trial.bytes,32*i+8,0.25); }
++        worker.run(&trial).unwrap();
++        let wrong_depth=worker.layers54(&trial).unwrap();
++        assert!(wrong_depth.depth60.depth>0);
+     }
+     let pair=|v:&[u8;64],b:&[u8]|Pair::new("sample",c,&object,v,&a,b).unwrap();
+     for s in lane.run(&pair(&camera,&body)).unwrap(){
+diff --git a/crates/larp-gpu/src/verify51.rs b/crates/larp-gpu/src/verify51.rs
+--- a/crates/larp-gpu/src/verify51.rs
++++ b/crates/larp-gpu/src/verify51.rs
+@@ -42,6 +42,16 @@ impl Mesh50{
+         Some(())
+     }
+ }
++// Exclude unrelated vertex layouts from the position-only surface copy.
++pub(crate) fn surface_slots60() -> Option<[bool; 512]> {
++    let mut slots = [false; 512];
++    for m in MESHES50.get()?.values() {
++        if m.stride == 64 && m.reference.pair() == SURFACE49 && m.constants51(1).is_some() && encodable52(m) {
++            *slots.get_mut(m.reference.number.checked_sub(1)?)? = true;
++        }
++    }
++    Some(slots)
++}
+ pub(crate) fn bank51()->Option<Vec<u8>>{
+     let meshes=MESHES50.get()?;
+     let n=meshes.values().map(|m|m.reference.number).max()?;

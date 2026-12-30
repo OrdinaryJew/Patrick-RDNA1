@@ -1,9 +1,10 @@
 # Run in a clean Windows build environment with the 1.0.1 recipe checked out separately.
 [CmdletBinding()]
-param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[switch]$Test28,[switch]$Test29,[switch]$Test30,[switch]$Test31,[switch]$Test32,[switch]$Test33,[switch]$Test34,[switch]$Test35,[switch]$Test36,[switch]$Test37,[switch]$Test38,[switch]$Test39,[switch]$Test40,[switch]$Test41,[switch]$Test42,[switch]$Test43,[switch]$Test44,[switch]$Test45,[switch]$Test46,[switch]$Test47,[switch]$Test48,[switch]$Test49,[switch]$Test50,[switch]$Test51,[switch]$Test52,[switch]$Test53,[switch]$Test54,[switch]$Test55,[switch]$Test56,[switch]$Test57,[switch]$Test58,[switch]$Test59,[Parameter(Mandatory)][string]$Recipe,
+param([switch]$Test2,[switch]$Test3,[switch]$Diagnostics,[switch]$Test4,[switch]$Test5,[switch]$Test6,[switch]$Test7,[switch]$Test8,[switch]$Test9,[switch]$Test10,[switch]$Test11,[switch]$Test12,[switch]$Test13,[switch]$Test14,[switch]$Test15,[switch]$Test16,[switch]$Test17,[switch]$Test18,[switch]$Test19,[switch]$Test20,[switch]$Test21,[switch]$Test22,[switch]$Test23,[switch]$Test24,[switch]$Test25,[switch]$Test26,[switch]$Test27,[switch]$Test28,[switch]$Test29,[switch]$Test30,[switch]$Test31,[switch]$Test32,[switch]$Test33,[switch]$Test34,[switch]$Test35,[switch]$Test36,[switch]$Test37,[switch]$Test38,[switch]$Test39,[switch]$Test40,[switch]$Test41,[switch]$Test42,[switch]$Test43,[switch]$Test44,[switch]$Test45,[switch]$Test46,[switch]$Test47,[switch]$Test48,[switch]$Test49,[switch]$Test50,[switch]$Test51,[switch]$Test52,[switch]$Test53,[switch]$Test54,[switch]$Test55,[switch]$Test56,[switch]$Test57,[switch]$Test58,[switch]$Test59,[switch]$Test60,[Parameter(Mandatory)][string]$Recipe,
       [Parameter(Mandatory)][string]$SourceRoot,
       [ValidateSet('Tests','Release','All')][string]$Phase='All')
 $ErrorActionPreference = 'Stop'
+if ($Test60) { $Test59 = $true }
 if ($Test59) { $Test58 = $true }
 if ($Test58) { $Test57 = $true }
 if ($Test57) { $Test56 = $true }
@@ -513,6 +514,10 @@ try {
         $fiftyNinth = (Resolve-Path "$PSScriptRoot/../test59/runtime.patch").Path
         $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $fiftyNinth
     }
+    if ($Test60) {
+        $sixtieth = (Resolve-Path "$PSScriptRoot/../test60/runtime.patch").Path
+        $env:PATRICK_PATCH += [string][IO.Path]::PathSeparator + $sixtieth
+    }
     [IO.File]::WriteAllText($runner,$body.Replace($boundary,$hook))
     & $runner -SourceRoot $SourceRoot -Phase $Phase
     if ($Phase -ne 'Tests') {
@@ -528,6 +533,7 @@ try {
         if ($Test12) { Add-Content $report "PatrickTest12Patch=$((Get-FileHash $twelfth).Hash)" }
         if ($Test13) { Add-Content $report "PatrickTest13Patch=$((Get-FileHash $thirteenth).Hash)" }
         if ($Test14) { Add-Content $report "PatrickTest14Patch=$((Get-FileHash $fourteenth).Hash)" }
+        if ($Test60) { Add-Content $report "PatrickTest60Patch=$((Get-FileHash $sixtieth).Hash)" }
         if ($Test59) { Add-Content $report "PatrickTest59Patch=$((Get-FileHash $fiftyNinth).Hash)" }
         if ($Test58) { Add-Content $report "PatrickTest58Patch=$((Get-FileHash $fiftyEighth).Hash)" }
         if ($Test57) { Add-Content $report "PatrickTest57Patch=$((Get-FileHash $fiftySeventh).Hash)" }
