@@ -2377,3 +2377,43 @@ The main queue averaged 91.52 ms over 1,894 timed frames in 33 windows (96.48% c
 - Keep the original visible draw, full effects, the existing save and the SharedCache format. A single Diagnostic drive exercises both methods. Clean remains optional. These measurements do not authorize a visible replacement or measure recovered time.
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52717343772) at `232d52267755` recorded 3,816 passes, 0 failures and 79 ignored tests. The Windows software rasterizer verified two overlapping triangles with opposite winding on both the packed and affine paths, then detected altered reference fields. The [Windows report checks](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52717587320) exercised missing layers, invalid combinations of counts and per-model repeatability. The launcher verifies the runtime archive, executable and AMD helper against the pinned hashes. Hardware results require a new Diagnostic drive.
+
+## Test 54 driving results
+
+The December 30 Diagnostic capture on the RX 5500 XT covered 1,974 frames over 179.85 seconds at native 1920 × 1080. PresentMon measured 10.97 FPS, 91.15 ms mean frame time, 118.60 ms at the 99th percentile and 163.57 ms at the slowest frame. Of those frames, 338 took at least 100 ms. GPU busy time reached 98.85%. Local memory peaked at 6,604 MiB with a minimum 505 MiB of headroom. This drive included the extra work of comparing offscreen draws.
+
+### What the saved models reproduced
+
+Of 721 scored large-surface draws, 82 covered the selected 320 × 180 native-density crop. The other 639 had no pixels there. Both candidates covered all 4,539,889 reference pixel observations across the 82 draws, with no lost or added pixels, depth failures or layer overflow. Matching occupancy hid differences in which faces covered a pixel and what values they produced.
+
+| Result across the 82 crops | Packed | Affine |
+|---|---:|---:|
+| Pixels with a triangle or facing mismatch | 2 | 3 |
+| Matched pixels with multiple layers | 4,151,105 | 4,151,104 |
+| Matched individual fragments | 8,690,992 | 8,690,990 |
+| Within tolerance on all three fields | 1,691,459 (19.46%) | 1,425,622 (16.40%) |
+| All three fields bit-exact | 3,673 | 647 |
+| Complete crops passing every check | 0 | 0 |
+
+The fragment counts equal the number of matched pixels plus one for each multilayer pixel. Each matched multilayer pixel therefore had exactly two layers. Winding and scene identity need independent evidence. The crop is measured before scene occlusion.
+
+The stored index path used live attributes in 3,963 observations. None of 50,562 source attempts yielded a verified key. The separate direct-vertex counter recorded 3,983 command skips. The direct receipt file was empty, so it verified none individually. The stored geometry path recorded zero dispatch replays. No road replacement or time recovered was demonstrated.
+
+### Where a replacement might matter
+
+Main queue timing covered 1,906 frames in 33 windows (96.56%). The queue averaged 91.01 ms, including 40.76 ms of general compute and 28.18 ms of mesh work. The latter comprised 8.22 ms of expansion, 15.05 ms of raster, 3.35 ms of compaction and 1.56 ms of preparation. The three current model families accounted for 0.137 ms of expansion and 0.205 ms of raster. The large-surface pair alone used 0.00275 ms of expansion.
+
+Within the marked drive, only one of 5,225 sampled single-group outputs fell into the exact class. That sample belonged to `ff2afa5e9a460ff0 / 3084ebdc38f9b9ec`. Its 68 samples also included 45 position-only changes, 19 changes to both position and attributes and three new shapes. The entire pair averaged 0.453 ms of expansion and 0.520 ms of raster. Any eligible subset would cover only part of that workload. These observations motivated a separate investigation of indirect draws. Program times use Test 54 as the reference. Binding comparisons retain the last complete Test 52 reference because the Test 54 census lost 2,741 details.
+
+## Test 55 implementation
+
+[Diagnostic guide](../dev/test55/README.md) · [Runtime patch](../dev/test55/runtime.patch) · [Windows manifest](../dev/test55/build.json)
+
+- Compare each active crop against an independent repeat of the reference. Require identical coverage, triangle identity, facing and field bits, plus the existing depth tolerance. Repeat failures, missing inputs, empty crops and overflow remain visible.
+- Cross the saved model's field values with live positions and vice versa. Compare per-axis tolerance counts on common geometry to distinguish vertex-field errors from position-dependent interpolation. Count opposite-facing pairs separately.
+- Test a third generated surface method. The vertex shader transforms the saved model and passes only its stored field differences. The pixel shader reconstructs projected X, Y and W from the native pixel center, viewport origin and reciprocal W. The worker uses two fenced batches, retaining one reference and reusing three readback slots. Only comparison counts enter the new surface log.
+- Extend the motion experiment to verified single-group indirect draws. A separate bounded bank records the first observed shape and attributes within a pass. It predicts held-out vertices on later observations using three or four observed anchors. The report checks both observation IDs against the proof and descriptor records within the marked interval. It separates shape-only matches, missing observations, input risks and failed predictions.
+- Rank measured expansion by shader pair with raster time alongside it. Preserve mesh-only timings separately. Whole-pair cost can include dynamic objects and unrelated draws. A post-expansion match cannot authorize a skip by itself.
+- Use the same SharedCache format, visible rendering and full effects. One Diagnostic drive tests all methods. Clean remains optional.
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52732077283) at `5ac4f8935877` recorded 3,817 passes, 0 failures and 79 ignored tests. The Windows software rasterizer exercised opposite-facing overlap, an altered field, a shifted position and the absence of an affine bank. [Report tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52732517459) covered independent reference repeats, failed and missing evidence, distinct observation epochs and timing joins. The manifest pins the runtime archive, executable and AMD helper by SHA-256. Hardware validation requires a new Diagnostic drive.
