@@ -2596,3 +2596,66 @@ Programs `39f0` and `8bbc` used 6.863 and 3.143 ms per timed frame. A cumulative
 - Keep the shared shader cache identity, the verified Test 58 discovery index, native 1080p, full effects, the automatic eight-minute capture and the three-minute manual drive.
 
 The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52762464984) at `abf9b74baad9` recorded **3,832 passes, 0 failures and 79 ignored tests**. Native tests covered translation with rotation, scale and varying W, opposite interpolation outcomes, unknown fields, work limits and loss accounting. The existing software D3D12 test also passed. [Shader compilation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52762464962), [cache verification](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52762627637) and [Windows report tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52762627853) passed. The next measurement is one Diagnostic drive on the RX 5500 XT.
+
+## Test 59 driving results
+
+On December 30 the RX 5500 XT 8 GB completed the marked three-minute drive with build `abf9b74baad9` at native 1920 × 1080 and full effects. The manual capture contained 1,992 complete frame intervals over 179.84 seconds with no PresentMon gaps. The opening capture had a gap in the native samples and is excluded.
+
+| Diagnostic drive | Average FPS | Slowest 1% FPS | P99 frame time | Longest frame | Frames ≥100 ms | Minimum VRAM headroom |
+|---|---:|---:|---:|---:|---:|---:|
+| Test 58 | 11.09 | 8.55 | 112.35 ms | 155.94 ms | 231 | 501 MiB |
+| Test 59 | 11.07 | 8.15 | 115.13 ms | 150.61 ms | 256 | 474 MiB |
+
+Mean frame time was 90.33 ms, GPU busy time averaged 99% and peak local memory use reached 6,576 MiB. The two averages are effectively unchanged. This drive measures the diagnostic workload. The pipeline counter reached 630 shader errors in the first 26 seconds of native logging and then stopped increasing. The manual runtime summary recorded no panic or device loss.
+
+### Progress toward local road geometry
+
+- The local archive started with 16,384 records, added 5,955 and found 21 byte matches against earlier geometry. One archive check reproduced depth on a private target after the original work. The marked drive used cached indices with live attributes 3,504 times. The separate direct-vertex counter recorded 3,788 skips and can overlap those uses. No individual direct receipt was available.
+- The full input check found **zero verified keys in 52,767 attempts**. The breakdown was 39 descriptor-table rejections, 39,623 guarded inputs and 13,105 attempts at the sampling limit. The marked drive recorded **zero complete stored replacements**. A comparison after the original mesh is produced cannot establish an early replacement.
+- The surface scan found 183 candidate patches including startup. The `f526/61d4` pair supplied 174. Its largest candidate covered an estimated 315,187 pixels before occlusion. No candidate established road identity. The entire pair averaged 0.00542 ms of expansion and 0.04098 ms of raster work per timed frame. These costs include unrelated uses of the pair.
+- At the lower-center point, the strict vertex check found 17 reference hits. Ten failed on positions and seven on attributes. The separate raster test checks a 320 × 180 region around that point. Of 764 moving predictions, 678 left the region empty. The remaining **86 crops came from six model slots**. The independent reference repeat matched all 8,834,832 fragments exactly.
+- Of 4,759,447 reference pixel observations, 4,075,385 had more than one layer. The extra fragment count equals the number of multilayer pixels, so every overlap had two layers. None had opposite winding. The previous checks could accept depth values within tolerance even if the order changed.
+
+| Surface slot in Test 59 | Nonempty crops | Matched geometry across methods | Generated split fields within tolerance | Comparable fragments |
+|---|---:|---:|---:|---:|
+| 2 | 24 | 23 | 514,692 | 2,562,017 |
+| 7 | 24 | 24 | 582,537 | 2,609,259 |
+| 12 | 18 | 18 | 269,223 | 1,599,739 |
+| 22 | 11 | 10 | 280,455 | 1,152,000 |
+| 37 | 4 | 4 | 91,154 | 230,400 |
+| 117 | 5 | 5 | 14,425 | 562,577 |
+| **Total** | **86** | **84** | **1,752,486** | **8,715,992** |
+
+Across the same 84 crops, the generated split calculation matched **20.11%** of the tested fragment values. The control using live vertex data matched 8,510,859 (**97.65%**). No generated method matched every required field and layer across a complete crop. The six slots describe a small, selected sample. They cannot measure the fraction of the road network generated.
+
+### Indirect mesh and compute checks
+
+Of 168 moving indirect predictions, 40 had empty coverage and one exceeded the work limit. All 168 retained input warnings. The relative inverse supplied a usable seed for 39 predictions on the `674b` family. All 48 predictions in that family now had a valid packed transform.
+
+| Indirect family | Covered comparisons | Original rounding matched | Unrounded matched | Recovered | Regressed |
+|---|---:|---:|---:|---:|---:|
+| 674b | 33 | 29 | 3 | 1 | 27 |
+| e2bf | 94 | 69 | 52 | 10 | 27 |
+| **Total** | **127** | **98** | **55** | **11** | **54** |
+
+Unrounded interpolation reduced the total number of sample errors on `e2bf` but spread them over more draws. Keep the original calculation. On 123 paired comparisons the orientation rule matched 99, the full transform 97 and translation 84. The rule used pose evidence available after the draw.
+
+GPU timestamps covered 1,927 frames in 33 windows (96.69%) with zero lost marks. Of 90.19 ms per timed main-queue frame, general compute used 40.78 ms, mesh work 27.69 ms and conventional draws 13.05 ms. Mesh expansion accounted for 8.16 ms of the mesh time. The binding census recorded no lost detail. All 14 tracked sites had matching counts across the two reports, with 901 samples and 532 placed event images. None was fully resolved. The two main programs cost 6.929 and 2.991 ms. Use Test 59 for the next timing and binding comparisons.
+
+## Test 60 implementation
+
+[Diagnostic guide](../dev/test60/README.md) · [Runtime patch](../dev/test60/runtime.patch) · [Windows manifest](../dev/test60/build.json)
+
+Test 60 isolates the geometry needed for a local depth draw. A reliable depth result would narrow the remaining problem to identifying the visible surface, validating its inputs before drawing and reproducing the material and changing fields. This experiment leaves the original scene and effects active.
+
+1. Build an independent position stream from previously saved surface models. Each slot contains up to 128 homogeneous positions at 16 bytes per vertex and up to 384 unsigned 16-bit indices. Other layouts receive empty slots. The private bank adds at most 1.375 MiB to the uploaded data. The original bank remains available for comparison.
+2. After the existing reference and controls finish, project the compact stream with the current camera and translation. The shader reads only its model slot and pose. The worker checks the stored indices against the reference before submission. This check and the draw run after retirement, so the experiment cannot skip original work.
+3. Compare the same native-density crop, matching layers by primitive and winding independently of GPU write order. Check coverage, depth within 0.00001 and every pairwise depth ordering, including ties. Count bit-exact depth separately. Keep exact ties, close layers and wider separations separate. Do not infer which layer the scene displays.
+4. Measure the absolute Z component of each normalized triangle normal in the stored frame. Treat values of at least 0.94 as a slope hypothesis. Count degenerate or unrepresentable faces as unknown. The point at pixel (960, 821) qualifies only when all its layers align and the entire crop passes the geometry checks. A flat surface could also be a roof, water or other geometry.
+5. Link every result to the device, model, original crop and independent repeat. Require at least two distinct epochs and no missing or contradictory observations for a repeated result. The report records unavailable and rejected observations. Nothing in this test enables live replacement, changes the shader cache identity or attributes a frame-time saving.
+
+### How to interpret the drive
+
+If a model repeatedly matches at the probe with unchanged layer order, test it against actual scene visibility and material inputs before considering replacement. If ordering changes inside the depth tolerance, investigate the projection and depth precision. If the broad surfaces consistently fail the slope or repeat checks, expand the search beyond this shader pair. The final goal requires an independently verified local draw that can replace the original before mesh expansion and fall back when its inputs change.
+
+The [Windows x64 build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52768525200) at `7e1d29941312` recorded **3,834 passes, zero failures and 79 ignored tests**. Synthetic tests covered stride isolation, invalid geometry, slopes and hidden layer order changes within depth tolerance. The software D3D12 checks exercised the compact bank, repeated overlapping triangles, changed live fields and a deliberately changed reference depth. [Shader compilation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52768524967), [cache validation](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52768772498) and [Windows reporting tests](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/52768772394) passed. The next evidence comes from one Diagnostic drive on the RX 5500 XT.
