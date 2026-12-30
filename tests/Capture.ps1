@@ -44,7 +44,7 @@ try {
         }
     )
     $records | Set-Content -LiteralPath "$work\continuous.csv" -Encoding ASCII
-    @('PresentMonExit=0','ForcedStop=False') | Set-Content -LiteralPath "$work\capture-status.txt"
+    @('PresentMonExit=0','ForcedStop=False','TargetExited=True','StopMethod=Automatic') | Set-Content -LiteralPath "$work\capture-status.txt"
     & $marker -Session $work -Split
     $opening = Import-Csv -LiteralPath "$work\Opening-1000\scene-summary.csv"
     if ($opening.Complete -ne 'True' -or $opening.Frames -ne '4800') { throw 'Opening anchor or half-open boundary incorrect.' }

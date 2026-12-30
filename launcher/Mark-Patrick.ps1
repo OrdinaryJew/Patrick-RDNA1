@@ -34,7 +34,9 @@ if ($Split) {
     })
     if (!$frames.Count) { Write-Warning "No matching $image timestamps. Keeping raw logs."; return }
     $exitLines = @(if ([IO.File]::Exists($status)) { Get-Content -LiteralPath $status })
-    $clean = $exitLines -contains 'PresentMonExit=0' -and $exitLines -contains 'ForcedStop=False'
+    $clean = $exitLines -contains 'PresentMonExit=0' -and $exitLines -contains 'ForcedStop=False' -and
+        $exitLines -contains 'TargetExited=True' -and
+        ($exitLines -contains 'StopMethod=Automatic' -or $exitLines -contains 'StopMethod=SessionClosed')
     if (!$clean) { Write-Warning 'Recorder exit unverified. Timing results will be marked incomplete.' }
 
     # The first observed present starts the opening clock. Never mix subsequent launches.
@@ -254,20 +256,30 @@ try {
 } finally {
     if ($conflict -lt 0) { [PatrickSceneKeys]::Close(1) }
     foreach ($key in $markerKeys) { [PatrickSceneKeys]::CloseMarker($key) }
+    $targetExited = $game.HasExited
     $game.Dispose()
     Set-Content -LiteralPath $stopFile -Value 'Stop' -Encoding ASCII
     if ($pm) {
         $forced = $false
+        $method = 'Automatic'
         if (!$pm.WaitForExit(3000)) {
-            $forced = $true
+            # On a quiet desktop there may be no later present to advance
+            # PresentMon's exit event. End only our named ETW session and let
+            # the recorder flush its own CSV. A killed process is never valid.
             & $PresentMon --session_name $trace --terminate_existing_session | Out-Null
-            if (!$pm.WaitForExit(7000)) { $pm.Kill() }
+            $method = if ($LASTEXITCODE -eq 0) { 'SessionClosed' } else { 'SessionCloseFailed' }
+            if (!$pm.WaitForExit(7000)) {
+                $forced = $true
+                $method = 'Killed'
+                $pm.Kill()
+            }
         }
         $pm.WaitForExit()
         $exitCode = $pm.ExitCode
         $pm.Dispose()
-        @("PresentMonExit=$exitCode","ForcedStop=$forced","EndedUTC=$([datetime]::UtcNow.ToString('o'))") |
+        @("PresentMonExit=$exitCode","ForcedStop=$forced","TargetExited=$targetExited","StopMethod=$method","EndedUTC=$([datetime]::UtcNow.ToString('o'))") |
             Set-Content -LiteralPath $status -Encoding ASCII
+        if (![IO.File]::Exists($raw)) { Write-Warning 'PresentMon returned no frame CSV. See presentmon-stderr.txt in the report.' }
     }
     if ($amd) {
         if (!$amd.WaitForExit(3000)) { $amd.Kill(); $amd.WaitForExit() }

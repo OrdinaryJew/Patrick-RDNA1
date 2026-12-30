@@ -76,14 +76,23 @@ try {
       'larp.exe,41,0x1,2120,20'
       'larp.exe,42,0x1,2100,100'
       'larp.exe,42,0x1,2200,100') | Set-Content -LiteralPath "$reference\continuous.csv"
+    @('PresentMonExit=0','ForcedStop=False','TargetExited=False','StopMethod=SessionClosed') |
+        Set-Content -LiteralPath "$reference\capture-status.txt"
     $refZip = Export-PatrickReport -Session $reference -Cache $cache -Desktop $desktop
     [IO.Compression.ZipFile]::ExtractToDirectory($refZip,"$root\Comparison")
     $comparison = Import-Csv -LiteralPath "$root\Comparison\Manual01-2000\scene-summary.csv"
     $names = @(Get-ChildItem -LiteralPath "$root\Comparison" | ForEach-Object { $_.Name })
     if ($refZip -notlike '*External Larp-Navi*' -or $comparison.Source -notlike 'External Larp-Navi*' -or
         $comparison.Settings -notlike '*unverified*' -or $comparison.Frames -ne '2' -or $comparison.Complete -ne 'False' -or
-        [double]$comparison.AverageFPS -ne 10 -or @($names | Where-Object { $_ -notin 'mode.txt','markers.csv','Manual01-2000' }).Count) {
+        $comparison.RecorderOK -ne 'False' -or [double]$comparison.AverageFPS -ne 10 -or
+        @($names | Where-Object { $_ -notin 'mode.txt','markers.csv','Manual01-2000','capture-status.txt' }).Count) {
         throw 'External mode mixed processes, settings or non-timing data.'
+    }
+    @('PresentMonExit=0','ForcedStop=True','TargetExited=True','StopMethod=Killed') |
+        Set-Content -LiteralPath "$reference\capture-status.txt"
+    & "$PSScriptRoot\..\launcher\Mark-Patrick.ps1" -Session $reference -Split
+    if ((Import-Csv "$reference\Manual01-2000\scene-summary.csv").RecorderOK -ne 'False') {
+        throw 'Accepted a killed recorder.'
     }
     Write-Host 'Passed capture archive, sensor segmentation, FSR observations and interrupted recovery.'
 } finally {
