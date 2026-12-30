@@ -1,4 +1,4 @@
-param([ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59)][int]$Generation=17)
+param([ValidateSet(17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60)][int]$Generation=17)
 # Exercise the menu action against synthetic runs without touching a real Desktop or runtime.
 $ErrorActionPreference = 'Stop'
 $original = $env:LOCALAPPDATA
@@ -43,6 +43,7 @@ try {
         if ($Generation -eq 48) { $public42+='patrick-device43.txt','patrick-transform44.txt','patrick-direct44.txt','patrick-test48-profile-20261229-060812-100.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt','patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt','patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt' }
         if ($Generation -eq 49) { $public42+='patrick-device43.txt','patrick-transform44.txt','patrick-direct44.txt','patrick-test49-profile-20261229-071248-100.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt','patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt','patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt','patrick-proof49.txt','patrick-compute49.txt' }
         if ($Generation -eq 50) { $public42+='patrick-device43.txt','patrick-transform44.txt','patrick-direct44.txt','patrick-test50-profile-20261229-075812-100.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt','patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt','patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt','patrick-proof49.txt','patrick-compute49.txt','patrick-stream50.txt','patrick-compute50.txt' }
+        if ($Generation -eq 60) { $public42+='patrick-device43.txt','patrick-transform44.txt','patrick-direct44.txt','patrick-test60-profile-20261229-043812-100.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt','patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt','patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt','patrick-proof49.txt','patrick-compute49.txt','patrick-stream50.txt','patrick-compute50.txt','patrick-device51.txt','patrick-path51.txt','patrick-clip51.txt','patrick-attrs51.txt','patrick-compute51.txt','patrick-queue52.txt','patrick-bias52.txt','patrick-raster52.txt','patrick-surface52.txt','patrick-precision53.txt','patrick-native53.txt','patrick-layers54.txt','patrick-control55.txt','patrick-indirect55.txt','patrick-perspective56.txt','patrick-anchor56.txt','patrick-footprint57.txt','patrick-input57.txt','patrick-basis58.txt','patrick-fields59.txt','patrick-depth60.txt' }
         if ($Generation -eq 59) { $public42+='patrick-device43.txt','patrick-transform44.txt','patrick-direct44.txt','patrick-test59-profile-20261229-043812-100.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt','patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt','patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt','patrick-proof49.txt','patrick-compute49.txt','patrick-stream50.txt','patrick-compute50.txt','patrick-device51.txt','patrick-path51.txt','patrick-clip51.txt','patrick-attrs51.txt','patrick-compute51.txt','patrick-queue52.txt','patrick-bias52.txt','patrick-raster52.txt','patrick-surface52.txt','patrick-precision53.txt','patrick-native53.txt','patrick-layers54.txt','patrick-control55.txt','patrick-indirect55.txt','patrick-perspective56.txt','patrick-anchor56.txt','patrick-footprint57.txt','patrick-input57.txt','patrick-basis58.txt','patrick-fields59.txt' }
         if ($Generation -eq 58) { $public42+='patrick-device43.txt','patrick-transform44.txt','patrick-direct44.txt','patrick-test58-profile-20261229-043812-100.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt','patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt','patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt','patrick-proof49.txt','patrick-compute49.txt','patrick-stream50.txt','patrick-compute50.txt','patrick-device51.txt','patrick-path51.txt','patrick-clip51.txt','patrick-attrs51.txt','patrick-compute51.txt','patrick-queue52.txt','patrick-bias52.txt','patrick-raster52.txt','patrick-surface52.txt','patrick-precision53.txt','patrick-native53.txt','patrick-layers54.txt','patrick-control55.txt','patrick-indirect55.txt','patrick-perspective56.txt','patrick-anchor56.txt','patrick-footprint57.txt','patrick-input57.txt','patrick-basis58.txt' }
         if ($Generation -eq 57) { $public42+='patrick-device43.txt','patrick-transform44.txt','patrick-direct44.txt','patrick-test57-profile-20261229-043812-100.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt','patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt','patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt','patrick-proof49.txt','patrick-compute49.txt','patrick-stream50.txt','patrick-compute50.txt','patrick-device51.txt','patrick-path51.txt','patrick-clip51.txt','patrick-attrs51.txt','patrick-compute51.txt','patrick-queue52.txt','patrick-bias52.txt','patrick-raster52.txt','patrick-surface52.txt','patrick-precision53.txt','patrick-native53.txt','patrick-layers54.txt','patrick-control55.txt','patrick-indirect55.txt','patrick-perspective56.txt','patrick-anchor56.txt','patrick-footprint57.txt','patrick-input57.txt' }
@@ -53,17 +54,18 @@ try {
         if ($Generation -eq 52) { $public42+='patrick-device43.txt','patrick-transform44.txt','patrick-direct44.txt','patrick-test52-profile-20261229-043812-100.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt','patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt','patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt','patrick-proof49.txt','patrick-compute49.txt','patrick-stream50.txt','patrick-compute50.txt','patrick-device51.txt','patrick-path51.txt','patrick-clip51.txt','patrick-attrs51.txt','patrick-compute51.txt','patrick-queue52.txt','patrick-bias52.txt','patrick-raster52.txt','patrick-surface52.txt' }
         if ($Generation -eq 51) { $public42+='patrick-device43.txt','patrick-transform44.txt','patrick-direct44.txt','patrick-test51-profile-20261229-043812-100.txt','patrick-events45.txt','patrick-motion45.txt','patrick-coverage45.txt','patrick-witness45.txt','patrick-templates46.txt','patrick-dispatch46.txt','patrick-follow46.txt','patrick-uses47.txt','patrick-fit47.txt','patrick-join47.txt','patrick-roots47.txt','patrick-pose48.txt','patrick-pose48-stats.txt','patrick-compute48.txt','patrick-proof49.txt','patrick-compute49.txt','patrick-stream50.txt','patrick-compute50.txt','patrick-device51.txt','patrick-path51.txt','patrick-clip51.txt','patrick-attrs51.txt','patrick-compute51.txt' }
         $private42='patrick-pages42.bin','pc-surface38.local','patrick-private42.txt'
-        if ($Generation -eq 59) { $private42+='patrick-fields59-private.txt','patrick-fields59.bin','pc-fields59.local' }
-        if ($Generation -in 58,59) { $private42+='patrick-basis58-private.txt','patrick-basis58.bin','pc-basis58.local' }
-        if ($Generation -in 57,58,59) { $private42+='patrick-footprint57-private.txt','patrick-footprint57.bin','pc-footprint57.local','patrick-input57-private.txt','patrick-input57.bin','pc-input57.local' }
-        if ($Generation -in 56,57,58,59) { $private42+='patrick-perspective56-private.txt','patrick-perspective56.bin','pc-perspective56.local','patrick-anchor56-private.txt','patrick-anchor56.bin','pc-anchor56.local' }
-        if ($Generation -in 55,56,57,58,59) { $private42+='patrick-control55-private.txt','patrick-control55.bin','pc-control55.local','patrick-indirect55-private.txt','patrick-indirect55.bin','pc-indirect55.local' }
-        if ($Generation -in 54,55,56,57,58,59) { $private42+='patrick-layers54-private.txt','patrick-layers54.bin','pc-layers54.local' }
-        if ($Generation -in 53,54,55,56,57,58,59) { $private42+='patrick-native53-private.txt','patrick-precision53.bin','pc-native53.local' }
-        if ($Generation -in 52,53,54,55,56,57,58,59) { $private42+='patrick-surface52-private.txt','patrick-bias52.bin','patrick-raster52.bin','pc-static52.local' }
-        if ($Generation -in 50,51,52,53,54,55,56,57,58,59) { $private42+='pc-stream50.local','patrick-stream50.bin','patrick-stream50-private.txt' }
-        if ($Generation -in 49,50,51,52,53,54,55,56,57,58,59) { $private42+='pc-matrix49.local','patrick-matrix49.bin','patrick-matrix49-private.txt' }
-        if ($Generation -in 48,49,50,51,52,53,54,55,56,57,58,59) {
+        if ($Generation -eq 60) { $private42+='patrick-depth60-private.txt','patrick-depth60.bin','pc-depth60.local' }
+        if ($Generation -in 59,60) { $private42+='patrick-fields59-private.txt','patrick-fields59.bin','pc-fields59.local' }
+        if ($Generation -in 58,59,60) { $private42+='patrick-basis58-private.txt','patrick-basis58.bin','pc-basis58.local' }
+        if ($Generation -in 57,58,59,60) { $private42+='patrick-footprint57-private.txt','patrick-footprint57.bin','pc-footprint57.local','patrick-input57-private.txt','patrick-input57.bin','pc-input57.local' }
+        if ($Generation -in 56,57,58,59,60) { $private42+='patrick-perspective56-private.txt','patrick-perspective56.bin','pc-perspective56.local','patrick-anchor56-private.txt','patrick-anchor56.bin','pc-anchor56.local' }
+        if ($Generation -in 55,56,57,58,59,60) { $private42+='patrick-control55-private.txt','patrick-control55.bin','pc-control55.local','patrick-indirect55-private.txt','patrick-indirect55.bin','pc-indirect55.local' }
+        if ($Generation -in 54,55,56,57,58,59,60) { $private42+='patrick-layers54-private.txt','patrick-layers54.bin','pc-layers54.local' }
+        if ($Generation -in 53,54,55,56,57,58,59,60) { $private42+='patrick-native53-private.txt','patrick-precision53.bin','pc-native53.local' }
+        if ($Generation -in 52,53,54,55,56,57,58,59,60) { $private42+='patrick-surface52-private.txt','patrick-bias52.bin','patrick-raster52.bin','pc-static52.local' }
+        if ($Generation -in 50,51,52,53,54,55,56,57,58,59,60) { $private42+='pc-stream50.local','patrick-stream50.bin','patrick-stream50-private.txt' }
+        if ($Generation -in 49,50,51,52,53,54,55,56,57,58,59,60) { $private42+='pc-matrix49.local','patrick-matrix49.bin','patrick-matrix49-private.txt' }
+        if ($Generation -in 48,49,50,51,52,53,54,55,56,57,58,59,60) {
             $private42+='pc-pose48.local','pc-root47.local','pc-templates46.local','patrick-pose48.bin','patrick-pose48-private.txt'
         }
         foreach ($name in $public42) { Set-Content "$run\Runtime\logs\$name" 'sample' }
@@ -71,9 +73,9 @@ try {
     }
     if ($Generation -ge 23) {
         Set-Content "$run\Runtime\logs\patrick-tiles23.txt" 'test'
-        if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59) {
-            if ($Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59) {
-                if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59) {
+        if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60) {
+            if ($Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60) {
+                if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60) {
                     if ($Generation -ge 27) {
                         Set-Content "$run\Runtime\logs\patrick-input27.txt" 'input'
                         Set-Content "$run\Runtime\logs\patrick-indirect27.txt" 'dispatch'
@@ -130,10 +132,10 @@ try {
         $names = @($zip.Entries | Select-Object -ExpandProperty FullName)
         $expected=8
         if ($Generation -ge 23) {
-            $expected=if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59) { 10 } else { 9 }
-            if ($Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59) {
+            $expected=if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60) { 10 } else { 9 }
+            if ($Generation -in 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60) {
                 $expected+=2
-                if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59) {
+                if ($Generation -in 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60) {
                     $expected+=2
                     if ($Generation -ge 27) {
                         $expected+=3
@@ -150,7 +152,7 @@ try {
                     throw 'Test 25 recovery must isolate private fingerprints.'
                 }
             }
-            if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59 -and ($names -notcontains 'patrick-static24.txt' -or $names -contains 'active24.bin' -or $names -contains 'study-100-101.bin')) { throw 'Test 24 recovery selection' }
+            if ($Generation -in 24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60 -and ($names -notcontains 'patrick-static24.txt' -or $names -contains 'active24.bin' -or $names -contains 'study-100-101.bin')) { throw 'Test 24 recovery selection' }
             if ($names -notcontains 'patrick-tiles23.txt'  -or $names -contains 'patrick-patterns23.bin') { throw 'Incorrect geometry recovery selection' }
         }
         if ($Generation -ge 36) {
