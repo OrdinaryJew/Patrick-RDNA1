@@ -1,5 +1,34 @@
 . "$PSScriptRoot\Drive.ps1"
 
+# A bad preference or an unreadable old save must not lock the user out
+# of Folders, Prepare or Preload. Never substitute another save on error.
+function Get-PatrickTestPaths([string]$Local,[string]$Desktop,[string]$Paths) {
+    $ErrorActionPreference = 'Stop'
+    $game = Join-Path $Desktop 'GTA VI Game Files\game_scarlett_master.exe'
+    $profile = ''
+    try {
+        Assert-PlainPath $Paths
+        if ([IO.File]::Exists($Paths)) {
+            $saved = [IO.File]::ReadAllText($Paths) | ConvertFrom-Json
+            if ($saved.Game -isnot [string] -or [IO.Path]::GetFileName($saved.Game) -ne 'game_scarlett_master.exe' -or
+                $saved.PSObject.Properties.Name -notcontains 'Profile' -or
+                ($null -ne $saved.Profile -and $saved.Profile -isnot [string])) {
+                throw 'Unexpected folder settings.'
+            }
+            $game = $saved.Game
+            if ($saved.Profile) {
+                if (!(Test-PatrickSave $saved.Profile)) { throw 'The selected save is missing or empty.' }
+                $profile = $saved.Profile
+            }
+        } else {
+            $profile = [string](Find-PatrickSave $Local)
+        }
+    } catch {
+        Write-Warning "Choose folders again with option 5. $($_.Exception.Message)"
+    }
+    return [pscustomobject]@{Game=$game;Profile=$profile}
+}
+
 # Both the Actions wrapper and the inner runtime are pinned. Stage into a
 # unique scratch directory before using the same installer as the desktop.
 function Install-PatrickCandidate([string]$Package,[string]$Libraries,[string]$Bin,$Build,$Navi) {

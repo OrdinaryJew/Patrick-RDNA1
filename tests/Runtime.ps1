@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-. "$PSScriptRoot\..\launcher\Drive.ps1"
+. "$PSScriptRoot\..\launcher\Test.ps1"
 $work = Join-Path ([IO.Path]::GetTempPath()) ('Patrick runtime ' + [guid]::NewGuid().ToString('N'))
 $backup = $env:LARP_PIPELINE_CACHE_DIR
 $geom = $env:PATRICK_GEOMETRY_CSV
@@ -20,6 +20,33 @@ try {
     $env:LARP_PIPELINE_CACHE_DIR = 'old'
     $env:PATRICK_GEOMETRY_CSV = 'old'
     $game = "$work\game dir\game_scarlett_master.exe"
+    $paths = "$work\paths.json"
+    $auto = "$work\1.0.2\UserData\Navi\data\7952987A"
+    [void](New-PatrickFolder "$auto\storage")
+    [IO.File]::WriteAllText("$auto\storage\slot",'default')
+    $selection = Get-PatrickTestPaths $work $work $paths
+    if ($selection.Profile -ne $auto) { throw 'Fresh checkout missed the Navi save.' }
+    & {
+        function Find-PatrickSave { throw 'Unreadable old profile' }
+        $selection = Get-PatrickTestPaths $work $work $paths 3>$null
+        if ($selection.Profile -or $selection.Game -ne "$work\GTA VI Game Files\game_scarlett_master.exe") {
+            throw 'Unavailable default blocked folder selection.'
+        }
+        Write-PatrickState $paths @{Game=$game;Profile=$save}
+        $selection = Get-PatrickTestPaths $work $work $paths
+        if ($selection.Profile -ne $save -or $selection.Game -ne $game) { throw 'Explicit folders must take priority.' }
+    }
+    Write-PatrickState $paths @{Game=$game;Profile="$work\missing"}
+    $selection = Get-PatrickTestPaths $work $work $paths 3>$null
+    if ($selection.Profile -or $selection.Game -ne $game) { throw 'Missing explicit save triggered a substitution.' }
+    foreach ($bad in '{','{}','{"Game":"game_scarlett_master.exe","Profile":42}') {
+        [IO.File]::WriteAllText($paths,$bad)
+        $selection = Get-PatrickTestPaths $work $work $paths 3>$null
+        if ($selection.Profile -or $selection.Game -ne "$work\GTA VI Game Files\game_scarlett_master.exe") {
+            throw 'Bad preferences triggered a substitution.'
+        }
+    }
+    Write-Host 'Passed Test 1 folder selection and recovery.'
     $cache = New-PatrickFolder "$work\cache"
     foreach ($mode in 'Clean','Diagnostic') {
         $s = New-PatrickSession $work $mode $mode $save $bin

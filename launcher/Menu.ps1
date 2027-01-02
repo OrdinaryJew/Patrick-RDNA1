@@ -10,23 +10,17 @@ if (![IO.File]::Exists($buildPath)) { throw 'This checkout has no verified Test 
 $build = Get-Content -LiteralPath $buildPath -Raw | ConvertFrom-Json
 $root = New-PatrickFolder "$env:LOCALAPPDATA\Patrick\Prerelease-1.0.3\Test1"
 $desktop = [Environment]::GetFolderPath('Desktop')
-$game = Join-Path $desktop 'GTA VI Game Files\game_scarlett_master.exe'
-$save = Find-PatrickSave $env:LOCALAPPDATA
-if (!$save) { $save = "$env:LOCALAPPDATA\1.0.2\UserData\Navi\data\7952987A" }
 $paths = Join-Path $root 'paths.json'
-Assert-PlainPath $paths
-if ([IO.File]::Exists($paths)) {
-    $saved = [IO.File]::ReadAllText($paths) | ConvertFrom-Json
-    $game = $saved.Game
-    if ($saved.Profile) { $save = $saved.Profile }
-}
+$selection = Get-PatrickTestPaths $env:LOCALAPPDATA $desktop $paths
+$game = $selection.Game
+$save = $selection.Profile
 function Read-PatrickPath([string]$Label,[string]$Default) {
     Write-Host "$Label  $Default"
     $answer = (Read-Host 'Paste a path, or press Enter to keep it').Trim().Trim('"').Trim("'")
     if (!$answer) { return $Default }
     return (Get-Item -LiteralPath $answer).FullName
 }
-$hasSave = Test-PatrickSave $save
+$hasSave = [bool]$save
 $scale = 'Native'
 $shared = $null
 $mutex = [Threading.Mutex]::new($false,'Local\Patrick103SharedV1')
@@ -65,7 +59,7 @@ try {
                 if ([IO.Directory]::Exists($newGame)) { $newGame = Join-Path $newGame game_scarlett_master.exe }
                 if (![IO.File]::Exists($newGame) -or [IO.Path]::GetFileName($newGame) -ne 'game_scarlett_master.exe') { throw 'Game executable missing.' }
                 $newSave = Read-PatrickPath 'Source profile with storage or saves (optional for Preload)' $save
-                if ([IO.Directory]::Exists("$newSave\data\7952987A")) { $newSave = Join-Path $newSave 'data\7952987A' }
+                if ($newSave -and [IO.Directory]::Exists("$newSave\data\7952987A")) { $newSave = Join-Path $newSave 'data\7952987A' }
                 $valid = Test-PatrickSave $newSave
                 if (!$valid -and $newSave -ne $save) { throw 'Choose a profile with nonempty storage or saves.' }
                 $chosen = if ($valid) { $newSave } else { $null }
