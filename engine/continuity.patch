@@ -1,5 +1,5 @@
 diff --git a/crates/larp-gpu/src/ambient.rs b/crates/larp-gpu/src/ambient.rs
-index 7624bc5..4b7db36 100644
+index 7624bc5..88552ff 100644
 --- a/crates/larp-gpu/src/ambient.rs
 +++ b/crates/larp-gpu/src/ambient.rs
 @@ -943,13 +943,21 @@ void keep(uint3 at : SV_DispatchThreadID) {
@@ -189,8 +189,8 @@ index 7624bc5..4b7db36 100644
      words[37] = c.aspect.to_bits();
  }
  
-+fn patrick_tile_supported(size: [u32; 2], depth: [u32; 2]) -> bool {
-+    size == depth && matches!(size, [1920, 1072] | [1920, 1080] | [1280, 720])
++fn patrick_tile_supported(size: [u32; 2], depth: [u32; 2], history_depth: bool) -> bool {
++    history_depth && size == depth && matches!(size, [1920, 1072] | [1920, 1080] | [1280, 720])
 +}
 +
  // Use the same validated camera for the emitter positions, lighting samples
@@ -202,7 +202,7 @@ index 7624bc5..4b7db36 100644
                  }
 -                run(&pass.raise, views.size[0].div_ceil(8), views.size[1].div_ceil(8), 1);
 +                let (resolve, side) = if constant == 0.0 && hybrid.is_none()
-+                    && patrick_tile_supported(views.size, views.depth_size)
++                    && patrick_tile_supported(views.size, views.depth_size, views.history_depth)
 +                    && crate::host::patrick_rdna1()
 +                    && let Some(tiled) = pass.tiled.as_ref()
 +                {
@@ -224,16 +224,17 @@ index 7624bc5..4b7db36 100644
              ("AIR", s!("clear_air")),
              ("AIR\n#define AIR_ROOM", s!("clear_air")),
              ("REFLECT", s!("reflect_light")),
-@@ -3038,6 +3126,30 @@ mod tests {
+@@ -3038,6 +3126,31 @@ mod tests {
          }
      }
  
 +    #[test]
 +    fn patrick_lighting_edges_fit_halo_and_four_probes() {
-+        assert!(!patrick_tile_supported([960, 544], [960, 544]));
-+        assert!(!patrick_tile_supported([1920, 1080], [1920, 1072]));
++        assert!(!patrick_tile_supported([960, 544], [960, 544], true));
++        assert!(!patrick_tile_supported([1920, 1080], [1920, 1072], true));
 +        for size in [[1920, 1072], [1920, 1080], [1280, 720]] {
-+            assert!(patrick_tile_supported(size, size));
++            assert!(patrick_tile_supported(size, size, true));
++            assert!(!patrick_tile_supported(size, size, false));
 +            for (extent, grid) in [(size[0], 160), (size[1], 90), (size[0], 80), (size[1], 45)] {
 +                let base = |x: u32| (((x as f32 + 0.5) * (1.0 / extent as f32)) * grid as f32 - 0.5).floor() as i32;
 +                for x in 0..extent {
@@ -277,13 +278,13 @@ index 9609e89..7977e23 100644
              d.reset = u8::from(temporal_reset);
              // SAFETY: the runtime's context, an open host list and live
 diff --git a/crates/larp-gpu/src/fsr/history.rs b/crates/larp-gpu/src/fsr/history.rs
-index 421dfc1..9ea305f 100644
+index 421dfc1..766088b 100644
 --- a/crates/larp-gpu/src/fsr/history.rs
 +++ b/crates/larp-gpu/src/fsr/history.rs
-@@ -1,9 +1,21 @@
+@@ -1,9 +1,24 @@
  #[derive(Default)]
  pub(super) struct History {
-+    view: Option<(u64, f32)>,
++    view: Option<(u64, Option<f32>)>,
      last: Option<([u32; 2], [u32; 2])>,
  }
  
@@ -292,17 +293,20 @@ index 421dfc1..9ea305f 100644
 +    // old view into the first frame after the gap or a large FOV cut.
 +    pub(super) fn view_break(&mut self, frame: u64, fov: f32) -> bool {
 +        let previous = self.view.take();
-+        if frame == 0 || !fov.is_finite() || fov <= 0.0 { return false; }
-+        self.view = Some((frame, fov));
++        if frame == 0 { return false; }
++        // A missing projection does not invalidate the frame counter.
++        let angle = (fov.is_finite() && fov > 0.0).then_some(fov);
++        self.view = Some((frame, angle));
 +        previous.is_some_and(|(last, old)| {
-+            frame.saturating_sub(last) > 1 || (old - fov).abs() > 0.25 * old.max(fov)
++            frame.saturating_sub(last) > 1
++                || old.zip(angle).is_some_and(|(a, b)| (a - b).abs() > 0.25 * a.max(b))
 +        })
 +    }
 +
      pub(super) fn reset(&self, render: [u32; 2], upscale: [u32; 2], requested: bool) -> bool {
          requested || self.last.is_none_or(|(old_render, old_upscale)| {
              old_upscale != upscale || old_render.into_iter().zip(render).any(|(old, new)| {
-@@ -18,6 +30,7 @@ impl History {
+@@ -18,6 +33,7 @@ impl History {
  
      pub(super) fn invalidate(&mut self) {
          self.last = None;
@@ -310,7 +314,7 @@ index 421dfc1..9ea305f 100644
      }
  }
  
-@@ -25,6 +38,21 @@ impl History {
+@@ -25,6 +41,24 @@ impl History {
  mod tests {
      use super::History;
  
@@ -325,6 +329,9 @@ index 421dfc1..9ea305f 100644
 +        assert!(h.view_break(16, 0.5));
 +        assert!(!h.view_break(17, f32::NAN));
 +        assert!(!h.view_break(18, 1.0));
++        assert!(h.view_break(21, 0.0));
++        assert!(h.view_break(24, 1.0));
++        assert!(!h.view_break(25, 1.0));
 +        h.invalidate();
 +        assert!(!h.view_break(30, 0.5));
 +    }

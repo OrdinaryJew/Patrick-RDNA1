@@ -37,11 +37,13 @@ try {
         $localized = [regex]::Replace($original, '(?m)^(\s*"[^"]+":\s*")(.+)("[,]?\s*)$', {
             param($match)
             $value = $match.Groups[2].Value.Replace('LARPCITY','PATRICK').Replace('larp.exe','PatrickRuntime.exe')
-            $value = $value -creplace '(?<![\w./-])larp(?![\w./-])','Patrick'
+            $value = $value -ireplace '(?<![\w./-])larp(?![\w./-])','Patrick'
             $match.Groups[1].Value + $value + $match.Groups[3].Value
         })
         if ($localized -notmatch '"look.title":\s*"[^"]*PATRICK') { throw "Missing Patrick title in $locale" }
         [void]($localized | ConvertFrom-Json -AsHashtable)
+        if ($localized -notmatch '"look.default.layer_name":\s*"[^"]*Patrick' -or
+            !$localized.Contains('"look.fg_backend.larp"')) { throw "Incomplete Patrick labels in $locale" }
         [IO.File]::WriteAllText($locale.FullName,$localized)
     }
     foreach ($pair in @(
