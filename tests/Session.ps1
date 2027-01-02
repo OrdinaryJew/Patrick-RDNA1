@@ -31,6 +31,12 @@ try {
         [void](New-PatrickFolder "$legacy\$folder")
         [IO.File]::WriteAllText("$legacy\$folder\slot",'original')
     }
+    $newer = New-PatrickFolder "$work\1.0.2\UserData\Navi\data\7952987A\storage"
+    [IO.File]::WriteAllText("$newer\slot",'')
+    if ((Find-PatrickSave $work) -ne $legacy) { throw 'Empty profile hid existing saves.' }
+    [IO.File]::WriteAllText("$newer\slot",'saved')
+    if ((Find-PatrickSave $work) -ne (Split-Path -Parent $newer)) { throw 'Release progress must take precedence.' }
+    [IO.File]::Delete("$newer\slot")
     [IO.File]::WriteAllText("$legacy\settings.ini",'unwanted')
     [void](New-PatrickFolder "$version\Packages")
     [IO.File]::WriteAllText("$version\Packages\graphics.fixture",'fixture')

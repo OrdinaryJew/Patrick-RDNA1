@@ -11,20 +11,14 @@ $build = Get-Content -LiteralPath $buildPath -Raw | ConvertFrom-Json
 $root = New-PatrickFolder "$env:LOCALAPPDATA\Patrick\Prerelease-1.0.3\Test1"
 $desktop = [Environment]::GetFolderPath('Desktop')
 $game = Join-Path $desktop 'GTA VI Game Files\game_scarlett_master.exe'
-$save = "$env:LOCALAPPDATA\1.0.2\UserData\Navi\data\7952987A"
-foreach ($profile in $save,"$env:LOCALAPPDATA\Patrick\UserData\Navi\data\7952987A",
-        "$env:LOCALAPPDATA\Patrick\UserData\data\7952987A","$env:LOCALAPPDATA\Patrick\Runtimes\VodkaNoMesh\data\7952987A") {
-    if ([IO.Directory]::Exists("$profile\storage") -or [IO.Directory]::Exists("$profile\saves")) {
-        $save = $profile
-        break
-    }
-}
+$save = Find-PatrickSave $env:LOCALAPPDATA
+if (!$save) { $save = "$env:LOCALAPPDATA\1.0.2\UserData\Navi\data\7952987A" }
 $paths = Join-Path $root 'paths.json'
 Assert-PlainPath $paths
 if ([IO.File]::Exists($paths)) {
     $saved = [IO.File]::ReadAllText($paths) | ConvertFrom-Json
     $game = $saved.Game
-    $save = $saved.Profile
+    if ($saved.Profile) { $save = $saved.Profile }
 }
 function Read-PatrickPath([string]$Label,[string]$Default) {
     Write-Host "$Label  $Default"
@@ -32,6 +26,7 @@ function Read-PatrickPath([string]$Label,[string]$Default) {
     if (!$answer) { return $Default }
     return (Get-Item -LiteralPath $answer).FullName
 }
+$hasSave = Test-PatrickSave $save
 $scale = 'Native'
 $shared = $null
 $mutex = [Threading.Mutex]::new($false,'Local\Patrick103SharedV1')
@@ -57,7 +52,7 @@ try {
         Write-Host '  8   External test    Record an already running standalone larp.exe'
         Write-Host '  0   Exit'
         if (![IO.File]::Exists($game)) { Write-Host '  Choose 5 to locate the game folder.' -ForegroundColor Yellow }
-        if (![IO.Directory]::Exists($save)) { Write-Host '  Choose 5 to locate your save profile.' -ForegroundColor Yellow }
+        if (!$hasSave) { Write-Host '  Choose 5 to locate your save before driving. Preload works without a save.' -ForegroundColor Yellow }
         $choice = Read-Host '  Choose'
         if ($choice -in '0','q') { break }
         try {
@@ -69,11 +64,13 @@ try {
                 $newGame = Read-PatrickPath 'Game folder or executable' $game
                 if ([IO.Directory]::Exists($newGame)) { $newGame = Join-Path $newGame game_scarlett_master.exe }
                 if (![IO.File]::Exists($newGame) -or [IO.Path]::GetFileName($newGame) -ne 'game_scarlett_master.exe') { throw 'Game executable missing.' }
-                $newSave = Read-PatrickPath 'Source profile containing storage or saves' $save
+                $newSave = Read-PatrickPath 'Source profile with storage or saves (optional for Preload)' $save
                 if ([IO.Directory]::Exists("$newSave\data\7952987A")) { $newSave = Join-Path $newSave 'data\7952987A' }
-                if (![IO.Directory]::Exists("$newSave\storage") -and ![IO.Directory]::Exists("$newSave\saves")) { throw 'Choose a profile with a storage or saves folder.' }
-                Assert-PlainPath $newSave
-                [IO.File]::WriteAllText($paths,(@{Game=$newGame;Profile=$newSave} | ConvertTo-Json))
+                $valid = Test-PatrickSave $newSave
+                if (!$valid -and $newSave -ne $save) { throw 'Choose a profile with nonempty storage or saves.' }
+                $chosen = if ($valid) { $newSave } else { $null }
+                Write-PatrickState $paths @{Game=$newGame;Profile=$chosen}
+                $hasSave = $valid
                 $game = $newGame
                 $save = $newSave
                 continue
@@ -89,6 +86,10 @@ try {
             }
             $mode = @{'1'='Prepare';'2'='Diagnostic';'3'='Clean';'6'='Warm'}[$choice]
             if (!$mode) { continue }
+            if ($mode -in 'Diagnostic','Clean' -and !(Test-PatrickSave $save)) {
+                $hasSave = $false
+                throw 'Choose a nonempty save profile with option 5 before driving.'
+            }
             if ($mode -in 'Diagnostic','Clean' -and (Get-Process 'obs64','obs32' -ErrorAction SilentlyContinue)) {
                 Write-Warning 'OBS is running. Close it for a comparable measurement.'
             }

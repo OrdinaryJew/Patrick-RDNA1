@@ -86,22 +86,7 @@ function Open-PatrickLiveData([string]$UserData,[string]$Template) {
         # Prefer existing Navi progress. Only read older versions after
         # preparation succeeds, and never merge files from different saves.
         $version = [IO.Directory]::GetParent($UserData)
-        $previous = Join-Path $version.Parent.FullName 'Patrick'
-        $old = $null
-        $release = Join-Path $version.Parent.FullName '1.0.2'
-        foreach ($source in "$release\UserData\Navi\data\7952987A",
-                            "$previous\UserData\Navi\data\7952987A",
-                            "$previous\UserData\data\7952987A",
-                            "$previous\Runtimes\VodkaNoMesh\data\7952987A") {
-            foreach ($child in 'storage','saves') {
-                if ([IO.Directory]::Exists("$source\$child") -and
-                    @(Get-PlainFiles "$source\$child" | Where-Object Length -gt 0).Count) {
-                    $old = $source
-                    break
-                }
-            }
-            if ($old) { break }
-        }
+        $old = Find-PatrickSave $version.Parent.FullName
         if ($old) {
             $staging = "$live.import-$([guid]::NewGuid().ToString('N'))"
             Copy-PatrickSave $old $staging

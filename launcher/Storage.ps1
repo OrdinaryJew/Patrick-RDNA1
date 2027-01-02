@@ -20,6 +20,26 @@ function Get-PlainFiles([string]$Path) {
     }
 }
 
+function Test-PatrickSave([string]$Profile) {
+    if (!$Profile) { return $false }
+    foreach ($sub in 'storage','saves') {
+        $dir = Join-Path $Profile $sub
+        if ([IO.Directory]::Exists($dir) -and @(Get-PlainFiles $dir | Where-Object Length -gt 0).Count) {
+            return $true
+        }
+    }
+    return $false
+}
+
+function Find-PatrickSave([string]$Local) {
+    foreach ($source in "$Local\1.0.2\UserData\Navi\data\7952987A",
+                        "$Local\Patrick\UserData\Navi\data\7952987A",
+                        "$Local\Patrick\UserData\data\7952987A",
+                        "$Local\Patrick\Runtimes\VodkaNoMesh\data\7952987A") {
+        if (Test-PatrickSave $source) { return $source }
+    }
+}
+
 function Copy-PatrickSave([string]$Source,[string]$Destination) {
     Assert-PlainPath $Source
     Assert-PlainPath $Destination

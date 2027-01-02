@@ -398,7 +398,7 @@
                                 </Grid.ColumnDefinitions>
 
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="NAVI GRAPHICS PROFILE"
+                                    <TextBlock Text="PATRICK GRAPHICS PROFILE"
                                                FontSize="12"
                                                FontWeight="SemiBold"
                                                Foreground="White"

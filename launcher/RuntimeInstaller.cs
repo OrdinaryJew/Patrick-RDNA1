@@ -38,7 +38,7 @@ internal static class RuntimeInstaller
             "Native/PatrickRuntime.exe", "Native/PatrickAmd.exe", "Native/preset/settings.ini",
             "Native/preset/stock_s/settings.ini", "Native/preset/stock_x/settings.ini",
             "launcher/Drive.ps1", "launcher/Session.ps1", "launcher/Prepare-Shaders.ps1",
-            "launcher/Shared.ps1", "engine/navi.json", "build.json"
+            "launcher/Shared.ps1", "launcher/SharedCache.ps1", "engine/navi.json", "build.json"
         }) if (!expected.ContainsKey(required)) throw new InvalidDataException("Missing runtime entry " + required);
         if (!Directory.Exists(root)) throw new DirectoryNotFoundException(root);
         var folders = new Stack<string>();

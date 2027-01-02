@@ -168,11 +168,11 @@ public static class PatrickNaviInventory {
             foreach (var file in sub.EnumerateFiles()) {
                 if (!IsKey(file.Name, digits - 2)) continue;
                 Check(file);
-                if (file.Length <= header) throw new InvalidDataException("Short Navi cache entry.");
+                if (file.Length <= header) throw new InvalidDataException("Short Patrick cache entry.");
                 entries.Add(sub.Name + file.Name, file);
             }
         }
-        if (entries.Count == 0) throw new InvalidDataException("Navi cache is empty.");
+        if (entries.Count == 0) throw new InvalidDataException("Patrick cache is empty.");
         return entries;
     }
 
@@ -186,12 +186,12 @@ public static class PatrickNaviInventory {
             var stream = reader.BaseStream;
             if (stream.Length <= 40 || (stream.Length - 40) % 48 != 0 ||
                 Encoding.ASCII.GetString(reader.ReadBytes(8)) != "VICMAN02")
-                throw new InvalidDataException("Incomplete Navi manifest.");
+                throw new InvalidDataException("Incomplete Patrick manifest.");
             stream.Position = 40;
             while (stream.Position < stream.Length) {
                 byte[] entry = reader.ReadBytes(48);
                 string key = BitConverter.ToString(entry, 16, 16).Replace("-", "").ToLowerInvariant();
-                if (!blobs.ContainsKey(key)) throw new InvalidDataException("Missing Navi pipeline.");
+                if (!blobs.ContainsKey(key)) throw new InvalidDataException("Missing Patrick pipeline.");
             }
         }
         using (var data = new MemoryStream())

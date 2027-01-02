@@ -51,6 +51,7 @@ try {
     [IO.Compression.ZipFile]::ExtractToDirectory($first,$out)
     if ((Test-Path "$out\saves") -or (Test-Path "$out\private.csv") -or !(Test-Path "$out\preset.txt") -or
         !(Test-Path "$out\workload.json") -or !(Test-Path "$out\static-summary.json") -or
+        !(Test-Path "$out\sharedcache-summary.json") -or
         !(Test-Path "$out\geometry-summary.json") -or !(Test-Path "$out\Opening-1000\scene-summary.csv")) { throw 'Diagnostic archive entries incorrect.' }
     $workload = Get-Content -LiteralPath "$out\workload.json" -Raw | ConvertFrom-Json
     if ([IO.File]::ReadAllText("$out\profile.txt") -cne 'stock_x' -or $workload.Profile -cne 'stock_x' -or
@@ -74,7 +75,7 @@ try {
     [IO.File]::WriteAllText("$clean\mode.txt",'Clean')
     [IO.File]::WriteAllText("$clean\profile.txt",'unexpected content')
     [IO.File]::WriteAllText("$clean\capture-error.txt",'No ETW')
-    foreach ($raw in 'geometry.csv','families.csv','topology.csv','static-summary.json','topology-summary.json') {
+    foreach ($raw in 'geometry.csv','families.csv','topology.csv','static-summary.json','topology-summary.json','sharedcache-summary.json','sharedcache-candidates.csv') {
         [IO.File]::WriteAllText("$clean\$raw",'Ignored in Clean')
     }
     $second = Export-PatrickReport -Session $clean -Cache $cache -Desktop $desktop
@@ -88,7 +89,7 @@ try {
     $missing = Get-Content -LiteralPath "$root\Recovered\resolution.json" -Raw | ConvertFrom-Json
     if ($missing.Status -ne 'Missing' -or $missing.MissingLogs.Count -ne 2 -or !(Test-Path "$root\Recovered\capture-error.txt") -or
         !(Test-Path "$root\Recovered\workload.json") -or (Test-Path "$root\Recovered\topology*") -or
-        (Test-Path "$root\Recovered\families*") -or (Test-Path "$root\Recovered\static*") -or (Test-Path "$root\Recovered\geometry*")) { throw 'Clean recovery failed with missing logs.' }
+        (Test-Path "$root\Recovered\families*") -or (Test-Path "$root\Recovered\static*") -or (Test-Path "$root\Recovered\sharedcache*") -or (Test-Path "$root\Recovered\geometry*")) { throw 'Clean recovery failed with missing logs.' }
     $reference = Join-Path $root 'external-sample'
     [void][IO.Directory]::CreateDirectory($reference)
     [IO.File]::WriteAllText("$reference\mode.txt",'External')
