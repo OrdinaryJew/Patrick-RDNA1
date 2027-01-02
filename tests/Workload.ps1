@@ -18,6 +18,14 @@ try {
     @('Scene,Metric,Peak','Manual01-100,ObsOpenPct,0') | Set-Content -LiteralPath "$root\resources.csv"
     $headline = 'INFO larp_gpu::host: 20.0 fps, 50.0 ms/frame (8.0 ms preparing: copies 0.2 ms 4.5 MB; 40.0 ms on the GPU; 1.0 ms copying back 2.3 MB), 433 draws/frame; dropped per frame: 1 without a host pipeline (5 being made), 322 indirect executions; the card about 85% busy'
     @('automatic GPU compatibility profile mesh_emulation=true no_barycentrics=true',
+      'INFO Patrick tiled lighting active size=[1920, 1072]',
+      'INFO Patrick AMD presentation uses three back buffers',
+      'INFO Patrick FSR view discontinuity count=7',
+      'INFO Patrick loading notice visible=true frames=8 draws=16',
+      'INFO Patrick loading notice visible=false frames=8 draws=99',
+      'INFO dstorage zlib_cache: loaded (LARP_ZLIB_CACHE_GB)',
+      '2027-01-02T08:43:44.952429Z INFO pipeline: a draw or dispatch waited for its pipeline in play ms=1411 made_by_this_thread=false',
+      '2027-01-02T08:44:00Z INFO pipeline: a draw or dispatch waited for its pipeline in play ms=299 made_by_this_thread=true',
       'INFO larp_gpu::ambient: Patrick lighting preflight main=true aux=true emitters=false mirror=true ms=1715',
       "pipelines: the title's render phases are built, it was held until every queued pipeline was made queued_at_its_start=19700 loaded_with_blob=60800 created_without_blob=19519 host_failures=0 resident_graphics=2100 resident_compute=3200 ms=43210",
       "pipelines: draws and dispatches wait for every pipeline being made, however long (where the title's watchdog is fed) on=true",
@@ -35,6 +43,10 @@ try {
     Export-PatrickWorkload $root @($part)
     $w = @(Import-Csv -LiteralPath "$root\workload-windows.csv")
     $r = Get-Content -LiteralPath "$root\workload.json" -Raw | ConvertFrom-Json
+    $c = $r.Continuity
+    if (!$c.TiledLighting -or $c.BackBuffers -ne 3 -or $c.LastReportedViewBreak -ne 7 -or !$c.LoadingNoticeShown -or
+        !$c.LoadingNoticeCleared -or $c.StreamingCache -ne 'loaded' -or $c.LoggedPipelineWaits -ne 2 -or
+        $c.LongestLoggedWaitMs -ne 1411) { throw 'Incorrect lighting, loading or pacing observations.' }
     $s = $r.Render.Segments[0]
     if ($r.Profile -cne 'rdna1' -or $r.Console -cne 'series-s' -or $r.Render.AlignedNativeInput -or
         $r.Lighting.ShadowWindows -ne 1 -or $r.Lighting.ShadowSkipWindows -ne 1 -or $s.ShadowSkipWindows -ne 1 -or

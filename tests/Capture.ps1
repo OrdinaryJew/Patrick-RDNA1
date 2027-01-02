@@ -32,7 +32,7 @@ try {
       'Cancel,Manual02,200000,1000,180,2026-01-01T00:03:19.500Z',
       'Start,Manual03,211000,1000,180,2026-01-01T00:03:30.500Z') | Set-Content -LiteralPath "$work\markers.csv"
     $records = @(
-        'Application,ProcessID,SwapChainAddress,TimeInQPC,MsBetweenPresents,MsGPUBusy,MsInPresentAPI'
+        'Application,ProcessID,SwapChainAddress,TimeInQPC,MsBetweenPresents,MsGPUBusy,MsInPresentAPI,MsBetweenDisplayChange'
         'Other.exe,42,0x1,550,10,5,1'
         'PatrickRuntime.exe,41,0x1,600,10,5,1'
         'PatrickRuntime.exe,42,0x2,11100,50,40,2'
@@ -40,7 +40,8 @@ try {
         'PatrickRuntime.exe,42,0x1,11248,NaN,40,2'
         for ($i=0; $i -le 4800; $i++) {
             $q = 1000 + 100*$i
-            "PatrickRuntime.exe,42,0x1,$q,100,90,2"
+            $display = if ($i -eq 500) { 'NA' } elseif ($i -eq 501) { '0' } elseif ($i -eq 502) { '126' } else { '83' }
+            "PatrickRuntime.exe,42,0x1,$q,100,90,2,$display"
         }
     )
     $records | Set-Content -LiteralPath "$work\continuous.csv" -Encoding ASCII
@@ -49,6 +50,10 @@ try {
     $opening = Import-Csv -LiteralPath "$work\Opening-1000\scene-summary.csv"
     if ($opening.Complete -ne 'True' -or $opening.Frames -ne '4800') { throw 'Opening anchor or half-open boundary incorrect.' }
     $manual = Import-Csv -LiteralPath "$work\Manual01-11000\scene-summary.csv"
+    if ($manual.DisplayIntervals -ne '1797' -or $manual.DisplayP99ms -ne '83' -or $manual.DisplayOver100ms -ne '1' -or
+        $manual.MeanGpuBusyMs -ne '90' -or $manual.DisplayWithin30FpsBudgetPct -ne '0') {
+        throw 'Display timing confused with API timing or invalid intervals counted.'
+    }
     if ($manual.Complete -ne 'True' -or $manual.Frames -ne '1799' -or [double]$manual.AverageFPS -ne 10 -or
         [double]$manual.Worst30sFPS -ne 10 -or [double]$manual.GpuBusyPct -ne 90 -or [double]$manual.P99ms -ne 100) {
         throw 'Invalid manual timing, process isolation or primary swap chain.'

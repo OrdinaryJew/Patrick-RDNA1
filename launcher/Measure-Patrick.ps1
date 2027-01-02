@@ -16,7 +16,8 @@ $frames = @(foreach ($row in (Import-Csv -LiteralPath $Csv)) {
     if ($null -eq $t -or $dt -le 0) { continue }
     $busy = if ($row.PSObject.Properties['MsGPUBusy']) { Read-PatrickNumber $row.MsGPUBusy }
     $api = if ($row.PSObject.Properties['MsInPresentAPI']) { Read-PatrickNumber $row.MsInPresentAPI }
-    [pscustomobject]@{Gpu=$busy;Api=$api;Time=$t; Duration=$dt; Chain="$($row.ProcessID)/$($row.SwapChainAddress)"}
+    $display = Read-PatrickNumber $row.MsBetweenDisplayChange
+    [pscustomobject]@{Display=$display;Gpu=$busy;Api=$api;Time=$t; Duration=$dt; Chain="$($row.ProcessID)/$($row.SwapChainAddress)"}
 })
 if ($frames.Count -lt 2) { throw "Insufficient valid $Application present intervals" }
 $groups = @($frames | Group-Object Chain | Sort-Object Count -Descending)
@@ -35,6 +36,11 @@ function Measure-PatrickInterval($Name,$Records) {
     $wall = $Records[-1].Time - $Records[0].Time + $Records[0].Duration
     $gpu = @($Records | Where-Object { $null -ne $_.Gpu })
     $api = @($Records | Where-Object { $null -ne $_.Api })
+    # Back-buffer count affects the spacing of Present calls. Score the
+    # separate display clock too, without treating NA/dropped rows as zero.
+    $displayTimes = [double[]]@($Records | ForEach-Object { if ($_.Display -gt 0) { $_.Display } })
+    [array]::Sort($displayTimes)
+    $shown = $displayTimes.Length
     $onTime = @($times | Where-Object { $_ -le 50 }).Count
     [pscustomobject]@{
         Interval=$Name
@@ -42,6 +48,12 @@ function Measure-PatrickInterval($Name,$Records) {
         FPS=[math]::Round(1000 * $n / [math]::Max([double]$wall,[double]$sum),2)
         MissingMs=[math]::Round([math]::Max(0.0,($wall-$sum)),2)
         GpuBusyPct=$(if ($gpu.Count -eq $n) { [math]::Round(100*($gpu | Measure-Object Gpu -Sum).Sum/$sum,2) })
+        MeanGpuBusyMs=$(if ($gpu.Count -eq $n) { [math]::Round(($gpu | Measure-Object Gpu -Average).Average,2) })
+        PresentWithin30FpsBudgetPct=[math]::Round(100.0*@($times | Where-Object { $_ -le (1000.0/30) }).Count/$n,2)
+        DisplayIntervals=$shown
+        DisplayP99ms=$(if ($shown) { [math]::Round($displayTimes[[int][math]::Ceiling(0.99*$shown)-1],2) })
+        DisplayOver100ms=$(if ($shown) { @($displayTimes | Where-Object { $_ -gt 100 }).Count })
+        DisplayWithin30FpsBudgetPct=$(if ($shown) { [math]::Round(100.0*@($displayTimes | Where-Object { $_ -le (1000.0/30) }).Count/$shown,2) })
         MeanPresentMs=$(if ($api.Count -eq $n) { [math]::Round(($api | Measure-Object Api -Average).Average,2) })
         P95ms=[math]::Round($times[[int][math]::Ceiling(0.95*$n)-1],2)
         SlowestOnePctFPS=$(if ($slowMs -gt 0) { [math]::Round(1000.0 * $slowCount / $slowMs,2) })
@@ -127,6 +139,12 @@ $score = [pscustomobject]@{
     P99ms=$total.P99ms
     P95ms=$total.P95ms
     Frames=$total.Frames
+    MeanGpuBusyMs=$total.MeanGpuBusyMs
+    PresentWithin30FpsBudgetPct=$total.PresentWithin30FpsBudgetPct
+    DisplayIntervals=$total.DisplayIntervals
+    DisplayP99ms=$total.DisplayP99ms
+    DisplayOver100ms=$total.DisplayOver100ms
+    DisplayWithin30FpsBudgetPct=$total.DisplayWithin30FpsBudgetPct
     MeanWithin60=$total.MeanWithin60
     MeanFrameMs=$total.MeanFrameMs
     PeakFrameMs=$total.PeakFrameMs

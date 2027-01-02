@@ -29,6 +29,12 @@ function Export-PatrickWorkload([string]$Session,$Segments) {
     }
     $failure = $code = $row = $previous = $null
     $lighting = [ordered]@{Preflight=$null; SceneProjection=$null}
+    $continuity = [ordered]@{
+        TiledLighting=$null; BackBuffers=$null; LastReportedViewBreak=$null
+        LoadingNoticeShown=$null; LoadingNoticeCleared=$null; StreamingCache=$null
+        LoggedPipelineWaits=0; LongestLoggedWaitMs=$null; LongestWaitEndUtc=$null
+        Scope='Runtime messages only. A loading notice does not measure black pixels. View breaks are sampled cumulative counts and only long pipeline waits are logged.'
+    }
     $world = $fullWait = $worldHeld = $null
     $bad = 0
     $log = "$Session\play.err"
@@ -44,7 +50,23 @@ function Export-PatrickWorkload([string]$Session,$Segments) {
             }
             # Inspect the play process itself. A previous warmup cannot confirm
             # which cached objects the driver accepted on this launch.
-            if ($line.Contains('Patrick lighting preflight')) {
+            if ($line.Contains('Patrick tiled lighting active')) { $continuity.TiledLighting = $true }
+            elseif ($line.Contains('Patrick tiled lighting unavailable')) { $continuity.TiledLighting = $false }
+            elseif ($line.Contains('Patrick AMD presentation uses three back buffers')) { $continuity.BackBuffers = 3 }
+            elseif ($line.Contains('Patrick FSR view discontinuity') -and $line -match '\bcount=(\d{1,15})\b') {
+                $continuity.LastReportedViewBreak = [long]$Matches[1]
+            } elseif ($line.Contains('Patrick loading notice') -and $line -match '\bvisible=(true|false)\b') {
+                if ($Matches[1] -eq 'true') { $continuity.LoadingNoticeShown = $true }
+                else { $continuity.LoadingNoticeCleared = $true }
+            } elseif ($line.Contains('dstorage zlib_cache:') -and $line -match 'dstorage zlib_cache: (initialized|loaded|disabled|cannot create directory|cannot be opened|write failed)\b') {
+                $continuity.StreamingCache = $Matches[1]
+            } elseif ($line.Contains('waited for its pipeline in play') -and $line -match '^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z)\s.+?in play ms=(\d{1,12})\b') {
+                $continuity.LoggedPipelineWaits++
+                if ([long]$Matches[2] -gt $continuity.LongestLoggedWaitMs) {
+                    $continuity.LongestLoggedWaitMs = [long]$Matches[2]
+                    $continuity.LongestWaitEndUtc = $Matches[1]
+                }
+            } elseif ($line.Contains('Patrick lighting preflight')) {
                 if ($line -match '\bmain=(true|false) aux=(true|false) emitters=(true|false) mirror=(true|false) ms=(\d{1,12})\b') {
                     $lighting.Preflight = [ordered]@{
                         Main=$Matches[1] -eq 'true'; Aux=$Matches[2] -eq 'true'
@@ -187,6 +209,9 @@ function Export-PatrickWorkload([string]$Session,$Segments) {
             PipelineDropWindows=@($local | Where-Object { [long]$_.PipelineDrops -gt 0 }).Count
             ShadowSkipWindows=@($local | Where-Object { [long]$_.ShadowSkip -gt 0 }).Count
             MinHeadroomMiB=($local | Where-Object { $null -ne $_.HeadroomMiB } | Measure-Object HeadroomMiB -Minimum).Minimum
+            MeanGpuBusyMs=$timing.MeanGpuBusyMs; PresentWithin30FpsBudgetPct=$timing.PresentWithin30FpsBudgetPct
+            DisplayIntervals=$timing.DisplayIntervals; DisplayP99ms=$timing.DisplayP99ms
+            DisplayOver100ms=$timing.DisplayOver100ms; DisplayWithin30FpsBudgetPct=$timing.DisplayWithin30FpsBudgetPct
             AverageFPS=$timing.AverageFPS; Worst30sFPS=$timing.Worst30sFPS; P99ms=$timing.P99ms
         }
     })
@@ -215,7 +240,7 @@ function Export-PatrickWorkload([string]$Session,$Segments) {
             RuntimeWindows=$windows.Count; NativeFsrSamplesOnly=$native; AlignedNativeInput=$aligned
             Dimensions=$resolution.Dimensions; RequestedScale=$scale; ScaleMatchesSamples=$matchesScale; Segments=$scenes
         }
-        Lighting=$lighting
+        Lighting=$lighting; Continuity=$continuity
         Cache=[ordered]@{
             LastPreload=$last.Result.Status; PreloadUtc=$last.Utc; PreloadWrites=$last.Result.BlobsWritten
             StartupListed=$cache.Startup.Listed; StartupQueued=$cache.Startup.Queued
