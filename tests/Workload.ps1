@@ -25,7 +25,7 @@ try {
       'INFO Patrick loading notice visible=false frames=8 draws=99',
       'INFO dstorage zlib_cache: loaded (LARP_ZLIB_CACHE_GB)',
       '2027-01-02T08:43:44.952429Z INFO pipeline: a draw or dispatch waited for its pipeline in play ms=1411 made_by_this_thread=false',
-      '2027-01-02T08:44:00Z INFO pipeline: a draw or dispatch waited for its pipeline in play ms=299 made_by_this_thread=true',
+      '2026-12-30T12:00:08Z INFO pipeline: a draw or dispatch waited for its pipeline in play ms=299 made_by_this_thread=true',
       'INFO larp_gpu::ambient: Patrick lighting preflight main=true aux=true emitters=false mirror=true ms=1715',
       "pipelines: the title's render phases are built, it was held until every queued pipeline was made queued_at_its_start=19700 loaded_with_blob=60800 created_without_blob=19519 host_failures=0 resident_graphics=2100 resident_compute=3200 ms=43210",
       "pipelines: draws and dispatches wait for every pipeline being made, however long (where the title's watchdog is fed) on=true",
@@ -56,6 +56,8 @@ try {
         !$r.Cache.WorldHeld -or !$r.Cache.FullWait -or $r.Cache.World.QueuedAtStart -ne 19700 -or
         $r.Cache.World.LoadedWithBlob -ne 60800 -or $r.Cache.World.CreatedWithoutBlob -ne 19519 -or
         $r.Cache.World.ElapsedMs -ne 43210 -or $r.Cache.World.HostFailures -ne 0) { throw 'Profile, lighting or pipeline evidence incorrect.' }
+    if ($null -ne $r.Cache.World.QuadFallbacks -or $s.LoggedWaitsEndingInSegment -ne 1 -or
+        $s.LongestWaitEndingInSegmentMs -ne 299) { throw 'Optional fallback count or pipeline wait interval incorrect.' }
     if ($r.UnparsedReports -or $w.Count -ne 4 -or $w[1].Segments -or $w[3].Segments -or $w[2].Segments -ne $part.Name -or
         $w[2].FastIndirect -ne '18' -or $w[2].CapSkip -ne '2' -or $w[2].ComputeWaits -ne '2.2' -or $w[1].ComputeWaits -or
         $s.RuntimeWindows -ne 1 -or $s.MinHeadroomMiB -ne -23 -or $s.PipelineDropWindows -ne 1 -or $s.ReadyForRouteReview -or
@@ -63,6 +65,12 @@ try {
         $r.Mesh.ArenaHitDraws -ne 4 -or $r.Compute.QueueWindows -ne 1 -or $r.Compute.BindingReturns -ne 19 -or
         $r.Assets.FullBindingReturns -ne 13 -or $r.Assets.GuardrailViews -ne 2 -or
         $r.Assets.CandidateLeads -ne 3) { throw "Navi counters or window attribution incorrect. $($r | ConvertTo-Json -Depth 6)" }
+    "pipelines: the title's render phases are built, it was held until every queued pipeline was made queued_at_its_start=0 loaded_with_blob=159404 created_without_blob=0 host_failures=0 quad_fallbacks=20 resident_graphics=4122 resident_compute=2682 ms=1" |
+        Set-Content -LiteralPath "$root\play.err"
+    Export-PatrickWorkload $root @($part)
+    $world = (Get-Content -LiteralPath "$root\workload.json" -Raw | ConvertFrom-Json).Cache.World
+    if ($world.QuadFallbacks -ne 20 -or $world.HostFailures -ne 0 -or $world.ResidentGraphics -ne 4122 -or
+        $world.ResidentCompute -ne 2682 -or $world.ElapsedMs -ne 1) { throw 'World load counters incorrect.' }
     'Clean' | Set-Content -LiteralPath "$root\mode.txt"
     [IO.File]::Delete("$root\profile.txt")
     [IO.File]::Delete("$root\cache-after.json")

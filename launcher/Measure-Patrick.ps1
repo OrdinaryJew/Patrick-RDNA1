@@ -17,7 +17,8 @@ $frames = @(foreach ($row in (Import-Csv -LiteralPath $Csv)) {
     $busy = if ($row.PSObject.Properties['MsGPUBusy']) { Read-PatrickNumber $row.MsGPUBusy }
     $api = if ($row.PSObject.Properties['MsInPresentAPI']) { Read-PatrickNumber $row.MsInPresentAPI }
     $display = Read-PatrickNumber $row.MsBetweenDisplayChange
-    [pscustomobject]@{Display=$display;Gpu=$busy;Api=$api;Time=$t; Duration=$dt; Chain="$($row.ProcessID)/$($row.SwapChainAddress)"}
+    $lag = Read-PatrickNumber $row.MsUntilDisplayed
+    [pscustomobject]@{UntilDisplay=$lag;Display=$display;Gpu=$busy;Api=$api;Time=$t; Duration=$dt; Chain="$($row.ProcessID)/$($row.SwapChainAddress)"}
 })
 if ($frames.Count -lt 2) { throw "Insufficient valid $Application present intervals" }
 $groups = @($frames | Group-Object Chain | Sort-Object Count -Descending)
@@ -41,6 +42,12 @@ function Measure-PatrickInterval($Name,$Records) {
     $displayTimes = [double[]]@($Records | ForEach-Object { if ($_.Display -gt 0) { $_.Display } })
     [array]::Sort($displayTimes)
     $shown = $displayTimes.Length
+    # A third back buffer can move the wait from the Present API to the queue.
+    # This interval starts with Present, not controller input.
+    $queue = [double[]]@($Records | ForEach-Object {
+        if ($null -ne $_.UntilDisplay -and $_.UntilDisplay -ge 0) { $_.UntilDisplay }
+    })
+    [array]::Sort($queue)
     $onTime = @($times | Where-Object { $_ -le 50 }).Count
     [pscustomobject]@{
         Interval=$Name
@@ -50,6 +57,9 @@ function Measure-PatrickInterval($Name,$Records) {
         GpuBusyPct=$(if ($gpu.Count -eq $n) { [math]::Round(100*($gpu | Measure-Object Gpu -Sum).Sum/$sum,2) })
         MeanGpuBusyMs=$(if ($gpu.Count -eq $n) { [math]::Round(($gpu | Measure-Object Gpu -Average).Average,2) })
         PresentWithin30FpsBudgetPct=[math]::Round(100.0*@($times | Where-Object { $_ -le (1000.0/30) }).Count/$n,2)
+        UntilDisplayedSamples=$queue.Length
+        MeanUntilDisplayedMs=$(if ($queue.Length) { [math]::Round(($queue | Measure-Object -Average).Average,2) })
+        P95UntilDisplayedMs=$(if ($queue.Length) { [math]::Round($queue[[int][math]::Ceiling(0.95*$queue.Length)-1],2) })
         DisplayIntervals=$shown
         DisplayP99ms=$(if ($shown) { [math]::Round($displayTimes[[int][math]::Ceiling(0.99*$shown)-1],2) })
         DisplayOver100ms=$(if ($shown) { @($displayTimes | Where-Object { $_ -gt 100 }).Count })
@@ -141,6 +151,10 @@ $score = [pscustomobject]@{
     Frames=$total.Frames
     MeanGpuBusyMs=$total.MeanGpuBusyMs
     PresentWithin30FpsBudgetPct=$total.PresentWithin30FpsBudgetPct
+    MeanPresentMs=$total.MeanPresentMs
+    UntilDisplayedSamples=$total.UntilDisplayedSamples
+    MeanUntilDisplayedMs=$total.MeanUntilDisplayedMs
+    P95UntilDisplayedMs=$total.P95UntilDisplayedMs
     DisplayIntervals=$total.DisplayIntervals
     DisplayP99ms=$total.DisplayP99ms
     DisplayOver100ms=$total.DisplayOver100ms

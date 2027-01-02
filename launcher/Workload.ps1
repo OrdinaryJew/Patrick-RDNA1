@@ -35,6 +35,7 @@ function Export-PatrickWorkload([string]$Session,$Segments) {
         LoggedPipelineWaits=0; LongestLoggedWaitMs=$null; LongestWaitEndUtc=$null
         Scope='Runtime messages only. A loading notice does not measure black pixels. View breaks are sampled cumulative counts and only long pipeline waits are logged.'
     }
+    $waits = [Collections.Generic.List[object]]::new()
     $world = $fullWait = $worldHeld = $null
     $bad = 0
     $log = "$Session\play.err"
@@ -61,6 +62,9 @@ function Export-PatrickWorkload([string]$Session,$Segments) {
             } elseif ($line.Contains('dstorage zlib_cache:') -and $line -match 'dstorage zlib_cache: (initialized|loaded|disabled|cannot create directory|cannot be opened|write failed)\b') {
                 $continuity.StreamingCache = $Matches[1]
             } elseif ($line.Contains('waited for its pipeline in play') -and $line -match '^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z)\s.+?in play ms=(\d{1,12})\b') {
+                try { $endUtc = [datetimeoffset]::Parse($Matches[1],$inv) }
+                catch { $bad++; continue }
+                $waits.Add([pscustomobject]@{ End=$endUtc; Ms=[long]$Matches[2] })
                 $continuity.LoggedPipelineWaits++
                 if ([long]$Matches[2] -gt $continuity.LongestLoggedWaitMs) {
                     $continuity.LongestLoggedWaitMs = [long]$Matches[2]
@@ -84,10 +88,11 @@ function Export-PatrickWorkload([string]$Session,$Segments) {
                 $worldHeld = $false
             } elseif ($line.Contains('render phases are built, it was held until every queued pipeline was made')) {
                 $worldHeld = $true
-                if ($line -match '\bqueued_at_its_start=(\d{1,18}) loaded_with_blob=(\d{1,18}) created_without_blob=(\d{1,18}) host_failures=(\d{1,18}) resident_graphics=(\d{1,18}) resident_compute=(\d{1,18}) ms=(\d{1,12})\b') {
+                if ($line -match '\bqueued_at_its_start=(\d{1,18}) loaded_with_blob=(\d{1,18}) created_without_blob=(\d{1,18}) host_failures=(\d{1,18})(?: quad_fallbacks=(?<quad>\d{1,18}))? resident_graphics=(\d{1,18}) resident_compute=(\d{1,18}) ms=(\d{1,12})\b') {
                     $world = [ordered]@{
                         QueuedAtStart=[long]$Matches[1]; LoadedWithBlob=[long]$Matches[2]
                         CreatedWithoutBlob=[long]$Matches[3]; HostFailures=[long]$Matches[4]
+                        QuadFallbacks=if ($Matches.ContainsKey('quad')) { [long]$Matches['quad'] } else { $null }
                         ResidentGraphics=[long]$Matches[5]; ResidentCompute=[long]$Matches[6]
                         ElapsedMs=[long]$Matches[7]
                     }
@@ -193,6 +198,8 @@ function Export-PatrickWorkload([string]$Session,$Segments) {
                 $w
             }
         })
+        # Wait log timestamps are completion times. Parallel waits can overlap.
+        $finished = @($waits | Where-Object { $_.End -ge $start -and $_.End -lt $stop })
         $reasons = @(
             if ($mode -ne 'Clean') { 'Diagnostic' }
             if ($failure) { $failure }
@@ -206,10 +213,14 @@ function Export-PatrickWorkload([string]$Session,$Segments) {
         [pscustomobject]@{
             Segment=$part.Name; ReviewReasons=$reasons; ReadyForRouteReview=(!$reasons.Count)
             RuntimeWindows=$local.Count
+            LoggedWaitsEndingInSegment=if ($hasLog) { $finished.Count } else { $null }
+            LongestWaitEndingInSegmentMs=if ($finished.Count) { ($finished | Measure-Object Ms -Maximum).Maximum } else { $null }
             PipelineDropWindows=@($local | Where-Object { [long]$_.PipelineDrops -gt 0 }).Count
             ShadowSkipWindows=@($local | Where-Object { [long]$_.ShadowSkip -gt 0 }).Count
             MinHeadroomMiB=($local | Where-Object { $null -ne $_.HeadroomMiB } | Measure-Object HeadroomMiB -Minimum).Minimum
             MeanGpuBusyMs=$timing.MeanGpuBusyMs; PresentWithin30FpsBudgetPct=$timing.PresentWithin30FpsBudgetPct
+            MeanPresentMs=$timing.MeanPresentMs; UntilDisplayedSamples=$timing.UntilDisplayedSamples
+            MeanUntilDisplayedMs=$timing.MeanUntilDisplayedMs; P95UntilDisplayedMs=$timing.P95UntilDisplayedMs
             DisplayIntervals=$timing.DisplayIntervals; DisplayP99ms=$timing.DisplayP99ms
             DisplayOver100ms=$timing.DisplayOver100ms; DisplayWithin30FpsBudgetPct=$timing.DisplayWithin30FpsBudgetPct
             AverageFPS=$timing.AverageFPS; Worst30sFPS=$timing.Worst30sFPS; P99ms=$timing.P99ms
