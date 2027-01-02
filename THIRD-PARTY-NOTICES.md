@@ -2,7 +2,7 @@
 
 Patrick 1.0.3 Test 1 builds a modified version of [Larp-Navi v17.7](https://github.com/kazin1898/Larp-Navi/tree/42194f76da9ec8dca052d6ba727d13f708944803) by kazin1898 and contributors, based on LarpCity and earlier work. See the [full upstream credits](https://github.com/kazin1898/Larp-Navi/blob/42194f76da9ec8dca052d6ba727d13f708944803/CREDITS.md) for individual authors, patches, projects and their provenance. The base Rust workspace declares GPL-3.0-or-later. Patrick includes the [GNU GPL v3](LICENSE) and supplies the upstream license and credits with the runtime.
 
-The [source pin](engine/navi.json), [submodule](.gitmodules), [modifications](engine/), [helper source](tools/PatrickAmd.cpp) and [build script](Build-Patrick.ps1) identify the sources for this release. The installed build.json names the native source revision. See the [release guide](docs/release.md) for build steps. The pinned Rust dependency graph and replacement shader sources are in the upstream tree. Their respective notices and licenses apply.
+The [source pin](engine/navi.json), [submodule](.gitmodules), [modifications](engine/), [helper source](tools/PatrickAmd.cpp) and [build script](Build-Patrick.ps1) identify the sources for this test. The installed build.json names the native source revision. See the [build guide](docs/release.md) for build steps. The pinned Rust dependency graph and replacement shader sources are in the upstream tree. Their respective notices and licenses apply.
 
 | Component | Source and use |
 |---|---|

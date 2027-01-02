@@ -1,60 +1,59 @@
 <img src="launcher/Patrick-Logo.png" width="80" alt="Patrick">
 
-# Patrick 1.0.2
+# Patrick 1.0.3 · Test 1
 
-Patrick is a Windows launcher for AMD RDNA1 graphics cards. Version 1.0.2 uses Larp-Navi v17.6, adds three graphics profiles and restores distant sun shadows on the optimized profile. It also fixes a startup failure after shader preparation. When a shader cannot support an optional mask, Patrick uses the original rendering path.
+This Windows test targets lighting that appears abruptly on the road, flicker after camera changes and uneven driving on the RX 5500 XT 8 GB. It uses [Larp-Navi v17.7](https://github.com/kazin1898/Larp-Navi/releases/tag/v17.7) and starts the Patrick SharedCache geometry experiment on that runtime. **Performance and image quality still need a hardware comparison.**
 
-**[Download Patrick.exe for Windows x64](https://github.com/OrdinaryJew/Patrick-RDNA1/releases/download/v1.0.2/Patrick.exe)** · [Release notes](https://github.com/OrdinaryJew/Patrick-RDNA1/releases/tag/v1.0.2) · [Build from source](docs/release.md) · [Development log](docs/development-log.md)
+[What changed](docs/development-log.md) · [Runtime build](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/53277637696) · [Package identity and expiration](launcher/build.json) · [Stable 1.0.2](https://github.com/OrdinaryJew/Patrick-RDNA1/releases/tag/v1.0.2)
 
-## Requirements
+## Start on Windows
 
-- Windows 11 x64, an x86-64-v3 CPU, a compatible Direct3D 12 driver and the [Visual C++ x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
-- SSD space for the runtime and shader caches. The first launch needs internet access to retrieve any missing graphics libraries.
-- Your own game folder containing `game_scarlett_master.exe` and `MicrosoftGame.config`. Patrick includes no game files or saves.
+Close Patrick and the game. For a separate test checkout, run these commands in PowerShell.
 
-The reference PC has a Ryzen 5 3600, an RX 5500 XT 8 GB and 32 GB of RAM. Minimum hardware has yet to be established. Xbox Series S image quality and 30 rendered FPS remain goals. The [Test 64 driving results](docs/development-log.md) predate this release's lighting and pipeline changes.
+~~~powershell
+Set-Location "$env:USERPROFILE\Documents\GitHub"
+git clone --single-branch --branch prerelease-1.0.3 https://github.com/OrdinaryJew/Patrick-RDNA1.git Patrick-103
+Set-Location .\Patrick-103
+.\Patrick-Test1.cmd
+~~~
 
-## Start playing
+On subsequent runs, open PowerShell in **Patrick-103** and run the following.
 
-1. Run **Patrick.exe** and choose your game folder. If an earlier copy already shows 1.0.2, close it and replace it with the download above. The updater skips versions with the same number.
-2. Open **Settings**. For an RX 5500 XT 8 GB, start with **RDNA1 Optimized · Series S**, **Native AA** and a borderless window.
-3. Select **Launch Game**. Patrick checks the cache automatically. If a temporary menu opens, let it close on its own. Keep Patrick running until you exit the game.
+~~~powershell
+git pull --ff-only origin prerelease-1.0.3
+.\Patrick-Test1.cmd
+~~~
 
-To do the first check ahead of time, select **Preload shaders and pipelines**. A verified cache skips the separate preparation run. The game still loads known pipelines at the menu and during world loading. New scenes can require additional shaders.
+Check for **1.0.3 Test 1** and **cdd186403dd2**. The starting profile uses Series S RDNA1 settings, 1920 × 1080 output, FSR Native AA, frame generation off and a borderless window. Leave the 1.0.2 caches intact. The launcher downloads the verified runtime, so playing requires no build or submodule checkout.
 
-## Graphics profiles
+## Run a comparison
 
-| Profile | Graphics and memory |
+1. **1 · Prepare** checks the runtime, graphics libraries and PresentMon. If automatic download fails, sign in to GitHub, download the [original runtime ZIP](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/53277637696/artifacts/18457268754) and leave it zipped in Downloads. This Actions download expires February 1, 2027. **5 · Folders** selects the game folder and source save if needed.
+2. **6 · Preload** checks known shaders and pipelines. The first run may open a temporary menu. Let Patrick close it. An unchanged, verified cache can skip this step on later launches. New scenes can still require new pipelines.
+3. **2 · Diagnostic** records the opening eight minutes automatically. Watch the transition from Play to the artwork. Drive past an intersection and under a bridge, then turn back. Open and close the phone. Mark any obvious visual problems with the shortcuts below.
+4. At the usual checkpoint press **Ctrl+Shift+1** once and drive for three minutes. Wait for both captures to finish, exit normally and leave the launcher open until the Desktop ZIP appears.
+5. **3 · Clean** repeats the drive with geometry sampling disabled. Use the same save, route, camera, time of day and checkpoint. Close OBS for performance runs. Keep both ZIPs. Record any video on a separate pass.
+
+| Shortcut | What it records |
 |---|---|
-| RDNA1 Optimized · Series S | Dynamic detail, 15% crowds, 20% traffic and the full sun-shadow range. |
-| Xbox Series S Native | Default Series S detail, crowds and traffic. |
-| Xbox Series X Native | Default Series X graphics. This profile can exceed 8 GB of VRAM. |
+| Ctrl+Shift+1 / 0 | Start / cancel the three-minute segment |
+| Ctrl+Shift+2 / 3 / 4 | Focus / lighting / shadows |
+| Ctrl+Shift+5 / 6 | Geometry / stutter |
+| Ctrl+Shift+7 / 8 / 9 | Road / guardrail / control view in Diagnostic |
 
-FSR Native AA and Quality both output 1920 × 1080 with frame generation off. Quality requests a 1280 × 720 input. Patrick reapplies the selected profile at launch. Changes made inside the game last for that session.
+For optional SharedCache evidence, stop outside the timed drive. Center the road, then the guardrail, then a wall away from both. Hold each view steady for five seconds before and after its shortcut. A second Diagnostic drive checks for repeats across runs. All visible draws still use the live renderer.
 
-## Files and upgrades
+Use **7 · FSR scale** to try Quality on a separate pass. Quality requests 1280 × 720 input with 1080p output. Preload again and repeat the Clean route. **4 · Recover** rebuilds interrupted reports. **8 · External test** times an already running standalone runtime with unverified settings.
 
-Enter **`%LOCALAPPDATA%\1.0.2`** in File Explorer to open the release folder. The launcher can run from any location.
+## Requirements and data
 
-| Folder or file | Contents |
-|---|---|
-| `UserData\Navi\data\7952987A` | Saves shared by all three profiles. |
-| `UserData\settings.json` | Launcher preferences. |
-| `SharedCache\Navi` | Separate caches for each graphics profile. |
-| `UserData\Logs` | Launcher logs. |
-| `Release-rdna1\Runs` and `Release-rdna1\Reports` | Preparation logs and gameplay reports for the optimized profile. The stock profiles use `Release-stock_s` and `Release-stock_x`. |
-| `Runtimes` and `Packages` | Bundled runtime and verified downloads. |
-
-On first play, Patrick copies existing Navi saves if available, then falls back to older Patrick saves. It leaves the originals intact. Shader preparation uses temporary data. Patrick moves a compatible Navi cache into the new folder when the destination is empty and checks it again. You can keep your existing caches.
-
-## Benchmarks
-
-Enable **Record performance benchmark** in Settings for an automatic eight-minute capture. Press **Ctrl+Shift+1** for a three-minute sample or **Ctrl+Shift+0** to cancel. PresentMon downloads when needed. Exit normally and wait for the ZIP on your Desktop. Check logs for personal paths before sharing.
+- Windows 11 x64, an x86-64-v3 CPU, a Direct3D 12 driver, the [Visual C++ x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), internet access for initial downloads and SSD space for caches. The reference system has a Ryzen 5 3600, RX 5500 XT 8 GB and 32 GB RAM.
+- Supply your own game folder containing `game_scarlett_master.exe` and `MicrosoftGame.config` outside the checkout. Patrick includes no game files or saves.
+- The default game folder is **Desktop\GTA VI Game Files**. The launcher looks first in **%LOCALAPPDATA%\1.0.2\UserData\Navi\data\7952987A**, then checks earlier Patrick profiles. Choose a folder containing populated storage or saves. **Each drive uses a fresh copy. Progress stays in that copy.**
+- Open **%LOCALAPPDATA%\Patrick\Prerelease-1.0.3** to find Test1 runs, reports and downloads. SharedCache\Patrick\42194f76da9e\v1 holds compatible runtime data and separate Native and Quality geometry histories. Reports exclude save files, GPU cache blobs and raw index buffers. Check logs for personal paths before sharing.
 
 ## Credits
 
-- **kazin1898 and the [Larp-Navi contributors](https://github.com/kazin1898/Larp-Navi/blob/eefd504ae69929e47e9a705726d6ac64a4a0a27a/CREDITS.md)** developed the runtime and RDNA1 preset used by Patrick 1.0.2.
-- **LarpCity and the LARP contributors** provided the foundation for Navi. **Marvisak and the VIctory contributors**, **skuza and the VODKA contributors**, and **cgz12345 and the Vodka Legacy contributors** contributed to the earlier projects behind Patrick.
-- **AMD** provides FidelityFX and ADLX. **Intel and the [PresentMon contributors](https://github.com/GameTechDev/PresentMon)** provide the frame timing tools.
+Thanks to **kazin1898 and the [Larp-Navi contributors](https://github.com/kazin1898/Larp-Navi/blob/42194f76da9ec8dca052d6ba727d13f708944803/CREDITS.md)**, LarpCity and the LARP contributors, Marvisak and the VIctory contributors, skuza and the VODKA contributors, and cgz12345 and the Vodka Legacy contributors. AMD provides FidelityFX and ADLX. Intel and the [PresentMon contributors](https://github.com/GameTechDev/PresentMon) provide frame timing tools.
 
-See [third-party notices](THIRD-PARTY-NOTICES.md) for source revisions, individual credits and licenses. Patrick is independent of the upstream projects and hardware vendors.
+[Build and validation guide](docs/release.md) · [Third-party notices](THIRD-PARTY-NOTICES.md) · [Previous test workflow](https://github.com/OrdinaryJew/Patrick-RDNA1/tree/prerelease-1.0.2)

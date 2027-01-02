@@ -1,14 +1,13 @@
-# Patrick 1.0.2 release guide
+# Patrick 1.0.3 · Test 1 build and validation
 
-## Release notes
+Use the [Windows test menu](../README.md) to drive. This branch has its own source pin, native build, test launcher and reports. The [1.0.2 release guide](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/93d6e5d31b16f0b9710d4ccfd25ef0348cc613af/docs/release.md) remains available with the stable source.
 
-The Windows desktop launcher now uses the Patrick build of Larp-Navi v17.6. Settings includes RDNA1 Optimized, Xbox Series S Native and Xbox Series X Native, with independent FSR Native AA and Quality choices. Frame generation stays off.
+## What the launcher downloads
 
-Patrick stores its runtime, preferences, saves, cache and session logs in `%LOCALAPPDATA%\1.0.2`. The standalone launcher can run from any folder. Replace any earlier Patrick.exe with the release download if both show version 1.0.2. Patrick can move a compatible Navi cache into the new folder and verifies it again. Previously saved games stay in place. First play checks for existing Navi progress before importing an older Patrick save.
-
-Patrick checks the selected profile's cache before play or manual preload. An intact cache skips the temporary preparation session. The play process still creates driver objects from cached data. It waits at the menu and again during world loading. Startup can take longer, particularly after an update. New or changed pipelines can still compile. Recent graphics pipelines stay resident while Windows memory allows.
-
-The optimized profile keeps distant sun shadows. The renderer prepares the AMD fallback lighting passes during startup, uses the scene camera when depth matches, rejects stale lighting on abrupt view changes and synchronizes mirror lighting reads. These changes require a visual check on the target card. The previous driving measurements are in the [development log](development-log.md).
+1. [Dependency verification](../.github/workflows/package.yml) checks the [pinned v17.7 archive](../engine/navi.json), graphics library layout and RDNA1 preset.
+2. The [runtime workflow](../.github/workflows/engine.yml) checks the submodule revision, applies the ordered patches to an isolated snapshot, then runs the selected Windows tests and builds the optimized runtime in separate jobs. The release job uploads one Actions artifact containing `Patrick-Runtime.zip`.
+3. [The launcher pin](../launcher/build.json) identifies the native source commit, upstream revision, run, artifact, expiration and SHA-256 hashes. The outer archive hash comes from Actions. The build log supplies the inner archive, runtime and AMD helper hashes. Code changes after the native commit can update the launcher and guide without changing the binary.
+4. The [launcher workflow](../.github/workflows/launcher.yml) checks synthetic sessions and report fixtures, downloads the exact artifact through Windows PowerShell and PowerShell 7, installs it and checks the real profile and cache paths. A Direct3D software fixture exercises PresentMon. The PowerShell 7 job also packages the desktop launcher locally, checks installation and repair, then verifies all three presets at both FSR scales. The workflow does not publish a release.
 
 ## Rebuild from source
 
@@ -22,20 +21,23 @@ rustup toolchain install 1.98.1 --profile minimal --component rustfmt --componen
 $env:RUSTUP_TOOLCHAIN = '1.98.1'
 pwsh -NoProfile -File .\Build-Patrick.ps1 -Phase Tests
 pwsh -NoProfile -File .\Build-Patrick.ps1 -Phase Release
-pwsh -NoProfile -File .\Build-Launcher.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Verify.ps1
+pwsh -NoProfile -File .\tests\Verify.ps1
 ~~~
 
-Check each command's result before continuing. Each phase expects a fresh output directory. The native script builds an isolated snapshot of the pinned submodule and applies the Patrick patches in order. The launcher script embeds that native package, the worker scripts, three verified presets, source IDs and an integrity manifest. The deliverable is **out\Desktop\publish\Patrick.exe**. The matching [CI workflow](../.github/workflows/package.yml) builds from source on pull requests, main and manual runs. No Actions download or GitHub access token is needed at runtime.
+Check each command's result before continuing. Use fresh output directories. The local native bundle is **out\Release\Patrick-Runtime.zip**. A local build can carry a different revision and hashes. The test menu always verifies its pinned artifact. To check desktop packaging separately, run **.\Build-Launcher.ps1** after the Release phase. Test 1 uses the command menu for controlled save copies.
 
-## Before publishing
+## Refresh the artifact
 
-1. Confirm native tests, both Windows PowerShell hosts, the Direct3D software capture, package installation and all six profile/scale combinations passed for the exact revision. The Windows fixtures use no game data.
-2. On the RX 5500 XT, verify **Preload shaders and pipelines** twice with identical settings. The first may open the temporary menu. A second successful check should skip generation. No save should change during either check.
-3. Enable **Record performance benchmark**, with geometry diagnostics off. Launch the optimized profile at Native AA. Wait through both loading phases. Drive the industrial route past the elevated conveyor, intersection and highway ramp. Turn around under the same structures and check distant shadows, rapid changes of direction and mirror lighting. Use **Ctrl+Shift+1** at the checkpoint for three minutes. **Ctrl+Shift+0** cancels. The opening eight minutes record automatically.
-4. Exit normally. Inspect the Desktop ZIP. Compare the profile, menu and world evidence in workload.json, cache-after.json, pipeline drop windows, shadow skips, exact FSR sizes and frame times. Investigate any host failures, early world entry or visible regressions. Repeat the same route warm. Record a separate video if needed. Benchmark without OBS.
-5. Verify the previous save was copied once, new progress survives restart, and switching profiles does not overwrite it. Confirm stock Series S uses its own cache. Series X can exceed an 8 GB VRAM budget. Check it on suitable hardware before making performance claims.
-6. After approval and merge, use the green build for the exact main revision. Retain its source commit, submodule, notices and SHA-256. The GitHub release tag is **v1.0.2**. Attach only the extracted **Patrick.exe**. Compare its SHA-256 to the build log and GitHub asset digest. Packaging never tags or publishes automatically.
+If the artifact expires or native inputs change, run the runtime workflow on the intended branch revision. Confirm both jobs passed and the artifact belongs to that exact commit. Update the identifiers, UTC expiry and all four hashes together. Require both Windows launcher checks to pass on the updated pin. Keep the upstream submodule, source pin and dependency digest together. Use a new cache scope when the preset or runtime becomes incompatible.
 
-## Rollback
+## Hardware verification
 
-Keep the previous release available. The Navi installation, saves and caches are separate from 1.0.1. Reopening the old executable uses the previous save state. Progress made under Navi stays in its own directory. Back up both save directories before moving any data manually.
+- Check a cold first run and a second preload using identical settings. Confirm a verified unchanged cache skips generation. The v17.7 streaming cache may use up to 8 GiB on eligible SSDs and reserves 10 GiB of free space. This disk cache is separate from the SharedCache geometry experiment.
+- Check whether the loading notice appears only between Play and the artwork. Look for lingering panels, flicker as the phone closes, pools of light on the road, hard shadow edges and abrupt changes while turning back under a bridge. Keep a short visual recording separate from the timed runs.
+- Follow the [driving sequence](../README.md#run-a-comparison). Compare complete, warmed Clean segments at the same scale. Check **workload.json** for the requested profile, actual FSR dimensions, lighting activation, skips, stalls, available memory and cache status. Review **scene-summary.csv** for frame times, display spacing and time from Present until display. A shorter Present call can accompany a longer queue. Check controls directly as well.
+- Use successful Diagnostic reports to compare **sharedcache-summary.json** and **sharedcache-candidates.csv** when present. A second drive can test recurrence. Keep the visible renderer unchanged until source identity, dynamic attributes and output equivalence have been established.
+
+## Return to 1.0.2
+
+Exit the game and test menu. Reopen the existing 1.0.2 executable. It retains its own cache and original save. Test progress stays inside each isolated run.

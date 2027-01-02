@@ -1,0 +1,13 @@
+{
+  "version": "1.0.3",
+  "generation": 1,
+  "commit": "cdd186403dd247701e25f046a0c81d0afea6db88",
+  "navi": "42194f76da9ec8dca052d6ba727d13f708944803",
+  "run": 53277637696,
+  "artifact": 18457268754,
+  "sha256": "a97fbca51f39d6cff88c79b382c7bc7ff0706f17886e843d6ac20db81e36e7e2",
+  "bundle_sha256": "404dffd0c1cbe31e0e08a9be9bcf8cce0516dca499bdc2dc7a218e65c645a2be",
+  "exe_sha256": "3a40fdaf4110bf2f3e189151b78b104a253d3a9b63885468aea253926e573cc1",
+  "amd_sha256": "e7076294f101c0b09eb9ff3fb6fdf5b7c310a7d1420c37fd4c98c487c7eaeae1",
+  "expires_at": "2027-02-01T09:30:08Z"
+}

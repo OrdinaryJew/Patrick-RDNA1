@@ -1,6 +1,39 @@
 # Patrick development log
 
-[Start Patrick](../README.md) · [Release guide](release.md) · [Development through Test 62](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/dce63079b4d38286c305899e74c79bf3f7648420/legacy/docs/development-log.md) · [1.0.1 benchmarks](https://github.com/OrdinaryJew/Patrick-RDNA1/releases/tag/v1.0.1)
+[Start Patrick](../README.md) · [Build and validation](release.md) · [Development through Test 62](https://github.com/OrdinaryJew/Patrick-RDNA1/blob/dce63079b4d38286c305899e74c79bf3f7648420/legacy/docs/development-log.md) · [1.0.1 benchmarks](https://github.com/OrdinaryJew/Patrick-RDNA1/releases/tag/v1.0.1)
+
+## Patrick 1.0.3 · Test 1 · January 2, 2027
+
+[Run Test 1](../README.md) · [Runtime](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/53277637696) · [Navi v17.7](https://github.com/kazin1898/Larp-Navi/releases/tag/v17.7) · [Validation](release.md)
+
+### What the 1.0.2 drive showed
+
+The reference RX 5500 XT 8 GB ran RDNA1 Optimized with FSR Native AA, 1920 × 1072 aligned input, 1080p output and frame generation off. The diagnostic had OBS open. The 179.89-second checkpoint included 3,012 measured intervals and averaged **16.74 FPS**. The slowest 30 seconds averaged **15.23 FPS**. Mean frame time was **59.74 ms**, including **55.02 ms** of reported GPU busy time. Minimum local memory headroom in that segment was 643 MiB. Use a matched Clean drive without recording software for a performance comparison.
+
+- The largest visible lighting changes occur on the approach to a daylight intersection near a bus and on a bridge. Detail scale held at 0.50 over those examples. No measured shadow window reported a skip. A moving boundary could come from contact shading, the indirect light grid, cascade transitions or streamed scenery. The counters cannot identify the responsible pass.
+- The phone transition briefly darkened the world while the minimap stayed visible. The separate startup clip had about 2.37 seconds of black between Play and the artwork. The diagnostic launch had zero missing startup shaders and a 1 ms world pipeline hold. These captures came from different starts.
+- Four logged pipeline waits of 655, 255, 886 and 1,411 ms occurred after the timed segment. Within the checkpoint the P99 gap between Present calls was 106.67 ms, versus 83.31 ms between display changes. The mean Present call took 38.04 ms. Time from Present to display averaged 45.15 ms with a P95 of 65.27 ms. These overlapping intervals cannot be summed to estimate input latency.
+
+### Changes to test
+
+- **Renderer.** Patrick now pins v17.7 source and graphics libraries together. It inherits upstream scheduling, FastMesh and SSD streaming changes. The [new patch](../engine/continuity.patch) adapts the Vodka No Mesh Test 21 lighting tile to the current probe layout. Adjacent pixels share depth and lighting reads across a 16 × 16 group. The 8 × 8 pass remains available if compilation fails or the depth view, dimensions or rendering mode do not qualify.
+- **Driving light.** Probe interpolation uses a stable pixel footprint. Contact shading fades near both cutoffs and lighting history responds faster during movement. The [optimized profile](../engine/Profile.cs) uses medium lighting, a 1.25 ambient cap and a 0.55–0.65 dynamic detail range. It retains distant shadows and non-RT probes. More detail at the low end can cost GPU time. The narrower range also lowers peak detail at higher frame rates.
+- **Pacing and transitions.** AMD mesh emulation requests a third swap-chain buffer to reduce stalls waiting for an available buffer. Check steering latency and memory headroom. AMD FSR clears temporal history on skipped frames or large field-of-view changes. A one-shot Patrick notice covers a sparse menu-to-world transition when detected. It yields to real progress or detailed frames and times out after four seconds. It adds no loading wait. It cannot detect black pixels or shorten the game's transition.
+- **Reporting.** Drive reports separate display changes from Present intervals, distinguish optional quad mask fallbacks from driver failures, and record long pipeline waits by completion time. The continuity section records activation of the tiled path, the loading notice, FSR resets and the streaming cache when the runtime reports them. Missing evidence stays unknown.
+
+### SharedCache on Navi
+
+The original Test 62 experiment stopped short of verifying a complete stored draw. Test 1 keeps the private index verification path from Test 64 and adds [cross-drive matching](../launcher/SharedCache.ps1). Successful Diagnostic runs retain compact identifiers per profile and scale, with a maximum of 128 shortlisted plans per drive. Markers remain useful for view comparisons and are optional for counting repeats. Recovery and Clean drives cannot publish new matches.
+
+Reprocessing the 1.0.2 sample offline found 1,937 complete observations, 270 verified returns and 140 distinct repeated plans. Of these, 117 were smaller with packed indices including the ID table. One copy of each would total 340,050 bytes versus 421,476 bytes originally. This measures possible encoding size only. There were **zero replaced draws and zero omitted groups**. A matching index order says nothing conclusive about positions, materials, visibility or safe replay. No old binary cache, asset data or unverified live substitution was imported.
+
+### Automated checks
+
+[The Windows native test job](https://github.com/OrdinaryJew/Patrick-RDNA1/actions/runs/53277637696/job/164992762500) passed 202 selected tests, including HLSL compilation, tile boundaries, FSR gaps and the bounded loading notice. Four mesh tests were ignored and two device-dependent ambient tests were excluded. An independent CPU comparison of the tile and fallback address calculations matched at all 10,106,880 pixel and grid combinations across the three supported resolutions and two probe grids. This checks sampling addresses only. The hardware comparison remains open.
+
+### Hardware acceptance
+
+Repeat the [checkpoint and marked views](../README.md#run-a-comparison) with the same camera and lighting. Check whether the road boundary recedes, whether focus and the phone recover cleanly, and whether the loading notice appears only in the gap. Compare warmed Clean runs at Native first and Quality separately. Check frame times, display intervals, worst 30 seconds, input response and local memory. A stable 30 FPS requires consistent 33.33 ms frames. A brief 30 FPS peak cannot establish that result.
 
 ## Patrick 1.0.2 · December 30, 2026
 

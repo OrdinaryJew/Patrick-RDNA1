@@ -2,7 +2,7 @@ name: Patrick 1.0.3 Test 1 launcher
 on:
   push:
     branches: [prerelease-1.0.3]
-    paths: ['launcher/**','tests/**','Patrick-Test1.cmd','.github/workflows/launcher.yml']
+    paths: ['launcher/**','tests/**','Build-Launcher.ps1','Patrick-Test1.cmd','.github/workflows/launcher.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,13 +31,26 @@ jobs:
           dotnet build launcher/PatrickLauncher.Wpf.csproj -c Release
           if ($LASTEXITCODE) { throw 'WPF compile failed.' }
       - name: Verify the published candidate through the launcher
-        if: hashFiles('launcher/build.json') != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           & "${{ matrix.hostexe }}.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/Candidate.ps1 -Root "$env:RUNNER_TEMP\Patrick Install"
           if ($LASTEXITCODE) { throw 'Candidate verification failed' }
+      - name: Verify desktop packaging from the same runtime
+        if: matrix.hostexe == 'pwsh'
+        shell: pwsh
+        run: |
+          $pin = Get-Content launcher/build.json -Raw | ConvertFrom-Json
+          $file = "$env:RUNNER_TEMP\Patrick Install\Packages\Patrick-103-T1-$($pin.commit).zip"
+          if ((Get-FileHash -LiteralPath $file).Hash -ne $pin.sha256) { throw 'Unexpected outer ZIP.' }
+          $dest = "$env:RUNNER_TEMP\Desktop bundle"
+          Expand-Archive -LiteralPath $file -DestinationPath $dest
+          $runtime = "$dest\Patrick-Runtime.zip"
+          if ((Get-FileHash -LiteralPath $runtime).Hash -ne $pin.bundle_sha256) { throw 'Unexpected runtime ZIP.' }
+          ./Build-Launcher.ps1 -NativeZip $runtime
+          pwsh -NoProfile -NonInteractive -File tests/Package.ps1 -Root "$env:RUNNER_TEMP\Desktop check"
+          if ($LASTEXITCODE) { throw 'Desktop install verification failed.' }
       - name: Exercise PresentMon on a software Direct3D swap chain
         shell: cmd
         run: |
