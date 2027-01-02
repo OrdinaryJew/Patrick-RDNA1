@@ -1,0 +1,506 @@
+diff --git a/crates/larp-gpu/src/ambient.rs b/crates/larp-gpu/src/ambient.rs
+index 7624bc5..4b7db36 100644
+--- a/crates/larp-gpu/src/ambient.rs
++++ b/crates/larp-gpu/src/ambient.rs
+@@ -943,13 +943,21 @@ void keep(uint3 at : SV_DispatchThreadID) {
+     float4 scene = cells[CELLS];
+     // Per-screen-cell light cannot follow a hard cut. Preserve the independent
+     // directional history in remember() when turning at the same location.
++    float response = settle;
+     if (memory > 0.0 && camera_valid != 0) {
+         float4 old_at = cells[AROUND_AT];
+         float4 old_view = cells[AROUND_VIEW];
+-        bool continuous = old_at.w == 1.0 && length(old_at.xyz - camera_at.xyz) < 15.0
+-            && dot(old_view.xyz, camera_forward.xyz) > 0.5
++        float travel = length(old_at.xyz - camera_at.xyz);
++        float facing = dot(old_view.xyz, camera_forward.xyz);
++        bool continuous = old_at.w == 1.0 && travel < 15.0 && facing > 0.5
+             && abs(old_view.w - camera_tan) < 0.2 * camera_tan;
+         if (!continuous) scene = 0;
++        // A moving car quickly leaves the surface formerly in this screen cell.
++        // Ease out that stale contribution, retaining the stationary filter.
++        else {
++            float motion = max(smoothstep(0.25, 3.0, travel), 1.0 - smoothstep(0.94, 0.9995, facing));
++            response = lerp(settle, max(settle, 0.42), motion);
++        }
+     }
+     float held_to = glare > 0.0 && scene.a != 0.0 && finite3(scene.rgb) ? clamp(glare * top3(scene.rgb), min(0.25, lamp), lamp) : lamp;
+     for (uint y = 0; y < 5; y++) for (uint x = 0; x < 5; x++) {
+@@ -978,7 +986,7 @@ void keep(uint3 at : SV_DispatchThreadID) {
+     float3 now = sum / 25.0;
+     float4 was = cells[at.y * CX + at.x];
+     bool kept = scene.a != 0.0 && was.a == 1.0 && finite3(was.rgb);
+-    cells[at.y * CX + at.x] = float4(kept ? lerp(was.rgb, now, settle) : now, 1.0);
++    cells[at.y * CX + at.x] = float4(kept ? lerp(was.rgb, now, response) : now, 1.0);
+ }
+ groupshared float3 sh_mean[64];
+ groupshared float4 sh_around[64];
+@@ -1310,10 +1318,22 @@ static const float2 RAISE_AO_TAPS[12] = {
+     float2( 0.29298481,  0.93407346),
+ };
+ 
++// Patrick's former 16x16 resolve adapted to Navi's point layout. The
++// 18x18 halo holds the center and four cardinal neighbours. A 16-pixel
++// span at >= 8 pixels/probe needs at most four bilinear taps per axis.
++#ifdef PATRICK_TILE
++groupshared float3 pt_depth[324];
++groupshared float4 pt_r[16], pt_g[16], pt_b[16];
++groupshared float pt_z[16];
++groupshared int2 pt_base;
++groupshared uint2 pt_grid;
++#define PT_SIDE 16
++#else
++#define PT_SIDE 8
++#endif
+ [RootSignature(RS)]
+-[numthreads(8, 8, 1)]
++[numthreads(PT_SIDE, PT_SIDE, 1)]
+ void raise(uint3 at : SV_DispatchThreadID) {
+-    if (at.x >= width || at.y >= height) return;
+     float2 size = float2(width, height);
+     float2 inv_size = 1.0 / size;
+     int2 max_p = max(int2(int(width) - 1, int(height) - 1), int2(0, 0));
+@@ -1321,11 +1341,40 @@ void raise(uint3 at : SV_DispatchThreadID) {
+     float2 xy_scale = float2(2.0 * tan_x * inv_size.x, -2.0 * tan_y * inv_size.y);
+     float2 xy_bias = float2(tan_x * (inv_size.x - 1.0), tan_y * (1.0 - inv_size.y));
+     int2 p = int2(at.xy);
++#ifdef PATRICK_TILE
++    uint2 local_xy = at.xy & 15u;
++    uint lane = local_xy.y * 16u + local_xy.x;
++    int2 origin = p - int2(local_xy);
++    for (uint i = lane; i < 324u; i += 256u) {
++        int2 pos = origin + int2(i % 18u, i / 18u) - 1;
++        pt_depth[i] = seen_fast(pos, max_p, xy_scale, xy_bias);
++    }
++    if (lane < 16u) {
++        uint2 counts = ready_grid();
++        int2 first = max(int2(0, 0), int2(floor((float2(origin) + 0.5) * inv_size * float2(counts) - 0.5)));
++        if (lane == 0u) { pt_base = first; pt_grid = counts; }
++        int2 pos = min(first + int2(lane % 4u, lane / 4u), int2(counts) - 1);
++        uint idx = uint(pos.y) * counts.x + uint(pos.x);
++        pt_z[lane] = points[POINTS_Z + idx].x;
++        pt_r[lane] = points[idx * 3u];
++        pt_g[lane] = points[idx * 3u + 1u];
++        pt_b[lane] = points[idx * 3u + 2u];
++    }
++    // Padded lanes of the last group also publish before leaving.
++    GroupMemoryBarrierWithGroupSync();
++    if (at.x >= width || at.y >= height) return;
++    uint center = 19u + local_xy.y * 18u + local_xy.x;
++    float3 c = pt_depth[center];
++    float3 l = pt_depth[center - 1u], r = pt_depth[center + 1u];
++    float3 u = pt_depth[center - 18u], d = pt_depth[center + 18u];
++#else
++    if (at.x >= width || at.y >= height) return;
+     float3 c = seen_fast(p, max_p, xy_scale, xy_bias);
+     float3 l = seen_fast(p + int2(-1, 0), max_p, xy_scale, xy_bias);
+     float3 r = seen_fast(p + int2(1, 0), max_p, xy_scale, xy_bias);
+     float3 u = seen_fast(p + int2(0, -1), max_p, xy_scale, xy_bias);
+     float3 d = seen_fast(p + int2(0, 1), max_p, xy_scale, xy_bias);
++#endif
+     float3 dx = abs(l.z - c.z) < abs(r.z - c.z) ? c - l : r - c;
+     float3 dy = abs(u.z - c.z) < abs(d.z - c.z) ? c - u : d - c;
+     float3 n = normalize(cross(dy, dx) + float3(0, 0, -1e-9));
+@@ -1352,7 +1401,10 @@ void raise(uint3 at : SV_DispatchThreadID) {
+             float over = dot(v, n) - bias;
+             sum += max(over, 0.0) * rsqrt(vv + 1e-6) * saturate(1.0 - vv * inv_r2);
+         }
+-        open = max(saturate(1.0 - strength * (2.0 / 12.0) * sum), 0.55);
++        // Fade contact shading into both existing cutoffs instead of
++        // switching the entire contribution on across a moving road.
++        float weight = smoothstep(1.5, 3.0, px) * (1.0 - smoothstep(320.0, 400.0, c.z));
++        open = lerp(1.0, max(saturate(1.0 - strength * (2.0 / 12.0) * sum), 0.55), weight);
+     }
+     open = isnan(open) || isinf(open) ? 1.0 : saturate(open);
+     float3 found;
+@@ -1368,12 +1420,16 @@ void raise(uint3 at : SV_DispatchThreadID) {
+         }
+         return;
+     }
+-    // Between the four points around, those at its own depth first; which
+-    // four is dithered a little.
++    // Stable bilinear footprint. Pixel noise still rotates the AO taps,
++    // but no longer moves the indirect-light grid over moving surfaces.
++#ifdef PATRICK_TILE
++    uint2 grid = pt_grid;
++#else
+     uint2 grid = ready_grid();
++#endif
+     float2 grid_f = float2(grid);
+     float inv_cz = 1.0 / c.z;
+-    float2 g = (float2(p) + 0.5) * inv_size * grid_f - 0.5 + (noise - 0.5) * 0.5;
++    float2 g = (float2(p) + 0.5) * inv_size * grid_f - 0.5;
+     int2 g0 = int2(floor(g));
+     float2 f = g - float2(g0);
+     float4 sr = 0, sg = 0, sb = 0;
+@@ -1382,14 +1438,25 @@ void raise(uint3 at : SV_DispatchThreadID) {
+     [unroll]
+     for (int k = 0; k < 4; k++) {
+         int2 q = clamp(g0 + int2(k & 1, k >> 1), int2(0, 0), int2(grid) - 1);
++#ifdef PATRICK_TILE
++        uint slot = uint(q.y - pt_base.y) * 4u + uint(q.x - pt_base.x);
++        float z = pt_z[slot];
++#else
+         uint qidx = q.y * grid.x + q.x;
+         float z = points[POINTS_Z + qidx].x;
++#endif
+         float2 b = float2(k & 1 ? f.x : 1 - f.x, k >> 1 ? f.y : 1 - f.y);
+         float w = (b.x * b.y + 1e-3) / (0.02 + abs(z - c.z) * inv_cz);
++#ifdef PATRICK_TILE
++        sr += w * pt_r[slot];
++        sg += w * pt_g[slot];
++        sb += w * pt_b[slot];
++#else
+         uint at0 = qidx * 3;
+         sr += w * points[at0];
+         sg += w * points[at0 + 1];
+         sb += w * points[at0 + 2];
++#endif
+         if (hybrid != 0 && all(grid == uint2(TX, TY))) traced += w * cells[TRACE + q.y * TX + q.x];
+         sum += w;
+     }
+@@ -1530,6 +1597,7 @@ struct Pass {
+     gather: ID3D12PipelineState,
+     hybrid: Option<HybridPass>,
+     raise: ID3D12PipelineState,
++    tiled: Option<ID3D12PipelineState>,
+     air: ID3D12PipelineState,
+     reflect: ID3D12PipelineState,
+     /// `None`: it did not compile (the others stand all the same).
+@@ -1575,6 +1643,9 @@ fn make(device: &ID3D12Device, buffer: impl Fn(u64) -> Option<ID3D12Resource>) -
+         })
+     })().inspect_err(|e| tracing::warn!(error = %e, "no history-aware diffuse light; keeping the legacy estimate")).ok();
+     let raise = pipeline("RAISE", s!("raise"))?;
++    let tiled = pipeline("RAISE\n#define PATRICK_TILE", s!("raise"))
++        .inspect_err(|e| tracing::warn!(error = %e, "Patrick tiled lighting unavailable, using scalar resolve"))
++        .ok();
+     let air = pipeline(if air_room_asked() { "AIR\n#define AIR_ROOM" } else { "AIR" }, s!("clear_air"))?;
+     let reflect = pipeline("REFLECT", s!("reflect_light"))?;
+     let bound = pipeline("BOUND", s!("bound_light"))
+@@ -1589,6 +1660,7 @@ fn make(device: &ID3D12Device, buffer: impl Fn(u64) -> Option<ID3D12Resource>) -
+         gather,
+         hybrid,
+         raise,
++        tiled,
+         air,
+         reflect,
+         bound,
+@@ -2827,6 +2899,10 @@ fn camera_words(words: &mut [u32; WORDS], size: [u32; 2], frame: u64, camera: Op
+     words[37] = c.aspect.to_bits();
+ }
+ 
++fn patrick_tile_supported(size: [u32; 2], depth: [u32; 2]) -> bool {
++    size == depth && matches!(size, [1920, 1072] | [1920, 1080] | [1280, 720])
++}
++
+ // Use the same validated camera for the emitter positions, lighting samples
+ // and contact shading. Unknown views retain the original conservative values.
+ fn apply_resolve_projection(words: &mut [u32; WORDS]) -> bool {
+@@ -2988,7 +3064,18 @@ pub(crate) fn after(list: &HostList, role: Role, views: &Views) -> bool {
+                         run(&pass.gather, 10, 12, 1);
+                     }
+                 }
+-                run(&pass.raise, views.size[0].div_ceil(8), views.size[1].div_ceil(8), 1);
++                let (resolve, side) = if constant == 0.0 && hybrid.is_none()
++                    && patrick_tile_supported(views.size, views.depth_size)
++                    && crate::host::patrick_rdna1()
++                    && let Some(tiled) = pass.tiled.as_ref()
++                {
++                    static SAID: std::sync::Once = std::sync::Once::new();
++                    SAID.call_once(|| tracing::info!(size = ?views.size, "Patrick tiled lighting active"));
++                    (tiled, 16)
++                } else {
++                    (&pass.raise, 8)
++                };
++                run(resolve, views.size[0].div_ceil(side), views.size[1].div_ceil(side), 1);
+                 if let Some(h) = hybrid {
+                     if words[17] != 0 {
+                         run(&h.snapshot, 40, 23, 1);
+@@ -3027,6 +3114,7 @@ mod tests {
+             ("LINK_HISTORY", s!("link_history")),
+             ("TRACE_DIFFUSE", s!("trace_diffuse")),
+             ("RAISE", s!("raise")),
++            ("RAISE\n#define PATRICK_TILE", s!("raise")),
+             ("AIR", s!("clear_air")),
+             ("AIR\n#define AIR_ROOM", s!("clear_air")),
+             ("REFLECT", s!("reflect_light")),
+@@ -3038,6 +3126,30 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn patrick_lighting_edges_fit_halo_and_four_probes() {
++        assert!(!patrick_tile_supported([960, 544], [960, 544]));
++        assert!(!patrick_tile_supported([1920, 1080], [1920, 1072]));
++        for size in [[1920, 1072], [1920, 1080], [1280, 720]] {
++            assert!(patrick_tile_supported(size, size));
++            for (extent, grid) in [(size[0], 160), (size[1], 90), (size[0], 80), (size[1], 45)] {
++                let base = |x: u32| (((x as f32 + 0.5) * (1.0 / extent as f32)) * grid as f32 - 0.5).floor() as i32;
++                for x in 0..extent {
++                    let first = base(x & !15).max(0);
++                    for tap in [base(x), base(x) + 1] {
++                        let q = tap.clamp(0, grid - 1);
++                        assert!((0..4).contains(&(q - first)));
++                    }
++                    for offset in [-1, 0, 1] {
++                        let halo = (x % 16) as i32 + 1 + offset;
++                        assert!((0..18).contains(&halo));
++                        assert_eq!((x & !15) as i32 + halo - 1, x as i32 + offset);
++                    }
++                }
++            }
++        }
++    }
++
+     #[test]
+     fn history_camera_words_reject_bad_views_and_keep_frame_tags() {
+         let camera = crate::dlssfg::Camera {
+diff --git a/crates/larp-gpu/src/fsr.rs b/crates/larp-gpu/src/fsr.rs
+index 9609e89..7977e23 100644
+--- a/crates/larp-gpu/src/fsr.rs
++++ b/crates/larp-gpu/src/fsr.rs
+@@ -482,6 +482,16 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
+             d.pre_exposure = valid_pre_exposure(d.pre_exposure);
+             let mut context = runtime.context.lock().unwrap_or_else(|e| e.into_inner());
+             let mut history = runtime.history.lock().unwrap_or_else(|e| e.into_inner());
++            if runtime.library == ffx::Library::Amd && crate::host::patrick_rdna1()
++                && history.view_break(crate::frame::current(), title.fov)
++            {
++                static RESETS: AtomicU64 = AtomicU64::new(0);
++                let count = RESETS.fetch_add(1, Relaxed) + 1;
++                if count <= 8 || count % 100 == 0 {
++                    tracing::info!(count, "Patrick FSR view discontinuity");
++                }
++                temporal_reset = true;
++            }
+             temporal_reset = history.reset(title.render, title.upscale, temporal_reset);
+             d.reset = u8::from(temporal_reset);
+             // SAFETY: the runtime's context, an open host list and live
+diff --git a/crates/larp-gpu/src/fsr/history.rs b/crates/larp-gpu/src/fsr/history.rs
+index 421dfc1..9ea305f 100644
+--- a/crates/larp-gpu/src/fsr/history.rs
++++ b/crates/larp-gpu/src/fsr/history.rs
+@@ -1,9 +1,21 @@
+ #[derive(Default)]
+ pub(super) struct History {
++    view: Option<(u64, f32)>,
+     last: Option<([u32; 2], [u32; 2])>,
+ }
+ 
+ impl History {
++    // A skipped render can still present the HUD. Do not reproject that
++    // old view into the first frame after the gap or a large FOV cut.
++    pub(super) fn view_break(&mut self, frame: u64, fov: f32) -> bool {
++        let previous = self.view.take();
++        if frame == 0 || !fov.is_finite() || fov <= 0.0 { return false; }
++        self.view = Some((frame, fov));
++        previous.is_some_and(|(last, old)| {
++            frame.saturating_sub(last) > 1 || (old - fov).abs() > 0.25 * old.max(fov)
++        })
++    }
++
+     pub(super) fn reset(&self, render: [u32; 2], upscale: [u32; 2], requested: bool) -> bool {
+         requested || self.last.is_none_or(|(old_render, old_upscale)| {
+             old_upscale != upscale || old_render.into_iter().zip(render).any(|(old, new)| {
+@@ -18,6 +30,7 @@ impl History {
+ 
+     pub(super) fn invalidate(&mut self) {
+         self.last = None;
++        self.view = None;
+     }
+ }
+ 
+@@ -25,6 +38,21 @@ impl History {
+ mod tests {
+     use super::History;
+ 
++    #[test]
++    fn patrick_fsr_detects_skipped_views_and_abrupt_fov_changes() {
++        let mut h = History::default();
++        assert!(!h.view_break(10, 1.0));
++        assert!(!h.view_break(11, 0.96));
++        assert!(!h.view_break(11, 0.96));
++        assert!(h.view_break(14, 0.96));
++        assert!(!h.view_break(15, 0.96));
++        assert!(h.view_break(16, 0.5));
++        assert!(!h.view_break(17, f32::NAN));
++        assert!(!h.view_break(18, 1.0));
++        h.invalidate();
++        assert!(!h.view_break(30, 0.5));
++    }
++
+     #[test]
+     fn temporal_history_resets_after_gaps_or_resolution_changes() {
+         let mut h = History::default();
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index c23d762..7df9222 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -17601,7 +17601,16 @@ pub(crate) fn swap_format(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
+ 
+ const BUFFERS: u32 = 2;
+ 
+-/// The swap chain's back buffers: [`BUFFERS`], 3 when XeSS-FG / MVFG / FSR-FG is
++// Reading the adapter description allocates, so do this only once after
++// initialization. The device and translation mode are fixed for this run.
++pub(crate) fn patrick_rdna1() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    let Some(h) = host_if_initialized() else { return false };
++    *ON.get_or_init(|| h.is_amd() && !h.mesh_shaders())
++}
++
++/// The swap chain's back buffers: [`BUFFERS`], 3 for AMD mesh emulation
++/// (55 ms mean GPU time on the 1.0.2 checkpoint) or when XeSS-FG / MVFG / FSR-FG is
+ /// active (prevents `Present` stalls on backbuffer acquisition when GPU frames exceed
+ /// 50 ms), or `crate::slfg::buffers()` where Streamline's frame generation owns it.
+ fn buffers() -> u32 {
+@@ -17609,6 +17618,9 @@ fn buffers() -> u32 {
+         crate::slfg::buffers()
+     } else if crate::xefg::on() || crate::dlssfg::asked_count() > 0 {
+         3
++    } else if patrick_rdna1() {
++        tracing::info!("Patrick AMD presentation uses three back buffers");
++        3
+     } else {
+         BUFFERS
+     }
+diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
+index 439ce1a..64fd61d 100644
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -2211,6 +2211,57 @@ fn finished() {
+     }
+ }
+ 
++// The menu-to-artwork gap was about 2.4 s in the recording. An earlier
++// run showed 11 draws/frame at the menu, then 0–4, then 12–15 on the
++// loading screen. Use those counts as a one-shot hint.
++// Never wait on the GPU, withhold a present or change the input gates.
++#[derive(Clone, Copy)]
++enum PatrickLoadNotice {
++    Watching,
++    Armed,
++    Visible(u64),
++    Done,
++}
++
++impl PatrickLoadNotice {
++    // Return only visibility changes. A stalled counter cannot start the
++    // notice, and the wall-clock bound still applies if presents stop.
++    fn sample(&mut self, open: bool, now_ms: u64, frames: u64, draws: u64) -> Option<bool> {
++        let was_visible = matches!(*self, Self::Visible(_));
++        let detailed = draws >= frames.saturating_mul(8);
++        *self = match *self {
++            _ if !open => Self::Done,
++            Self::Visible(start)
++                if now_ms.saturating_sub(start) >= 4_000 || (frames > 0 && detailed) =>
++            {
++                Self::Done
++            }
++            Self::Watching if frames >= 3 && detailed && draws <= frames.saturating_mul(16) => {
++                Self::Armed
++            }
++            Self::Armed if frames >= 3 && draws <= frames.saturating_mul(5) => Self::Visible(now_ms),
++            Self::Armed if frames >= 3 && draws > frames.saturating_mul(16) => Self::Done,
++            state => state,
++        };
++        let visible = matches!(*self, Self::Visible(_));
++        (visible != was_visible).then_some(visible)
++    }
++}
++
++fn patrick_loading_panel() -> crate::overlay::Panel {
++    use crate::overlay::{Band, Panel, Row, Span, Tone};
++    Panel {
++        columns: 26,
++        rows: vec![Row {
++            band: Band::Plain,
++            spans: vec![
++                Span { column: 0, text: "Patrick".into(), tone: Tone::Heading },
++                Span { column: 10, text: "Loading world...".into(), tone: Tone::Text },
++            ],
++        }],
++    }
++}
++
+ /// Starts the thread that shows the queue's progress across the top of
+ /// the picture while pipelines are being made, a bar and "made / of" for
+ /// the batch since the queue was last empty (while the title is held, and
+@@ -2229,6 +2280,8 @@ fn progress() {
+         let mut last_change = Instant::now();
+         let mut last_counts = (false, 0, 0);
+         let mut shown: Option<(u64, u64, bool)> = None;
++        let mut notice = PatrickLoadNotice::Watching;
++        let mut previous = None;
+         let mut last_commit_sample = Instant::now();
+         let mut commit_warning_active = false;
+         loop {
+@@ -2265,6 +2318,33 @@ fn progress() {
+             let loaded = super::blobs::LOADED.load(Ordering::Relaxed).saturating_sub(batch_loaded_from);
+             let loading_cache = loaded > 0 && loaded >= compiled;
+             let hold = HOLD.load(Ordering::Relaxed);
++            // Only this worker owns the top panel. Real progress takes
++            // priority, including on the first poll of a new batch.
++            if !hold && !matches!(notice, PatrickLoadNotice::Done) {
++                let now = crate::host::now_ms();
++                let open = shown.is_none()
++                    && (waiting == 0 || of < SHOWN_FROM)
++                    && !AT_PHASES.load(Ordering::Relaxed)
++                    && in_world_load(
++                        PHASES_HOOKED.load(Ordering::Relaxed),
++                        hold,
++                        PHASES_DONE.load(Ordering::Relaxed),
++                        HOLD_ENDED_MS.load(Ordering::Relaxed),
++                        now,
++                    );
++                let counts = (crate::queue::presented(), crate::draw::drawn());
++                let (last_frame, last_draw) = previous.replace(counts).unwrap_or(counts);
++                let frames = counts.0.saturating_sub(last_frame);
++                let draws = counts.1.saturating_sub(last_draw);
++                if let Some(visible) = notice.sample(open, now, frames, draws) {
++                    tracing::info!(visible, frames, draws, "Patrick loading notice");
++                    if visible {
++                        crate::overlay::show_at_top(patrick_loading_panel());
++                    } else {
++                        crate::overlay::hide_top();
++                    }
++                }
++            }
+             // A dead listing worker or wedged driver must not strand a
+             // launch at the menu or load screen. No total time limit on
+             // cold runs while enumeration or pipeline work is advancing.
+@@ -3780,6 +3860,34 @@ fn flushed(queued: u64, waited: Duration, limit: Duration) -> bool {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn preload_loading_notice_needs_menu_then_sparse_frames_and_yields_to_artwork() {
++        let mut notice = PatrickLoadNotice::Watching;
++        assert_eq!(notice.sample(true, 0, 7, 14), None);
++        assert_eq!(notice.sample(true, 250, 7, 77), None);
++        assert_eq!(notice.sample(true, 500, 0, 0), None);
++        assert_eq!(notice.sample(true, 750, 1, 2), None);
++        assert_eq!(notice.sample(true, 1_000, 7, 14), Some(true));
++        assert_eq!(notice.sample(true, 1_250, 7, 28), None);
++        assert_eq!(notice.sample(true, 1_500, 7, 84), Some(false));
++        assert_eq!(notice.sample(true, 1_750, 7, 77), None);
++        assert_eq!(notice.sample(true, 2_000, 7, 14), None);
++    }
++
++    #[test]
++    fn preload_loading_notice_is_bounded_and_yields_to_progress() {
++        let mut notice = PatrickLoadNotice::Watching;
++        assert_eq!(notice.sample(true, 100, 8, 88), None);
++        let mut closed = notice;
++        assert_eq!(closed.sample(false, 350, 8, 16), None);
++        assert_eq!(notice.sample(true, 350, 8, 16), Some(true));
++        let mut interrupted = notice;
++        assert_eq!(interrupted.sample(false, 600, 8, 16), Some(false));
++        assert_eq!(interrupted.sample(false, 850, 8, 16), None);
++        assert_eq!(notice.sample(true, 4_349, 0, 0), None);
++        assert_eq!(notice.sample(true, 4_350, 0, 0), Some(false));
++    }
++
+     #[test]
+     fn a_paused_guard_is_sampled_with_every_retention_setting_off() {
+         assert!(commit_sample_wanted(false, false, true));

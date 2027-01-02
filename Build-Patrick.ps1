@@ -16,7 +16,7 @@ $work = Join-Path $root "out\$Phase"
 if (Test-Path $work) { throw "Use a fresh build directory. Already present at $work" }
 $payload = "$work\payload"
 [void][IO.Directory]::CreateDirectory($payload)
-# Build a pristine snapshot, including unmodified Navi translation, shader and presentation code.
+# Start from a clean pinned snapshot. Changes below stay inside the build folder.
 git -C $source archive --format=tar -o "$work\source.tar" $actual
 Assert-Exit 'Source snapshot'
 tar.exe -xf "$work\source.tar" -C $work
@@ -26,11 +26,28 @@ try {
     # git apply may silently skip diff --git paths when invoked below the parent checkout.
     git init -q
     Assert-Exit 'Initialize isolated snapshot'
-    foreach ($patch in 'branding','geometry','fsr','preload','compute','render','lighting','readiness') {
+    foreach ($patch in 'branding','geometry','fsr','preload','compute','render','lighting','readiness','continuity','labels') {
         git apply --no-index --whitespace=error "$root\engine\$patch.patch"
         Assert-Exit $patch
     }
+    # Only translate displayed labels. Preserve backend IDs, environment
+    # names, settings file keys and upstream attribution.
+    foreach ($locale in Get-ChildItem locales -Filter *.json -File) {
+        $original = [IO.File]::ReadAllText($locale.FullName)
+        $localized = [regex]::Replace($original, '(?m)^(\s*"[^"]+":\s*")(.+)("[,]?\s*)$', {
+            param($match)
+            $value = $match.Groups[2].Value.Replace('LARPCITY','PATRICK').Replace('larp.exe','PatrickRuntime.exe')
+            $value = $value -creplace '(?<![\w./-])larp(?![\w./-])','Patrick'
+            $match.Groups[1].Value + $value + $match.Groups[3].Value
+        })
+        if ($localized -notmatch '"look.title":\s*"[^"]*PATRICK') { throw "Missing Patrick title in $locale" }
+        [void]($localized | ConvertFrom-Json -AsHashtable)
+        [IO.File]::WriteAllText($locale.FullName,$localized)
+    }
     foreach ($pair in @(
+        @('crates/larp-gpu/src/ambient.rs','Patrick tiled lighting active'),
+        @('crates/larp-gpu/src/pipeline/make.rs','Patrick loading notice'),
+        @('crates/larp-gpu/src/fsr.rs','Patrick FSR view discontinuity'),
         @('crates/larp-gpu/src/lib.rs','mod geometry;'),
         @('crates/larp-gpu/src/host.rs','sample.completed();'),
         @('crates/larp-gpu/src/draw.rs','patrick_program:'),
@@ -52,7 +69,7 @@ try {
     Copy-Item "$root\engine\static_gen.rs" crates\larp-gpu\src\static_gen.rs
     $env:CARGO_TARGET_DIR = Join-Path $work target
     $env:RUSTFLAGS = '-C target-cpu=x86-64-v3'
-    $env:LARP_BUILD = 'Patrick-1.0.2-amd'
+    $env:LARP_BUILD = 'Patrick-1.0.3-T1-amd'
     $env:LARP_COMMIT = $rev
     rustc --edition=2024 --test "$root\engine\geometry.rs" -o geometry-tests.exe
     Assert-Exit 'Geometry test build'
@@ -81,6 +98,8 @@ try {
         Assert-Exit 'Driver scoping'
         $driver | Write-Host
         if (!($driver -match 'ignored_and_incomplete_identity_reuses_only_memory .* ok')) { throw 'No driver test ran' }
+        cargo test --locked -p larp-gpu --lib fsr::history::tests
+        Assert-Exit 'Temporal history tests'
         cargo test --locked -p larp-gpu --lib static_gen::tests
         Assert-Exit 'Static generation tests'
         cargo test --locked -p larp-gpu --lib preload -- --test-threads=2
@@ -110,6 +129,6 @@ try {
     "Patrick=$rev`nNavi=$actual`nCPU=x86-64-v3`nLTO=fat`nCodegenUnits=1" | Set-Content "$payload\source.txt" -Encoding ASCII
     Write-Host "PATRICK_RUNTIME=$((Get-FileHash "$payload\PatrickRuntime.exe").Hash)"
     Write-Host "PATRICK_AMD=$((Get-FileHash "$payload\PatrickAmd.exe").Hash)"
-    Compress-Archive -Path "$payload\*" -DestinationPath "$work\Patrick-Navi.zip"
-    Write-Host "PATRICK_BUNDLE=$((Get-FileHash "$work\Patrick-Navi.zip").Hash)"
+    Compress-Archive -Path "$payload\*" -DestinationPath "$work\Patrick-Runtime.zip"
+    Write-Host "PATRICK_BUNDLE=$((Get-FileHash "$work\Patrick-Runtime.zip").Hash)"
 } finally { Pop-Location }

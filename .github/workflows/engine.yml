@@ -1,15 +1,14 @@
-name: Patrick native
+name: Patrick 1.0.3 Test 1 runtime
 on:
-  workflow_call:
-  workflow_dispatch:
   push:
-    branches: [release-1.0.2]
-    paths: ['engine/**', 'tools/PatrickAmd.cpp', 'Build-Patrick.ps1', 'navi', '.gitmodules', '.github/workflows/engine.yml']
+    branches: [prerelease-1.0.3]
+    paths: ['.github/workflows/engine.yml', 'engine/**', 'tools/PatrickAmd.cpp', 'navi', '.gitmodules', 'Build-Patrick.ps1']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   native:
-    name: Navi ${{ matrix.phase }}
+    name: Patrick ${{ matrix.phase }}
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -24,37 +23,20 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
-      # Only same-branch candidate pushes may reuse a previously built native package.
-      # PRs, manual builds and main rebuild from the pinned sources.
-      - name: Native build inputs
-        shell: pwsh
-        id: inputs
-        run: |
-          $tree = git rev-parse HEAD:navi
-          if ($LASTEXITCODE -or $tree -ne (Get-Content engine/navi.json -Raw | ConvertFrom-Json).commit) { throw 'Unexpected submodule' }
-          "navi=$tree" >> $env:GITHUB_OUTPUT
-      - uses: actions/cache@v4
-        if: matrix.phase == 'Release' && github.event_name == 'push' && github.ref == 'refs/heads/release-1.0.2'
-        id: native
-        with:
-          key: patrick-win64-${{ steps.inputs.outputs.navi }}-${{ hashFiles('.github/workflows/engine.yml','engine/**','tools/PatrickAmd.cpp','Build-Patrick.ps1','.gitmodules') }}
-          path: out/Release/Patrick-Navi.zip
       - uses: actions/checkout@v5
-        if: matrix.phase == 'Release' && steps.native.outputs.cache-hit != 'true'
+        if: matrix.phase == 'Release'
         with:
           repository: GPUOpen-LibrariesAndSDKs/ADLX
           ref: 58f816d5e2d362cdd8ab6962bda0d16d0705d79f
           path: adlx-sdk
           persist-credentials: false
       - name: Install pinned Rust
-        if: steps.native.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           rustup toolchain install 1.98.1 --profile minimal --component rustfmt --component clippy --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE) { throw 'Rust install failed' }
           rustup default 1.98.1
       - name: Build and verify on Windows
-        if: steps.native.outputs.cache-hit != 'true'
         shell: cmd
         run: |
           for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
@@ -62,8 +44,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: matrix.phase == 'Release'
         with:
-          name: native-package
-          path: out/Release/Patrick-Navi.zip
+          name: Patrick-103-T1-${{ github.sha }}
+          path: out/Release/Patrick-Runtime.zip
           if-no-files-found: error
           compression-level: 0
-          retention-days: 7
+          retention-days: 30
