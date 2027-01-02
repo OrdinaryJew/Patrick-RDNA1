@@ -24,9 +24,9 @@ try {
     $game = "$gameFolder\game_scarlett_master.exe"
     [IO.File]::WriteAllText($game,'not executable')
     [IO.File]::WriteAllText("$gameFolder\MicrosoftGame.config",'<Game><TitleId>7952987A</TitleId></Game>')
-    $version = New-PatrickFolder "$work\1.0.2"
+    $version = New-PatrickFolder "$work\1.0.3"
     $legacy = "$work\Patrick\UserData\data\7952987A"
-    $live = "$version\UserData\Navi\data\7952987A"
+    $live = "$version\UserData\Patrick\data\7952987A"
     foreach ($folder in 'storage','saves') {
         [void](New-PatrickFolder "$legacy\$folder")
         [IO.File]::WriteAllText("$legacy\$folder\slot",'original')
@@ -79,7 +79,7 @@ class SessionRuntime {
         string made = preset == "rdna1" ? "7" : "1";
         string quad = preset == "rdna1" ? " quad_fallbacks=6" : "";
         if (Env("LARP_PRELOAD") == "1") {
-            if (!cache.Contains(@"\1.0.2\SharedCache\Navi\") || !data.Contains(@"\1.0.2\Release-" + preset + @"\Runs\") ||
+            if (!cache.Contains(@"\1.0.3\SharedCache\Patrick\") || !data.Contains(@"\1.0.3\Release-" + preset + @"\Runs\") ||
                 !data.EndsWith(@"\preload-data\7952987A") || Directory.Exists(data + @"\storage") ||
                 Directory.Exists(data + @"\saves")) return 11;
             if (File.Exists(game + @"\fail")) {
@@ -106,7 +106,7 @@ class SessionRuntime {
             File.AppendAllText(trace,"warm-" + preset + "\n");
             return 0;
         }
-        if (!data.EndsWith(@"\1.0.2\UserData\Navi\data\7952987A") || signature != File.ReadAllText(selected) ||
+        if (!data.EndsWith(@"\1.0.3\UserData\Patrick\data\7952987A") || signature != File.ReadAllText(selected) ||
             File.ReadAllText(data + @"\settings.mode") != preset || !File.Exists(data + @"\storage\slot") ||
             !File.Exists(data + @"\saves\slot") || Env("PATRICK_GEOMETRY_CSV") != null) return 13;
         File.AppendAllText(data + @"\storage\slot","+" + preset);
@@ -122,7 +122,7 @@ class SessionRuntime {
     [void](New-PatrickFolder "$native\shader-replace")
     [IO.File]::WriteAllText("$native\shader-replace\fixture",'unused')
     $build = @{
-        version='1.0.2'; commit=('b'*40); navi=$navi.commit
+        version='1.0.3'; commit=('b'*40); navi=$navi.commit
         exe_sha256=(Get-FileHash "$native\PatrickRuntime.exe").Hash
         amd_sha256=(Get-FileHash "$native\PatrickAmd.exe").Hash
     }
@@ -181,7 +181,7 @@ class SessionRuntime {
     $naviSlot = New-PatrickFolder "$second\Patrick\UserData\Navi\data\7952987A\storage"
     [IO.File]::WriteAllText("$oldSlot\slot",'previous')
     [IO.File]::WriteAllText("$naviSlot\slot",'recent')
-    $imported = Open-PatrickLiveData "$second\1.0.2\UserData" $live
+    $imported = Open-PatrickLiveData "$second\1.0.3\UserData" $live
     if ([IO.File]::ReadAllText("$imported\7952987A\storage\slot") -ne 'recent' -or
         [IO.File]::ReadAllText("$oldSlot\slot") -ne 'previous' -or
         [IO.File]::ReadAllText("$naviSlot\slot") -ne 'recent') { throw 'Wrong save migration order.' }

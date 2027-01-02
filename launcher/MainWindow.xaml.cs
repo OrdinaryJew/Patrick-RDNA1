@@ -229,7 +229,7 @@ public partial class MainWindow : Window
         GameStatus.Foreground = valid ? Brushes.LightGreen : Brushes.Plum;
         GameStatus.Text = RuntimeBusy ? "PREPARING PATRICK..." : !folder ? "SELECT YOUR GAME FOLDER"
             : !valid ? "GAME EXECUTABLE OR MICROSOFTGAME.CONFIG MISSING"
-            : !File.Exists(Worker) ? "PATRICK RUNTIME MISSING" : "PATRICK 1.0.2 READY";
+            : !File.Exists(Worker) ? "PATRICK RUNTIME MISSING" : "PATRICK 1.0.3 TEST 1 READY";
         RefreshShaderStatus();
     }
 
@@ -290,7 +290,7 @@ public partial class MainWindow : Window
         if (RuntimeBusy) return;
         string? issue = null, cache = null;
         var dir = Path.Combine(RuntimeInstaller.UserDataRoot, "Logs");
-        string log = Path.Combine(dir, $"Patrick v1.0.2 - {DateTime.Now:yyyy-MM-dd HH-mm-ss-fff} log.txt");
+        string log = Path.Combine(dir, $"Patrick v1.0.3 T1 - {DateTime.Now:yyyy-MM-dd HH-mm-ss-fff} log.txt");
         running = true;
         shaderPreparationActive = true;
         lastPreparation = latestShaderOutput = null;

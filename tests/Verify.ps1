@@ -5,7 +5,7 @@ foreach ($file in (Get-ChildItem launcher,tests -File -Filter *.ps1)) {
   if ($errorsFound.Count) { throw ($errorsFound -join [environment]::NewLine) }
 }
 $failed = @()
-foreach ($name in 'Runtime','Shared','Shaders','Ready','Session','Geometry','Static','Workload','Capture','Report') {
+foreach ($name in 'Runtime','Shared','Shaders','Ready','Session','Geometry','Static','SharedCache','Workload','Capture','Report') {
   try { & "./tests/$name.ps1" }
   catch {
     Write-Host "$name failed. $_"

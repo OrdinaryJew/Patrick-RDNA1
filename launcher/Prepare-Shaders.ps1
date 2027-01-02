@@ -180,8 +180,8 @@ function New-PatrickPreloadStartInfo {
     }
     $vars = $StartInfo.EnvironmentVariables
     $cache = [IO.Path]::GetFullPath($vars['LARP_CACHE_DIR']).TrimEnd('\')
-    if ($cache -notmatch '\\1\.0\.2\\SharedCache\\Navi\\eefd504ae699\\v1(?:-[sx])?\\Runtime$' -or $vars['LARP_PIPELINE_CACHE_DIR']) {
-        throw 'Preload requires the isolated Patrick Navi shared runtime cache.'
+    if ($cache -notmatch '\\(?:Prerelease-)?1\.0\.3\\SharedCache\\Patrick\\42194f76da9e\\v1(?:-[sx])?\\Runtime$' -or $vars['LARP_PIPELINE_CACHE_DIR']) {
+        throw 'Preload requires the isolated Patrick shared runtime cache.'
     }
     foreach ($base in $run,$cache,"$cache\pipelines","$cache\shaders") {
         $dir = [IO.DirectoryInfo]::new($base)
@@ -240,7 +240,7 @@ function Invoke-PatrickPreload {
     $stderr = Join-Path $run 'preload-err.log'
     $summary = Join-Path $run 'preload-summary.json'
     Assert-PatrickProfile $info "$run\preload-data\7952987A" $cache
-    Write-Host 'Warming startup and previously seen Navi pipelines. The menu opens and exits automatically. Leave it running.'
+    Write-Host 'Warming startup and previously seen Patrick pipelines. The menu opens and exits automatically. Leave it running.'
     $out = $err = $process = $null
     try {
         $out = [IO.File]::Open($stdout,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
@@ -260,7 +260,7 @@ function Invoke-PatrickPreload {
     $result = Get-PatrickPreloadEvidence $stderr $cache $code
     $result | ConvertTo-Json | Set-Content -LiteralPath $summary -Encoding UTF8
     if ($result.Status -eq 'Observed') {
-        Write-Host "Navi finished its preload queue. Previously listed: $($result.Listed). Finished in this batch: $($result.Made). Blobs written: $($result.BlobsWritten). New scenes can still compile shaders."
+        Write-Host "Patrick finished its preload queue. Previously listed: $($result.Listed). Finished in this batch: $($result.Made). Blobs written: $($result.BlobsWritten). New scenes can still compile shaders."
     } else {
         Write-Warning "Preload $($result.Status). Exit $code. Check $summary and $stderr."
     }
@@ -290,7 +290,7 @@ function Invoke-PatrickEnsurePreload {
     }
     Assert-PlainPath $summary
     if (Test-Path -LiteralPath $summary) { throw 'Cache check requires a fresh run directory.' }
-    Write-Host 'Checking Navi pipelines for this graphics profile and driver...'
+    Write-Host 'Checking Patrick pipelines for this graphics profile and driver...'
     $ready = $null
     try {
         $last = Get-PatrickWarmReceipt $Shared $Build $Scale

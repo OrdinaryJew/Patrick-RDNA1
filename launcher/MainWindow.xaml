@@ -406,7 +406,7 @@
                                     <ComboBox x:Name="ProfileCombo" SelectedIndex="0"
                                               SelectionChanged="Settings_SelectionChanged"
                                               MinHeight="36" FontSize="13" SelectedValuePath="Tag"
-                                              AutomationProperties.Name="Navi graphics profile">
+                                              AutomationProperties.Name="Patrick graphics profile">
                                         <ComboBoxItem Content="RDNA1 Optimized · Series S" Tag="rdna1"/>
                                         <ComboBoxItem Content="Xbox Series S Native" Tag="stock_s"/>
                                         <ComboBoxItem Content="Xbox Series X Native" Tag="stock_x"/>
@@ -559,11 +559,11 @@
                                        Margin="0,0,0,6"/>
 
                             <TextBlock
-                                Text="Larp-Navi v17.6"
+                                Text="Patrick RDNA1"
                                 FontSize="13"
                                 Foreground="White"/>
                             <TextBlock Text="RUNTIME" Foreground="#FF4FA9" FontWeight="Bold" Margin="0,20,0,6"/>
-                            <TextBlock Text="Patrick 1.0.2" Foreground="White" FontSize="13"/>
+                            <TextBlock Text="Patrick 1.0.3 Test 1" Foreground="White" FontSize="13"/>
 
                         </StackPanel>
                     </Border>

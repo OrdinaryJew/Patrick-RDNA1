@@ -24,22 +24,22 @@ function Test-PatrickCacheIdentity([string]$Path,[string]$Key) {
 # The destination lease is held throughout. Move only Navi data, never the old
 # installation, preload receipts, reports or save files. Never merge two trees.
 function Move-PatrickPreviousCache([string]$Parent,[string]$Relative,[string]$Key) {
-    if ([IO.Path]::GetFileName($Parent) -cne '1.0.2') { return }
+    if ([IO.Path]::GetFileName($Parent) -cne '1.0.3') { return }
     $target = "$Parent\$Relative\Runtime"
     Assert-PlainPath $target
     if (Test-Path -LiteralPath $target) { return }
     $local = [IO.Directory]::GetParent($Parent).FullName
-    $old = "$local\Patrick\Prerelease-1.0.2\$Relative"
+    $old = "$local\Patrick\Prerelease-1.0.3\$Relative"
     $source = "$old\Runtime"
     if (![IO.Directory]::Exists($source)) { return }
     Assert-PlainPath $source
     Assert-PlainPath "$old\session.lock"
     if (![IO.File]::Exists("$old\session.lock")) { return }
     try { $previousLease = [IO.File]::Open("$old\session.lock",'Open','Read','None') }
-    catch { throw 'Close the previous Patrick session and retry. Its Navi cache could not be locked.' }
+    catch { throw 'Close the previous Patrick session and retry. Its Patrick cache could not be locked.' }
     try {
         if (!(Test-PatrickCacheIdentity "$old\identity.json" $Key)) {
-            Write-Warning 'Previous Navi cache identity does not match. Leaving it untouched.'
+            Write-Warning 'Previous Patrick cache identity does not match. Leaving it untouched.'
             return
         }
         Initialize-PatrickInventory
@@ -54,18 +54,18 @@ function Open-PatrickSharedCache([string]$Root,$Navi,[ValidateSet('rdna1','stock
         throw 'Invalid upstream cache identity.'
     }
     $parent = [IO.Directory]::GetParent([IO.Path]::GetFullPath($Root)).FullName
-    # Retain the Test 64 namespace for the same preset. Never mix a stock
+    # Retain the Test 1 namespace for the same preset. Never mix a stock
     # console's game settings, runtime, PSOs or discovery histories with it.
     $Preset = $Preset.ToLowerInvariant()
     $namespace = @{rdna1='v1';stock_s='v1-s';stock_x='v1-x'}[$Preset]
     $consoleName = if ($Preset -eq 'stock_x') { 'series-x' } else { 'series-s' }
-    $relative = "SharedCache\Navi\$($Navi.commit.Substring(0,12))\$namespace"
+    $relative = "SharedCache\Patrick\$($Navi.commit.Substring(0,12))\$namespace"
     $base = New-PatrickFolder "$parent\$relative"
     $path = "$base\identity.json"
     $key = "7952987A/$consoleName/$Preset/$($Navi.commit)/$($Navi.sha256)/v1"
     Assert-PlainPath "$base\session.lock"
     try { $lease = [IO.File]::Open("$base\session.lock",'OpenOrCreate','ReadWrite','None') }
-    catch { throw 'Another Patrick session is using the Navi shared cache, or its lock is unavailable.' }
+    catch { throw 'Another Patrick session is using the Patrick shared cache, or its lock is unavailable.' }
     try {
         Assert-PlainPath $path
         if (![IO.File]::Exists($path)) {
@@ -74,12 +74,13 @@ function Open-PatrickSharedCache([string]$Root,$Navi,[ValidateSet('rdna1','stock
             }
             Write-PatrickState $path ([ordered]@{Scope=$key; Schema=1})
         }
-        if (!(Test-PatrickCacheIdentity $path $key)) { throw 'Incompatible Navi cache. Existing data preserved.' }
+        if (!(Test-PatrickCacheIdentity $path $key)) { throw 'Incompatible Patrick cache. Existing data preserved.' }
         $static = New-PatrickFolder "$base\Static"
         $install = New-PatrickFolder "$base\Install"
         Move-PatrickPreviousCache $parent $relative $key
         $cache = New-PatrickFolder "$base\Runtime"
-        foreach ($child in 'shaders','pipelines','pipelines\created-shaders.bin','pipelines\created-pipelines.bin') {
+        foreach ($child in 'shaders','pipelines','pipelines\created-shaders.bin','pipelines\created-pipelines.bin',
+            'dstorage_zlib','dstorage_zlib\data.bin','dstorage_zlib\index.bin') {
             Assert-PlainPath "$cache\$child"
         }
         [pscustomobject]@{
@@ -121,7 +122,7 @@ function Show-PatrickSharedCache($Shared,$Build,[string]$Scale) {
         $state = if ($catalogs.Count -eq 2 -and ($catalogs | Measure-Object -Minimum).Minimum -ge 13) {
             'Catalogues present'
         } else { 'New or incomplete' }
-        Write-Host "  Navi shared cache    $state    Last preload    $last"
+        Write-Host "  Patrick shared cache    $state    Last preload    $last"
     } catch { Write-Warning 'Cache status unavailable.' }
 }
 

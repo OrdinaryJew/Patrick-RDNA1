@@ -42,7 +42,7 @@ try {
     [IO.File]::WriteAllText("$run\last-preload.json",'{"Result":{"Status":"Observed","BlobsWritten":41}}')
     [IO.File]::WriteAllText("$run\cache-after.json",'{"Startup":{"ManifestState":"Loaded","MissingShaders":3}}')
     $first = Export-PatrickReport -Session $run -Cache $cache -Desktop $desktop
-    if ($first -ne "$desktop\Patrick 1.0.2 - Navi - Driving - Diagnostic - diagnostic-sample.zip") { throw 'Wrong archive path.' }
+    if ($first -ne "$desktop\Patrick 1.0.3 T1 - Driving - Diagnostic - diagnostic-sample.zip") { throw 'Wrong archive path.' }
     [IO.File]::WriteAllText("$run\exit.txt",'0')
     $otherCache = Join-Path $root 'OtherProfile'
     $again = Export-PatrickReport -Session $run -Cache $otherCache -Desktop $desktop -ReadOnly
@@ -106,7 +106,7 @@ try {
     [IO.Compression.ZipFile]::ExtractToDirectory($refZip,"$root\Comparison")
     $comparison = Import-Csv -LiteralPath "$root\Comparison\Manual01-2000\scene-summary.csv"
     $names = @(Get-ChildItem -LiteralPath "$root\Comparison" | ForEach-Object { $_.Name })
-    if ($refZip -ne "$desktop\Patrick 1.0.2 - External Larp-Navi - external-sample.zip" -or $comparison.Source -notlike 'External Larp-Navi*' -or
+    if ($refZip -ne "$desktop\Patrick 1.0.3 T1 - External Larp-Navi - external-sample.zip" -or $comparison.Source -notlike 'External Larp-Navi*' -or
         $comparison.Settings -notlike '*unverified*' -or $comparison.Frames -ne '2' -or $comparison.Complete -ne 'False' -or
         $comparison.RecorderOK -ne 'False' -or [double]$comparison.AverageFPS -ne 10 -or
         @($names | Where-Object { $_ -notin 'mode.txt','markers.csv','Manual01-2000','capture-status.txt' }).Count) {

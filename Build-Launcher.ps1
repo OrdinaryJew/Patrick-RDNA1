@@ -1,7 +1,7 @@
 # Publish a single self-contained desktop application. Only the graphics
 # libraries (and optional PresentMon recorder) are retrieved on first use.
 [CmdletBinding()]
-param([string]$NativeZip="$PSScriptRoot\out\Release\Patrick-Navi.zip")
+param([string]$NativeZip="$PSScriptRoot\out\Release\Patrick-Runtime.zip")
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = $PSScriptRoot
@@ -23,11 +23,11 @@ if (!(Get-ChildItem -LiteralPath "$native\shader-replace" -Recurse -File)) { thr
 Copy-Item -LiteralPath "$root\engine\navi.json" "$stage\engine"
 Copy-Item -LiteralPath "$root\LICENSE","$root\THIRD-PARTY-NOTICES.md" $stage
 foreach ($name in 'Session','Drive','Prepare-Shaders','Runtime','Shared','Storage','Get-PatrickPresentMon',
-                   'Report','Workload','Mark-Patrick','Measure-Patrick','Measure-Geometry','Static') {
+                   'Report','Workload','Mark-Patrick','Measure-Patrick','Measure-Geometry','Static','SharedCache') {
     Copy-Item -LiteralPath "$root\launcher\$name.ps1" "$stage\launcher"
 }
 $build = [ordered]@{
-    version='1.0.2'; commit=$meta.Patrick; navi=$meta.Navi
+    version='1.0.3'; commit=$meta.Patrick; navi=$meta.Navi
     exe_sha256=(Get-FileHash "$native\PatrickRuntime.exe").Hash.ToLowerInvariant()
     amd_sha256=(Get-FileHash "$native\PatrickAmd.exe").Hash.ToLowerInvariant()
 }

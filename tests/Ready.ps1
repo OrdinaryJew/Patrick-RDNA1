@@ -44,7 +44,7 @@ try {
     $v['LARP_PIPELINE_NO_HOLD'] = '0'
     $paths = @()
     foreach ($preset in 'stock_x','stock_s','rdna1') {
-        $shared = Open-PatrickSharedCache "$temp\1.0.2\Release-rdna1" $navi $preset
+        $shared = Open-PatrickSharedCache "$temp\1.0.3\Release-rdna1" $navi $preset
         $paths += $shared.Runtime
         $v['LARP_CACHE_DIR'] = $shared.Runtime
         $child = New-PatrickPreloadStartInfo $info "$temp\$preset"
@@ -128,7 +128,7 @@ INFO pipelines: preload done, leaving made=2 input_held=1 pending_pipelines=0 bl
     Check-Receipt skipped Incomplete $false
     $script:fixture = $good.Replace('no_blob_from_host=0','no_blob_from_host=1')
     Check-Receipt nonpersistent Incomplete
-    # Test 64 requested six optional variants with no usable pixel stage.
+    # Test 1 requested six optional variants with no usable pixel stage.
     # One required pipeline was built and saved. Only this work counts.
     $quad = @"
 INFO pipeline blobs: scoped entries folder=$dir\$scope

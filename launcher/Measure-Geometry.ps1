@@ -1,4 +1,4 @@
-# Offline aggregate of the Test 64 mesh probe. Recovering a session replaces its entry.
+# Offline aggregate of the Test 1 mesh probe. Recovering a session replaces its entry.
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Session, [Parameter(Mandatory)][string]$Cache, [switch]$ReadOnly)
 . "$PSScriptRoot\Storage.ps1"
@@ -28,7 +28,7 @@ $reader = $null
 try {
     if (![IO.File]::Exists($source)) { throw 'Missing geometry.csv' }
     $report.Status = 'Invalid'
-    if ((Get-Item -LiteralPath $source).Length -gt 80MB) { throw 'Probe file exceeds Test 64 limits' }
+    if ((Get-Item -LiteralPath $source).Length -gt 80MB) { throw 'Probe file exceeds Test 1 limits' }
     # Rust writes a newline after every record. Even a numeric-looking last field
     # may be only the beginning of a number after an interrupted write.
     $raw = [IO.File]::ReadAllText($source)

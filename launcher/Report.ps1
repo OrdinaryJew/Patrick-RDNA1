@@ -1,6 +1,6 @@
 # The session contains Patrick diagnostics. Only named diagnostics can enter an archive.
 . "$PSScriptRoot\Storage.ps1"
-. "$PSScriptRoot\Static.ps1"
+. "$PSScriptRoot\SharedCache.ps1"
 . "$PSScriptRoot\Workload.ps1"
 
 function Write-PatrickResolution([string]$Session) {
@@ -124,6 +124,7 @@ function Export-PatrickReport {
             $static = if ($publish) { New-PatrickFolder "$Cache\$scale" } else { Join-Path $Cache $scale }
             & "$PSScriptRoot\Measure-Geometry.ps1" -Session $Session -Cache $static -ReadOnly:(!$publish)
             Export-PatrickStatic $Session $Session $static $dir.Name -Publish:$publish
+            Export-PatrickSharedCache $Session $static $dir.Name -Publish:$publish
         } catch { Write-Warning "Geometry analysis interrupted. Keeping raw data. $_" }
     }
     $segments = @(Get-ChildItem -LiteralPath $Session -Directory | Where-Object {
@@ -156,7 +157,7 @@ function Export-PatrickReport {
         if ($mode -eq 'Diagnostic') {
             $allowed += 'geometry.csv','geometry-summary.json','geometry-layouts.csv','families.csv',
                 'static-summary.json','static-windows.csv','static-candidates.csv',
-                'topology.csv','topology-summary.json','topology-candidates.csv'
+                'topology.csv','topology-summary.json','topology-candidates.csv','sharedcache-summary.json','sharedcache-candidates.csv'
         }
     }
     $entries = @(foreach ($file in $allowed) { $file }
@@ -167,8 +168,8 @@ function Export-PatrickReport {
     )
     [void][IO.Directory]::CreateDirectory($Desktop)
     $stem = if ($mode -eq 'External') {
-        Join-Path $Desktop "Patrick 1.0.2 - External Larp-Navi - $($dir.Name)"
-    } else { Join-Path $Desktop "Patrick 1.0.2 - Navi - Driving - $mode - $($dir.Name)" }
+        Join-Path $Desktop "Patrick 1.0.3 T1 - External Larp-Navi - $($dir.Name)"
+    } else { Join-Path $Desktop "Patrick 1.0.3 T1 - Driving - $mode - $($dir.Name)" }
     $path = "$stem.zip"
     $index = 1
     while (Test-Path -LiteralPath $path) { $path = "$stem - Recovery $index.zip"; $index++ }

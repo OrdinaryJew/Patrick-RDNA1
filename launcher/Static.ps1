@@ -58,9 +58,14 @@ function Get-PatrickViewWindows([string]$Report) {
 
 # Keep only the best 128 (label, family) leads per drive. The file is a bounded
 # discovery history, separate from the shader and pipeline caches.
-function Sync-PatrickLeads([string]$Root,[string]$RunId,[long]$Start,[string]$Digest,$Leads,$Summary,[switch]$Topology) {
+function Sync-PatrickLeads([string]$Root,[string]$RunId,[long]$Start,[string]$Digest,$Leads,$Summary,[switch]$Topology,[switch]$SharedCache) {
     $name = if ($Topology) { 'topology-leads-v1.json' } else { 'view-leads-v1.json' }
     $pattern = if ($Topology) { '^(Road|Guardrail)/[a-f0-9]{16}/[a-f0-9]{64}$' } else { '^(Road|Guardrail)/[a-f0-9]{16}$' }
+    if ($SharedCache) {
+        $Topology = $true
+        $name = 'sharedcache-leads-v1.json'
+        $pattern = '^Plan[01]/[a-f0-9]{16}/[a-f0-9]{64}$'
+    }
     $path = Join-Path $Root $name
     foreach ($file in $path,"$path.lock") { Assert-PlainPath $file }
     [void](New-PatrickFolder $Root)

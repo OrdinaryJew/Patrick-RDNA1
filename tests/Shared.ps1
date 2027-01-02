@@ -3,14 +3,14 @@ $ErrorActionPreference = 'Stop'
 $navi = Get-Content "$PSScriptRoot\..\engine\navi.json" -Raw | ConvertFrom-Json
 $build = @{commit=('a'*40);navi=$navi.commit}
 $work = Join-Path ([IO.Path]::GetTempPath()) ('Patrick Cache ' + [guid]::NewGuid().ToString('N'))
-$parent = "$work\1.0.2"
-$previous = "$work\Patrick\Prerelease-1.0.2"
+$parent = "$work\1.0.3"
+$previous = "$work\Patrick\Prerelease-1.0.3"
 $open = $null
 $prior = $null
 try {
     $old = New-PatrickFolder "$previous\SharedCache\Assets"
     [IO.File]::WriteAllText("$old\old.txt",'legacy')
-    $prior = Open-PatrickSharedCache "$previous\Test64" $navi
+    $prior = Open-PatrickSharedCache "$previous\Test1" $navi
     $before = $prior.Runtime
     $nested = New-PatrickFolder "$before\pipelines\ab"
     [IO.File]::WriteAllText("$nested\sample",'preserved')
@@ -30,7 +30,7 @@ try {
         if ([IO.Directory]::Exists($junction)) { [IO.Directory]::Delete($junction) }
     }
     $open = Open-PatrickSharedCache "$parent\Release-rdna1" $navi
-    if ($open.Runtime -ne "$parent\SharedCache\Navi\eefd504ae699\v1\Runtime") { throw 'Wrong cache namespace.' }
+    if ($open.Runtime -ne "$parent\SharedCache\Patrick\42194f76da9e\v1\Runtime") { throw 'Wrong cache namespace.' }
     $runtime = $open.Runtime
     if ([IO.Directory]::Exists($before) -or [IO.File]::ReadAllText("$runtime\pipelines\ab\sample") -cne 'preserved' -or
         [IO.File]::ReadAllText("$($prior.Static)\history") -cne 'old static' -or
@@ -56,7 +56,7 @@ try {
     $build.commit = 'b'*40
     if (Get-PatrickWarmReceipt $open $build Native) { throw 'Old preload leaked to another build.' }
     $open.Lease.Dispose()
-    $prior = Open-PatrickSharedCache "$previous\Test64" $navi stock_s
+    $prior = Open-PatrickSharedCache "$previous\Test1" $navi stock_s
     [IO.File]::WriteAllText("$($prior.Runtime)\sample",'different identity')
     $prior.Lease.Dispose()
     Write-PatrickState "$($prior.Base)\identity.json" @{Scope='other';Schema=1}
@@ -66,7 +66,7 @@ try {
     $open.Lease.Dispose()
     $navi.commit = $navi.commit.Substring(0,12) + ('0'*28)
     try { Open-PatrickSharedCache "$parent\Release-rdna1" $navi; throw 'Prefix collision accepted.' }
-    catch { if ($_.Exception.Message -notlike '*Incompatible Navi*') { throw } }
+    catch { if ($_.Exception.Message -notlike '*Incompatible Patrick*') { throw } }
     if ([IO.File]::ReadAllText("$runtime\sample") -cne 'shared') { throw 'Damaged cache overwritten.' }
     Write-Host 'Passed cache migration, continuity, preload receipts, leases, stale identity and legacy isolation.'
 } finally {

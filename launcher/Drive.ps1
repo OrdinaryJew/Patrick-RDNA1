@@ -79,7 +79,7 @@ function Restore-PatrickReports([string]$Root,[string]$Desktop,[string]$Cache) {
 # Live saves are shared by the three profiles. The first play copies legacy
 # saves once. Publish the directory only after the complete copy is verified.
 function Open-PatrickLiveData([string]$UserData,[string]$Template) {
-    $data = New-PatrickFolder "$UserData\Navi\data"
+    $data = New-PatrickFolder "$UserData\Patrick\data"
     $live = Join-Path $data '7952987A'
     Assert-PlainPath $live
     if (![IO.Directory]::Exists($live)) {
@@ -88,7 +88,9 @@ function Open-PatrickLiveData([string]$UserData,[string]$Template) {
         $version = [IO.Directory]::GetParent($UserData)
         $previous = Join-Path $version.Parent.FullName 'Patrick'
         $old = $null
-        foreach ($source in "$previous\UserData\Navi\data\7952987A",
+        $release = Join-Path $version.Parent.FullName '1.0.2'
+        foreach ($source in "$release\UserData\Navi\data\7952987A",
+                            "$previous\UserData\Navi\data\7952987A",
                             "$previous\UserData\data\7952987A",
                             "$previous\Runtimes\VodkaNoMesh\data\7952987A") {
             foreach ($child in 'storage','saves') {
@@ -135,7 +137,7 @@ function Invoke-PatrickRelease {
     }
     $navi = Get-Content -LiteralPath "$Install\engine\navi.json" -Raw | ConvertFrom-Json
     $build = Get-Content -LiteralPath "$Install\build.json" -Raw | ConvertFrom-Json
-    if ($build.version -cne '1.0.2' -or $build.navi -cne $navi.commit -or $build.commit -cnotmatch '^[a-f0-9]{40}$') {
+    if ($build.version -cne '1.0.3' -or $build.navi -cne $navi.commit -or $build.commit -cnotmatch '^[a-f0-9]{40}$') {
         throw 'Unexpected Patrick release identity.'
     }
     $root = New-PatrickFolder "$HomeDir\Release-$Preset"

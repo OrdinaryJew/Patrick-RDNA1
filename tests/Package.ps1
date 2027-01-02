@@ -2,7 +2,7 @@
 param([Parameter(Mandatory)][string]$Root)
 $ErrorActionPreference = 'Stop'
 $app = (Resolve-Path "$PSScriptRoot\..\out\Desktop\publish\Patrick.exe").Path
-$install = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) '1.0.2\Runtimes\Patrick-1.0.2-Navi'
+$install = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) '1.0.3\Runtimes\Patrick-1.0.3-T1'
 function Confirm-Desktop {
     $appProcess = Start-Process -FilePath $app -ArgumentList '--verify-runtime' -PassThru
     if (!$appProcess.WaitForExit(90000)) { $appProcess.Kill(); throw 'Desktop verification timed out.' }
@@ -39,7 +39,7 @@ $fixture = New-PatrickFolder "$Root\test game"
 $fake = Join-Path $fixture 'game_scarlett_master.exe'
 $source = New-PatrickFolder "$Root\source\storage"
 [IO.File]::WriteAllText("$source\sample",'fixture')
-$testRoot = New-PatrickFolder "$Root\1.0.2\Release-rdna1"
+$testRoot = New-PatrickFolder "$Root\1.0.3\Release-rdna1"
 $shared = Open-PatrickSharedCache $testRoot $navi
 $cache = $shared.Runtime
 $normal = New-PatrickSession $Root 'clean-test' Clean "$Root\source" $bin

@@ -2,8 +2,8 @@
   <PropertyGroup>
     <AssemblyName>Patrick</AssemblyName>
     <ApplicationIcon>Patrick-Logo.ico</ApplicationIcon>
-    <Version>1.0.2</Version>
-    <InformationalVersion>1.0.2</InformationalVersion>
+    <Version>1.0.3</Version>
+    <InformationalVersion>1.0.3</InformationalVersion>
     <RootNamespace>PatrickLauncher.Wpf</RootNamespace>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -30,6 +30,6 @@
   </ItemGroup>
   <Target Name="RequireRuntimeBundleForPublish" BeforeTargets="PrepareForPublish">
     <Error Condition="'$(RuntimeBundlePath)' == '' or !Exists('$(RuntimeBundlePath)')"
-           Text="RuntimeBundlePath is missing. Run Build-Launcher.ps1 with a Patrick 1.0.2 native build." />
+           Text="RuntimeBundlePath is missing. Run Build-Launcher.ps1 with a Patrick 1.0.3 native build." />
   </Target>
 </Project>

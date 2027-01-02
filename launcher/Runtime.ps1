@@ -16,10 +16,10 @@ function Get-PatrickLibraries([string]$Directory,$Navi) {
         $url = "https://github.com/$($Navi.repository)/releases/download/$($Navi.tag)/$($Navi.archive)"
         $part = "$file.$([guid]::NewGuid().ToString('N')).part"
         try {
-            Write-Host "Checking Larp-Navi $($Navi.tag) dependencies..."
+            Write-Host "Checking Patrick graphics libraries ($($Navi.tag))..."
             $local = Join-Path (Join-Path $env:USERPROFILE Downloads) $Navi.archive
             $version = [IO.Directory]::GetParent($Directory)
-            if ($version.Name -ceq '1.0.2') {
+            if ($version.Name -ceq '1.0.3') {
                 $earlier = Join-Path $version.Parent.FullName "Patrick\Packages\$($Navi.archive)"
                 if ([IO.File]::Exists($earlier)) {
                     Assert-PlainPath $earlier
@@ -115,7 +115,7 @@ function New-PatrickStartInfo([string]$Bin,[string]$GameExe,[string]$Data,[strin
     $vars['LARP_TRAINER'] = '1'
     foreach ($line in (Get-Content -LiteralPath "$dir\user.env")) {
         if (!$line.Trim() -or $line.StartsWith('#')) { continue }
-        if ($line -cnotmatch '^(LARP_[A-Z0-9_]+)=(.*)$') { throw 'Bad Navi profile.' }
+        if ($line -cnotmatch '^(LARP_[A-Z0-9_]+)=(.*)$') { throw 'Bad Patrick profile.' }
         $key,$value = $line -split '=',2
         if ($value.Length) { $vars[$key] = $value } else { $vars.Remove($key) }
     }
@@ -126,7 +126,7 @@ function New-PatrickStartInfo([string]$Bin,[string]$GameExe,[string]$Data,[strin
         $vars['LARP_LASTING_LIVE_WAIT_MS'] -or $vars['LARP_KEEP_WORLD_LOAD'] -ne '1' -or
         $vars['LARP_AMBIENT_SHADE'] -ne '0.5,0.6' -or $vars['LARP_QUAD_VARIANT_WAIT'] -ne '1' -or
         $vars['LARP_DEFER_CACHED_COMPUTE'] -ne '0' -or
-        $vars['LARP_FRAME_RATE'] -or $vars['LARP_CARD_TIMES'] -ne '0') { throw 'Invalid Navi profile.' }
+        $vars['LARP_FRAME_RATE'] -or $vars['LARP_CARD_TIMES'] -ne '0') { throw 'Invalid Patrick profile.' }
     $vars['LARP_DISPLAY_MODE'] = $Display
     if ($Display -eq 'windowed') { $vars.Remove('LARP_BORDERLESS_EXACT') }
     return $psi

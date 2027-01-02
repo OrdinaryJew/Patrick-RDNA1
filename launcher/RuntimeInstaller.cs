@@ -14,8 +14,8 @@ internal static class RuntimeInstaller
 {
     private const string ResourceName = "PatrickLauncher.Wpf.RuntimeBundle.zip";
     private static readonly string InstallRoot = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "1.0.2");
-    internal static readonly string RuntimeRoot = Path.Combine(InstallRoot, "Runtimes", "Patrick-1.0.2-Navi");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "1.0.3");
+    internal static readonly string RuntimeRoot = Path.Combine(InstallRoot, "Runtimes", "Patrick-1.0.3-T1");
     internal static readonly string UserDataRoot = Path.Combine(InstallRoot, "UserData");
     internal static Task EnsureInstalledAsync() => Task.Run(EnsureInstalled);
     private static string Hash(string path)
@@ -72,7 +72,7 @@ internal static class RuntimeInstaller
 
     private static void EnsureInstalled()
     {
-        using var mutex = new Mutex(false, @"Local\PatrickRuntime102");
+        using var mutex = new Mutex(false, @"Local\PatrickRuntime103");
         bool taken = false;
         try
         {

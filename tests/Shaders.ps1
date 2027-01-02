@@ -4,7 +4,7 @@ param()
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\launcher\Prepare-Shaders.ps1"
 $root = Join-Path ([IO.Path]::GetTempPath()) ('Patrick Warmup '+[guid]::NewGuid().ToString('N'))
-$cache = Join-Path $root '1.0.2\SharedCache\Navi\eefd504ae699\v1\Runtime'
+$cache = Join-Path $root '1.0.3\SharedCache\Patrick\42194f76da9e\v1\Runtime'
 $source = Join-Path $root 'profile\7952987A'
 $fake = Join-Path $root 'stub.ps1'
 function Assert-PatrickProfile($Info,$Profile,$Cache) {
@@ -127,7 +127,7 @@ exit 0
     # Failure must release the source INI immediately, even in a long-lived menu.
     $exclusive = [IO.File]::Open("$source\settings.ini",'Open','ReadWrite','None')
     $exclusive.Dispose()
-    $vars['LARP_CACHE_DIR'] = "$root\Test63\Cache\eefd504ae699"
+    $vars['LARP_CACHE_DIR'] = "$root\Test63\Cache\42194f76da9e"
     try { Invoke-PatrickPreload $info "$root\run 2"; throw 'Older cache accepted.' }
     catch { if ($_.Exception.Message -notlike 'Preload requires the isolated*') { throw } }
     Write-Host 'Passed Navi preload isolation, catalog and evidence checks.'

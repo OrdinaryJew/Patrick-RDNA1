@@ -1,12 +1,12 @@
-name: Patrick desktop checks
+name: Patrick 1.0.3 Test 1 launcher
 on:
-  workflow_call:
-  workflow_dispatch:
   push:
-    branches: [release-1.0.2]
-    paths: ['launcher/**','tests/**','Build-Launcher.ps1','.github/workflows/launcher.yml']
+    branches: [prerelease-1.0.3]
+    paths: ['launcher/**','tests/**','Patrick-Test1.cmd','.github/workflows/launcher.yml']
+  workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   verify:
     strategy:
@@ -25,11 +25,19 @@ jobs:
         run: |
           & "${{ matrix.hostexe }}.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/Verify.ps1
           if ($LASTEXITCODE) { throw 'Fixture process failed' }
-      - name: Compile WPF desktop launcher
+      - name: Check desktop compatibility
         shell: pwsh
         run: |
           dotnet build launcher/PatrickLauncher.Wpf.csproj -c Release
           if ($LASTEXITCODE) { throw 'WPF compile failed.' }
+      - name: Verify the published candidate through the launcher
+        if: hashFiles('launcher/build.json') != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          & "${{ matrix.hostexe }}.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/Candidate.ps1 -Root "$env:RUNNER_TEMP\Patrick Install"
+          if ($LASTEXITCODE) { throw 'Candidate verification failed' }
       - name: Exercise PresentMon on a software Direct3D swap chain
         shell: cmd
         run: |
