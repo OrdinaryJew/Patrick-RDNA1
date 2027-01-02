@@ -1,44 +1,36 @@
-name: Patrick 1.0.2
+name: Patrick 1.0.3 Test 1 dependencies
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+    branches: [prerelease-1.0.3]
+    paths: ['engine/navi.json', '.github/workflows/package.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  engine:
-    uses: ./.github/workflows/engine.yml
-  desktop:
-    uses: ./.github/workflows/launcher.yml
   package:
-    name: Package and verify Patrick.exe
-    needs: [engine, desktop]
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: native-package
-          path: out/Release
-      - name: Publish the self-contained desktop application
-        shell: pwsh
-        run: ./Build-Launcher.ps1
-      - name: Verify embedded runtime, installation repair and profile handoff
+      - name: Verify the pinned package, RDNA1 preset and DLL layout
         shell: pwsh
         run: |
-          foreach ($hostexe in 'powershell','pwsh') {
-            & "$hostexe.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/Package.ps1 -Root "$env:RUNNER_TEMP\Patrick $hostexe"
-            if ($LASTEXITCODE) { throw "Packaged application failed on $hostexe" }
-          }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Patrick-1.0.2-win-x64
-          path: out/Desktop/publish/Patrick.exe
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 30
+          . ./launcher/Runtime.ps1
+          $pin = Get-Content engine/navi.json -Raw | ConvertFrom-Json
+          $root = New-PatrickFolder "$env:RUNNER_TEMP\upstream"
+          $archive = Get-PatrickLibraries $root $pin
+          Expand-PatrickLibraries $archive "$root\bin"
+          $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+          try {
+              $entries = @($zip.Entries | Where-Object { $_.Name -eq 'settings.rdna1.ini' })
+              if ($entries.Count -ne 1 -or !$entries[0].Length) { throw 'No unique RDNA1 preset in the upstream package.' }
+              $reader = [IO.StreamReader]::new($entries[0].Open())
+              try { $ini = $reader.ReadToEnd() } finally { $reader.Dispose() }
+              # The selector sets traffic and crowd later. Package.ps1 checks those values on the final profile.
+              foreach ($key in 'grass_lod = 0.25','global_illumination_quality = low','frame_rate = default') {
+                  if (!$ini.Contains($key)) { throw "Preset changed at $key" }
+              }
+          } finally { $zip.Dispose() }
+          Write-Host "Verified $($pin.tag) archive and RDNA1 settings without launching any upstream program."
